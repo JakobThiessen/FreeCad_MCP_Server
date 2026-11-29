@@ -136,5 +136,22 @@
       "referrer": "perplexity.ai",
       "uniques": 3
     }
+  ],
+  "2026-11-29": [
+    {
+      "count": 17,
+      "referrer": "github.com",
+      "uniques": 3
+    },
+    {
+      "count": 6,
+      "referrer": "Google",
+      "uniques": 4
+    },
+    {
+      "count": 3,
+      "referrer": "perplexity.ai",
+      "uniques": 3
+    }
   ]
 }
