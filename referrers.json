@@ -170,5 +170,22 @@
       "referrer": "perplexity.ai",
       "uniques": 3
     }
+  ],
+  "2026-12-01": [
+    {
+      "count": 15,
+      "referrer": "github.com",
+      "uniques": 2
+    },
+    {
+      "count": 8,
+      "referrer": "Google",
+      "uniques": 5
+    },
+    {
+      "count": 3,
+      "referrer": "perplexity.ai",
+      "uniques": 3
+    }
   ]
 }
