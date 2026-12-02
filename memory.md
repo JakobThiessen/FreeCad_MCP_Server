@@ -5,6 +5,14 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 
 ## Aktuelle Uebergabe
 
+### Stufe 14 BIM aktiviert: Matrix angelegt (2026-12-02, nur Doku, nichts implementiert)
+
+- Benutzer hat Stufe 14 gestartet (Anlass: Vergleich mit Open-Source-FreeCAD-MCPs; BIM dort nur duenn, 9-36 Erzeugungstools ohne Abnahme/Bearbeitung). Ergebnis: [docs/BIM.md](docs/BIM.md) (Matrix B01-B43, BA1-BA3, Kriterien, E1-E4). Keine Code-/Toolaenderung (194 Tools), keine Gates gelaufen, Benutzer-GUI nicht beruehrt.
+- Ist-Probe (headless `freecadcmd` 1.1.4, getrennter Prozess): Arch 38 make*-Funktionen, IfcOpenShell 0.8.4, Wand V=2.24e9 exakt, IFC4-Export ok, **Legacy-IFC-Import defekt (USE_BREP_DATA)**, NativeIFC-Import ungeprueft. Probe-Skripte nur im Session-Scratchpad.
+- Wichtig: `FREECAD_MCP_TOOLSETS` Default ist "alle"; neues Toolset `bim` wuerde den Default vergroessern -> Entscheidung E1 (Vorschlag: opt-in, nicht im Default).
+- **Entscheidung 2026-12-02:** E1 bestaetigt (`bim` opt-in, nicht im Default). Arbeitsweise: jede Stufe/Teilstufe nach Abnahme bei Bedarf in einem neuen Chat. 14a (zuerst E1-Mechanik in `schema.py` + Tests) startet in einem neuen Chat. Parallel prueft der Benutzer in einem zweiten Chat, ob FEM als opt-in Toolset integrierbar ist (FEM bleibt laut AGENTS bis dahin ausgeschlossen); Toolset-Mechanik fuer opt-in Sets danach abgleichen. **E2 (Kernumfang), E3 (NativeIFC-Spike in 14d, Rueckfall nur Export + lesende Inspektion) und E4 (IFC4) am 2026-12-02 bestaetigt; E1-E4 komplett.**
+- Naechster Einstieg: 14a (`bim_ops.py` lazy `import Arch`, B01 Struktur, B04 Inspect, B10 Wand) mit Hosttests, Live-Test auf eigener GUI, Gate vor 14b.
+
 ### Release 1.1.2 vorbereitet (2026-11-22, ungetaggt, nicht hochgeladen)
 
 - Paket 1.1.2 (nur Version/README/Tests; Server- und Addon-Code unveraendert). Wheel/Sdist/`SHA256SUMS.txt` in `%TEMP%/w7dist` (twine PASSED), Release-Text `docs/RELEASE_1.1.2.md`. Details: CHANGELOG 2026-11-22.
