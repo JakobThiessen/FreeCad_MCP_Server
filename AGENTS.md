@@ -30,6 +30,9 @@ Wartungsplan W1-W5 (2026-11-10) siehe unten; W1 und W2 erledigt (2026-11-11), W3
 Referenzlaufzeit seit W2: FreeCAD 1.1.4.
 Stufe 14 (BIM) am 2026-12-02 vom Benutzer gestartet: Matrix/Abnahme in [docs/BIM.md](docs/BIM.md),
 Entscheidungen E1-E4 offen, 14a nicht begonnen.
+Stufe 15 (FEM, nur linear-statisch, CalculiX + Gmsh, opt-in Toolset `fem`) am 2026-12-02 vom Benutzer
+aktiviert und damit eine ausdrueckliche Ausnahme von "FEM ausgeschlossen": Vertrag in [docs/FEM.md](docs/FEM.md);
+15a (Vertrag/Laufzeitprobe) teilweise, Live-Gate offen, 15b-15e nicht begonnen.
 
 ## Wartungsplan W (2026-11-10)
 

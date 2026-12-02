@@ -5,6 +5,17 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 
 ## Aktuelle Uebergabe
 
+### Stufe 15a FEM: Vertrag und Laufzeitprobe (2026-12-02, teilweise; 15b-15e nicht begonnen)
+
+- Benutzer hat FEM aktiviert (Entscheidungen: opt-in Toolset `fem`, nur Gmsh, kein Netgen, nur linear-statisch/CalculiX). Vertrag: [docs/FEM.md](docs/FEM.md) (Matrix M01-M42, FA1-FA3, F1-F4 offen).
+- Neu: `freecad_addon/freecad_ai_bridge/fem_ops.py` (`_probe_runtime`, privat, lazy `import Fem`; meldet FEM-Modul, ccx/gmsh Pfad+Version, Probleme), eingebunden als `get_capabilities()["fem_runtime"]`. Keine `fem_`-Tools, Toolzahl unveraendert. Neues natives Gate `tests/fem_native_feasibility.py`.
+- Befund: `ConstraintForce.Force` ohne Einheit wird als mN gelesen (1000-fach zu klein) -> immer Quantity `"1000 N"`; ccx liefert Exit 0 auch bei `*ERROR`.
+- Verifiziert (FreeCAD 1.1.4, ccx 2.22, gmsh 4.15.0): `freecadcmd tests/fem_native_feasibility.py` -> `FEM15A_PASS`, 25 237 Tet10, Verschiebung 0.19113 mm vs. analytisch 0.19048 mm (0.34 %). Hosttests `.venv\Scripts\python.exe -B -m unittest discover -s tests -p "test_*.py"` mit `PYTHONPATH=src;freecad_addon`: 78/78. `get_capabilities` headless: `fem_runtime.usable=true`.
+- Behoben waehrend 15a: `test_tool_contracts` (oeffentliche Funktion in `*_ops` ohne Tool) und `test_gui_executor` (Stub ohne `getHomePath`) -> Probe privat und fehlertolerant.
+- **Nicht gelaufen:** Live-/MCP-Gate gegen eigene GUI (Addon `fem_ops.py` neu, Benutzerinstallation nicht aktualisiert), `mcp_smoke`, `--stage12-only`. Bridge-Install-Hash aendert sich durch das neue Modul. 15a daher nicht abgenommen.
+- Abhaengigkeit: opt-in-Toolset-Mechanik entsteht in 14a (Branch `claude/bim-14a-486803`, parallele Session, nicht gemergt); 15b nutzt sie wieder. Merge-Reihenfolge klaeren (F4).
+- Naechster Einstieg: F1-F4 klaeren, Live-Gate fuer 15a auf isolierter Instanz, dann 15b (`fem_create_analysis`, Material, Constraints).
+
 ### Stufe 14 BIM aktiviert: Matrix angelegt (2026-12-02, nur Doku, nichts implementiert)
 
 - Benutzer hat Stufe 14 gestartet (Anlass: Vergleich mit Open-Source-FreeCAD-MCPs; BIM dort nur duenn, 9-36 Erzeugungstools ohne Abnahme/Bearbeitung). Ergebnis: [docs/BIM.md](docs/BIM.md) (Matrix B01-B43, BA1-BA3, Kriterien, E1-E4). Keine Code-/Toolaenderung (194 Tools), keine Gates gelaufen, Benutzer-GUI nicht beruehrt.
