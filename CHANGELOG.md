@@ -16,6 +16,13 @@ markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 **Befunde**: Level-Placement verschiebt Mitglieder nicht (Koordinaten dokumentglobal); Ausrichtung Left einer +X-Basis liegt auf -Y; Fehler in Mutationen melden `state=rolled_back`.
 **Tests**: Host 80/80 (inkl. Toolset-Gating per Subprozess); native Suite FreeCAD 1.1.4 eigene GUI **85/85** (neu `test_stage14a_bim_native`); MCP-Gate `tests/stage14a_bim.py` (eigene GUI Port 9987, raw_python=false) bestanden: Default 194/ohne bim, `all,bim` 197, BA1-Teilmenge (4 Waende 6000x4000, V gegen Soll), Fehlerfaelle, Edit Hoehe/Breite, Undo/Redo, Fremddokument, Reopen + zweite Aenderung. **Offen**: `--stage12-only` nicht neu gelaufen; Batch-Rollback mit zwei Dokumenten fuer `bim_create_wall`; B02 (`bim_set_containment`); nicht committet.
 
+## 2026-12-02 - Stufe 15a (FEM) Vertrag und Laufzeitprobe (teilweise; Commit/Tag offen)
+
+- **Neu:** `docs/FEM.md` (Matrix, Referenzaufgaben, Grenzen: nur linear-statisch, CalculiX + Gmsh, opt-in Toolset `fem`, keine Festigkeitszusage). `get_capabilities` meldet `fem_runtime` (FEM-Modul, ccx/gmsh Pfad und Version, Probleme). Keine neuen Tools, Toolzahl unveraendert.
+- **Befund:** `ConstraintForce.Force` ohne Einheit = mN (1000-fach zu klein); Kraefte immer als Quantity uebergeben. ccx Exit-Code 0 auch bei `*ERROR`.
+- **Tests:** `tests/fem_native_feasibility.py` nativ auf FreeCAD 1.1.4: Kragbalken 0.19113 mm vs. 0.19048 mm (0.34 %), `FEM15A_PASS`. Hosttests 78/78.
+- **Offen:** Live-/MCP-Gate, `--stage12-only`, Addon-Neuinstallation; 15b-15e nicht begonnen.
+
 ## 2026-12-02 - Stufe 14 (BIM/Arch) aktiviert: Abdeckungsmatrix und Abnahmevertrag (nur Doku, nichts implementiert)
 
 **Doku**: neu [docs/BIM.md](docs/BIM.md) (Matrix B01-B43, Referenzaufgaben BA1-BA3, Abnahmekriterien, Entscheidungen E1-E4 zur Bestaetigung). Kein Code-, Tool- oder Vertragsaenderung; Toolzahl 194 unveraendert.
