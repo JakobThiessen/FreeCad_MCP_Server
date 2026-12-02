@@ -1,7 +1,7 @@
 """Stage 14a MCP gate: BIM structure, wall and inspect over the real MCP stdio transport.
 
 Starts its own isolated FreeCAD GUI (private config, working-tree addon via -M, raw Python disabled) and
-two MCP host processes: default toolsets (no bim tools, 194 tools) and FREECAD_MCP_TOOLSETS=all,bim (197).
+two MCP host processes: default toolsets (no bim tools, 194 tools) and FREECAD_MCP_TOOLSETS=all,bim (198).
 The user's FreeCAD session is never touched; only the GUI started here is terminated, by its own PID.
 
 Usage (host venv):  .venv\\Scripts\\python.exe -B tests\\stage14a_bim.py [--port 9987]
@@ -22,7 +22,7 @@ os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 import stage12c_operations as ops  # noqa: E402  (shared isolated-GUI and MCP client helpers)
 
 PORT = int(sys.argv[sys.argv.index("--port") + 1]) if "--port" in sys.argv else 9987
-BIM_TOOLS = {"bim_create_structure", "bim_create_wall", "bim_inspect"}
+BIM_TOOLS = {"bim_create_structure", "bim_create_wall", "bim_inspect", "bim_set_containment"}
 TOL = 1.0  # mm^3
 
 
@@ -153,6 +153,52 @@ async def check_ba1(mcp, results, base):
             "base": {"kind": "points", "points": [[0, 0, 0], [1000, 0, 0]]}, "width": 100, "height": 1000})
         close(foreign["quantities"]["volume_mm3"], 1e8)
         assert (await mcp.data("bim_inspect", doc_name=other))[0]["count"] == 1
+        # B02: move to another level (generated base travels along), undo/redo, release, errors
+        moved, _ = await mcp.data("bim_set_containment", doc_name=doc, obj_name=walls[1]["name"], container=level1["name"])
+        assert moved["level"]["object"] == level1["name"] and moved["warnings"] == []
+        await mcp.ok("undo", doc_name=doc)
+        assert (await mcp.data("bim_inspect", doc_name=doc, obj_name=walls[1]["name"]))[0]["level"]["object"] == level0["name"]
+        await mcp.ok("redo", doc_name=doc)
+        assert (await mcp.data("bim_inspect", doc_name=doc, obj_name=walls[1]["name"]))[0]["level"]["object"] == level1["name"]
+        released, _ = await mcp.data("bim_set_containment", doc_name=doc, obj_name=walls[1]["name"])
+        assert released["level"] is None
+        for arguments, code in [(dict(obj_name=walls[2]["name"], container=walls[3]["name"]), "invalid_arguments"),
+                                (dict(obj_name=level0["name"], container=level1["name"]), "invalid_arguments"),
+                                (dict(obj_name=walls[2]["name"], container="Missing"), "object_not_found")]:
+            assert (await mcp.failure("bim_set_containment", doc_name=doc, **arguments))["code"] == code, arguments
+        # execute_batch: atomic success with $ref, atomic rollback, two documents non-atomic
+        names_before = await object_names(mcp, doc)
+        ok_steps = [{"id": "lv", "operation": "bim_create_structure", "doc_name": doc,
+                     "arguments": {"kind": "level", "name": "BatchLevel", "parent": building["name"], "elevation": 6000.0}},
+                    {"id": "w", "operation": "bim_create_wall", "doc_name": doc,
+                     "arguments": {"spec": {"base": {"kind": "points", "points": [[0, 0, 6000], [2000, 0, 6000]]},
+                                            "width": 100, "height": 1000, "level": {"$ref": "lv"}}}},
+                    {"id": "mv", "operation": "bim_set_containment", "doc_name": doc,
+                     "arguments": {"obj_name": walls[1]["name"], "container": {"$ref": "lv"}}}]
+        batch, _ = await mcp.data("execute_batch", steps=ok_steps)
+        assert batch["status"] == "succeeded", batch
+        batch_wall = batch["steps"][1]["data"]
+        close(batch_wall["quantities"]["volume_mm3"], 2000 * 100 * 1000)
+        assert batch_wall["level"]["object"] == batch["steps"][0]["data"]["name"]
+        names_mid = await object_names(mcp, doc)
+        fine = {"spec": {"base": {"kind": "points", "points": [[0, 0, 0], [1000, 0, 0]]}, "width": 100, "height": 1000}}
+        broken = {"spec": {"base": {"kind": "points", "points": [[0, 0, 0], [0, 0, 0]]}, "width": 100, "height": 1000}}
+        rolled = await mcp.call("execute_batch", steps=[
+            {"id": "a", "operation": "bim_create_wall", "doc_name": doc, "arguments": fine},
+            {"id": "b", "operation": "bim_create_wall", "doc_name": doc, "arguments": broken}])
+        payload = rolled.structured_content
+        assert payload["status"] == "error" and payload["data"]["status"] == "rolled_back", payload
+        assert [step["status"] for step in payload["data"]["steps"]] == ["rolled_back", "failed"]
+        assert await object_names(mcp, doc) == names_mid
+        foreign_before = await object_names(mcp, other)
+        partial = (await mcp.call("execute_batch", atomic=False, steps=[
+            {"id": "a", "operation": "bim_create_wall", "doc_name": doc, "arguments": fine},
+            {"id": "b", "operation": "bim_create_wall", "doc_name": other, "arguments": broken}])).structured_content
+        assert partial["data"]["status"] == "partial", partial
+        assert await object_names(mcp, other) == foreign_before
+        assert len(await object_names(mcp, doc)) > len(names_mid)
+        preview, _ = await mcp.data("execute_batch", steps=ok_steps[:1], preview=True)
+        assert preview["status"] == "preview"
         # save, close, reopen, inspect, second edit
         path = str(Path(base) / "bim_gate.FCStd")
         await mcp.data("save_document_safe", doc_name=doc, path=path)

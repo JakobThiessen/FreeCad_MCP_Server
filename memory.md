@@ -5,12 +5,19 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 
 ## Aktuelle Uebergabe
 
+### Stufe 14b-1 (B13 Struktur-Elemente, B12 Fenster/Tueren, B23 Hosting): Arbeitsstand 2026-12-02, NOCH NICHT im Worktree
+- Wegen des laufenden `--stage12-only` (Port 9989, nutzt den Worktree-Stand) wurde 14b-1 in einer Scratchpad-Kopie entwickelt: `C:/Users/jakob/AppData/Local/Temp/claude/b78bb1e3a4d2f5d9/63ec8996-36f3-4848-872f-a463ddcace68/scratchpad/c14b` (Dateien: `freecad_addon/freecad_ai_bridge/{bim_ops,batch,operations}.py`, `src/freecad_mcp/server.py`, `tests/{freecad_integration,stage14a_bim,test_tool_contracts}.py`). **Sync in den Worktree erst nach Ende des stage12-Laufs** (diese 7 Dateien kopieren; danach Host-/Nativ-/Gate-Lauf wiederholen; sonst ist stage12 nicht der Endstand).
+- Neue Tools: `bim_create_structure_element` (column/beam/slab), `bim_create_opening` (native Fenster-/Tuer-Presets in geraden Wandsegmenten), `bim_set_hosting`; auch als Batchschritte (`host`/`level` als `$ref`). 201 Tools mit `all,bim`, 194 Default.
+- Verifiziert in der Kopie (FreeCAD 1.1.4, eigene GUI Port 9988/9987): Host 46/46 (contracts+batch), nativ `test_stage14*` 3/3, MCP-Gate `stage14a_bim.py` bestanden. Messwerte: Fenster 1000x1200 in t=200 -> Void 2.4e8; Tuer 900x2100 -> 3.78e8 (unabhaengig von Left/Center/Right, Diagonale, z-Versatz); Saeule 300x300x3000 2.7e8; Platte 6000x4000x300 7.2e9. Befunde: Arch-Strukturbox je nach IfcType verankert (Saeule/Platte XY-zentriert ab z; Balken ab x=0, y/z zentriert); Fenster ausserhalb der Wand schneidet nichts (Fehler muss vorher geprueft werden); Fensterueberstand schneidet nur teilweise -> Bereichspruefung.
+- Offen in 14b: B14 Dach, B15 Treppe, B03 Achsen (14b-2); Docs CONTRACTS/README.
+
 ### Stufe 14a BIM umgesetzt (2026-12-02, ungetaggt, nicht committet)
 
 - Geaendert/neu: `freecad_addon/freecad_ai_bridge/bim_ops.py` (neu), `security.py` (ALLOWED_MODULES), `gui_executor.py` (bim_ops: mutiert ausser `inspect`, explizites Dokument, `_active`), `operations.py` (`options.bim`), `src/freecad_mcp/schema.py` (`OPT_IN_TOOLSETS`, `DEFAULT_TOOLSETS`, generisch fuer spaeter `fem`), `server.py` (3 `bim_`-Tools, `host_toolsets` in `get_capabilities`), `tests/test_tool_contracts.py`, `tests/freecad_integration.py` (+`test_stage14a_bim_native`), `tests/stage14a_bim.py` (neu, MCP-Gate), docs/BIM.md/CHANGELOG.
 - Verifiziert: Host 80/80; native Suite (FreeCAD 1.1.4, eigene GUI) 85/85; `tests/stage14a_bim.py` Exit 0 (Port 9987, 194 Default / 197 mit `all,bim`, Arch verfuegbar, IfcOpenShell 0.8.4, 39 make*). Benutzer-GUI nicht beruehrt.
 - Entscheidungen/Befunde: Bridge-API 0.11.0 unveraendert (nur additive Operationen; Bump gemeinsam mit FEM-Session entscheiden). Level traegt Elevation, verschiebt Mitglieder nicht (Koordinaten global). Left/Right-Ausrichtung gemessen: Left einer +X-Basis -> y in [-t,0].
-- Offen: `--stage12-only`/`mcp_smoke --contracts-only` nicht neu gelaufen; Batch-Rollback 2 Dokumente fuer `bim_create_wall`; B02 `bim_set_containment`; Doku-Zeilen in CONTRACTS/COVERAGE/README fuer bim nicht ergaenzt; Merge-Konflikte mit FEM-Session in `schema.py` (TOOLSETS-Zeilen) erwartbar.
+- **Rest 14a (2026-12-02):** B02 `bim_set_containment` und BIM-Batchschritte (`bim_create_structure/wall/set_containment`, `$ref` fuer parent/container/spec.level/spec.base.name) umgesetzt; Host 82/82, nativ 2/2 (`test_stage14a*`), MCP-Gate `tests/stage14a_bim.py` bestanden (198 Tools mit `all,bim`). `--stage12-only` auf diesem Stand: Lauf gestartet, Ergebnis siehe unten/CHANGELOG (nur eintragen, wenn Exit 0 verifiziert).
+- Offen: `mcp_smoke --contracts-only` nicht neu gelaufen; Doku-Zeilen in CONTRACTS/COVERAGE/README fuer bim nicht ergaenzt; Merge-Konflikte mit FEM-Session in `schema.py` (TOOLSETS-Zeilen) erwartbar.
 - Naechster Einstieg: Rest 14a (B02, Batch-Rollback, Docs, `--stage12-only`), danach 14b (Oeffnungen, Platten, Dach, Treppe) nur auf Auftrag.
 
 ### Stufe 15a FEM: Vertrag und Laufzeitprobe (2026-12-02, teilweise; 15b-15e nicht begonnen)

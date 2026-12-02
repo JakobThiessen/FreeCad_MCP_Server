@@ -9,6 +9,11 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-02 - Stufe 14a Rest: B02 `bim_set_containment` und BIM-Batch (opt-in Toolset `bim`)
+
+**Neu**: `bim_set_containment` (Objekt in Level/Building/Site/Project verschieben oder loesen; Art und Zyklen vorab geprueft, generierte Wandbasis wandert mit, No-op meldet Warnung). `execute_batch`/`start_batch_job` erlauben `bim_create_structure`, `bim_create_wall`, `bim_set_containment` (Bridge-Allowlist; im Host-Schema nur mit Toolset `bim`), `{"$ref": ...}` auch fuer `parent`, `container`, `spec.level` und `spec.base.name`. Toolzahl: 194 Default, 198 mit `all,bim`.
+**Tests**: Host 82/82; native `test_stage14a_bim_containment_and_batch_native` und `test_stage14a_bim_native` 2/2 (FreeCAD 1.1.4, eigene GUI); MCP-Gate `tests/stage14a_bim.py` bestanden (B02 inkl. Undo/Redo, Batch atomar mit `$ref`, atomarer Rollback `rolled_back`/`failed`, nicht-atomar ueber zwei Dokumente `partial` ohne Wirkung im Fremddokument, Preview). **Offen**: `--stage12-only` Lauf auf diesem Stand (siehe memory.md).
+
 ## 2026-12-02 - Stufe 14a (BIM): Struktur, Wand, Inspect (opt-in Toolset `bim`)
 
 **Neu**: `freecad_addon/freecad_ai_bridge/bim_ops.py` (lazy `import Arch`) und Tools `bim_create_structure` (Project/Site/Building/Level mit Elternpruefung, Level-Elevation/-Hoehe), `bim_create_wall` (Basis: Punkte, Kantenpfad-Objekt oder Solid; Breite/Hoehe/Ausrichtung Left/Center/Right; optional Level), `bim_inspect` (begrenzte Hierarchie oder ein Arch-Objekt: Typ, IfcType, Level/Building, Host, Material, Mengen). `get_capabilities` meldet `options.bim` (Arch/IfcOpenShell-Version) und `host_toolsets`.

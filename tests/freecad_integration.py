@@ -553,6 +553,98 @@ class FreeCADIntegrationTests(unittest.TestCase):
         self.assertTrue(caps["arch_available"])
         self.assertEqual(caps["stage"], "14a")
 
+    def test_stage14a_bim_containment_and_batch_native(self):
+        """Stage 14a: B02 set_containment (move/release/undo/errors) and BIM batch steps with atomic rollback."""
+        from freecad_ai_bridge.batch import run_batch
+        from freecad_ai_bridge.gui_executor import GuiExecutor
+        executor = GuiExecutor()
+
+        def call(function, doc=None, module="bim_ops", **arguments):
+            return executor._execute_function(f"freecad_ai_bridge.{module}", function,
+                json.dumps(dict(doc_name=doc or self.doc.Name, **arguments)))
+
+        def failure(code, function, **arguments):
+            before = {obj.Name for obj in self.doc.Objects}
+            with self.assertRaises(ValueError) as caught:
+                call(function, **arguments)
+            self.assertEqual(caught.exception.code, code, str(caught.exception))
+            self.assertEqual(before, {obj.Name for obj in self.doc.Objects})
+
+        def members(name):
+            return {member["object"] for member in call("inspect", obj_name=name)["members"]}
+
+        building = call("create_structure", kind="building", name="B")
+        level0 = call("create_structure", kind="level", name="L0", parent=building["name"])
+        level1 = call("create_structure", kind="level", name="L1", parent=building["name"], elevation=3000)
+        wall = call("create_wall", spec={"base": {"kind": "points", "points": [[0, 0, 0], [4000, 0, 0]]}, "width": 200,
+                                         "height": 2800, "level": level0["name"]})
+        base = wall["base_created"]["object"]
+        moved = call("set_containment", obj_name=wall["name"], container=level1["name"])
+        self.assertEqual(moved["level"]["object"], level1["name"])
+        self.assertEqual(moved["warnings"], [])
+        self.assertEqual(members(level1["name"]), {wall["name"], base})   # base travels with the wall
+        self.assertEqual(members(level0["name"]), set())
+        self.assertAlmostEqual(moved["quantities"]["volume_mm3"], 2.24e9, delta=1)
+        self.assertTrue(call("set_containment", obj_name=wall["name"], container=level1["name"])["warnings"])  # no-op
+        call("set_containment", obj_name=wall["name"], container=level0["name"])
+        self.assertEqual(call("inspect", obj_name=wall["name"])["level"]["object"], level0["name"])
+        self.assertEqual(call("undo", module="view_ops")["status"], "ok")
+        self.assertEqual(call("inspect", obj_name=wall["name"])["level"]["object"], level1["name"])
+        self.assertEqual(call("redo", module="view_ops")["status"], "ok")
+        self.assertEqual(call("inspect", obj_name=wall["name"])["level"]["object"], level0["name"])
+        released = call("set_containment", obj_name=wall["name"])
+        self.assertIsNone(released["level"])
+        self.assertEqual(members(level0["name"]), set())
+        self.assertTrue(call("set_containment", obj_name=wall["name"])["warnings"])  # release again: no-op
+        failure("invalid_arguments", "set_containment", obj_name=wall["name"], container=wall["name"])
+        failure("invalid_arguments", "set_containment", obj_name=level0["name"], container=level1["name"])
+        failure("invalid_arguments", "set_containment", obj_name=building["name"], container=level0["name"])
+        failure("invalid_arguments", "set_containment", obj_name=base, container=level0["name"])
+        failure("object_not_found", "set_containment", obj_name=wall["name"], container="Missing")
+        # batch: unknown $ref rejected before execution
+        before_names = {obj.Name for obj in self.doc.Objects}
+        unknown = [{"id": "lv", "operation": "bim_create_structure", "doc_name": self.doc.Name,
+                    "arguments": {"kind": "level", "name": "BatchLevel", "parent": {"$ref": "unused"}}}]
+        with self.assertRaises(ValueError):
+            run_batch(unknown)
+        self.assertEqual(before_names, {obj.Name for obj in self.doc.Objects})
+        # batch: atomic success with $ref (level -> wall in the new level -> containment of an existing wall)
+        good = [{"id": "lv", "operation": "bim_create_structure", "doc_name": self.doc.Name,
+                 "arguments": {"kind": "level", "name": "BatchLevel", "elevation": 6000.0}},
+                {"id": "w", "operation": "bim_create_wall", "doc_name": self.doc.Name,
+                 "arguments": {"spec": {"base": {"kind": "points", "points": [[0, 0, 6000], [2000, 0, 6000]]}, "width": 100,
+                                        "height": 1000, "level": {"$ref": "lv"}}}},
+                {"id": "mv", "operation": "bim_set_containment", "doc_name": self.doc.Name,
+                 "arguments": {"obj_name": wall["name"], "container": {"$ref": "lv"}}}]
+        result = run_batch(good)
+        self.assertEqual(result["status"], "succeeded", json.dumps(result)[:800])
+        level_name = result["steps"][0]["data"]["name"]
+        self.assertEqual(call("inspect", obj_name=result["steps"][1]["data"]["name"])["level"]["object"], level_name)
+        self.assertEqual(call("inspect", obj_name=wall["name"])["level"]["object"], level_name)
+        # atomic failure in the last step rolls everything back; the other document stays untouched
+        other = FreeCAD.newDocument("Stage14BatchOther")
+        try:
+            names = {obj.Name for obj in self.doc.Objects}
+            fine = {"spec": {"base": {"kind": "points", "points": [[0, 0, 0], [1000, 0, 0]]}, "width": 100, "height": 1000}}
+            broken = {"spec": {"base": {"kind": "points", "points": [[0, 0, 0], [0, 0, 0]]}, "width": 100, "height": 1000}}
+            failed = run_batch([{"id": "w2", "operation": "bim_create_wall", "doc_name": self.doc.Name, "arguments": fine},
+                                {"id": "bad", "operation": "bim_create_wall", "doc_name": self.doc.Name, "arguments": broken}])
+            self.assertEqual(failed["status"], "rolled_back")
+            self.assertEqual([step["status"] for step in failed["steps"]], ["rolled_back", "failed"])
+            self.assertEqual(names, {obj.Name for obj in self.doc.Objects})
+            self.assertEqual(len(other.Objects), 0)
+            # non-atomic over two documents: the first step stays, the second fails and stops the run
+            partial = run_batch([{"id": "a", "operation": "bim_create_wall", "doc_name": self.doc.Name, "arguments": fine},
+                                 {"id": "b", "operation": "bim_create_wall", "doc_name": other.Name, "arguments": broken}],
+                                atomic=False)
+            self.assertEqual(partial["status"], "partial")
+            self.assertEqual([step["status"] for step in partial["steps"]], ["succeeded", "failed"])
+            self.assertEqual(len(other.Objects), 0)
+            self.assertGreater(len({obj.Name for obj in self.doc.Objects} - names), 0)
+        finally:
+            FreeCAD.closeDocument(other.Name)
+            FreeCAD.setActiveDocument(self.doc.Name)
+
     def test_stage11a_draft_native(self):
         from freecad_ai_bridge.gui_executor import GuiExecutor
         executor = GuiExecutor()

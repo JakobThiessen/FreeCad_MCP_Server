@@ -68,7 +68,7 @@ Werkzeugnamen sind Vorschlaege; Gruppierung folgt `draft_create_element` (eine F
 | ID | Funktion | Arch-Quelle | Tool (Vorschlag) | Art | Status | Stufe | Pruefkriterium |
 |---|---|---|---|---|---|---|---|
 | B01 | Projekt, Site, Building, Level anlegen, Hierarchie | makeProject/makeSite/makeBuilding/makeFloor/makeBuildingPart | `bim_create_structure` | W | getestet (14a, 2026-12-02) | 14a | Hierarchie Project>Site>Building>Level lesbar; Level-Hoehen 0/3000 mm; Containment per Inspect |
-| B02 | Elemente einem Level/Building zuordnen und loesen | Group/`Additions` | `bim_set_containment` | W | fehlt | 14a | Zuordnung, Umhaengen, Undo/Redo; Ziel ist kein Level -> strukturierter Fehler |
+| B02 | Elemente einem Level/Building zuordnen und loesen | Group/`Additions` | `bim_set_containment` | W | getestet (14a, 2026-12-02) | 14a | Zuordnung, Umhaengen, Undo/Redo; Ziel ist kein Level -> strukturierter Fehler |
 | B03 | Achsen, Achssysteme, Raster | makeAxis/makeAxisSystem/makeGrid | `bim_create_axes` | W | fehlt | 14b | Achsabstaende gegen Sollmass; Wand daran ausrichtbar |
 | B04 | Hierarchie lesen/inspizieren | Arch-Objekte | `bim_inspect` | R | getestet (14a, 2026-12-02) | 14a | begrenzte Antwort (kein Vollabzug): Typ, IfcType, Level, Host, Material, Mengen |
 
