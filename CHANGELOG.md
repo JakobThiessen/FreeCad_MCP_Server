@@ -9,6 +9,18 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-02 - Stufe 14a (BIM): Struktur, Wand, Inspect (opt-in Toolset `bim`)
+
+**Neu**: `freecad_addon/freecad_ai_bridge/bim_ops.py` (lazy `import Arch`) und Tools `bim_create_structure` (Project/Site/Building/Level mit Elternpruefung, Level-Elevation/-Hoehe), `bim_create_wall` (Basis: Punkte, Kantenpfad-Objekt oder Solid; Breite/Hoehe/Ausrichtung Left/Center/Right; optional Level), `bim_inspect` (begrenzte Hierarchie oder ein Arch-Objekt: Typ, IfcType, Level/Building, Host, Material, Mengen). `get_capabilities` meldet `options.bim` (Arch/IfcOpenShell-Version) und `host_toolsets`.
+**Geaendert (Migration, E1)**: neues generisches opt-in Toolset-Konzept in `schema.py` (`OPT_IN_TOOLSETS`, `DEFAULT_TOOLSETS`): `all`/Default bleibt 194 Tools, `bim` nur mit `FREECAD_MCP_TOOLSETS=all,bim` (197 Tools). Keine bisherige Eingabe geaendert. Bridge-API bleibt 0.11.0 (additive Operationen).
+**Befunde**: Level-Placement verschiebt Mitglieder nicht (Koordinaten dokumentglobal); Ausrichtung Left einer +X-Basis liegt auf -Y; Fehler in Mutationen melden `state=rolled_back`.
+**Tests**: Host 80/80 (inkl. Toolset-Gating per Subprozess); native Suite FreeCAD 1.1.4 eigene GUI **85/85** (neu `test_stage14a_bim_native`); MCP-Gate `tests/stage14a_bim.py` (eigene GUI Port 9987, raw_python=false) bestanden: Default 194/ohne bim, `all,bim` 197, BA1-Teilmenge (4 Waende 6000x4000, V gegen Soll), Fehlerfaelle, Edit Hoehe/Breite, Undo/Redo, Fremddokument, Reopen + zweite Aenderung. **Offen**: `--stage12-only` nicht neu gelaufen; Batch-Rollback mit zwei Dokumenten fuer `bim_create_wall`; B02 (`bim_set_containment`); nicht committet.
+
+## 2026-12-02 - Stufe 14 (BIM/Arch) aktiviert: Abdeckungsmatrix und Abnahmevertrag (nur Doku, nichts implementiert)
+
+**Doku**: neu [docs/BIM.md](docs/BIM.md) (Matrix B01-B43, Referenzaufgaben BA1-BA3, Abnahmekriterien, Entscheidungen E1-E4 zur Bestaetigung). Kein Code-, Tool- oder Vertragsaenderung; Toolzahl 194 unveraendert.
+**Tests (Ist-Probe, headless `freecadcmd` 1.1.4, getrennter Prozess, Wegwerfdokumente)**: `Arch` mit 38 `make*`-Funktionen, IfcOpenShell 0.8.4; Wand 4000x200x2800 -> V=2.24e9 mm^3 exakt; IFC4-Export 2520 Byte (IfcProject/Building/BuildingStorey/Wall); **Legacy-IFC-Import fehlerhaft auch unter 1.1.4** (`'Settings' object has no attribute 'USE_BREP_DATA'`); NativeIFC-Import-Pfad ungeprueft. Offen: Benutzerbestaetigung E1-E4, danach 14a.
+
 ## 2026-11-27 - README: Clones-Badge
 
 **Neu**: `scripts/collect_traffic.py` schreibt `badge-clones.json` (shields.io-Endpoint, Summe der gesammelten Clones) in den Branch `traffic-data`; README.md/README.de.md zeigen das Badge `clones`. **Tests**: Skript-Syntax geprueft; Workflow-Lauf und Badge-Anzeige auf GitHub noch offen (Workflow einmal manuell starten).

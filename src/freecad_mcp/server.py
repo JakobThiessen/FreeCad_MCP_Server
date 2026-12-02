@@ -14,7 +14,7 @@ from mcp.server.mcpserver import Image, MCPServer
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from freecad_mcp.connection import FreeCADConnection, FreeCADRemoteError
-from freecad_mcp.schema import SchemaMCP
+from freecad_mcp.schema import OPT_IN_TOOLSETS, SchemaMCP, enabled_toolsets
 
 
 class Reference(BaseModel):
@@ -46,12 +46,17 @@ class ContractResponse(BaseModel):
     error: ContractError | None = None
 
 
+_BATCH_OPERATIONS = ("part_box", "part_cylinder", "part_sphere", "part_cone", "part_torus",
+                     "move_object", "set_placement", "boolean_cut", "part_fillet", "part_chamfer", "delete_object")
+if "bim" in enabled_toolsets():  # opt-in toolset: BIM steps appear in the batch schema only when enabled
+    _BATCH_OPERATIONS += ("bim_create_structure", "bim_create_wall", "bim_set_containment")
+
+
 class BatchStep(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     id: str = Field(pattern=r"^[A-Za-z][A-Za-z0-9_]{0,63}$", description="Unique step ID; backward references only.")
-    operation: Literal["part_box", "part_cylinder", "part_sphere", "part_cone", "part_torus",
-                       "move_object", "set_placement", "boolean_cut", "part_fillet", "part_chamfer", "delete_object"] = Field(
+    operation: Literal[_BATCH_OPERATIONS] = Field(
                            description="Allowlisted tool name. No files, scripts, lifecycle or nested batches.")
     doc_name: str = Field(min_length=1, pattern=r"\S", description="Explicit existing internal document Name.")
     arguments: dict[str, Any] = Field(
@@ -241,6 +246,7 @@ def get_capabilities() -> ContractResponse:
         result = _call("freecad_ai_bridge.operations", "get_capabilities")
         result["mcp_server_version"] = _package_version("freecad-mcp-server")
         result["mcp_sdk_version"] = _package_version("mcp")
+        result["host_toolsets"] = {"enabled": sorted(enabled_toolsets()), "opt_in": list(OPT_IN_TOOLSETS)}
         reported = result.get("bridge_api_version")
         match = reported == EXPECTED_BRIDGE_API_VERSION
         result["compatibility"] = {
@@ -2097,6 +2103,103 @@ def draft_edit_array(doc_name: DrawingName, obj_name: DrawingName, spec: DraftAr
 def draft_inspect(doc_name: DrawingName, obj_name: DrawingName) -> ContractResponse:
     """Read bounded native Draft geometry, placement, annotation or array diagnostics without recompute."""
     return _draft_call("inspect_element", doc_name=doc_name, obj_name=obj_name)
+
+
+# --- BIM/Arch (stage 14a; opt-in toolset "bim", see schema.OPT_IN_TOOLSETS) ---
+BimLength = Annotated[float, Field(strict=True, allow_inf_nan=False, ge=1e-3, le=1e8, description="Length in mm, 1e-3..1e8.")]
+BimPoint = Annotated[list[DraftCoordinate], Field(min_length=3, max_length=3, description="Document-global XYZ point in mm, components within +-1e9.")]
+BimAlign = Literal["Left", "Center", "Right"]
+
+
+class BimWallPoints(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    kind: Literal["points"]
+    points: Annotated[list[BimPoint], Field(min_length=2, max_length=64,
+        description="Open polyline of 2..64 document-global XYZ points in mm; a native Draft line/wire is created as wall base.")]
+
+
+class BimWallObject(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    kind: Literal["object"]
+    name: DrawingName = Field(description="Internal Name of an existing Draft line/wire, sketch (edge path) or Part solid in the same document.")
+
+
+BimWallBase = Annotated[BimWallPoints | BimWallObject, Field(discriminator="kind")]
+
+
+class BimWallSpec(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    base: BimWallBase = Field(description="Wall base: points, or an existing object. Walls without a base are not supported.")
+    width: BimLength | None = Field(default=None, description="Wall thickness in mm; required unless the base is a solid.")
+    height: BimLength | None = Field(default=None, description="Wall height in mm; required unless the base is a solid.")
+    align: BimAlign | None = Field(default=None, description="Side of the base path (default Center): Center keeps the path in the middle; for a base along +X, Left puts the wall at -Y and Right at +Y. Not for solids.")
+    level: DrawingName | None = Field(default=None, description="Optional internal Name of a Level (Building Storey) that will contain the wall.")
+
+
+def _bim_call(function: str, **arguments) -> ContractResponse:
+    try:
+        result = _conn.call_function("freecad_ai_bridge.bim_ops", function, **arguments)
+        references = [result["reference"]] if "reference" in result else []
+        return ContractResponse(status="success", data=result, references=references, warnings=result.get("warnings", []))
+    except (FreeCADRemoteError, OSError, xmlrpc.client.Error) as error:
+        return _contract_failure(error)
+
+
+@mcp.tool()
+def bim_create_structure(
+        doc_name: DrawingName,
+        kind: Annotated[Literal["project", "site", "building", "level"], Field(description="Structure kind: project, site, building or level (Building Storey).")],
+        name: DrawingName = "Structure",
+        parent: Annotated[DrawingName | None, Field(description="Optional internal Name of the parent container; kind-checked (site: project; building: site or project; level: building).")] = None,
+        elevation: Annotated[float | None, Field(strict=True, allow_inf_nan=False, ge=-1e9, le=1e9, description="Level only: elevation z in mm, default 0.")] = None,
+        height: Annotated[float | None, Field(strict=True, allow_inf_nan=False, ge=1e-3, le=1e8, description="Level only: storey height in mm, default 3000.")] = None,
+) -> ContractResponse:
+    """Create a native Arch Project, Site, Building or Level (Building Storey) and optionally nest it under a parent.
+
+    Hierarchy Project > Site > Building > Level: parent kinds are checked (site: project; building: site or project;
+    level: building). Level elevation (z, mm, default 0) and height (mm, default 3000) apply to levels only; a level
+    groups objects but does not move them. Name sets the Label; use the returned internal name for follow-up.
+    """
+    return _bim_call("create_structure", doc_name=doc_name, kind=kind, name=name, parent=parent,
+                     elevation=elevation, height=height)
+
+
+@mcp.tool()
+def bim_create_wall(doc_name: DrawingName, spec: Annotated[BimWallSpec, Field(description="Wall definition: base, width, height, align, level; lengths in mm.")],
+                    name: DrawingName = "Wall") -> ContractResponse:
+    """Create a native parametric Arch Wall from points, an edge-path object or a solid, optionally inside a Level.
+
+    Document-global mm. Straight 4000 mm wall, width 200, height 2800 gives V = 2.24e9 mm^3. Invalid or
+    unsupported bases (faces, zero-length segments, wrong object type) fail without leaving objects behind.
+    Points create a native Draft base reported as data.base_created.
+    """
+    return _bim_call("create_wall", doc_name=doc_name, spec=spec.model_dump(), name=name)
+
+
+@mcp.tool()
+def bim_inspect(doc_name: DrawingName, obj_name: DrawingName | None = None,
+                limit: Annotated[int, Field(strict=True, ge=1, le=256, description="Maximum listed objects (hierarchy overview), 1..256.")] = 64,
+                ) -> ContractResponse:
+    """Read the bounded BIM hierarchy (omit obj_name) or one Arch object: kind, IfcType, level/building, host, material, quantities.
+
+    Quantities (volume mm^3, global bbox, wall width/height/length) come from the current shape; no recompute. A touched
+    object fails with geometry_not_ready; non-Arch objects fail with invalid_arguments.
+    """
+    return _bim_call("inspect", doc_name=doc_name, obj_name=obj_name, limit=limit)
+
+
+@mcp.tool()
+def bim_set_containment(
+        doc_name: DrawingName, obj_name: DrawingName,
+        container: Annotated[DrawingName | None, Field(description="Internal Name of the target container, or omit to release the object from its container. Components accept a level or building; structure kinds follow the project > site > building > level hierarchy.")] = None,
+) -> ContractResponse:
+    """Move a BIM object into another container or release it (B02); a generated wall base moves with its wall.
+
+    Hierarchy is checked before any change: wrong container kind or a cycle fails with invalid_arguments.
+    Moving to the current container or releasing an uncontained object is a no-op with a warning.
+    Undo/redo restores the previous containment.
+    """
+    return _bim_call("set_containment", doc_name=doc_name, obj_name=obj_name, container=container)
 
 
 MeshCoordinate = Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-1e6, le=1e6)]

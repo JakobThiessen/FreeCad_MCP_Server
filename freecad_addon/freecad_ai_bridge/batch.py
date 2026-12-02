@@ -24,8 +24,23 @@ BATCH_OPERATIONS = {
     "part_fillet": ("part_ops", "part_fillet"),
     "part_chamfer": ("part_ops", "part_chamfer"),
     "delete_object": ("operations", "delete_object"),
+    # Stage 14a (host toolset "bim"): structured BIM operations; nested spec validated by the operation itself
+    "bim_create_structure": ("bim_ops", "create_structure"),
+    "bim_create_wall": ("bim_ops", "create_wall"),
+    "bim_set_containment": ("bim_ops", "set_containment"),
 }
-REFERENCE_PARAMETERS = {"obj_name", "base_name", "tool_name"}
+REFERENCE_PARAMETERS = {"obj_name", "base_name", "tool_name", "parent", "container"}
+
+
+def _spec_references(arguments):
+    """(holder, key) pairs of Names inside a BIM wall spec that may be {'$ref': ...}: level and base.name."""
+    spec = arguments.get("spec")
+    if not isinstance(spec, dict):
+        return []
+    pairs = [(spec, "level")] if "level" in spec else []
+    if isinstance(spec.get("base"), dict) and "name" in spec["base"]:
+        pairs.append((spec["base"], "name"))
+    return [(holder, key) for holder, key in pairs if isinstance(holder[key], dict)]
 
 
 def _invalid(message):
@@ -63,6 +78,13 @@ def _validate(steps, atomic):
         except TypeError as error:
             _invalid(str(error))
         for name, value in arguments.items():
+            if isinstance(value, dict) and operation.startswith("bim_") and signature.parameters[name].annotation is dict:
+                for holder, key in _spec_references(arguments):
+                    reference = holder[key]
+                    source = seen.get(reference.get("$ref")) if set(reference) == {"$ref"} else None
+                    if source is None or source["doc_name"] != document or source["operation"] == "delete_object":
+                        _invalid("Result references require an earlier same-document step returning name")
+                continue
             if isinstance(value, dict):
                 if name not in REFERENCE_PARAMETERS or set(value) != {"$ref"} or not isinstance(value["$ref"], str):
                     _invalid("Only object-name arguments accept {'$ref': 'earlier_step_id'}")
@@ -130,8 +152,12 @@ def run_batch(steps, atomic=True, preview=False):
     def execute_steps():
         nonlocal current
         for current, (step, module, function, arguments) in enumerate(planned):
-            resolved = {name: outputs[value["$ref"]]["name"] if isinstance(value, dict) else value
+            resolved = {name: outputs[value["$ref"]]["name"] if isinstance(value, dict) and set(value) == {"$ref"} else value
                         for name, value in arguments.items()}
+            if isinstance(resolved.get("spec"), dict):  # BIM spec: resolve nested level/base references
+                resolved["spec"] = json.loads(json.dumps(resolved["spec"]))
+                for holder, key in _spec_references(resolved):
+                    holder[key] = outputs[holder[key]["$ref"]]["name"]
             doc = FreeCAD.listDocuments()[step["doc_name"]]
             if function == "delete_object":
                 obj = doc.getObject(resolved["obj_name"])

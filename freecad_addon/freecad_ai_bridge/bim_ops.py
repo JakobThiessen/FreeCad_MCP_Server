@@ -1,0 +1,394 @@
+"""Bounded native BIM/Arch operations (stage 14a): structure, walls and inspection.
+
+`Arch` is imported lazily inside the operations so FreeCAD without the Arch/BIM module keeps working.
+Coordinates are document-global mm; a Level only groups objects and carries its elevation (Placement z).
+"""
+
+import math
+
+import FreeCAD
+
+from freecad_ai_bridge.contracts import BridgeError
+from freecad_ai_bridge.document_ops import _document, _object, _reference
+
+
+MAX_COORDINATE = 1e9      # mm
+MAX_LENGTH = 1e8          # mm
+MIN_LENGTH = 1e-3         # mm; thinner or lower walls collapse in the kernel tolerance
+MAX_POINTS = 64
+MAX_LISTED = 256          # bounded inspect answers
+STRUCTURE_KINDS = ("project", "site", "building", "level")
+ALIGNMENTS = ("Left", "Center", "Right")
+_IFC_OF_KIND = {"building": "Building", "level": "Building Storey"}
+_PARENT_KINDS = {"project": (), "site": ("project",), "building": ("site", "project"), "level": ("building",)}
+
+
+def _arch():
+    try:
+        import Arch
+    except ImportError as error:
+        raise BridgeError("unsupported_feature", f"The Arch/BIM module is not available in this FreeCAD: {error}") from error
+    return Arch
+
+
+def _arch_runtime() -> dict:
+    """Availability of Arch and IfcOpenShell for get_capabilities; never raises."""
+    info = {"arch_available": False, "ifcopenshell_version": None}
+    try:
+        import Arch  # noqa: F401
+        info["arch_available"] = True
+        info["make_functions"] = sum(1 for name in dir(Arch) if name.startswith("make"))
+    except ImportError as error:
+        info["arch_error"] = str(error)
+    try:
+        import ifcopenshell
+        info["ifcopenshell_version"] = str(ifcopenshell.version)
+    except Exception:  # missing or broken optional module
+        pass
+    return info
+
+
+def _number(value, label):
+    if type(value) not in (int, float) or not math.isfinite(value):
+        raise BridgeError("invalid_arguments", f"{label} requires a finite number")
+    return float(value)
+
+
+def _length(value, label):
+    value = _number(value, label)
+    if not MIN_LENGTH <= value <= MAX_LENGTH:
+        raise BridgeError("invalid_arguments", f"{label} must be between {MIN_LENGTH:g} and {MAX_LENGTH:g} mm")
+    return value
+
+
+def _vector(value, label):
+    if not isinstance(value, list) or len(value) != 3:
+        raise BridgeError("invalid_arguments", f"{label} requires three components")
+    components = [_number(component, label) for component in value]
+    if any(abs(component) > MAX_COORDINATE for component in components):
+        raise BridgeError("invalid_arguments", f"{label} components must not exceed {MAX_COORDINATE:g} mm")
+    return FreeCAD.Vector(*components)
+
+
+def _name(value, label="name"):
+    if not isinstance(value, str) or not value.strip() or len(value) > 128:
+        raise BridgeError("invalid_arguments", f"{label} requires 1..128 characters")
+    return value
+
+
+def _kind(obj):
+    """Semantic kind of an Arch object, or None for non-BIM objects."""
+    if "IfcType" not in obj.PropertiesList:
+        return None
+    proxy = getattr(getattr(obj, "Proxy", None), "Type", None)
+    if proxy == "Project":
+        return "project"
+    if proxy == "Site":
+        return "site"
+    if proxy == "BuildingPart":
+        return {"Building": "building", "Building Storey": "level"}.get(obj.IfcType, "building_part")
+    if proxy == "Wall":
+        return "wall"
+    return str(proxy or obj.IfcType).lower().replace(" ", "_")
+
+
+def _mark(obj, kind):
+    obj.addProperty("App::PropertyString", "MCPBimKind", "MCP")
+    obj.MCPBimKind = kind
+    obj.setEditorMode("MCPBimKind", 1)
+
+
+def _container(doc_name, name, allowed, label):
+    """Resolve a container reference and check its semantic kind before any mutation."""
+    obj = _object(doc_name, _name(name, label))
+    kind = _kind(obj)
+    if kind not in allowed:
+        raise BridgeError("invalid_arguments", f"{label} '{name}' is a {kind or 'non-BIM object'}; expected "
+                          + " or ".join(allowed), [_reference(obj)])
+    return obj
+
+
+def _parents(obj):
+    return [candidate for candidate in obj.InList
+            if "Group" in candidate.PropertiesList and _kind(candidate) is not None and obj in candidate.Group]
+
+
+def _ancestor(obj, kind):
+    seen = set()
+    queue = [obj]
+    while queue:
+        current = queue.pop(0)
+        for parent in _parents(current):
+            if parent.Name in seen:
+                continue
+            seen.add(parent.Name)
+            if _kind(parent) == kind:
+                return parent
+            queue.append(parent)
+    return None
+
+
+def _mm(quantity):
+    return float(getattr(quantity, "Value", quantity))
+
+
+def _summary(obj):
+    parents = _parents(obj)
+    return {"reference": _reference(obj), "label": obj.Label, "kind": _kind(obj), "ifc_type": obj.IfcType,
+            "container": _reference(parents[0]) if parents else None}
+
+
+def _quantities(obj):
+    shape = getattr(obj, "Shape", None)
+    if shape is None or shape.isNull() or not shape.Solids:
+        return None
+    shape = shape.copy()
+    shape.Placement = obj.getGlobalPlacement()  # document-global box for placed objects
+    bounds = shape.optimalBoundingBox(False, False)
+    return {"volume_mm3": shape.Volume, "bbox_mm": {"min": [bounds.XMin, bounds.YMin, bounds.ZMin],
+                                                    "max": [bounds.XMax, bounds.YMax, bounds.ZMax]},
+            "solids": len(shape.Solids), "shape_valid": bool(shape.isValid())}
+
+
+def _inspect_object(obj):
+    result = _summary(obj)
+    kind = result["kind"]
+    result["name"] = obj.Name
+    if "Group" in obj.PropertiesList:
+        members = [_reference(member) for member in obj.Group]
+        result["members"] = members[:MAX_LISTED]
+        result["member_count"] = len(members)
+        result["truncated"] = len(members) > MAX_LISTED
+    if kind == "level":
+        result["elevation_mm"] = _mm(obj.Elevation)
+        result["height_mm"] = _mm(obj.Height)
+    level, building = _ancestor(obj, "level"), _ancestor(obj, "building")
+    result["level"] = _reference(level) if level else None
+    result["building"] = _reference(building) if building else None
+    if "Host" in obj.PropertiesList:
+        result["host"] = _reference(obj.Host) if getattr(obj, "Host", None) else None
+    if "Base" in obj.PropertiesList:
+        result["base"] = _reference(obj.Base) if obj.Base is not None else None
+    if "Material" in obj.PropertiesList:
+        material = obj.Material
+        result["material"] = {"name": material.Name, "label": material.Label} if material is not None else None
+    if kind == "wall":
+        result["width_mm"], result["height_mm"], result["length_mm"] = _mm(obj.Width), _mm(obj.Height), _mm(obj.Length)
+        result["align"] = obj.Align
+        result["side_area_mm2"] = _mm(obj.Area)
+    quantities = _quantities(obj) if "Group" not in obj.PropertiesList else None
+    if quantities:
+        result["quantities"] = quantities
+    result["warnings"] = []
+    return result
+
+
+def inspect(doc_name: str, obj_name: str = None, limit: int = 64) -> dict:
+    """Bounded read of the BIM hierarchy (obj_name omitted) or one Arch object; no recompute."""
+    document = _document(doc_name)
+    if type(limit) is not int or not 1 <= limit <= MAX_LISTED:
+        raise BridgeError("invalid_arguments", f"limit must be an integer within 1..{MAX_LISTED}")
+    if obj_name is not None:
+        obj = _object(doc_name, obj_name)
+        if _kind(obj) is None:
+            raise BridgeError("invalid_arguments", f"Object '{obj_name}' is not an Arch/BIM object",
+                              [_reference(obj)])
+        if "Touched" in obj.State:
+            raise BridgeError("geometry_not_ready", "Recompute the document before inspecting this BIM object",
+                              [_reference(obj)])
+        return _inspect_object(obj)
+    items = [obj for obj in document.Objects if _kind(obj) is not None]
+    listed = [_summary(obj) | {"name": obj.Name} for obj in items[:limit]]
+    for entry, obj in zip(listed, items):
+        if "Group" in obj.PropertiesList:
+            entry["member_count"] = len(obj.Group)
+    return {"reference": {"document": doc_name}, "count": len(items), "objects": listed,
+            "truncated": len(items) > limit, "warnings": []}
+
+
+def create_structure(doc_name: str, kind: str, name: str = "Structure", parent: str = None,
+                     elevation: float = None, height: float = None) -> dict:
+    document = _document(doc_name)
+    if kind not in STRUCTURE_KINDS:
+        raise BridgeError("invalid_arguments", f"kind must be one of {', '.join(STRUCTURE_KINDS)}")
+    _name(name)
+    if kind != "level" and (elevation is not None or height is not None):
+        raise BridgeError("invalid_arguments", "elevation and height apply to level only")
+    container = _container(doc_name, parent, _PARENT_KINDS[kind], "parent") if parent is not None else None
+    if parent is not None and not _PARENT_KINDS[kind]:
+        raise BridgeError("invalid_arguments", "A project has no parent")
+    if kind == "level":
+        elevation = 0.0 if elevation is None else _number(elevation, "elevation")
+        if abs(elevation) > MAX_COORDINATE:
+            raise BridgeError("invalid_arguments", f"elevation must not exceed {MAX_COORDINATE:g} mm")
+        height = 3000.0 if height is None else _length(height, "height")
+    Arch = _arch()
+    maker = {"project": Arch.makeProject, "site": Arch.makeSite, "building": Arch.makeBuilding,
+             "level": Arch.makeFloor}[kind]
+    obj = maker()
+    if obj is None or obj.Document is not document:
+        raise BridgeError("operation_failed", "Native Arch did not create an object in the requested document")
+    obj.Label = name
+    if kind in _IFC_OF_KIND and obj.IfcType != _IFC_OF_KIND[kind]:
+        obj.IfcType = _IFC_OF_KIND[kind]
+    if kind == "level":
+        obj.Placement = FreeCAD.Placement(FreeCAD.Vector(0, 0, elevation), FreeCAD.Rotation())
+        obj.Height = height
+    if container is not None:
+        container.addObject(obj)
+        if obj not in container.Group:
+            raise BridgeError("operation_failed", "Native Arch did not add the object to its parent",
+                              [_reference(container), _reference(obj)])
+    _mark(obj, f"structure_{kind}")
+    document.recompute()
+    if "Invalid" in obj.State:
+        raise BridgeError("invalid_geometry", "Native Arch recompute failed", [_reference(obj)])
+    return inspect(doc_name, obj.Name)
+
+
+def _wall_base(document, doc_name, spec):
+    """Validate the wall base and return (kind, points_or_object). Nothing is created here."""
+    base = spec.get("base")
+    if not isinstance(base, dict) or base.get("kind") not in {"points", "object"}:
+        raise BridgeError("invalid_arguments", "A wall requires base.kind 'points' or 'object'; walls without a base are not supported")
+    if base["kind"] == "points":
+        if set(base) - {"kind", "points"}:
+            raise BridgeError("invalid_arguments", "Unsupported base fields")
+        points = base.get("points")
+        if not isinstance(points, list) or not 2 <= len(points) <= MAX_POINTS:
+            raise BridgeError("invalid_arguments", f"base.points requires 2..{MAX_POINTS} document-global XYZ points in mm")
+        vectors = [_vector(point, "base.points") for point in points]
+        if any((right - left).Length < MIN_LENGTH for left, right in zip(vectors, vectors[1:])):
+            raise BridgeError("invalid_arguments", "Consecutive base points must be distinct (zero-length base segment)")
+        return "points", vectors
+    if set(base) - {"kind", "name"}:
+        raise BridgeError("invalid_arguments", "Unsupported base fields")
+    obj = _object(doc_name, base.get("name"))
+    shape = getattr(obj, "Shape", None)
+    if shape is None or shape.isNull():
+        raise BridgeError("invalid_arguments", "Wall base requires an object with a nonempty shape", [_reference(obj)])
+    if shape.Faces and not shape.Solids:
+        raise BridgeError("unsupported_feature", "Wall base must be an edge path or a solid, not a face or shell",
+                          [_reference(obj)])
+    if not shape.Solids and (not shape.Edges or shape.Length < MIN_LENGTH):
+        raise BridgeError("invalid_arguments", "Wall base has no usable edges", [_reference(obj)])
+    if "Touched" in obj.State or "Invalid" in obj.State:
+        raise BridgeError("geometry_not_ready", "Recompute a valid base object before creating a wall", [_reference(obj)])
+    return "object", obj
+
+
+def create_wall(doc_name: str, spec: dict, name: str = "Wall") -> dict:
+    document = _document(doc_name)
+    if not isinstance(spec, dict):
+        raise BridgeError("invalid_arguments", "spec must be an object")
+    unknown = set(spec) - {"base", "width", "height", "align", "level"}
+    if unknown:
+        raise BridgeError("invalid_arguments", f"Unsupported wall fields: {sorted(unknown)}")
+    _name(name)
+    base_kind, base = _wall_base(document, doc_name, spec)
+    solid_base = base_kind == "object" and bool(base.Shape.Solids)
+    if solid_base:
+        if any(spec.get(key) is not None for key in ("width", "height", "align")):
+            raise BridgeError("invalid_arguments", "width, height and align do not apply to a solid base", [_reference(base)])
+        width = height = None
+        align = None
+    else:
+        width, height = _length(spec.get("width"), "width"), _length(spec.get("height"), "height")
+        align = spec.get("align") or "Center"
+        if align not in ALIGNMENTS:
+            raise BridgeError("invalid_arguments", f"align must be one of {', '.join(ALIGNMENTS)}")
+    level = _container(doc_name, spec["level"], ("level",), "level") if spec.get("level") is not None else None
+    Arch = _arch()
+    helper = None
+    if base_kind == "points":
+        import Draft
+        helper = Draft.make_line(*base) if len(base) == 2 else Draft.make_wire(base, closed=False, face=False)
+        helper.Label = f"{name}Base"
+        _mark(helper, "wall_base")
+        base_object = helper
+    else:
+        base_object = base
+    wall = Arch.makeWall(base_object) if solid_base else Arch.makeWall(base_object, width=width, height=height, align=align)
+    if wall is None or wall.Document is not document:
+        raise BridgeError("operation_failed", "Native Arch did not create a wall in the requested document")
+    wall.Label = name
+    if level is not None:
+        level.addObject(wall)
+        if helper is not None:
+            level.addObject(helper)
+        if wall not in level.Group:
+            raise BridgeError("operation_failed", "Native Arch did not add the wall to the level",
+                              [_reference(level), _reference(wall)])
+    _mark(wall, "wall")
+    document.recompute()
+    if "Invalid" in wall.State or wall.Shape.isNull() or not wall.Shape.isValid() or not wall.Shape.Solids \
+            or wall.Shape.Volume <= 0:
+        raise BridgeError("invalid_geometry", "Native Arch produced an invalid or empty wall", [_reference(wall)])
+    result = inspect(doc_name, wall.Name)
+    if helper is not None:
+        result["base_created"] = _reference(helper)
+    return result
+
+
+def _remove_from(parent, obj):
+    if hasattr(parent, "removeObject"):
+        parent.removeObject(obj)
+    if obj in parent.Group:  # container without a working removeObject: edit the group list directly
+        parent.Group = [member for member in parent.Group if member is not obj]
+
+
+def set_containment(doc_name: str, obj_name: str, container: str = None) -> dict:
+    """Move a BIM object into a container (level/building/site/project by kind) or release it (container omitted)."""
+    _document(doc_name)
+    obj = _object(doc_name, _name(obj_name, "obj_name"))
+    kind = _kind(obj)
+    if kind is None:
+        raise BridgeError("invalid_arguments", f"Object '{obj_name}' is not an Arch/BIM object", [_reference(obj)])
+    target = None
+    if container is not None:
+        allowed = _PARENT_KINDS.get(kind) or (("building", "level") if kind == "building_part" else
+                                              () if kind in _PARENT_KINDS else ("level", "building"))
+        if not allowed:
+            raise BridgeError("invalid_arguments", f"A {kind} cannot be placed in a container", [_reference(obj)])
+        target = _container(doc_name, container, allowed, "container")
+        if target is obj or _is_inside(target, obj):
+            raise BridgeError("invalid_arguments", "A container cannot be placed inside itself or its own contents",
+                              [_reference(obj), _reference(target)])
+    members = [obj]
+    base = getattr(obj, "Base", None) if "Base" in obj.PropertiesList else None
+    if base is not None and "MCPBimKind" in base.PropertiesList and base.MCPBimKind == "wall_base":
+        members.append(base)  # the generated wall base travels with its wall
+    warnings = []
+    current = _parents(obj)
+    if target is None and not current:
+        warnings.append("Object was not contained in any BIM container")
+    elif target is not None and current == [target]:
+        warnings.append("Object is already contained in the requested container")
+    else:
+        for member in members:
+            for parent in _parents(member):
+                if parent is not target:
+                    _remove_from(parent, member)
+            if target is not None and member not in target.Group:
+                target.addObject(member)
+                if member not in target.Group:
+                    raise BridgeError("operation_failed", "Native Arch did not add the object to the container",
+                                      [_reference(target), _reference(member)])
+    obj.Document.recompute()
+    result = inspect(doc_name, obj.Name)
+    result["warnings"] = warnings
+    return result
+
+
+def _is_inside(candidate, root):
+    """True if candidate sits somewhere below root in the BIM group hierarchy."""
+    seen, queue = set(), [candidate]
+    while queue:
+        current = queue.pop()
+        for parent in _parents(current):
+            if parent is root:
+                return True
+            if parent.Name not in seen:
+                seen.add(parent.Name)
+                queue.append(parent)
+    return False

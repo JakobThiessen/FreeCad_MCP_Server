@@ -39,6 +39,7 @@ ALLOWED_MODULES = [
     "freecad_ai_bridge.assembly_ops",
     "freecad_ai_bridge.techdraw_ops",
     "freecad_ai_bridge.draft_ops",
+    "freecad_ai_bridge.bim_ops",
     "freecad_ai_bridge.mesh_ops",
     "freecad_ai_bridge.exchange_ops",
     "freecad_ai_bridge.view_ops",

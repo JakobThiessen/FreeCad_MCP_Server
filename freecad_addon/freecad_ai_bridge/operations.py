@@ -35,6 +35,20 @@ def _bridge_install_identity() -> dict:
     return {"package_path": str(root), "file_count": len(files), "sha256": digest.hexdigest()}
 
 
+def _bim_capabilities() -> dict:
+    """Stage 14a (opt-in host toolset 'bim'): Arch/IfcOpenShell availability; Arch is imported lazily and never required."""
+    from freecad_ai_bridge.bim_ops import _arch_runtime
+
+    return {"stage": "14a", "host_toolset": "bim (opt-in: FREECAD_MCP_TOOLSETS=all,bim)",
+            "tested_versions": ["1.1.4"], **_arch_runtime(),
+            "operations": ["bim_create_structure", "bim_create_wall", "bim_inspect"],
+            "structure": ["project", "site", "building", "level"],
+            "wall_bases": ["points", "object_edge_path", "object_solid"], "wall_alignments": ["Left", "Center", "Right"],
+            "coordinates": "document_global mm; a level groups objects and carries its elevation, it does not move members",
+            "limits": ["IFC schema IFC4 only (planned 14d)", "IFC import via the legacy importer is broken on 1.1.4",
+                       "no structural, code-compliance or quantity-takeoff guarantee"]}
+
+
 def get_capabilities() -> dict:
     """Report loaded bridge contracts and runtime availability without recompute."""
     from freecad_ai_bridge.batch import BATCH_OPERATIONS
@@ -217,6 +231,7 @@ def get_capabilities() -> dict:
                                "limits": ["source provenance is object Names, not persistent UUID identity",
                                           "ordered geometry-rank provenance conservatively rejects projected topology changes; no automatic remapping",
                                           "no universal overlap validation or manufacturing assurance"]},
+            "bim": _bim_capabilities(),
             "normal_mode": {"raw_python_disabled": not raw_python_enabled(),
                             "developer_opt_in": "FREECAD_MCP_ALLOW_RAW_PYTHON=1",
                             "sandbox": False},
