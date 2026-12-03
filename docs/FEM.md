@@ -103,6 +103,7 @@ Werkzeugnamen sind Vorschlaege. Art: R lesen, W Dokument aendern, J Job/externer
 `test_stage15b_fem_analysis_setup_native` (Analyse, Material, Constraints, Fehlerfaelle mit Rollback, Undo/Redo, Loeschen,
 Speichern/Reopen, Fremddokument-Isolation); MCP-Gate `tests/stage15b_fem_setup.py` auf eigener GUI Exit 0 (194 / 199 / 222
 Tools, `raw_python=false`, Gating, Fehlercodes, Undo/Redo, Loeschen, Reopen); `mcp_smoke --contracts-only` Exit 0 (194).
+Stage-12-Gesamtlauf auf dem 15b-Stand: **nicht bestanden** (A1-Redo-Flake in Durchlauf 2, Gate 33; A1 allein ok; siehe memory.md).
 15a abgenommen (2026-12-03): Laufzeitprobe (`_probe_runtime`), natives Gate `tests/fem_native_feasibility.py` und
 MCP-Live-Gate `tests/stage15a_fem_runtime.py` (eigene isolierte GUI, Default 194 Tools, `fem_runtime` usable,
 ccx 2.22, gmsh 4.15.0) bestanden. Nicht separat auf diesem Stand gelaufen: `--stage12-only` (50/50 auf dem BIM-Stand,
