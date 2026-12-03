@@ -9,6 +9,13 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-03 - Stufe 14b-2: Dach, Treppe, Achsen (opt-in Toolset `bim`)
+
+- **Neu** (nur mit `FREECAD_MCP_TOOLSETS=all,bim`; 204 Tools, Default 194): `bim_create_roof` (B14: geschlossener Wire, Neigung/Run/Dicke; offene/mehrfache Profile -> `invalid_arguments`, Rise = run*tan(angle) gemeldet), `bim_create_stairs` (B15: gerader Lauf, Steighoehe/Auftritt/Blondel gemeldet, Vergleich mit Level-Hoehe), `bim_create_axes` (B03: absolute Positionen -> inkrementelle Arch-`Distances`, globale Endpunkte der Linien, Richtung x/y); alle auch als Batchschritte (`base` als `$ref`; Batch akzeptiert jetzt int-Parameter). `options.bim.stage` = "14b-2".
+- **Befunde (gemessen, FreeCAD 1.1.4):** Dach-bbox-Hoehe = Rise + Dicke/cos(angle); Treppe: Auftritt = length/(steps-1), Steighoehe = height/steps, Lauf erstreckt sich nach -Y, Oberkante bei height-riser; Achs-`Distances` sind inkrementell (erste = Offset), Achsen tragen kein `IfcType` (Kind `axis`).
+- **Tests:** Host 83/83 (neuer Forward-/Validierungstest); nativ `test_stage14*` 4/4; MCP-Gate `tests/stage14a_bim.py` Exit 0 (194 Default / 204 mit `all,bim`). Vollstaendige native Suite und Stage-12-Gates auf diesem Stand nicht neu gelaufen (siehe 14b-1 zu den Stage-12-Timeouts).
+- **Offen:** Achssystem/Raster (`makeAxisSystem`/`makeGrid`), Dach mit Einzelkanten-Neigungen, Treppen mit Podesten/Wendel.
+
 ## 2026-12-03 - Stufe 14b-1: Struktur-Elemente, Fenster/Tueren, Hosting (opt-in Toolset `bim`)
 
 - **Neu** (nur mit `FREECAD_MCP_TOOLSETS=all,bim`, Default bleibt 194 Tools): `bim_create_structure_element` (B13: column/beam/slab), `bim_create_opening` (B12: Fenster-/Tuer-Presets in geraden Wandsegmenten, Voidvolumen geprueft), `bim_set_hosting` (B23); alle auch als Batchschritte (`host`/`level` als `$ref`). `options.bim.stage` = "14b-1".

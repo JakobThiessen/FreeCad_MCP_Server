@@ -726,7 +726,7 @@ class ToolsetTests(unittest.TestCase):
         code = ("import asyncio; from freecad_mcp import server; "
                 "print(sorted(t.name for t in asyncio.run(server.mcp.list_tools()) if t.name.startswith('bim_')), "
                 "len(asyncio.run(server.mcp.list_tools())))")
-        for toolsets, expected in (("all,bim", "['bim_create_opening', 'bim_create_structure', 'bim_create_structure_element', 'bim_create_wall', 'bim_inspect', 'bim_set_containment', 'bim_set_hosting'] 201"),
+        for toolsets, expected in (("all,bim", "['bim_create_axes', 'bim_create_opening', 'bim_create_roof', 'bim_create_stairs', 'bim_create_structure', 'bim_create_structure_element', 'bim_create_wall', 'bim_inspect', 'bim_set_containment', 'bim_set_hosting'] 204"),
                                    ("bim", "'bim_set_hosting']"),
                                    ("all", "[] 194")):
             with self.subTest(toolsets=toolsets):
@@ -738,7 +738,7 @@ class ToolsetTests(unittest.TestCase):
     def test_bim_batch_operations_only_with_opt_in(self):
         code = ("from freecad_mcp import server; import typing; "
                 "print(sorted(o for o in typing.get_args(server.BatchStep.model_fields['operation'].annotation) if o.startswith('bim_')))")
-        for toolsets, expected in (("all,bim", "['bim_create_opening', 'bim_create_structure', 'bim_create_structure_element', 'bim_create_wall', 'bim_set_containment', 'bim_set_hosting']"), ("all", "[]")):
+        for toolsets, expected in (("all,bim", "['bim_create_axes', 'bim_create_opening', 'bim_create_roof', 'bim_create_stairs', 'bim_create_structure', 'bim_create_structure_element', 'bim_create_wall', 'bim_set_containment', 'bim_set_hosting']"), ("all", "[]")):
             with self.subTest(toolsets=toolsets):
                 done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
                                       env={**os.environ, "FREECAD_MCP_TOOLSETS": toolsets, "PYTHONPATH": str(ROOT / "src")})
@@ -766,6 +766,24 @@ class ToolsetTests(unittest.TestCase):
                     {"width": 1, "height": 1}):
             with self.subTest(bad=bad), self.assertRaises(Exception):
                 server.BimWallSpec.model_validate(bad)
+
+    def test_bim_14b2_tools_forward_and_validate(self):
+        with patch.object(server._conn, "call_function", return_value={"reference": {"document": "D", "object": "X"}}) as call:
+            server.bim_create_roof("D", "Rect", 30.0, 2000.0, 200.0)
+            self.assertEqual(call.call_args.args[:2], ("freecad_ai_bridge.bim_ops", "create_roof"))
+            server.bim_create_stairs("D", 4000.0, 1000.0, 3000.0, 17)
+            self.assertEqual(call.call_args.kwargs["steps"], 17)
+            server.bim_create_axes("D", [0.0, 3000.0, 6000.0], 5000.0, "y")
+            self.assertEqual(call.call_args.kwargs["positions"], [0.0, 3000.0, 6000.0])
+        for tool, bad in (("bim_create_roof", ("D", "Rect", 90.0, 1.0, 1.0)), ("bim_create_roof", ("D", "Rect", 0.0, 1.0, 1.0)),
+                          ("bim_create_stairs", ("D", 1.0, 1.0, 1.0, 1)), ("bim_create_stairs", ("D", 1.0, 1.0, 1.0, 2.5)),
+                          ("bim_create_axes", ("D", [], 1.0)), ("bim_create_axes", ("D", [0.0], 1.0, "z"))):
+            with self.subTest(tool=tool, bad=bad):
+                with self.assertRaises(Exception):
+                    asyncio.run(server.mcp.call_tool(tool, dict(zip(
+                        {"bim_create_roof": ("doc_name", "base", "angle", "run", "thickness"),
+                         "bim_create_stairs": ("doc_name", "length", "width", "height", "steps"),
+                         "bim_create_axes": ("doc_name", "positions", "length", "direction")}[tool], bad))))
 
     def test_tool_exception_text_stays_visible_to_clients(self):
         from mcp.server.mcpserver.exceptions import ToolError

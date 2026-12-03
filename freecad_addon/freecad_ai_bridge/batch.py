@@ -31,8 +31,11 @@ BATCH_OPERATIONS = {
     "bim_create_structure_element": ("bim_ops", "create_structure_element"),
     "bim_create_opening": ("bim_ops", "create_opening"),
     "bim_set_hosting": ("bim_ops", "set_hosting"),
+    "bim_create_roof": ("bim_ops", "create_roof"),
+    "bim_create_stairs": ("bim_ops", "create_stairs"),
+    "bim_create_axes": ("bim_ops", "create_axes"),
 }
-REFERENCE_PARAMETERS = {"obj_name", "base_name", "tool_name", "parent", "container", "host", "level"}
+REFERENCE_PARAMETERS = {"obj_name", "base_name", "tool_name", "parent", "container", "host", "level", "base"}
 
 
 def _spec_references(arguments):
@@ -97,6 +100,7 @@ def _validate(steps, atomic):
                 continue
             expected = signature.parameters[name].annotation
             valid = ((expected is float and type(value) in {int, float} and math.isfinite(value))
+                     or (expected is int and type(value) is int)
                      or (expected is str and isinstance(value, str) and bool(value.strip()))
                      or (expected is list and isinstance(value, list)))
             if not valid:

@@ -5,6 +5,11 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 
 ## Aktuelle Uebergabe
 
+### Stufe 14b-2 (B14 Dach, B15 Treppe, B03 Achsen): umgesetzt und geprueft 2026-12-03 (nicht gepusht)
+- Neu in `bim_ops.py`: `create_roof`, `create_stairs`, `create_axes` (+ `_kind` "axis"), Tools `bim_create_roof/_stairs/_axes`, Batchschritte, `options.bim.stage` "14b-2". 204 Tools mit `all,bim`.
+- Verifiziert (FreeCAD 1.1.4, eigene GUIs): Host 83/83, nativ `test_stage14*` 4/4, MCP-Gate `stage14a_bim.py` Exit 0. Messwerte: Dach 6000x4000, 30 Grad, run 2000 -> Rise 1154.7, Hoehe = Rise + 200/cos30; Treppe 4000x1000x3000/17 -> Steighoehe 176.47, Auftritt 250; Achsen 0/3000/6000/9000.
+- Nicht neu gelaufen: volle native Suite und Stage-12-Gates auf diesem Stand. Offen: Achssystem/Raster, Dach je Kante, Podest-/Wendeltreppen; 14c nur auf Auftrag.
+
 ### Stufe 14b-1 (B13 Struktur-Elemente, B12 Fenster/Tueren, B23 Hosting): umgesetzt und geprueft 2026-12-03 (nicht gepusht)
 - Stand: im Worktree (`bim_ops.py`, `batch.py`, `operations.py`, `server.py`, Tests); `options.bim.stage` = "14b-1".
 - Neue Tools: `bim_create_structure_element` (column/beam/slab), `bim_create_opening` (native Fenster-/Tuer-Presets in geraden Wandsegmenten), `bim_set_hosting`; auch als Batchschritte (`host`/`level` als `$ref`). 201 Tools mit `all,bim`, 194 Default.

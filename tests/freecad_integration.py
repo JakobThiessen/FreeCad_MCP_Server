@@ -551,7 +551,7 @@ class FreeCADIntegrationTests(unittest.TestCase):
             self.assertAlmostEqual(second["quantities"]["volume_mm3"], 2000 * 200 * 2800, delta=1)
         caps = executor._execute_function("freecad_ai_bridge.operations", "get_capabilities", "{}")["options"]["bim"]
         self.assertTrue(caps["arch_available"])
-        self.assertEqual(caps["stage"], "14b-1")
+        self.assertEqual(caps["stage"], "14b-2")
 
     def test_stage14a_bim_containment_and_batch_native(self):
         """Stage 14a: B02 set_containment (move/release/undo/errors) and BIM batch steps with atomic rollback."""
@@ -782,6 +782,106 @@ class FreeCADIntegrationTests(unittest.TestCase):
             self.assertAlmostEqual(later["void_volume_mm3"], 3.78e8, delta=1)
         caps = executor._execute_function("freecad_ai_bridge.operations", "get_capabilities", "{}")["options"]["bim"]
         self.assertIn("bim_create_opening", caps["operations"])
+
+    def test_stage14b2_bim_roof_stairs_axes_native(self):
+        """Stage 14b-2: B14 roof, B15 stairs, B03 axes incl. error cases, batch, rollback and reopen."""
+        import Draft
+        from freecad_ai_bridge.batch import run_batch
+        from freecad_ai_bridge.gui_executor import GuiExecutor
+        executor = GuiExecutor()
+
+        def call(function, doc=None, module="bim_ops", **arguments):
+            return executor._execute_function(f"freecad_ai_bridge.{module}", function,
+                json.dumps(dict(doc_name=doc or self.doc.Name, **arguments)))
+
+        def failure(code, function, **arguments):
+            before = {obj.Name for obj in self.doc.Objects}
+            with self.assertRaises(ValueError) as caught:
+                call(function, **arguments)
+            self.assertEqual(caught.exception.code, code, str(caught.exception))
+            self.assertEqual(before, {obj.Name for obj in self.doc.Objects})
+            self.assertFalse(self.doc.HasPendingTransaction)
+
+        rect = Draft.make_rectangle(6000, 4000, face=False)
+        line = Draft.make_line(FreeCAD.Vector(0, 0, 0), FreeCAD.Vector(1000, 0, 0))
+        self.doc.recompute()
+        # B14 roof: rise = run*tan(angle) = 1154.7, bbox height = rise + thickness/cos(angle)
+        roof = call("create_roof", base=rect.Name, angle=30, run=2000, thickness=200)
+        self.assertAlmostEqual(roof["rise_expected_mm"], 2000 * math.tan(math.radians(30)), places=6)
+        self.assertAlmostEqual(roof["rise_native_mm"], roof["rise_expected_mm"], places=3)
+        self.assertAlmostEqual(roof["roof_height_mm"], roof["rise_expected_mm"] + 200 / math.cos(math.radians(30)), delta=0.01)
+        self.assertEqual(roof["kind"], "roof")
+        self.assertGreater(roof["quantities"]["volume_mm3"], 0)
+        failure("invalid_arguments", "create_roof", base=line.Name, angle=30, run=1000, thickness=100)
+        failure("invalid_arguments", "create_roof", base=rect.Name, angle=90, run=1000, thickness=100)
+        failure("invalid_arguments", "create_roof", base=rect.Name, angle=0, run=1000, thickness=100)
+        failure("invalid_arguments", "create_roof", base=rect.Name, angle=30, run=0, thickness=100)
+        # B15 stairs: riser = 3000/17, tread = 4000/16
+        building = call("create_structure", kind="building", name="B")
+        level = call("create_structure", kind="level", name="L", parent=building["name"], height=3000)
+        stairs = call("create_stairs", length=4000, width=1000, height=3000, steps=17, level=level["name"])
+        self.assertAlmostEqual(stairs["riser_height_mm"], 3000 / 17, places=6)
+        self.assertAlmostEqual(stairs["tread_depth_mm"], 250, places=6)
+        self.assertTrue(stairs["matches_level_height"])
+        bbox = stairs["quantities"]["bbox_mm"]
+        self.assertAlmostEqual(bbox["max"][0] - bbox["min"][0], 4000, delta=1)
+        self.assertAlmostEqual(bbox["max"][1] - bbox["min"][1], 1000, delta=1)
+        mismatch = call("create_stairs", length=4000, width=1000, height=2500, steps=14, level=level["name"], name="S2")
+        self.assertFalse(mismatch["matches_level_height"])
+        self.assertTrue(any("level height" in text for text in mismatch["warnings"]))
+        steep = call("create_stairs", length=1000, width=1000, height=3000, steps=17, name="S3")
+        self.assertTrue(any("Blondel" in text for text in steep["warnings"]))
+        failure("invalid_arguments", "create_stairs", length=4000, width=1000, height=3000, steps=1)
+        failure("invalid_arguments", "create_stairs", length=4000, width=1000, height=3000, steps=2.5)
+        # B03 axes: absolute -> incremental, global end points
+        axes = call("create_axes", positions=[0, 3000, 6000, 9000], length=5000)
+        self.assertEqual([item["position_mm"] for item in axes["lines"]], [0, 3000, 6000, 9000])
+        self.assertEqual(axes["lines"][2]["start_mm"][0], 6000)
+        self.assertAlmostEqual(axes["lines"][2]["end_mm"][1] - axes["lines"][2]["start_mm"][1], 5000)
+        uneven = call("create_axes", positions=[500, 1500, 5000], length=2000, direction="y", name="Y")
+        for item, wanted in zip(uneven["lines"], (500, 1500, 5000)):
+            self.assertAlmostEqual(item["start_mm"][1], wanted, delta=1e-6)
+            self.assertAlmostEqual(item["start_mm"][0], 0, delta=1e-6)
+        self.assertEqual(call("inspect", obj_name=axes["name"])["kind"], "axis")
+        failure("invalid_arguments", "create_axes", positions=[0, 0], length=1000)
+        failure("invalid_arguments", "create_axes", positions=[3, 1], length=1000)
+        failure("invalid_arguments", "create_axes", positions=[], length=1000)
+        failure("invalid_arguments", "create_axes", positions=[0], length=1000, direction="z")
+        # a wall aligned to an axis line
+        wall = call("create_wall", spec={"base": {"kind": "points", "points": [axes["lines"][1]["start_mm"], axes["lines"][1]["end_mm"]]},
+                                        "width": 200, "height": 2800})
+        self.assertAlmostEqual(wall["quantities"]["bbox_mm"]["min"][0], 3000 - 100, delta=1)
+        # batch: atomic success and atomic rollback
+        before = {obj.Name for obj in self.doc.Objects}
+        done = run_batch([
+            {"id": "r", "operation": "bim_create_roof", "doc_name": self.doc.Name,
+             "arguments": {"base": rect.Name, "angle": 20.0, "run": 1500.0, "thickness": 150.0, "name": "BR"}},
+            {"id": "s", "operation": "bim_create_stairs", "doc_name": self.doc.Name,
+             "arguments": {"length": 3000.0, "width": 900.0, "height": 2800.0, "steps": 16, "name": "BS"}},
+            {"id": "a", "operation": "bim_create_axes", "doc_name": self.doc.Name,
+             "arguments": {"positions": [0.0, 4000.0], "length": 3000.0, "name": "BA"}}], atomic=True)
+        self.assertEqual(done["status"], "succeeded", done)
+        after = {obj.Name for obj in self.doc.Objects}
+        self.assertTrue(after > before)
+        rolled = run_batch([
+            {"id": "s", "operation": "bim_create_stairs", "doc_name": self.doc.Name,
+             "arguments": {"length": 3000.0, "width": 900.0, "height": 2800.0, "steps": 16, "name": "BS2"}},
+            {"id": "a", "operation": "bim_create_axes", "doc_name": self.doc.Name,
+             "arguments": {"positions": [5.0, 1.0], "length": 3000.0}}], atomic=True)
+        self.assertEqual(rolled["status"], "rolled_back", rolled)
+        self.assertEqual(after, {obj.Name for obj in self.doc.Objects})
+        with tempfile.TemporaryDirectory() as directory:
+            path = str(Path(directory) / "bim14b2.FCStd")
+            self.doc.saveAs(path)
+            FreeCAD.closeDocument(self.doc.Name)
+            self.doc = FreeCAD.openDocument(path)
+            again = call("inspect", doc=self.doc.Name, obj_name=roof["name"])
+            self.assertAlmostEqual(again["quantities"]["volume_mm3"], roof["quantities"]["volume_mm3"], delta=1)
+            self.assertAlmostEqual(call("inspect", doc=self.doc.Name, obj_name=stairs["name"])["quantities"]["volume_mm3"],
+                                   stairs["quantities"]["volume_mm3"], delta=1)
+        caps = executor._execute_function("freecad_ai_bridge.operations", "get_capabilities", "{}")["options"]["bim"]
+        self.assertEqual(caps["stage"], "14b-2")
+        self.assertIn("bim_create_axes", caps["operations"])
 
     def test_stage11a_draft_native(self):
         from freecad_ai_bridge.gui_executor import GuiExecutor

@@ -1,7 +1,7 @@
 """Stage 14a MCP gate: BIM structure, wall and inspect over the real MCP stdio transport.
 
 Starts its own isolated FreeCAD GUI (private config, working-tree addon via -M, raw Python disabled) and
-two MCP host processes: default toolsets (no bim tools, 194 tools) and FREECAD_MCP_TOOLSETS=all,bim (201).
+two MCP host processes: default toolsets (no bim tools, 194 tools) and FREECAD_MCP_TOOLSETS=all,bim (204).
 The user's FreeCAD session is never touched; only the GUI started here is terminated, by its own PID.
 
 Usage (host venv):  .venv\\Scripts\\python.exe -B tests\\stage14a_bim.py [--port 9987]
@@ -10,6 +10,7 @@ Usage (host venv):  .venv\\Scripts\\python.exe -B tests\\stage14a_bim.py [--port
 import asyncio
 import json
 import os
+import math
 import sys
 import tempfile
 from pathlib import Path
@@ -23,7 +24,7 @@ import stage12c_operations as ops  # noqa: E402  (shared isolated-GUI and MCP cl
 
 PORT = int(sys.argv[sys.argv.index("--port") + 1]) if "--port" in sys.argv else 9987
 BIM_TOOLS = {"bim_create_structure", "bim_create_wall", "bim_inspect", "bim_set_containment", "bim_create_structure_element",
-             "bim_create_opening", "bim_set_hosting"}
+             "bim_create_opening", "bim_set_hosting", "bim_create_roof", "bim_create_stairs", "bim_create_axes"}
 TOL = 1.0  # mm^3
 
 
@@ -51,12 +52,12 @@ async def gate(base):
             assert not BIM_TOOLS & set(await tool_names(host))
         async with ops.mcp_session(ROOT / "src", FREECAD_MCP_TOOLSETS="all,bim") as mcp:
             names = await tool_names(mcp)
-            assert len(names) == 201 and BIM_TOOLS <= set(names), len(names)
+            assert len(names) == 204 and BIM_TOOLS <= set(names), len(names)
             results["bim_tools"] = len(names)
             await mcp.ok("connect", port=PORT)
             capabilities, _ = await mcp.data("get_capabilities")
             bim = capabilities["options"]["bim"]
-            assert bim["arch_available"] is True and bim["stage"] == "14b-1", bim
+            assert bim["arch_available"] is True and bim["stage"] == "14b-2", bim
             assert capabilities["host_toolsets"]["enabled"].count("bim") == 1
             assert capabilities["features"]["raw_python_enabled"] is False
             results["arch"] = {key: bim[key] for key in ("arch_available", "ifcopenshell_version", "make_functions")}
@@ -190,6 +191,34 @@ async def check_ba1(mcp, results, base):
         assert (await mcp.data("bim_inspect", doc_name=doc, obj_name=window["name"]))[0]["hosts"] == []
         await mcp.ok("redo", doc_name=doc)
         assert (await mcp.data("bim_inspect", doc_name=doc, obj_name=window["name"]))[0]["hosts"][0]["object"] == target
+        # 14b-2: roof (B14), stairs (B15), axes (B03) with BA1-style values
+        rect, _ = await mcp.data("draft_create_element", doc_name=doc, spec={"kind": "rectangle", "length": 6000, "width": 4000}, name="RoofProfile")
+        open_line, _ = await mcp.data("draft_create_element", doc_name=doc, spec={"kind": "line", "points": [[0, 0, 0], [1000, 0, 0]]}, name="OpenProfile")
+        roof, _ = await mcp.data("bim_create_roof", doc_name=doc, base=rect["name"], angle=30, run=2000, thickness=200, name="Roof")
+        close(roof["rise_expected_mm"], 2000 * math.tan(math.radians(30)), 1e-6)
+        close(roof["roof_height_mm"], roof["rise_expected_mm"] + 200 / math.cos(math.radians(30)), 0.01)
+        assert roof["kind"] == "roof" and roof["quantities"]["volume_mm3"] > 0
+        assert (await mcp.failure("bim_create_roof", doc_name=doc, base=open_line["name"], angle=30, run=1000, thickness=100))["code"] == "invalid_arguments"
+        stairs, _ = await mcp.data("bim_create_stairs", doc_name=doc, length=4000, width=1000, height=3000, steps=17,
+                                   position=[0, 6000, 0], name="Stairs", level=level0["name"])
+        close(stairs["riser_height_mm"], 3000 / 17, 1e-6)
+        close(stairs["tread_depth_mm"], 250, 1e-6)
+        assert stairs["matches_level_height"] is True and stairs["level"]["object"] == level0["name"]
+        wrong, _ = await mcp.data("bim_create_stairs", doc_name=doc, length=4000, width=1000, height=2500, steps=14, name="Stairs2", level=level0["name"])
+        assert wrong["matches_level_height"] is False and any("level height" in text for text in wrong["warnings"])
+        axes, _ = await mcp.data("bim_create_axes", doc_name=doc, positions=[0, 3000, 6000, 9000], length=5000, name="Axes")
+        assert [line["position_mm"] for line in axes["lines"]] == [0, 3000, 6000, 9000] and axes["kind"] == "axis"
+        assert (await mcp.failure("bim_create_axes", doc_name=doc, positions=[3000, 0], length=5000))["code"] == "invalid_arguments"
+        axis_wall, _ = await mcp.data("bim_create_wall", doc_name=doc, name="AxisWall", spec={
+            "base": {"kind": "points", "points": [axes["lines"][1]["start_mm"], axes["lines"][1]["end_mm"]]}, "width": 200, "height": 2800})
+        close(axis_wall["quantities"]["bbox_mm"]["min"][0], 2900, 1e-6)
+        batch, _ = await mcp.data("execute_batch", steps=[
+            {"id": "ax", "operation": "bim_create_axes", "doc_name": doc, "arguments": {"positions": [0.0, 2000.0], "length": 3000.0, "name": "BatchAxes"}},
+            {"id": "st", "operation": "bim_create_stairs", "doc_name": doc,
+             "arguments": {"length": 3000.0, "width": 900.0, "height": 2800.0, "steps": 16, "name": "BatchStairs"}}])
+        assert batch["status"] == "succeeded", batch
+        listing = (await mcp.data("bim_inspect", doc_name=doc))[0]
+        assert {"roof", "stairs", "axis"} <= {item["kind"] for item in listing["objects"]}, listing
         # B02: move to another level (generated base travels along), undo/redo, release, errors
         moved, _ = await mcp.data("bim_set_containment", doc_name=doc, obj_name=walls[1]["name"], container=level1["name"])
         assert moved["level"]["object"] == level1["name"] and moved["warnings"] == []

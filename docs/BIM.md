@@ -69,7 +69,7 @@ Werkzeugnamen sind Vorschlaege; Gruppierung folgt `draft_create_element` (eine F
 |---|---|---|---|---|---|---|---|
 | B01 | Projekt, Site, Building, Level anlegen, Hierarchie | makeProject/makeSite/makeBuilding/makeFloor/makeBuildingPart | `bim_create_structure` | W | getestet (14a, 2026-12-02) | 14a | Hierarchie Project>Site>Building>Level lesbar; Level-Hoehen 0/3000 mm; Containment per Inspect |
 | B02 | Elemente einem Level/Building zuordnen und loesen | Group/`Additions` | `bim_set_containment` | W | getestet (14a, 2026-12-02) | 14a | Zuordnung, Umhaengen, Undo/Redo; Ziel ist kein Level -> strukturierter Fehler |
-| B03 | Achsen, Achssysteme, Raster | makeAxis/makeAxisSystem/makeGrid | `bim_create_axes` | W | fehlt | 14b | Achsabstaende gegen Sollmass; Wand daran ausrichtbar |
+| B03 | Achsen, Achssysteme, Raster | makeAxis/makeAxisSystem/makeGrid | `bim_create_axes` | W | getestet (14b-2, Achsen; Achssystem/Raster offen) | 14b | Achsabstaende gegen Sollmass; Wand daran ausrichtbar |
 | B04 | Hierarchie lesen/inspizieren | Arch-Objekte | `bim_inspect` | R | getestet (14a, 2026-12-02) | 14a | begrenzte Antwort (kein Vollabzug): Typ, IfcType, Level, Host, Material, Mengen |
 
 ### Bauteile
@@ -80,8 +80,8 @@ Werkzeugnamen sind Vorschlaege; Gruppierung folgt `draft_create_element` (eine F
 | B11 | Wandparameter nachtraeglich aendern (Breite, Hoehe, Ausrichtung, Basislinie) | Wall-Properties | `bim_edit_element` | W | fehlt | 14c | Hoehe 2800->3000 -> V=2.4e9; Undo/Redo; schreibgeschuetzte/ungueltige Werte abgelehnt |
 | B12 | Fenster/Tuer inkl. Preset und Wand-Host | makeWindow/makeWindowPreset | `bim_create_opening` | W | getestet (14b-1) | 14b | Oeffnung 1000x1200 in Wand t=200 reduziert V um 2.4e8 (Soll, in 14b zu verifizieren); Fenster ausserhalb Wand -> Fehler |
 | B13 | Stuetze/Balken/Platte als Structure mit IfcType-Preset | makeStructure/makeProfile | `bim_create_structure_element` | W | getestet (14b-1) | 14b | Stuetze 300x300x3000 -> V=2.7e8; Platte 6000x4000x300 -> V=7.2e9 |
-| B14 | Dach (aus Profil/Wire, Neigung) | makeRoof | `bim_create_roof` | W | fehlt | 14b | Neigung 30 Grad: Flaechennormale gegen Soll; ungueltiges Profil -> Fehler |
-| B15 | Treppe (Laenge, Breite, Stufenzahl) | makeStairs | `bim_create_stairs` | W | fehlt | 14b | Stufenzahl/Hoehe gegen Level-Differenz; Steigung/Auftritt gemeldet |
+| B14 | Dach (aus Profil/Wire, Neigung) | makeRoof | `bim_create_roof` | W | getestet (14b-2; Steigung ueber Rise run*tan(angle), nicht Flaechennormale) | 14b | Neigung 30 Grad: Flaechennormale gegen Soll; ungueltiges Profil -> Fehler |
+| B15 | Treppe (Laenge, Breite, Stufenzahl) | makeStairs | `bim_create_stairs` | W | getestet (14b-2; gerader Lauf) | 14b | Stufenzahl/Hoehe gegen Level-Differenz; Steigung/Auftritt gemeldet |
 | B16 | Gelaender, Zaun | makeRailing/makeFence | `bim_create_element` (`kind`) | W | fehlt | 14x | Pfadbezug, Hoehe gegen Soll |
 | B17 | Fassade/Vorhangwand, Panel, Frame | makeCurtainWall/makePanel/makeFrame | `bim_create_element` | W | fehlt | 14x | optional, gesondert abzunehmen |
 | B18 | Ausstattung, Equipment | makeEquipment | `bim_create_element` | W | fehlt | 14x | optional |
