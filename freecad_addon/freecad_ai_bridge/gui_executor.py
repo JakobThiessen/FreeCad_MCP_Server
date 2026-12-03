@@ -161,6 +161,10 @@ class GuiExecutor:
                 raise BridgeError("transaction_conflict", "Cannot export during another caller's transaction", [{"document": doc.Name}])
             if doc_name is None and function != "inspect_ifc":
                 raise BridgeError("invalid_arguments", "An explicit document Name is required")
+        if module == "freecad_ai_bridge.fem_ops":
+            mutates = function != "inspect_analysis"
+            if doc_name is None:
+                raise BridgeError("invalid_arguments", "An explicit document Name is required")
         if module == "freecad_ai_bridge.mesh_ops":
             mutates = function != "inspect_mesh"
             if doc_name is None:
@@ -194,7 +198,7 @@ class GuiExecutor:
             raise BridgeError("document_not_found", "No active or explicit document")
         if doc:
             for key in ("obj_name", "base_name", "tool_name", "sketch_name", "feature_name", "spine_name", "body_name",
-                        "assembly_name", "component_name", "joint_name"):
+                        "assembly_name", "component_name", "joint_name", "analysis_name"):
                 name = bound.arguments.get(key)
                 if name is not None and doc.getObject(name) is None:
                     raise BridgeError("object_not_found", f"Object '{name}' is not in '{doc.Name}'",

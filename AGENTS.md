@@ -34,7 +34,7 @@ B16-B19 (14x) nicht umgesetzt (siehe memory.md, docs/BIM.md).
 
 Stufe 15 (FEM, nur linear-statisch, CalculiX + Gmsh, opt-in Toolset `fem`) am 2026-12-02 vom Benutzer
 aktiviert und damit eine ausdrueckliche Ausnahme von "FEM ausgeschlossen": Vertrag in [docs/FEM.md](docs/FEM.md);
-15a (Vertrag/Laufzeitprobe) teilweise, Live-Gate offen, 15b-15e nicht begonnen.
+15a (Vertrag/Laufzeitprobe) am 2026-12-03 abgenommen (Live-Gate `tests/stage15a_fem_runtime.py`); 15b (Analyse, Material, Constraints; Gate `tests/stage15b_fem_setup.py`) am 2026-12-03 umgesetzt und geprueft, voller `--stage12-only`-Lauf siehe memory.md; 15c-15e nicht begonnen.
 
 ## Wartungsplan W (2026-11-10)
 

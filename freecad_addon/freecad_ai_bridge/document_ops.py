@@ -575,6 +575,8 @@ def create_link(doc_name: str, name: str, source_document: str, source_object: s
 def _is_bim_container_of(parent, child):
     if "Group" not in parent.PropertiesList or child not in parent.Group:
         return False
+    if parent.TypeId == "Fem::FemAnalysis":  # FEM analysis membership is containment, not a dependency
+        return True
     proxy = getattr(getattr(parent, "Proxy", None), "Type", None)
     return proxy in ("Project", "Site", "BuildingPart")
 

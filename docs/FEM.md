@@ -1,6 +1,6 @@
 # FEM: Abdeckungsmatrix und Abnahmevertrag (Stufe 15)
 
-Stand: 2026-12-02. **Status: Stufe 15a (Vertrag + Laufzeitprobe) umgesetzt; 15b-15e nicht begonnen.
+Stand: 2026-12-03. **Status: Stufe 15a (Vertrag + Laufzeitprobe) abgenommen; 15b (Analyse, Material, Constraints) umgesetzt und geprueft; 15c-15e nicht begonnen.
 Jede Matrixzeile ist `fehlt`, bis eine Teilstufe sie abnimmt.**
 Benutzerentscheidungen (2026-12-02): FEM als **opt-in Toolset `fem`**, **nur Gmsh** (kein Netgen).
 Grundlage: [AGENTS.md](../AGENTS.md), [BIM.md](BIM.md) (Toolset-Muster), [CONTRACTS.md](CONTRACTS.md), [memory.md](../memory.md).
@@ -39,8 +39,13 @@ Grundlage: [AGENTS.md](../AGENTS.md), [BIM.md](BIM.md) (Toolset-Muster), [CONTRA
 - Addon: `freecad_ai_bridge/fem_ops.py`; `import Fem/ObjectsFem` nur lazy. 15a liefert nur `_probe_runtime()`
   (in `get_capabilities` als `fem_runtime`: `usable`, `fem_module`, `ccx`/`gmsh` Pfad und Version, `problems`).
 - Server: Werkzeuge mit Praefix `fem_`, Toolset `fem` **opt-in** (nicht im Default der 194 Tools), aktivierbar ueber
-  `FREECAD_MCP_TOOLSETS=all,fem`. **Abhaengigkeit:** Der generische opt-in-Mechanismus entsteht in 14a (BIM, E1); 15b
-  nutzt ihn wieder und fuegt nur `fem` hinzu. Bis dahin sind keine `fem_`-Tools registriert (Toolzahl unveraendert).
+  `FREECAD_MCP_TOOLSETS=all,fem`. Der generische Mechanismus (`OPT_IN_TOOLSETS` in `schema.py`) stammt aus 14a; 15b fuegt nur
+  `fem` hinzu. 15b: 5 Tools (`all,fem` = 199, `all,bim,fem` = 222), keine Batch-Schritte. `bridge_api_version` bleibt 0.11.0
+  (rein additiv, opt-in).
+- 15b-Eigenheiten (FreeCAD 1.1.4): Selbstgewicht ist ein Python-Feature (`TypeId Fem::ConstraintPython`, Proxy-Typ
+  `Fem::ConstraintSelfWeight`, Beschleunigung `GravityAcceleration`, Richtung -Z); Kraftrichtung nur ueber gerade Kante oder
+  ebene Flaeche (kein freier Vektor); Material gilt fuer das ganze Modell (ein Material je Analyse); Loeschen eines Constraints
+  geht ueber `preview_delete`/`delete_objects` (Analysemitgliedschaft zaehlt wie BIM-Containment nicht als Abhaengigkeit).
 - Prozesse: ccx und Gmsh laufen als externe Prozesse im Arbeitsverzeichnis unter Temp, mit Timeout und Abbruch;
   keine frei waehlbaren Argumente, keine Skripte, kein beliebiger Dateipfad fuer Decks.
 
@@ -53,11 +58,11 @@ Werkzeugnamen sind Vorschlaege. Art: R lesen, W Dokument aendern, J Job/externer
 |---|---|---|---|---|---|---|---|
 | M01 | Laufzeit melden (FEM-Modul, ccx, gmsh, Versionen, Probleme) | `_probe_runtime` | `get_capabilities.fem_runtime` | R | getestet (Host) | 15a | Fehlende Teile werden strukturiert gemeldet, kein Absturz; Versionen 2.22 / 4.15.0 |
 | M02 | Native Machbarkeit Gmsh+ccx | FEM-API | `tests/fem_native_feasibility.py` | J | getestet (nativ) | 15a | Abweichung <= 3 % gegen FL^3/(3EI) (gemessen 0.34 %) |
-| M10 | Analyse anlegen (Container, Solver static/linear) | makeAnalysis/makeSolverCalculiXCcxTools | `fem_create_analysis` | W | fehlt | 15b | Analyse lesbar, Undo/Redo, Speichern/Reopen; zweite Analyse im selben Dokument isoliert |
-| M11 | Material setzen (Stahl/Alu/frei: E, nu, Dichte) | makeMaterialSolid | `fem_set_material` | W | fehlt | 15b | E/nu gegen Eingabe; Einheiten MPa/kg/m^3; nu<=0 oder >=0.5, E<=0 abgelehnt |
-| M12 | Einspannung (fest, Verschiebung gesperrt) | makeConstraintFixed | `fem_add_constraint` (`kind`) | W | fehlt | 15b | Referenz per revisionsgeprueftem Flaechenverweis; veraltete Referenz -> Fehler |
-| M13 | Kraft (Betrag, Richtung per Kante/Flaeche/Vektor), Druck, Gravitation | makeConstraintForce/Pressure/SelfWeight | `fem_add_constraint` | W | fehlt | 15b | Quantity-Pflicht (N, MPa); Zahl ohne Einheit abgelehnt oder als N dokumentiert; Richtung gegen Soll |
-| M14 | Constraints/Material lesen, aendern, loeschen | Properties | `fem_inspect`, `fem_edit_constraint` | R/W | fehlt | 15b | begrenzte Antwort; Aenderung wirkt im naechsten Lauf; Referenz auf nicht vorhandene Geometrie -> Fehler |
+| M10 | Analyse anlegen (Container, Solver static/linear) | makeAnalysis/makeSolverCalculiXCcxTools | `fem_create_analysis` | W | getestet (nativ, MCP) | 15b | Analyse lesbar, Undo/Redo, Speichern/Reopen; zweite Analyse im selben Dokument isoliert |
+| M11 | Material setzen (Stahl/Alu/frei: E, nu, Dichte) | makeMaterialSolid | `fem_set_material` | W | getestet (nativ, MCP) | 15b | E/nu gegen Eingabe; Einheiten MPa/kg/m^3; nu<=0 oder >=0.5, E<=0 abgelehnt |
+| M12 | Einspannung (fest, Verschiebung gesperrt) | makeConstraintFixed | `fem_add_constraint` (`kind`) | W | getestet (nativ, MCP) | 15b | Referenz per revisionsgeprueftem Flaechenverweis; veraltete Referenz -> Fehler |
+| M13 | Kraft (Betrag, Richtung per Kante/Flaeche/Vektor), Druck, Gravitation | makeConstraintForce/Pressure/SelfWeight | `fem_add_constraint` | W | getestet (nativ, MCP) | 15b | Quantity-Pflicht (N, MPa); Zahl ohne Einheit abgelehnt oder als N dokumentiert; Richtung gegen Soll |
+| M14 | Constraints/Material lesen, aendern, loeschen | Properties | `fem_inspect`, `fem_edit_constraint` | R/W | getestet (nativ, MCP) | 15b | begrenzte Antwort; Aenderung wirkt im naechsten Lauf; Referenz auf nicht vorhandene Geometrie -> Fehler |
 | M20 | Gmsh-Netz erzeugen (max/min Elementgroesse, Ordnung 1/2) | makeMeshGmsh/GmshTools | `fem_create_mesh` | W/J | fehlt | 15c | Netz auf Quader/Zylinder; Elementzahl plausibel; Limit (z. B. 500 000 Elemente) -> Ablehnung vor Start |
 | M21 | Netzinfo und Qualitaet (Knoten, Elemente, Seitenverhaeltnis) | FemMesh | `fem_mesh_info` | R | fehlt | 15c | Zahlen gegen Einzelzaehlung; leeres Netz -> Fehler |
 | M30 | Lauf vorbereiten und pruefen (fehlende Einspannung, Material, Netz, Last) | `check_prerequisites` | `fem_check` | R | fehlt | 15d | Negativfaelle liefern verwertbare Liste; keine Dateien geschrieben |
@@ -86,16 +91,20 @@ Werkzeugnamen sind Vorschlaege. Art: R lesen, W Dokument aendern, J Job/externer
 
 ## Offene Entscheidungen
 
-- **F1 Referenzfreigabe der Toolzahl:** Zahl der FEM-Tools nach 15b-15e (ca. 10-12) und ob sie spaeter in den
-  Default aufgenommen werden; Vorschlag: opt-in bleibt bis nach 15e.
-- **F2 Netzlimit:** Standard-Obergrenze der Elementzahl (Vorschlag 500 000) und Job-Timeout (Vorschlag 600 s).
-- **F3 Arbeitsverzeichnis:** Ergebnisdateien (`.frd`/`.inp`) nur im Temp-Verzeichnis, nicht im Dokumentordner.
-  Soll eine Ausgabe ins Dokumentverzeichnis moeglich sein (Export-Pfad wie in Stufe 11)?
-- **F4 Zusammenfuehrung:** `get_capabilities`/Toolset-Mechanik werden parallel in der BIM-Session (14a) angefasst;
-  vor 15b Merge-Reihenfolge klaeren.
+- **F1 Toolzahl (entschieden 2026-12-03):** opt-in bleibt bis nach 15e (ca. 10-12 Tools); 15b liefert 5.
+- **F2 Limits (entschieden 2026-12-03):** Netz hoechstens 500 000 Elemente, Job-Timeout 600 s (wirksam ab 15c/15d).
+- **F3 Arbeitsverzeichnis (entschieden 2026-12-03):** Ergebnisdateien (`.frd`/`.inp`) nur im Temp-Verzeichnis, nicht im
+  Dokumentordner (wirksam ab 15d).
+- **F4 Zusammenfuehrung (erledigt 2026-12-03):** BIM-Kern ist in `main`; `OPT_IN_TOOLSETS` existiert, 15b fuegt nur `fem` hinzu.
 
 ## Nachweisstatus
 
-15a: Laufzeitprobe (`_probe_runtime`) und natives Gate `tests/fem_native_feasibility.py` bestanden (siehe oben).
-Nicht gelaufen: Live-/MCP-Gate gegen die Benutzer-GUI (Addon dort noch nicht neu installiert, `fem_ops.py` neu),
-`--stage12-only`. Keine `fem_`-Tools registriert. Naechster Einstieg: F1-F4 klaeren, dann 15b.
+15b (2026-12-03, Stand main ba6341d + 15b, FreeCAD 1.1.4): Host 87/87; native Suite 93/93 inkl.
+`test_stage15b_fem_analysis_setup_native` (Analyse, Material, Constraints, Fehlerfaelle mit Rollback, Undo/Redo, Loeschen,
+Speichern/Reopen, Fremddokument-Isolation); MCP-Gate `tests/stage15b_fem_setup.py` auf eigener GUI Exit 0 (194 / 199 / 222
+Tools, `raw_python=false`, Gating, Fehlercodes, Undo/Redo, Loeschen, Reopen); `mcp_smoke --contracts-only` Exit 0 (194).
+15a abgenommen (2026-12-03): Laufzeitprobe (`_probe_runtime`), natives Gate `tests/fem_native_feasibility.py` und
+MCP-Live-Gate `tests/stage15a_fem_runtime.py` (eigene isolierte GUI, Default 194 Tools, `fem_runtime` usable,
+ccx 2.22, gmsh 4.15.0) bestanden. Nicht separat auf diesem Stand gelaufen: `--stage12-only` (50/50 auf dem BIM-Stand,
+der den 15a-Code enthaelt); 15a selbst registrierte keine `fem_`-Tools. F4 erledigt (Mechanik in `main`).
+Naechster Einstieg: 15c (Gmsh-Netz) nur auf Auftrag.

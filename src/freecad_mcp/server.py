@@ -3153,6 +3153,103 @@ def export_obj(path: str, obj_names: list = None, doc_name: str = None) -> str:
                            path=path, obj_names=obj_names, doc_name=doc_name))
 
 
+# --- FEM (stage 15b; opt-in toolset "fem", see schema.OPT_IN_TOOLSETS): analysis setup only, no mesh or solver yet ---
+FemAnalysisName = Annotated[DrawingName, Field(description="Internal Name of a FEM analysis created by fem_create_analysis.")]
+FemFaces = Annotated[list[SubelementSelection] | None, Field(
+    description="Revision-checked face selections of ONE solid object from select_subelement/list_subelements (1..256, no duplicates); requery after any document change.")]
+FemDirection = Annotated[SubelementSelection | None, Field(
+    description="Revision-checked straight edge or planar face of a solid that defines the force direction; omit for the face normal (tension/compression).")]
+FemForce = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1e12, description="Force magnitude in N (>0, <=1e12).")]
+FemPressure = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1e6, description="Pressure in MPa (>0, <=1e6); acts into the face unless reverse is true.")]
+FemAcceleration = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1e6, description="Self-weight acceleration in m/s^2 (>0), acting along -Z; default 9.80665.")]
+FemReverse = Annotated[bool | None, Field(strict=True, description="Reverse the load direction; force and pressure only.")]
+
+
+def _fem_call(function: str, **arguments) -> ContractResponse:
+    try:
+        result = _conn.call_function("freecad_ai_bridge.fem_ops", function, **arguments)
+        references = [result["reference"]] if "reference" in result else []
+        return ContractResponse(status="success", data=result, references=references, warnings=result.get("warnings", []))
+    except (FreeCADRemoteError, OSError, xmlrpc.client.Error) as error:
+        return _contract_failure(error)
+
+
+@mcp.tool()
+def fem_create_analysis(doc_name: DrawingName, name: DrawingName = "Analysis") -> ContractResponse:
+    """Create a FEM analysis with a CalculiX solver for linear static analysis (FreeCAD FEM, units mm/N/MPa).
+
+    Setup only: no mesh and no solver run yet. Name sets the Label; use the returned internal names for follow-up calls.
+    Results of a later solve are solver observations, not a strength approval.
+    """
+    return _fem_call("create_analysis", doc_name=doc_name, name=name)
+
+
+@mcp.tool()
+def fem_set_material(
+        doc_name: DrawingName, analysis_name: FemAnalysisName,
+        preset: Annotated[Literal["steel", "aluminium"] | None, Field(description="Preset: steel (E 210000 MPa, nu 0.3, 7850 kg/m^3) or aluminium (70000, 0.33, 2700); exclusive with explicit values.")] = None,
+        youngs_modulus_mpa: Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1e8, description="Young's modulus E in MPa; with poisson_ratio and density_kg_m3 when no preset.")] = None,
+        poisson_ratio: Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, lt=0.5, description="Poisson's ratio, strictly between 0 and 0.5.")] = None,
+        density_kg_m3: Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1e5, description="Density in kg/m^3.")] = None,
+        name: Annotated[DrawingName | None, Field(description="Optional Label for the material object.")] = None,
+) -> ContractResponse:
+    """Set the single isotropic solid material of an analysis from a preset or explicit E, nu and density.
+
+    The material applies to the whole model; calling again updates the existing material (data.updated true).
+    Invalid values (E <= 0, nu <= 0 or >= 0.5, density <= 0) are rejected before any change.
+    """
+    return _fem_call("set_material", doc_name=doc_name, analysis_name=analysis_name, preset=preset,
+                     youngs_modulus_mpa=youngs_modulus_mpa, poisson_ratio=poisson_ratio, density_kg_m3=density_kg_m3, name=name)
+
+
+@mcp.tool()
+def fem_add_constraint(
+        doc_name: DrawingName, analysis_name: FemAnalysisName,
+        kind: Annotated[Literal["fixed", "force", "pressure", "gravity"], Field(description="fixed: all displacements locked on the faces; force: total force in N on the faces; pressure: MPa on the faces; gravity: self-weight (needs density).")],
+        references: FemFaces = None, force_n: FemForce = None, pressure_mpa: FemPressure = None,
+        acceleration_m_s2: FemAcceleration = None, direction: FemDirection = None, reverse: FemReverse = None,
+        name: Annotated[DrawingName | None, Field(description="Optional Label for the constraint.")] = None,
+) -> ContractResponse:
+    """Add a fixed, force, pressure or self-weight constraint to an analysis.
+
+    fixed/force/pressure require references (faces); force requires force_n, pressure requires pressure_mpa. Without a
+    direction a force acts along the face normal (tension/compression, not bending) - a warning says so. Gravity takes
+    no references and allows one per analysis. Quantities are carried with units (N, MPa, m/s^2), never as bare numbers.
+    Stale or foreign face selections are rejected without leaving objects behind.
+    """
+    return _fem_call("add_constraint", doc_name=doc_name, analysis_name=analysis_name, kind=kind,
+                     references=[item.model_dump() for item in references] if references is not None else None,
+                     force_n=force_n, pressure_mpa=pressure_mpa, acceleration_m_s2=acceleration_m_s2,
+                     direction=direction.model_dump() if direction is not None else None, reverse=reverse, name=name)
+
+
+@mcp.tool()
+def fem_edit_constraint(
+        doc_name: DrawingName, obj_name: Annotated[DrawingName, Field(description="Internal Name of a FEM constraint returned by fem_add_constraint.")],
+        references: FemFaces = None, force_n: FemForce = None, pressure_mpa: FemPressure = None,
+        acceleration_m_s2: FemAcceleration = None, direction: FemDirection = None, reverse: FemReverse = None,
+) -> ContractResponse:
+    """Change value, faces, direction or orientation of an existing constraint; its kind cannot change.
+
+    Only fields that apply to the constraint kind are accepted; at least one must be given. The change takes effect
+    in the next mesh/solve. To delete a constraint use preview_delete/delete_objects (analysis membership is not a dependency).
+    """
+    return _fem_call("edit_constraint", doc_name=doc_name, obj_name=obj_name, force_n=force_n, pressure_mpa=pressure_mpa,
+                     acceleration_m_s2=acceleration_m_s2,
+                     references=[item.model_dump() for item in references] if references is not None else None,
+                     direction=direction.model_dump() if direction is not None else None, reverse=reverse)
+
+
+@mcp.tool()
+def fem_inspect(doc_name: DrawingName, analysis_name: FemAnalysisName) -> ContractResponse:
+    """Read an analysis: solver type, material values, constraints with faces/values/direction, and setup warnings.
+
+    Warnings name a missing material, a missing fixed constraint (a static solve would be singular) and a missing
+    load. Read-only, no recompute; the answer is bounded.
+    """
+    return _fem_call("inspect_analysis", doc_name=doc_name, analysis_name=analysis_name)
+
+
 def main():
     """Run the MCP server."""
     mcp.run()

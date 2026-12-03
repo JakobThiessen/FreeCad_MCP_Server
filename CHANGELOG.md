@@ -9,6 +9,20 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-03 - Stufe 15b: FEM-Analyse, Material, Constraints (opt-in Toolset `fem`)
+
+- **Neu:** 5 Tools nur mit `FREECAD_MCP_TOOLSETS=all,fem`: `fem_create_analysis`, `fem_set_material` (Preset steel/aluminium oder E/nu/Dichte), `fem_add_constraint` (fixed, force, pressure, gravity; Flaechen/Richtung als revisionsgepruefte Auswahl), `fem_edit_constraint`, `fem_inspect` (mit Setup-Warnungen). Addon `fem_ops.py`; Gates `tests/stage15b_fem_setup.py`, nativ `test_stage15b_fem_analysis_setup_native`. Toolzahl Default 194 (unveraendert), `all,fem` 199, `all,bim,fem` 222.
+- **Geaendert (keine Migration):** `OPT_IN_TOOLSETS` um `fem`; `get_capabilities.fem_runtime` meldet Stage 15b und `operations`; `bridge_api_version` bleibt 0.11.0 (rein additiv, opt-in). Analysemitgliedschaft zaehlt beim Loeschen nicht als Abhaengigkeit (`_is_bim_container_of`). Entscheidungen F1-F3 festgelegt (siehe docs/FEM.md).
+- **Behoben (waehrend 15b):** Selbstgewicht wurde nicht erkannt (`Fem::ConstraintPython`, Proxy-Typ), zweites Eigengewicht war moeglich; Materialwerte mit Float-Rauschen (7850.000000000001).
+- **Tests (FreeCAD 1.1.4):** Host 87/87; native Suite in eigener GUI 93/93; MCP-Gate `stage15b_fem_setup.py` Exit 0; `stage15a_fem_runtime.py` Exit 0; `mcp_smoke --contracts-only` Exit 0. **Offen:** voller `--stage12-only`-Lauf auf diesem Stand (laeuft/Ergebnis nachtragen); 15c-15e nicht begonnen. Kein Commit, kein Push.
+
+## 2026-12-03 - Stufe 15a: FEM-Laufzeitprobe abgenommen (Live-Gate)
+
+- **Neu:** `tests/stage15a_fem_runtime.py` (MCP-Live-Gate auf eigener isolierter GUI, Port 9989 per `--port` aenderbar).
+- **Tests (Stand main `ba6341d`, FreeCAD 1.1.4, ccx 2.22, gmsh 4.15.0):** Host 84/84; natives `fem_native_feasibility.py` `FEM15A_PASS` (0.19113 vs. 0.19048 mm, 0.34 %); Live-Gate Exit 0: Default 194 Tools ohne `fem_`-Tool, `raw_python_enabled=false`, `get_capabilities.fem_runtime` usable, keine Probleme.
+- **Nicht separat gelaufen:** `--stage12-only` auf `ba6341d` (50/50 liegt auf BIM-Stand `a6ba008`, enthaelt den 15a-Code).
+- **Doku:** `docs/FEM.md` Nachweisstatus, F4 erledigt; 15b-15e nicht begonnen. Kein Commit, kein Push.
+
 ## 2026-12-03 - Stufe 14e: BIM-Gesamtabnahme (Kern 14a-14e)
 
 - **Geprueft auf Stand 406d80f (FreeCAD 1.1.4, IfcOpenShell 0.8.4, mcp 2.x):** Host-Tests 84/84; native Gesamtsuite 92/92 OK (187,8 s); `mcp_smoke --contracts-only` success, 194 Tools im Default; MCP-Gate `stage14a_bim.py` (217 Tools mit `all,bim`) Exit 0; `--stage12-only` 50/50 (siehe Eintrag davor).

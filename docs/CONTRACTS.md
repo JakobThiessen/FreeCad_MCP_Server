@@ -1226,7 +1226,7 @@ Capabilities melden `atomic_batch`, `multi_document_batch`,
 Umfang als `true`. Die Variantenliste bezeichnet implementierte Bridge-Optionen,
 keine pauschale native API-Garantie fuer andere FreeCAD-Versionen.
 `raw_python_enabled=true` beschreibt ehrlich den noch vorhandenen Altpfad;
-Normalmodusumstellung bleibt Stufe 12. FEM, CAM und BIM werden nicht aktiviert.
+Normalmodusumstellung bleibt Stufe 12. CAM wird nicht aktiviert; BIM und FEM nur als opt-in Toolset.
 
 BIM (Stufe 14, opt-in): Die `bim_*`-Tools erscheinen nur mit `FREECAD_MCP_TOOLSETS=all,bim`
 (Default bleibt 194 Tools). Koordinaten sind dokumentglobal in mm; Level gruppieren und tragen
@@ -1237,6 +1237,14 @@ IfcOpenShell zurueck (Hierarchie, Typen, Volumen gegen Modell, `verified`); `bim
 (`invalid_ifc` bei defekter Datei); `bim_import_ifc` nutzt NativeIFC (der Legacy-Importer ist auf 1.1.4 defekt) und liefert
 ein geometrisches IFC-Projektobjekt ohne editierbare Arch-Objekte, Materialien oder Properties (Verlustliste im Ergebnis).
 Nur IFC4 zugesagt. Matrix und Abnahme: [BIM.md](BIM.md).
+
+FEM (Stufe 15b, opt-in): Die `fem_*`-Tools (`fem_create_analysis`, `fem_set_material`, `fem_add_constraint`, `fem_edit_constraint`,
+`fem_inspect`) erscheinen nur mit `FREECAD_MCP_TOOLSETS=all,fem` (Default bleibt 194 Tools; `all,fem` 199, `all,bim,fem` 222).
+Einheiten: mm, N, MPa, kg/m^3, m/s^2; Groessen tragen immer eine Einheit (eine nackte FreeCAD-`Force`-Zahl waere mN). Flaechen und
+Kraftrichtungen sind revisionsgepruefte Auswahlen (`stale_selection` nach jeder Dokumentaenderung); ohne Richtung wirkt eine Kraft
+entlang der Flaechennormalen (Warnung). Eine Analyse hat einen Solver (CalculiX, statisch), ein Material und beliebig viele
+Constraints (hoechstens 64, eine Eigengewichtslast); Loeschen eines Constraints ueber `preview_delete`/`delete_objects`. Noch kein
+Netz und kein Solverlauf (15c/15d). `bridge_api_version` bleibt 0.11.0: rein additiv, opt-in, Default-Vertrag unveraendert. Matrix: [FEM.md](FEM.md).
 
 Pruefkriterien: [ACCEPTANCE.md](ACCEPTANCE.md). Aktueller Abnahmestatus und
 reproduzierbare Testbefehle stehen in [memory.md](../memory.md).

@@ -41,7 +41,7 @@ An MCP server that connects Claude (and other AI assistants) directly to a runni
 - Collision and contact checks are static; there is no continuous collision or safety guarantee. Valid CAD geometry is no statement about strength or manufacturability.
 - Free Python execution is disabled in normal mode.
 
-**Status:** Version 1.1.2 (Bridge API 0.11.0), reference runtime FreeCAD 1.1.4. FEM is excluded; CAM is not activated; BIM/Arch (core 14a-14e) is available as an opt-in toolset. Update the addon and the MCP package together and restart MCP; the user installation is not changed automatically.
+**Status:** Version 1.1.2 (Bridge API 0.11.0), reference runtime FreeCAD 1.1.4. CAM is not activated; BIM/Arch (core 14a-14e) and FEM setup (15b: analysis, material, constraints; no solver yet) are available as opt-in toolsets. Update the addon and the MCP package together and restart MCP; the user installation is not changed automatically.
 Details: [CHANGELOG.md](CHANGELOG.md), [docs/CONTRACTS.md](docs/CONTRACTS.md), [docs/COVERAGE.md](docs/COVERAGE.md), [memory.md](memory.md); remaining limits: [Open items](#open-items-and-roadmap).
 
 ## FreeCAD versions
@@ -123,7 +123,9 @@ Opt-in toolsets are never part of the default or of `all`; name them explicitly:
 23 BIM/Arch tools on top of the 194 (217 in total; `bim` alone = 92 tools; `bim_` prefix: structure, walls, openings, roof, stairs, axes/grid, spaces,
 quantities, schedule, section plane/view, IFC type/properties, materials, IFC4 export/inspect/import; most creators also available as `execute_batch` steps;
 IFC import is geometry only, B16-B19 railings/curtain walls/equipment/specialist parts are not implemented). The same
-mechanism will carry further optional domains (e.g. FEM) as separate sets. Details and acceptance: [docs/BIM.md](docs/BIM.md).
+mechanism carries further optional domains as separate sets. Details and acceptance: [docs/BIM.md](docs/BIM.md).
+`FREECAD_MCP_TOOLSETS=all,fem` adds 5 FEM tools (199 in total; `all,bim,fem` = 222): analysis setup for linear static CalculiX analyses (stage 15b, FreeCAD FEM, units mm/N/MPa);
+there is no mesh and no solver run yet (15c/15d). Details and acceptance: [docs/FEM.md](docs/FEM.md).
 `FREECAD_MCP_TIMEOUT_SECONDS` (0.1..3600, default 30) sets the transport timeout of the MCP process; after a timeout the
 outcome is unknown (no automatic retry); after GUI loss old job IDs are `unknown`.
 `FREECAD_MCP_GUI_TIMEOUT_SECONDS` (1..3600, default 30; set in the FreeCAD GUI process) raises the addon's wait limit for a synchronous GUI call, e.g. large `execute_batch` calls on slow machines; invalid values fall back to 30.
@@ -278,7 +280,7 @@ Claude calls:
 8. screenshot(view="isometric")
 ```
 
-## Available tools (194 by default; +23 BIM tools with `FREECAD_MCP_TOOLSETS=all,bim`)
+## Available tools (194 by default; +23 BIM tools with `FREECAD_MCP_TOOLSETS=all,bim`; +5 FEM tools with `all,fem`)
 
 ### TechDraw (15)
 
@@ -298,6 +300,11 @@ Claude calls:
 - Mesh (5): `mesh_create`, `mesh_inspect`, `mesh_repair`, `mesh_from_shape`, `mesh_to_shape`
 - Exchange (2): `exchange_export`, `exchange_import` (STEP AP214/AP242, STL ASCII/binary,
   OBJ, planar DXF/SVG; information losses are reported)
+
+### FEM (5, opt-in toolset `fem`, not part of the 194; analysis setup only)
+
+- `fem_create_analysis`, `fem_set_material`, `fem_add_constraint` (fixed, force, pressure, gravity), `fem_edit_constraint`, `fem_inspect`
+- Faces and directions are revision-checked selections; quantities carry units (N, MPa, m/s^2). Results are never a strength approval.
 
 ### BIM/Arch (23, opt-in toolset `bim`, not part of the 194)
 
@@ -577,4 +584,4 @@ Changes per step: [CHANGELOG.md](CHANGELOG.md).
 
 - [ ] Stage 13: CAM (fixtures, tools, operations, toolpaths, postprocessors)
 - [x] Stage 14: BIM/Arch core 14a-14e (2026-12-03: opt-in toolset `bim`, IFC4 export/inspect/import; railings, curtain walls, equipment and specialist parts remain open as 14x)
-- FEM remains excluded.
+- [ ] Stage 15: FEM (opt-in toolset `fem`, linear static only, CalculiX + Gmsh): 15a runtime probe done (2026-12-03), 15b analysis setup done (2026-12-03, pending full stage 12 rerun), 15c mesh, 15d solver job, 15e results not started

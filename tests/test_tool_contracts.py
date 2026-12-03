@@ -622,7 +622,7 @@ class ToolContractTests(unittest.TestCase):
         tree = ast.parse((ROOT / "src/freecad_mcp/server.py").read_text(encoding="utf-8"))
         checked = 0
         for call in ast.walk(tree):
-            if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Name) or call.func.id not in {"_call", "_document_call", "_geometry_call", "_assembly_call", "_techdraw_call", "_draft_call", "_mesh_call", "_exchange_call", "_bim_call"}:
+            if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Name) or call.func.id not in {"_call", "_document_call", "_geometry_call", "_assembly_call", "_techdraw_call", "_draft_call", "_mesh_call", "_exchange_call", "_bim_call", "_fem_call"}:
                 continue
             if call.func.id == "_call":
                 module_name, function_name = [argument.value for argument in call.args[:2]]
@@ -634,7 +634,8 @@ class ToolContractTests(unittest.TestCase):
                            "_draft_call": "freecad_ai_bridge.draft_ops",
                            "_mesh_call": "freecad_ai_bridge.mesh_ops",
                            "_exchange_call": "freecad_ai_bridge.exchange_ops",
-                           "_bim_call": "freecad_ai_bridge.bim_ops"}
+                           "_bim_call": "freecad_ai_bridge.bim_ops",
+                           "_fem_call": "freecad_ai_bridge.fem_ops"}
                 module_name, function_name = modules[call.func.id], call.args[0].value
             path = ROOT / "freecad_addon" / (module_name.replace(".", "/") + ".py")
             module = ast.parse(path.read_text(encoding="utf-8"))
@@ -676,6 +677,8 @@ class ToolContractTests(unittest.TestCase):
                if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == "_exchange_call")
         targets.update(("freecad_ai_bridge.bim_ops", call.args[0].value) for call in ast.walk(tree)
                if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == "_bim_call")
+        targets.update(("freecad_ai_bridge.fem_ops", call.args[0].value) for call in ast.walk(tree)
+               if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == "_fem_call")
         for path in (ROOT / "freecad_addon/freecad_ai_bridge").glob("*_ops.py"):
             module_name = f"freecad_ai_bridge.{path.stem}"
             module = ast.parse(path.read_text(encoding="utf-8"))
@@ -734,6 +737,55 @@ class ToolsetTests(unittest.TestCase):
                                       env={**os.environ, "FREECAD_MCP_TOOLSETS": toolsets, "PYTHONPATH": str(ROOT / "src")})
                 self.assertEqual(done.returncode, 0, done.stderr)
                 self.assertIn(expected, done.stdout)
+
+    def test_fem_tools_appear_only_with_opt_in_toolset(self):
+        code = ("import asyncio; from freecad_mcp import server; "
+                "print(sorted(t.name for t in asyncio.run(server.mcp.list_tools()) if t.name.startswith('fem_')), "
+                "len(asyncio.run(server.mcp.list_tools())))")
+        fem = "['fem_add_constraint', 'fem_create_analysis', 'fem_edit_constraint', 'fem_inspect', 'fem_set_material']"
+        for toolsets, expected in (("all,fem", fem + " 199"), ("all,bim,fem", fem + " 222"), ("all", "[] 194"), ("all,bim", "[] 217")):
+            with self.subTest(toolsets=toolsets):
+                done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
+                                      env={**os.environ, "FREECAD_MCP_TOOLSETS": toolsets, "PYTHONPATH": str(ROOT / "src")})
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertIn(expected, done.stdout)
+
+    def test_fem_tool_arguments_are_forwarded_and_validated(self):
+        selection = {"document": "D", "object": "Box", "revision": "r", "subelement": "Face1"}
+        with patch.object(server._conn, "call_function", return_value={"reference": {"document": "D", "object": "A"}}) as call:
+            server.fem_create_analysis("D", "A")
+            call.assert_called_with("freecad_ai_bridge.fem_ops", "create_analysis", doc_name="D", name="A")
+            server.fem_set_material("D", "A", preset="steel")
+            self.assertEqual(call.call_args.args[:2], ("freecad_ai_bridge.fem_ops", "set_material"))
+            server.fem_add_constraint("D", "A", "force", references=[server.SubelementSelection(**selection)], force_n=1000.0)
+            sent = call.call_args.kwargs
+            self.assertEqual((sent["force_n"], sent["references"], sent["direction"]), (1000.0, [selection], None))
+            server.fem_edit_constraint("D", "F", force_n=2000.0)
+            self.assertEqual(call.call_args.args[:2], ("freecad_ai_bridge.fem_ops", "edit_constraint"))
+            server.fem_inspect("D", "A")
+            call.assert_called_with("freecad_ai_bridge.fem_ops", "inspect_analysis", doc_name="D", analysis_name="A")
+
+    def test_fem_invalid_arguments_rejected_by_schema(self):
+        code = (
+            "import asyncio; from freecad_mcp import server\n"
+            "base = dict(doc_name='D', analysis_name='A')\n"
+            "cases = [('fem_set_material', dict(base, youngs_modulus_mpa=1.0, poisson_ratio=0.5, density_kg_m3=1.0)),\n"
+            "         ('fem_set_material', dict(base, youngs_modulus_mpa=1.0, poisson_ratio=0.0, density_kg_m3=1.0)),\n"
+            "         ('fem_set_material', dict(base, youngs_modulus_mpa=0.0, poisson_ratio=0.3, density_kg_m3=1.0)),\n"
+            "         ('fem_set_material', dict(base, preset='copper')),\n"
+            "         ('fem_add_constraint', dict(base, kind='force', force_n=0.0)),\n"
+            "         ('fem_add_constraint', dict(base, kind='spring')),\n"
+            "         ('fem_add_constraint', dict(base, kind='force', force_n=True)),\n"
+            "         ('fem_add_constraint', dict(base, kind='force', force_n='1000 N'))]\n"
+            "for tool, arguments in cases:\n"
+            "    try:\n"
+            "        asyncio.run(server.mcp.call_tool(tool, arguments)); print('ACCEPTED', tool)\n"
+            "    except Exception as error:\n"
+            "        print('UNKNOWN' if 'nknown tool' in str(error) else 'REJECTED', tool)\n")
+        done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
+                              env={**os.environ, "FREECAD_MCP_TOOLSETS": "all,fem", "PYTHONPATH": str(ROOT / "src")})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout.split().count("REJECTED"), 8, done.stdout)
 
     def test_bim_batch_operations_only_with_opt_in(self):
         code = ("from freecad_mcp import server; import typing; "

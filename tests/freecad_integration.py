@@ -1343,6 +1343,152 @@ class FreeCADIntegrationTests(unittest.TestCase):
         caps = executor._execute_function("freecad_ai_bridge.operations", "get_capabilities", "{}")["options"]["bim"]
         self.assertIn("bim_create_space", caps["operations"])
 
+    def test_stage15b_fem_analysis_setup_native(self):
+        """Stage 15b: analysis, material, constraints, inspect, edit, undo/redo, delete, reopen, isolation, rollback."""
+        from freecad_ai_bridge.gui_executor import GuiExecutor
+        executor = GuiExecutor()
+
+        def call(function, doc=None, module="fem_ops", **arguments):
+            return executor._execute_function(f"freecad_ai_bridge.{module}", function,
+                json.dumps(dict(doc_name=doc or self.doc.Name, **arguments)))
+
+        def failure(code, function, **arguments):
+            before = {obj.Name for obj in self.doc.Objects}
+            with self.assertRaises(ValueError) as caught:
+                call(function, **arguments)
+            self.assertEqual(caught.exception.code, code, str(caught.exception))
+            self.assertEqual(before, {obj.Name for obj in self.doc.Objects})  # no partial model
+            self.assertFalse(self.doc.HasPendingTransaction)
+
+        def pick(box, kind, **filters):
+            return call("select_subelement", module="geometry_ops", obj_name=box, kind=kind, filters=filters)["selection"]
+
+        box = call("make_box", module="part_ops", length=1000, width=100, height=100)["name"]
+        analysis = call("create_analysis", name="Beam")
+        self.assertEqual((analysis["label"], analysis["analysis_type"]), ("Beam", "static"))
+        name = analysis["reference"]["object"]
+        self.assertEqual([member.TypeId for member in self.doc.getObject(name).Group], ["Fem::FemSolverObjectPython"])
+
+        # material: preset, update in place, explicit values and rejected values
+        steel = call("set_material", analysis_name=name, preset="steel")
+        self.assertEqual((steel["youngs_modulus_mpa"], steel["poisson_ratio"], steel["density_kg_m3"], steel["updated"]), (210000.0, 0.3, 7850.0, False))
+        custom = call("set_material", analysis_name=name, youngs_modulus_mpa=70000, poisson_ratio=0.33, density_kg_m3=2700)
+        self.assertTrue(custom["updated"])
+        self.assertEqual(custom["reference"], steel["reference"])
+        self.assertEqual(sum(1 for m in self.doc.getObject(name).Group if m.TypeId == "App::MaterialObjectPython"), 1)
+        call("set_material", analysis_name=name, preset="steel")
+        failure("invalid_arguments", "set_material", analysis_name=name, youngs_modulus_mpa=0, poisson_ratio=0.3, density_kg_m3=1)
+        failure("invalid_arguments", "set_material", analysis_name=name, youngs_modulus_mpa=1, poisson_ratio=0.5, density_kg_m3=1)
+        failure("invalid_arguments", "set_material", analysis_name=name, youngs_modulus_mpa=1, poisson_ratio=0, density_kg_m3=1)
+        failure("invalid_arguments", "set_material", analysis_name=name, youngs_modulus_mpa=1, poisson_ratio=0.3)
+        failure("invalid_arguments", "set_material", analysis_name=name, preset="steel", youngs_modulus_mpa=1)
+        failure("invalid_arguments", "set_material", analysis_name=name, preset="copper")
+        failure("invalid_arguments", "set_material", analysis_name=box, preset="steel")   # not an analysis
+        failure("object_not_found", "set_material", analysis_name="Nope", preset="steel")
+        self.assertEqual(call("inspect_analysis", analysis_name=name)["material"]["youngs_modulus_mpa"], 210000.0)
+
+        # constraints (requery selections: every change invalidates the issued revision)
+        fixed_face = pick(box, "face", normal=[-1, 0, 0])
+        fixed = call("add_constraint", analysis_name=name, kind="fixed", references=[fixed_face], name="Clamp")
+        self.assertEqual((fixed["kind"], fixed["label"], fixed["references"]), ("fixed", "Clamp", [{"object": box, "subelements": ["Face1"]}]))
+        load_face = pick(box, "face", normal=[1, 0, 0])
+        edge = pick(box, "edge", geometry_type="line", axis=[0, 0, 1], position=[0, 0, 50])
+        load = call("add_constraint", analysis_name=name, kind="force", references=[load_face], force_n=1000, direction=edge)
+        self.assertAlmostEqual(load["force_n"], 1000.0, places=6)           # Quantity with unit, never 1000 mN
+        self.assertEqual([round(c, 6) for c in load["direction_vector"]], [0.0, 0.0, 1.0])
+        self.assertEqual(load["warnings"], ["Setup only: no mesh or solver result; no strength statement."])
+        pressure_face = pick(box, "face", normal=[0, 1, 0])
+        pressure = call("add_constraint", analysis_name=name, kind="pressure", references=[pressure_face], pressure_mpa=2.5, reverse=True)
+        self.assertAlmostEqual(pressure["pressure_mpa"], 2.5, places=6)
+        self.assertTrue(pressure["reversed"])
+        gravity = call("add_constraint", analysis_name=name, kind="gravity")
+        self.assertAlmostEqual(gravity["acceleration_m_s2"], 9.80665, places=5)
+        self.assertEqual([round(c, 6) for c in gravity["gravity_direction"]], [0.0, 0.0, -1.0])
+        normal_load = call("add_constraint", analysis_name=name, kind="force", references=[pick(box, "face", normal=[0, 0, 1])], force_n=5)
+        self.assertTrue(any("face normal" in warning for warning in normal_load["warnings"]))
+        call("delete_objects", module="document_ops", obj_names=[normal_load["reference"]["object"]], confirmed_objects=[normal_load["reference"]["object"]])
+
+        # error cases leave no partial model
+        def stale():
+            return pick(box, "face", normal=[0, -1, 0])   # requeried per call: failed calls may bump the revision
+
+        failure("invalid_arguments", "add_constraint", analysis_name=name, kind="force", references=[stale()])               # force_n missing
+        failure("invalid_arguments", "add_constraint", analysis_name=name, kind="fixed", references=[stale()], force_n=1)   # kind mismatch
+        failure("invalid_arguments", "add_constraint", analysis_name=name, kind="fixed")                                   # references missing
+        failure("invalid_arguments", "add_constraint", analysis_name=name, kind="spring")
+        failure("invalid_arguments", "add_constraint", analysis_name=name, kind="gravity")                                 # second self-weight
+        failure("invalid_arguments", "add_constraint", analysis_name=name, kind="pressure", references=[stale()], pressure_mpa=-1)
+        failure("invalid_arguments", "add_constraint", analysis_name=name, kind="fixed", references=[stale(), stale()])        # duplicate face
+        failure("invalid_arguments", "add_constraint", analysis_name=name, kind="fixed", references=[stale()], name="")      # rolled back after creation
+        failure("invalid_reference", "add_constraint", analysis_name=name, kind="force", references=[stale()], force_n=1, direction=pick(box, "edge", geometry_type="line", position=[0, 0, 50]) | {"subelement": "Vertex1"})
+        failure("invalid_reference", "add_constraint", analysis_name=name, kind="fixed", references=[pick(box, "edge", geometry_type="line", axis=[0, 0, 1], position=[0, 0, 50])])
+        failure("stale_selection", "add_constraint", analysis_name=name, kind="fixed", references=[fixed_face])            # issued before several changes
+
+        # inspect: bounded answer with values, no recompute
+        inspected = call("inspect_analysis", analysis_name=name)
+        self.assertEqual(sorted(item["kind"] for item in inspected["constraints"]), ["fixed", "force", "gravity", "pressure"])
+        self.assertEqual(inspected["solver"]["analysis_type"], "static")
+        self.assertEqual(inspected["warnings"], ["Setup only: no mesh or solver result; no strength statement."])
+        empty = call("create_analysis", name="Empty")["reference"]["object"]
+        self.assertEqual(len(call("inspect_analysis", analysis_name=empty)["warnings"]), 4)   # setup note + material + fixed + load
+
+        # edit
+        force_name = load["reference"]["object"]
+        edited = call("edit_constraint", obj_name=force_name, force_n=2000)
+        self.assertAlmostEqual(edited["force_n"], 2000.0, places=6)
+        edited = call("edit_constraint", obj_name=force_name, reverse=True)
+        self.assertTrue(edited["reversed"])
+        failure("invalid_arguments", "edit_constraint", obj_name=force_name, pressure_mpa=1)
+        failure("invalid_arguments", "edit_constraint", obj_name=force_name)
+        failure("invalid_arguments", "edit_constraint", obj_name=name, force_n=1)
+        failure("invalid_arguments", "edit_constraint", obj_name=fixed["reference"]["object"], force_n=1)
+        failure("object_not_found", "edit_constraint", obj_name="Nope", force_n=1)
+
+        # undo/redo of a constraint
+        extra_face = pick(box, "face", normal=[0, -1, 0])
+        extra = call("add_constraint", analysis_name=name, kind="pressure", references=[extra_face], pressure_mpa=1)["reference"]["object"]
+        self.assertIsNotNone(self.doc.getObject(extra))
+        self.doc.undo()
+        self.assertIsNone(self.doc.getObject(extra))
+        self.doc.redo()
+        self.assertAlmostEqual(self.doc.getObject(extra).Pressure.getValueAs("MPa"), 1.0, places=6)
+
+        # deletion of one constraint keeps the analysis; deleting the analysis takes its members
+        preview = call("preview_delete", module="document_ops", obj_names=[extra])
+        self.assertEqual([item["object"] for item in preview["references"]], [extra])
+        call("delete_objects", module="document_ops", obj_names=[extra], confirmed_objects=[extra])
+        self.assertNotIn(extra, [member.Name for member in self.doc.getObject(name).Group])
+
+        # save, reopen, same values
+        directory = tempfile.mkdtemp(prefix="fem15b-")
+        path = str(Path(directory) / "FemReopen.FCStd")
+        self.doc.saveCopy(path)
+        reopened = FreeCAD.openDocument(path)
+        try:
+            again = call("inspect_analysis", doc=reopened.Name, analysis_name=name)
+            self.assertEqual(sorted(item["kind"] for item in again["constraints"]), ["fixed", "force", "gravity", "pressure"])
+            self.assertEqual(again["material"]["density_kg_m3"], 7850.0)
+            self.assertAlmostEqual([item for item in again["constraints"] if item["kind"] == "force"][0]["force_n"], 2000.0, places=6)
+        finally:
+            FreeCAD.closeDocument(reopened.Name)
+
+        # foreign document isolation: a selection of this document cannot be used in another one
+        other = FreeCAD.newDocument("FemOther")
+        try:
+            other_analysis = call("create_analysis", doc=other.Name, name="Other")["reference"]["object"]
+            with self.assertRaises(ValueError) as caught:
+                call("add_constraint", doc=other.Name, analysis_name=other_analysis, kind="fixed", references=[pick(box, "face", normal=[-1, 0, 0])])
+            self.assertEqual(caught.exception.code, "invalid_reference")
+            self.assertEqual([m.TypeId for m in other.getObject(other_analysis).Group], ["Fem::FemSolverObjectPython"])
+        finally:
+            FreeCAD.closeDocument(other.Name)
+
+        # the whole analysis goes with an explicit request
+        members = [member.Name for member in self.doc.getObject(name).Group]
+        call("delete_objects", module="document_ops", obj_names=[name], confirmed_objects=sorted([name] + members))
+        self.assertIsNone(self.doc.getObject(name))
+        self.assertIsNotNone(self.doc.getObject(box))
+
     def test_stage11a_draft_native(self):
         from freecad_ai_bridge.gui_executor import GuiExecutor
         executor = GuiExecutor()
