@@ -84,8 +84,9 @@ def _name(value, label="name"):
 def _kind(obj):
     """Semantic kind of an Arch object, or None for non-BIM objects."""
     proxy = getattr(getattr(obj, "Proxy", None), "Type", None)
-    if proxy in ("Axis", "AxisSystem", "Grid"):  # carry no IfcType property
-        return {"Axis": "axis", "AxisSystem": "axis_system", "Grid": "grid"}[proxy]
+    if proxy in ("Axis", "AxisSystem", "Grid", "SectionPlane", "Schedule"):  # carry no IfcType property
+        return {"Axis": "axis", "AxisSystem": "axis_system", "Grid": "grid", "SectionPlane": "section_plane",
+                "Schedule": "schedule"}[proxy]
     if "IfcType" not in obj.PropertiesList:
         return None
     if proxy == "Project":
@@ -1057,3 +1058,219 @@ def create_grid(doc_name: str, width: float, height: float, rows: int, columns: 
         raise BridgeError("invalid_geometry", "Native Arch grid does not span the requested width x height", [_reference(obj)])
     return {"reference": _reference(obj), "name": obj.Name, "kind": "grid", "rows": rows, "columns": columns,
             "bbox_mm": {"min": [box.XMin, box.YMin, box.ZMin], "max": [box.XMax, box.YMax, box.ZMax]}, "warnings": []}
+
+
+# ---- stage 14c-2: spaces (B20), schedules (B31), section planes (B32) ----
+
+SCHEDULE_QUANTITIES = {"count": ("count", ""), "volume": ("Shape.Volume", "m^3"), "length": ("Length", "m"),
+                       "area": ("Area", "m^2")}
+
+
+def _wall_inner_faces(walls):
+    """Per wall the vertical long face that is closest to the common centre of the walls (convex rooms)."""
+    centre = FreeCAD.Vector()
+    for wall in walls:
+        centre += wall.Shape.BoundBox.Center
+    centre = centre * (1.0 / len(walls))
+    boundaries = []
+    for wall in walls:
+        best = None
+        for index, face in enumerate(wall.Shape.Faces):
+            if abs(face.normalAt(0, 0).z) > 1e-6:
+                continue
+            distance = (face.CenterOfMass - centre).Length
+            if best is None or distance < best[0]:
+                best = (distance, index + 1)
+        if best is None:
+            raise BridgeError("invalid_geometry", "Wall has no vertical face", [_reference(wall)])
+        boundaries.append((wall, [f"Face{best[1]}"]))
+    return boundaries
+
+
+def create_space(doc_name: str, name: str = "Space", walls: list = None, base: str = None, level: str = None) -> dict:
+    """Room from either `walls` (a closed ring of >= 3 walls; their inner faces bound the room) or a closed solid
+    `base`. The room must be enclosed: a space reaching the outer extent of the walls is rejected as open."""
+    document = _document(doc_name)
+    _name(name)
+    if (walls is None) == (base is None):
+        raise BridgeError("invalid_arguments", "Give either walls or base")
+    container = _optional_level(doc_name, level)
+    boundaries, outer = None, None
+    if walls is not None:
+        if not isinstance(walls, list) or not 3 <= len(walls) <= 64 or len(set(walls)) != len(walls):
+            raise BridgeError("invalid_arguments", "walls requires 3..64 distinct wall names")
+        objects = [_object(doc_name, _name(item, "walls")) for item in walls]
+        for item in objects:
+            if _kind(item) != "wall":
+                raise BridgeError("invalid_arguments", f"'{item.Name}' is not a wall", [_reference(item)])
+            _require_ready(item)
+        outer = FreeCAD.BoundBox()
+        for item in objects:
+            outer.add(item.Shape.BoundBox)
+        boundaries = _wall_inner_faces(objects)
+    else:
+        solid = _object(doc_name, _name(base, "base"))
+        if getattr(solid, "Shape", None) is None or solid.Shape.isNull() or not solid.Shape.Solids \
+                or len(solid.Shape.Solids) != 1 or not solid.Shape.isValid():
+            raise BridgeError("invalid_arguments", "base must be one valid closed solid", [_reference(solid)])
+    obj = _arch().makeSpace(None if boundaries else solid)
+    if obj is None or obj.Document is not document:
+        raise BridgeError("operation_failed", "Native Arch did not create a space in the requested document")
+    if boundaries:
+        obj.Boundaries = boundaries
+    obj.Label = name
+    _place_in_level(container, obj)
+    _mark(obj, "space")
+    document.recompute()
+    if "Invalid" in obj.State or obj.Shape.isNull() or not obj.Shape.Solids or not obj.Shape.isValid():
+        raise BridgeError("invalid_geometry", "No closed room could be computed (open or inconsistent boundaries)",
+                          [_reference(obj)])
+    box = obj.Shape.BoundBox
+    if outer is not None and (box.XMin <= outer.XMin + 1e-6 or box.XMax >= outer.XMax - 1e-6
+                              or box.YMin <= outer.YMin + 1e-6 or box.YMax >= outer.YMax - 1e-6):
+        raise BridgeError("invalid_geometry", "The room is open: the walls do not enclose it", [_reference(obj)])
+    result = inspect(doc_name, obj.Name)
+    result["area_mm2"] = _mm(obj.Area)
+    result["area_m2"] = _mm(obj.Area) / 1e6
+    result["mode"] = "walls" if boundaries else "base"
+    result["boundary_count"] = len(boundaries) if boundaries else 0
+    return result
+
+
+def _schedule_objects(doc_name, row):
+    scope = row.get("objects")
+    if not isinstance(scope, list) or not 1 <= len(scope) <= 256:
+        raise BridgeError("invalid_arguments", "objects requires 1..256 object or container names")
+    elements = []
+    for item in scope:
+        root = _object(doc_name, _name(item, "objects"))
+        if _kind(root) is None:
+            raise BridgeError("invalid_arguments", f"'{item}' is not an Arch/BIM object", [_reference(root)])
+        for leaf in _leaves(root):
+            if leaf not in elements:
+                elements.append(leaf)
+    kind = row.get("kind")
+    if kind is not None:
+        elements = [leaf for leaf in elements if _kind(leaf) == kind]
+    return elements
+
+
+def create_schedule(doc_name: str, name: str, rows: list) -> dict:
+    """Native Arch schedule written to a spreadsheet. rows: [{label, quantity: count|volume|length|area, objects: [names or
+    containers], kind: optional element kind filter}]. length/area need walls (side area). The sheet values are
+    verified against the element quantities (native output is rounded to 2 decimals)."""
+    document = _document(doc_name)
+    _name(name)
+    if not isinstance(rows, list) or not 1 <= len(rows) <= 32:
+        raise BridgeError("invalid_arguments", "rows requires 1..32 entries")
+    plan = []
+    for row in rows:
+        if not isinstance(row, dict) or set(row) - {"label", "quantity", "objects", "kind"} or row.get("quantity") not in SCHEDULE_QUANTITIES:
+            raise BridgeError("invalid_arguments", f"Each row needs label, objects and quantity one of {list(SCHEDULE_QUANTITIES)}")
+        label = _name(row.get("label"), "label")
+        elements = _schedule_objects(doc_name, row)
+        if not elements:
+            raise BridgeError("invalid_arguments", f"Row '{label}' selects no elements")
+        quantity = row["quantity"]
+        for element in elements:
+            _require_ready(element)
+            if quantity in ("length", "area") and _kind(element) != "wall":
+                raise BridgeError("invalid_arguments", f"Row '{label}': {quantity} is only available for walls; use kind 'wall'",
+                                  [_reference(element)])
+            if quantity == "volume" and _volume(element) is None:
+                raise BridgeError("invalid_arguments", f"Row '{label}': '{element.Label}' has no solid volume", [_reference(element)])
+        plan.append((label, quantity, elements))
+
+    def expected(quantity, elements):
+        if quantity == "count":
+            return float(len(elements))
+        if quantity == "volume":
+            return sum(_volume(element) for element in elements) / 1e9
+        if quantity == "length":
+            return sum(_mm(element.Length) for element in elements) / 1e3
+        return sum(_mm(element.Area) for element in elements) / 1e6
+
+    schedule = _arch().makeSchedule()
+    schedule.AutoUpdate = False
+    schedule.Operation = [label for label, _, _ in plan]
+    schedule.Value = [SCHEDULE_QUANTITIES[quantity][0] for _, quantity, _ in plan]
+    schedule.Unit = [SCHEDULE_QUANTITIES[quantity][1] for _, quantity, _ in plan]
+    schedule.Objects = [";".join(element.Name for element in elements) for _, _, elements in plan]
+    schedule.Filter = [""] * len(plan)
+    schedule.CreateSpreadsheet = True
+    schedule.Label = name
+    _mark(schedule, "schedule")
+    schedule.Proxy.execute(schedule)
+    schedule.Proxy.setSpreadsheetData(schedule, force=True)
+    document.recompute()
+    sheet = schedule.Proxy.getSpreadSheet(schedule)
+    if sheet is None or sheet.Document is not document:
+        raise BridgeError("operation_failed", "Native Arch did not write the schedule spreadsheet", [_reference(schedule)])
+    sheet.Label = f"{name}Sheet"
+    result_rows = []
+    for index, (label, quantity, elements) in enumerate(plan, start=2):
+        raw = sheet.getContents(f"B{index}")
+        try:
+            value = float(sheet.get(f"B{index}"))
+        except (ValueError, TypeError) as error:
+            raise BridgeError("invalid_geometry", f"Schedule row '{label}' produced no number ({raw})", [_reference(sheet)]) from error
+        wanted = expected(quantity, elements)
+        if abs(value - wanted) > 0.005 + 1e-6 * abs(wanted):
+            raise BridgeError("invalid_geometry", f"Schedule row '{label}' = {value} deviates from quantities {wanted}",
+                              [_reference(sheet)])
+        result_rows.append({"label": label, "quantity": quantity, "value": value, "unit": SCHEDULE_QUANTITIES[quantity][1],
+                            "element_count": len(elements)})
+    return {"reference": _reference(schedule), "name": schedule.Name, "kind": "schedule", "sheet": _reference(sheet),
+            "rows": result_rows, "warnings": []}
+
+
+SECTION_PLANES = {"xy": (0, 0, 1), "xz": (0, 1, 0), "yz": (1, 0, 0)}
+
+
+def create_section_plane(doc_name: str, plane: str, offset: float, objects: list, name: str = "Section") -> dict:
+    """Section plane through the given objects/containers at `offset` mm along the plane normal (xy: z, xz: y, yz: x).
+    Reports the cut regions per element (area and extents) computed from the solids."""
+    document = _document(doc_name)
+    _name(name)
+    if plane not in SECTION_PLANES:
+        raise BridgeError("invalid_arguments", f"plane must be one of {', '.join(SECTION_PLANES)}")
+    offset = _number(offset, "offset")
+    if abs(offset) > MAX_COORDINATE:
+        raise BridgeError("invalid_arguments", "offset exceeds the coordinate limit")
+    elements = _schedule_objects(doc_name, {"objects": objects})
+    if not elements:
+        raise BridgeError("invalid_arguments", "objects select no elements")
+    normal = FreeCAD.Vector(*SECTION_PLANES[plane])
+    import Part
+    regions, total = [], 0.0
+    for element in elements:
+        _require_ready(element)
+        shape = element.Shape
+        if shape.isNull() or not shape.Solids:
+            continue
+        wires = shape.slice(normal, offset)
+        faces = [Part.Face(wire) for wire in wires if wire.isClosed()]
+        if not faces:
+            continue
+        fused = faces[0].fuse(faces[1:]) if len(faces) > 1 else faces[0]
+        area = sum(face.Area for face in fused.Faces)
+        box = fused.BoundBox
+        total += area
+        regions.append({"reference": _reference(element), "kind": _kind(element), "area_mm2": area,
+                        "extent_mm": [box.XLength, box.YLength, box.ZLength]})
+    if not regions:
+        raise BridgeError("invalid_arguments", "The plane does not cut any of the selected elements",
+                          [_reference(element) for element in elements[:8]])
+    obj = _arch().makeSectionPlane(elements)
+    if obj is None or obj.Document is not document:
+        raise BridgeError("operation_failed", "Native Arch did not create a section plane in the requested document")
+    centre = obj.Placement.Base
+    anchor = FreeCAD.Vector(centre)
+    anchor = anchor + normal * (offset - anchor.dot(normal))
+    obj.Placement = FreeCAD.Placement(anchor, FreeCAD.Rotation(FreeCAD.Vector(0, 0, 1), normal))
+    obj.Label = name
+    _mark(obj, "section_plane")
+    document.recompute()
+    return {"reference": _reference(obj), "name": obj.Name, "kind": "section_plane", "plane": plane, "offset_mm": offset,
+            "regions": regions[:MAX_LISTED], "region_count": len(regions), "total_area_mm2": total,
+            "objects": [_reference(element) for element in elements[:MAX_LISTED]], "warnings": []}

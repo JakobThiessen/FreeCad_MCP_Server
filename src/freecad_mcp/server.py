@@ -51,7 +51,8 @@ _BATCH_OPERATIONS = ("part_box", "part_cylinder", "part_sphere", "part_cone", "p
 if "bim" in enabled_toolsets():  # opt-in toolset: BIM steps appear in the batch schema only when enabled
     _BATCH_OPERATIONS += ("bim_create_structure", "bim_create_wall", "bim_set_containment", "bim_create_structure_element",
                           "bim_create_opening", "bim_set_hosting", "bim_create_roof", "bim_create_stairs", "bim_create_axes", "bim_edit_element", "bim_set_ifc", "bim_set_material",
-                          "bim_create_axis_system", "bim_create_grid")
+                          "bim_create_axis_system", "bim_create_grid",
+                          "bim_create_space", "bim_create_schedule", "bim_create_section_plane")
 
 
 class BatchStep(BaseModel):
@@ -2426,6 +2427,60 @@ def bim_create_grid(
     """Create a native Arch grid of rows x columns cells spanning width (X) x height (Y) mm (B03); the span is verified."""
     return _bim_call("create_grid", doc_name=doc_name, width=width, height=height, rows=rows, columns=columns,
                      position=position, name=name)
+
+
+class BimScheduleRow(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    label: Annotated[str, Field(min_length=1, max_length=128, description="Row label.")]
+    quantity: Literal["count", "volume", "length", "area"] = Field(description="count; volume in m^3; length in m and area in m^2 (walls only).")
+    objects: Annotated[list[DrawingName], Field(min_length=1, max_length=256, description="Element or container (project/site/building/level) Names; containers expand to their elements.")]
+    kind: Annotated[str | None, Field(max_length=32, description="Optional element kind filter, e.g. 'wall', 'structure', 'window'.")] = None
+
+
+@mcp.tool()
+def bim_create_space(
+        doc_name: DrawingName,
+        name: DrawingName = "Space",
+        walls: Annotated[list[DrawingName] | None, Field(min_length=3, max_length=64, description="Closed ring of wall Names; their inner faces bound the room (convex rooms). Give walls or base.")] = None,
+        base: Annotated[DrawingName | None, Field(description="Internal Name of one closed solid that is the room volume. Give walls or base.")] = None,
+        level: Annotated[DrawingName | None, Field(description="Optional Level Name that will contain the space.")] = None,
+) -> ContractResponse:
+    """Create a native Arch space (room, B20) and report its floor area (area_mm2 / area_m2).
+
+    From four walls (centre line 6000x4000, t=200) the interior is 5800x3800 = 22.04 m^2. A room that is not enclosed
+    (an open wall ring) fails with invalid_geometry and is rolled back.
+    """
+    return _bim_call("create_space", doc_name=doc_name, name=name, walls=walls, base=base, level=level)
+
+
+@mcp.tool()
+def bim_create_schedule(
+        doc_name: DrawingName,
+        name: DrawingName,
+        rows: Annotated[list[BimScheduleRow], Field(min_length=1, max_length=32, description="Schedule rows.")],
+) -> ContractResponse:
+    """Create a native Arch schedule as a spreadsheet (B31) and return the rows with their values.
+
+    Values are checked against the element quantities of bim_quantities (native output is rounded to 2 decimals), e.g.
+    four walls: volume 11.2 m^3, length 20 m, area 56 m^2. Use read_spreadsheet on the returned sheet for the cells.
+    """
+    return _bim_call("create_schedule", doc_name=doc_name, name=name, rows=[row.model_dump(exclude_none=True) for row in rows])
+
+
+@mcp.tool()
+def bim_create_section_plane(
+        doc_name: DrawingName,
+        plane: Annotated[Literal["xy", "xz", "yz"], Field(description="Plane orientation; normal z, y or x respectively.")],
+        offset: Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-1e9, le=1e9, description="Position in mm along the plane normal.")],
+        objects: Annotated[list[DrawingName], Field(min_length=1, max_length=256, description="Elements or containers to cut.")],
+        name: DrawingName = "Section",
+) -> ContractResponse:
+    """Create a native Arch section plane (B32) and report the cut regions per element (area and extents in mm).
+
+    A yz plane at x=3000 through a 6000x4000 wall ring cuts two walls, each 200 mm wide and 2800 mm high. A plane that
+    cuts none of the elements fails with invalid_arguments. The plane can be used with the TechDraw tools and exports.
+    """
+    return _bim_call("create_section_plane", doc_name=doc_name, plane=plane, offset=offset, objects=objects, name=name)
 
 
 MeshCoordinate = Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-1e6, le=1e6)]

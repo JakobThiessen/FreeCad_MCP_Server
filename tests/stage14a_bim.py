@@ -26,7 +26,8 @@ PORT = int(sys.argv[sys.argv.index("--port") + 1]) if "--port" in sys.argv else 
 BIM_TOOLS = {"bim_create_structure", "bim_create_wall", "bim_inspect", "bim_set_containment", "bim_create_structure_element",
              "bim_create_opening", "bim_set_hosting", "bim_create_roof", "bim_create_stairs", "bim_create_axes",
              "bim_edit_element", "bim_set_ifc", "bim_set_material", "bim_quantities",
-             "bim_create_axis_system", "bim_create_grid"}
+             "bim_create_axis_system", "bim_create_grid",
+             "bim_create_space", "bim_create_schedule", "bim_create_section_plane"}
 TOL = 1.0  # mm^3
 
 
@@ -54,12 +55,12 @@ async def gate(base):
             assert not BIM_TOOLS & set(await tool_names(host))
         async with ops.mcp_session(ROOT / "src", FREECAD_MCP_TOOLSETS="all,bim") as mcp:
             names = await tool_names(mcp)
-            assert len(names) == 210 and BIM_TOOLS <= set(names), len(names)
+            assert len(names) == 213 and BIM_TOOLS <= set(names), len(names)
             results["bim_tools"] = len(names)
             await mcp.ok("connect", port=PORT)
             capabilities, _ = await mcp.data("get_capabilities")
             bim = capabilities["options"]["bim"]
-            assert bim["arch_available"] is True and bim["stage"] == "14c-1", bim
+            assert bim["arch_available"] is True and bim["stage"] == "14c-2", bim
             assert capabilities["host_toolsets"]["enabled"].count("bim") == 1
             assert capabilities["features"]["raw_python_enabled"] is False
             results["arch"] = {key: bim[key] for key in ("arch_available", "ifcopenshell_version", "make_functions")}
@@ -272,6 +273,34 @@ async def check_ba1(mcp, results, base):
             close(report["totals"]["wall"]["volume_mm3"], single_sum, 2.0)
         assert report["totals"]["wall"]["count"] >= 4 and report["totals"]["wall"]["length_mm"] > 0, report
         assert (await mcp.data("bim_quantities", doc_name=doc, obj_name=column["name"]))[0]["element_count"] == 1
+        # 14c-2: space (B20), schedule (B31), section plane (B32), deletion preview (B24) on the BA1 walls
+        corners = [[20000, 0, 0], [26000, 0, 0], [26000, 4000, 0], [20000, 4000, 0]]
+        ring = []
+        for index in range(4):
+            made, _ = await mcp.data("bim_create_wall", doc_name=doc, name=f"RoomWall{index}", spec={
+                "base": {"kind": "points", "points": [corners[index], corners[(index + 1) % 4]]}, "width": 200, "height": 2800,
+                "level": level0["name"]})
+            ring.append(made["name"])
+        room, _ = await mcp.data("bim_create_space", doc_name=doc, walls=ring, name="Room", level=level0["name"])
+        close(room["area_mm2"], 5800 * 3800)
+        close(room["area_m2"], 22.04, 1e-6)
+        open_ring = await mcp.failure("bim_create_space", doc_name=doc, walls=ring[:3])
+        assert open_ring["code"] == "invalid_geometry", open_ring
+        schedule, _ = await mcp.data("bim_create_schedule", doc_name=doc, name="WallSchedule", rows=[
+            {"label": "Walls", "quantity": "count", "objects": [level0["name"]], "kind": "wall"},
+            {"label": "Volume", "quantity": "volume", "objects": ring},
+            {"label": "Length", "quantity": "length", "objects": ring}])
+        rows = {row["label"]: row["value"] for row in schedule["rows"]}
+        assert rows["Walls"] >= 4 and rows["Length"] > 0 and rows["Volume"] > 0, rows
+        sheet = await mcp.data("read_spreadsheet", doc_name=doc, obj_name=schedule["sheet"]["object"], cell_range="A1:C4")
+        assert "Volume" in json.dumps(sheet[0]), sheet
+        section, _ = await mcp.data("bim_create_section_plane", doc_name=doc, plane="yz", offset=23000, objects=ring)
+        cut = [item for item in section["regions"] if item["kind"] == "wall"]
+        assert len(cut) == 2 and all(abs(item["extent_mm"][1] - 200) < 1e-6 for item in cut), section
+        assert (await mcp.failure("bim_create_section_plane", doc_name=doc, plane="xz", offset=50000, objects=ring))["code"] == "invalid_arguments"
+        preview, _ = await mcp.data("preview_delete", doc_name=doc, obj_names=[ring[0]])
+        previewed = {item["object"] for item in preview["references"]}
+        assert ring[0] in previewed and level0["name"] not in previewed and ring[1] not in previewed, previewed
         # B02: move to another level (generated base travels along), undo/redo, release, errors
         moved, _ = await mcp.data("bim_set_containment", doc_name=doc, obj_name=walls[1]["name"], container=level1["name"])
         assert moved["level"]["object"] == level1["name"] and moved["warnings"] == []

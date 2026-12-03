@@ -5,6 +5,12 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 
 ## Aktuelle Uebergabe
 
+### Stufe 14c-2 (B20 Raum, B31 Schedule, B32 Schnittebene, B24 Loeschvorschau): umgesetzt und geprueft 2026-12-03 (nicht gepusht)
+- Neu in `bim_ops.py`: `create_space`, `create_schedule`, `create_section_plane`; Tools `bim_create_space/_schedule/_section_plane` (213 mit `all,bim`), Batch; `document_ops._deletion_set`: BIM-Container sind keine Abhaengigkeit, generierte Wandbasis geht mit der Wand.
+- Verifiziert (FreeCAD 1.1.4, eigene GUIs): Host 83/83, native Suite 91/91 (63 s), MCP-Gate `stage14a_bim.py` Exit 0. Messwerte: Raum 5800x3800 = 22.04 m^2; Schedule 4 Waende V 11.2 m^3, L 20 m, A 56 m^2; Schnitt yz: 2 Waende je 200 breit.
+- Die native Suite lief jetzt wieder schnell (63 s statt 804 s): die frueheren Verlangsamungen/Timeouts waren offenbar umgebungsbedingt; Stage-12-Gates auf diesem Stand noch nicht neu gelaufen.
+- Offen: Raeume nur konvexe Wandringe; TechDraw-Ansicht aus Schnittebene; Schedule-Filter. 14d (IFC) nur auf Auftrag.
+
 ### Stufe 14b-3 (Rest 14b: Dach je Kante, U-Treppe, Achssystem, Raster): umgesetzt und geprueft 2026-12-03 (nicht gepusht)
 - `create_roof(..., edges=...)`, `create_stairs(flight, landing)`, `create_axis_system`, `create_grid`; Tools `bim_create_axis_system`, `bim_create_grid` (210 mit `all,bim`). Signatur `create_roof`: `thickness` vor `angle` (Migration, siehe CHANGELOG).
 - Verifiziert: Host 83/83, nativ `test_stage14b*` 3 Tests, MCP-Gate Exit 0. Volle native Suite / Stage-12 nicht neu gelaufen.

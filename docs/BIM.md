@@ -91,19 +91,19 @@ Werkzeugnamen sind Vorschlaege; Gruppierung folgt `draft_create_element` (eine F
 
 | ID | Funktion | Arch-Quelle | Tool | Art | Status | Stufe | Pruefkriterium |
 |---|---|---|---|---|---|---|---|
-| B20 | Raum aus Begrenzungen (Space) | makeSpace | `bim_create_space` | W | fehlt | 14c | Raum 5800x3800 innen -> Flaeche 22.04 m^2 gegen Soll; offene Begrenzung -> Fehler |
+| B20 | Raum aus Begrenzungen (Space) | makeSpace | `bim_create_space` | W | getestet (14c-2: Wandring/Solid; offener Ring -> Fehler) | 14c | Raum 5800x3800 innen -> Flaeche 22.04 m^2 gegen Soll; offene Begrenzung -> Fehler |
 | B21 | Material und Mehrschichtmaterial zuweisen | makeMaterial/makeMultiMaterial | `bim_set_material` | W | getestet (14c-1) | 14c | Schichtdicken summieren auf Wandbreite; unbekanntes Material -> Fehler |
 | B22 | IFC-Typ und IFC-Properties setzen/lesen | IfcType/IfcProperties | `bim_set_ifc` | W/R | getestet (14c-1; Wirkung im Export 14d offen) | 14c | IfcType-Aenderung wirkt im Export (14d); ungueltiger IfcType -> Fehler mit Auswahlliste |
 | B23 | Host/Oeffnungs-Beziehungen verwalten (Additions/Subtractions) | Component | `bim_set_hosting` | W | getestet (14b-1) | 14b | Fenster loesen -> Wandvolumen wieder voll |
-| B24 | Elemente loeschen mit Abhaengigkeiten (Fenster beim Loeschen der Wand) | -- | vorhandenes `delete_objects` + Vorschau | W | teilweise (Kern) | 14c | Vorschau nennt Folgeobjekte; Rollback bei Fehler |
+| B24 | Elemente loeschen mit Abhaengigkeiten (Fenster beim Loeschen der Wand) | -- | vorhandenes `delete_objects` + Vorschau | W | getestet (14c-2: BIM-Container zaehlen nicht als Abhaengigkeit, Wandbasis geht mit) | 14c | Vorschau nennt Folgeobjekte; Rollback bei Fehler |
 
 ### Auswertung und Ausgabe
 
 | ID | Funktion | Arch-Quelle | Tool | Art | Status | Stufe | Pruefkriterium |
 |---|---|---|---|---|---|---|---|
 | B30 | Mengen (Flaeche, Volumen, Laenge, Anzahl) je Element/Level/Building | Shape/Component | `bim_quantities` | R | getestet (14c-1) | 14c | Summe Wandvolumen gegen Einzelvolumen; Soll analytisch |
-| B31 | Schedule/Auswertung als Spreadsheet | makeSchedule | `bim_create_schedule` | W/R | fehlt | 14c | Zeilenzahl/Summen gegen Mengen B30 |
-| B32 | Schnittebene und 2D-Ansicht | makeSectionPlane + TechDraw | `bim_create_section_plane`, vorhandene `techdraw_*` | W | fehlt | 14c | Schnitt durch Wand zeigt Wandbreite 200; PDF/SVG ueber vorhandenen Export |
+| B31 | Schedule/Auswertung als Spreadsheet | makeSchedule | `bim_create_schedule` | W/R | getestet (14c-2: count/volume/length/area gegen B30) | 14c | Zeilenzahl/Summen gegen Mengen B30 |
+| B32 | Schnittebene und 2D-Ansicht | makeSectionPlane + TechDraw | `bim_create_section_plane`, vorhandene `techdraw_*` | W | getestet (14c-2: Schnittregionen/-breite; TechDraw-Ansicht aus Schnittebene nicht verdrahtet) | 14c | Schnitt durch Wand zeigt Wandbreite 200; PDF/SVG ueber vorhandenen Export |
 | B33 | Ansichten/Screenshot | vorhanden | `capture_view`, `set_view` | R | vorhanden | -- | Kern, keine Neuarbeit |
 
 ### IFC

@@ -39,12 +39,16 @@ def _bim_capabilities() -> dict:
     """Stage 14a (opt-in host toolset 'bim'): Arch/IfcOpenShell availability; Arch is imported lazily and never required."""
     from freecad_ai_bridge.bim_ops import _arch_runtime
 
-    return {"stage": "14c-1", "host_toolset": "bim (opt-in: FREECAD_MCP_TOOLSETS=all,bim)",
+    return {"stage": "14c-2", "host_toolset": "bim (opt-in: FREECAD_MCP_TOOLSETS=all,bim)",
             "tested_versions": ["1.1.4"], **_arch_runtime(),
             "operations": ["bim_create_structure", "bim_create_wall", "bim_inspect", "bim_set_containment",
                            "bim_create_structure_element", "bim_create_opening", "bim_set_hosting", "bim_create_roof", "bim_create_stairs",
                            "bim_create_axes", "bim_edit_element", "bim_set_ifc", "bim_set_material", "bim_quantities",
-                           "bim_create_axis_system", "bim_create_grid"],
+                           "bim_create_axis_system", "bim_create_grid", "bim_create_space", "bim_create_schedule",
+                           "bim_create_section_plane"],
+            "spaces": "from a closed wall ring (inner faces) or a closed solid; open rooms rejected; area reported",
+            "schedule": "native Arch schedule spreadsheet; count/volume/length/area verified against quantities",
+            "section_plane": "native section plane; cut regions per element computed from the solids",
             "edit": "walls (width, height, align, generated-base points) and structure elements (length, width, height)",
             "materials": "single (reuse by label, color, density) or wall layers summing to the wall width",
             "quantities": "per element and totals by kind; wall volume net of openings",

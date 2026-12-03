@@ -9,6 +9,14 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-03 - Stufe 14c-2: Raeume, Schedule, Schnittebene, Loeschvorschau (opt-in Toolset `bim`)
+
+- **Neu** (nur mit `FREECAD_MCP_TOOLSETS=all,bim`; 213 Tools, Default 194): `bim_create_space` (B20: aus geschlossenem Wandring (Innenflaechen) oder geschlossenem Solid; Flaeche gemeldet; offene Raeume -> `invalid_geometry`, zurueckgerollt), `bim_create_schedule` (B31: natives Arch-Schedule als Spreadsheet, Zeilen count/volume/length/area, gegen B30-Mengen geprueft), `bim_create_section_plane` (B32: Schnittebene xy/xz/yz mit Schnittregionen je Element); alle auch als Batchschritte. `options.bim.stage` = "14c-2".
+- **Geaendert (B24):** `preview_delete`/`delete_objects` zaehlen BIM-Container (Project/Site/Building/Level) nicht mehr als Abhaengigkeit: das Loeschen einer Wand loescht weder Level/Gebaeude noch Geschwister; ein ausdruecklich genannter Container nimmt weiter seine Mitglieder mit. Die von `bim_create_wall` erzeugte Basislinie wird mit der Wand geloescht, sofern nur diese Wand sie nutzt. Abhaengige (Fenster/Tueren, Raum, Schnittebene) erscheinen weiter in der Vorschau. (Vorher: Wand loeschen haette ueber den Level-Container das ganze Gebaeude erfasst.)
+- **Befunde (gemessen):** Arch-Space braucht einen Solid-Base oder Begrenzungsflaechen; ein Rechteck-Face als Base ergibt Flaeche 0. Vier Waende (Mittellinie 6000x4000, t=200) -> Innenraum 5800x3800 = 22.04 m^2. Ein offener Ring wird erkannt, weil der Raum die aussere Ausdehnung der Waende erreicht. Native Schedule-Werte `Shape.Volume`/`Length`/`Area` (nicht `Volume`); Werte auf 2 Nachkommastellen gerundet; Schnitt yz bei x=3000 durch Wandring: zwei Waende je 200 breit, 2800 hoch.
+- **Tests:** Host 83/83; nativ `test_stage14c2` bestanden; MCP-Gate `tests/stage14a_bim.py` Exit 0 (213 Tools); volle native Suite 91/91 in 63 s (FreeCAD 1.1.4, eigene GUI).
+- **Offen:** Raeume nur konvex/Wandring, TechDraw-Ansicht direkt aus der Schnittebene, Schedule-Filter/IFC-Eigenschaften als Spalten.
+
 ## 2026-12-03 - Stufe 14b-3: Rest von 14b (Dach je Kante, U-Treppe, Achssystem, Raster)
 
 - **Neu** (opt-in Toolset `bim`; 210 Tools mit `all,bim`, Default 194): `bim_create_roof` mit `edges` (je Kante `{angle, run}`, 90 Grad = Giebelkante); `bim_create_stairs` mit `flight` (Straight/HalfTurnLeft/HalfTurnRight) und `landing` ("At center"); neu `bim_create_axis_system` (B03) und `bim_create_grid` (B03); alle auch als Batchschritte.
