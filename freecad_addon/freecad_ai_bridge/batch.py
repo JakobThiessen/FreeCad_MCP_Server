@@ -39,6 +39,7 @@ BATCH_OPERATIONS = {
     "bim_create_space": ("bim_ops", "create_space"),
     "bim_create_schedule": ("bim_ops", "create_schedule"),
     "bim_create_section_plane": ("bim_ops", "create_section_plane"),
+    "bim_create_section_view": ("bim_ops", "create_section_view"),
     "bim_edit_element": ("bim_ops", "edit_element"),
     "bim_set_ifc": ("bim_ops", "set_ifc"),
     "bim_set_material": ("bim_ops", "set_material"),

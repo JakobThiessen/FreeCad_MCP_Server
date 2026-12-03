@@ -2776,3 +2776,7 @@ Blocker oder verbleibende Teilaufgaben:
 Installation / geladener Code / offene Testdokumente:
 Konkreter Startauftrag fuer den naechsten Chat:
 ```
+
+
+## 2026-12-03 - Stufe 14c-4 (BIM-Restpunkte 14b/14c)
+Umgesetzt: `bim_create_section_view`, Grid `row_sizes`/`column_sizes`, Schedule-Filter `ifc_type`/`material`; Grenzen in docs/BIM.md, CONTRACTS.md, capabilities. Geprueft: Host 83/83, nativ test_stage14* 7/7, MCP-Gate stage14a_bim.py Exit 0 (214 Tools; `bim` allein 89). Offen: 14d (IFC), voller `--stage12-only`-Lauf (50 Gates) auf Endstand.

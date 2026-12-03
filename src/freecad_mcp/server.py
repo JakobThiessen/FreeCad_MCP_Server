@@ -52,7 +52,7 @@ if "bim" in enabled_toolsets():  # opt-in toolset: BIM steps appear in the batch
     _BATCH_OPERATIONS += ("bim_create_structure", "bim_create_wall", "bim_set_containment", "bim_create_structure_element",
                           "bim_create_opening", "bim_set_hosting", "bim_create_roof", "bim_create_stairs", "bim_create_axes", "bim_edit_element", "bim_set_ifc", "bim_set_material",
                           "bim_create_axis_system", "bim_create_grid",
-                          "bim_create_space", "bim_create_schedule", "bim_create_section_plane")
+                          "bim_create_space", "bim_create_schedule", "bim_create_section_plane", "bim_create_section_view")
 
 
 class BatchStep(BaseModel):
@@ -2424,10 +2424,15 @@ def bim_create_grid(
         columns: Annotated[int, Field(strict=True, ge=1, le=200, description="Number of columns.")],
         position: Annotated[BimPoint | None, Field(description="Document-global XYZ origin in mm; default [0,0,0].")] = None,
         name: DrawingName = "Grid",
+        row_sizes: Annotated[list[BimLength] | None, Field(max_length=200, description="Optional row heights in mm (one per row, summing to height); rows run towards -Y.")] = None,
+        column_sizes: Annotated[list[BimLength] | None, Field(max_length=200, description="Optional column widths in mm (one per column, summing to width).")] = None,
 ) -> ContractResponse:
-    """Create a native Arch grid of rows x columns cells spanning width (X) x height (Y) mm (B03); the span is verified."""
+    """Create a native Arch grid of rows x columns cells spanning width (X) x height (Y) mm (B03); the span is verified.
+
+    Optional row_sizes/column_sizes give unequal cells (the grid line positions are returned as x_lines_mm/y_lines_mm).
+    """
     return _bim_call("create_grid", doc_name=doc_name, width=width, height=height, rows=rows, columns=columns,
-                     position=position, name=name)
+                     position=position, name=name, row_sizes=row_sizes, column_sizes=column_sizes)
 
 
 class BimScheduleRow(BaseModel):
@@ -2436,6 +2441,8 @@ class BimScheduleRow(BaseModel):
     quantity: Literal["count", "volume", "length", "area"] = Field(description="count; volume in m^3; length in m and area in m^2 (walls only).")
     objects: Annotated[list[DrawingName], Field(min_length=1, max_length=256, description="Element or container (project/site/building/level) Names; containers expand to their elements.")]
     kind: Annotated[str | None, Field(max_length=32, description="Optional element kind filter, e.g. 'wall', 'structure', 'window'.")] = None
+    ifc_type: Annotated[str | None, Field(max_length=64, description="Optional IfcType filter, e.g. 'Wall', 'Window', 'Slab'.")] = None
+    material: Annotated[str | None, Field(max_length=128, description="Optional material label filter (elements with that material).")] = None
 
 
 @mcp.tool()
@@ -2482,6 +2489,24 @@ def bim_create_section_plane(
     cuts none of the elements fails with invalid_arguments. The plane can be used with the TechDraw tools and exports.
     """
     return _bim_call("create_section_plane", doc_name=doc_name, plane=plane, offset=offset, objects=objects, name=name)
+
+
+@mcp.tool()
+def bim_create_section_view(
+        doc_name: DrawingName,
+        page: Annotated[DrawingName, Field(description="Internal Name of an existing TechDraw page (techdraw_create_page).")],
+        section_plane: Annotated[DrawingName, Field(description="Internal Name of a BIM section plane (bim_create_section_plane).")],
+        scale: Annotated[float, Field(strict=True, allow_inf_nan=False, ge=0.001, le=1000, description="View scale.")] = 1.0,
+        x: Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-1e5, le=1e5, description="View X on the page in mm.")] = 100.0,
+        y: Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-1e5, le=1e5, description="View Y on the page in mm.")] = 100.0,
+        name: DrawingName = "SectionView",
+) -> ContractResponse:
+    """Place a native Arch section view (TechDraw DrawViewArch) of a BIM section plane on a TechDraw page (B32).
+
+    Requires the FreeCAD GUI session (the Arch drawing is rendered there); an empty drawing fails with invalid_geometry.
+    Returns path_count and the drawing extent in page units.
+    """
+    return _bim_call("create_section_view", doc_name=doc_name, page=page, section_plane=section_plane, scale=scale, x=x, y=y, name=name)
 
 
 MeshCoordinate = Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-1e6, le=1e6)]

@@ -9,6 +9,12 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-03 - Stufe 14c-4: Schnittansicht, Raster-Zellgroessen, Schedule-Filter (opt-in Toolset `bim`)
+
+- **Neu** (214 Tools mit `all,bim`, nur `bim`: 89, Default 194): `bim_create_section_view` (B32: native `TechDraw::DrawViewArch` einer Schnittebene auf einer TechDraw-Seite; liefert `path_count`/`extent_mm`, leere Ansicht -> `invalid_geometry`; nur in der GUI-Sitzung gerendert); `bim_create_grid` mit `row_sizes`/`column_sizes` (Summe muss Hoehe/Breite entsprechen; Linienpositionen `x_lines_mm`/`y_lines_mm` gemeldet, Zeilen laufen von oben nach -Y); Schedule-Zeilenfilter `ifc_type` und `material`.
+- **Grenzen dokumentiert:** Eck-/Wendeltreppen nativ nicht verfuegbar, nicht-konvexe Raeume sind Solid-Snapshots, keine IFC-Eigenschaftsspalten im Schedule.
+- **Tests:** Host 83/83; nativ `test_stage14*` 7/7 (FreeCAD 1.1.4, eigene Instanz); MCP-Gate `tests/stage14a_bim.py` Exit 0 (214 Tools, Schnittansicht auf echter Seite). Voller Stage-12-Lauf auf diesem Stand noch offen.
+
 ## 2026-12-03 - Stufe 14c-3: Level-Edit und nicht-konvexe Raeume (opt-in Toolset `bim`)
 
 - **Neu:** `bim_edit_element` bearbeitet jetzt auch Level (`elevation`, `height`). Gemessen: Die Elevation folgt der Level-Placement (z); bereits enthaltene Mitglieder wandern in globalen Koordinaten mit; Undo/Redo stellen beides wieder her. `bim_create_space` akzeptiert nicht-konvexe Wandringe (z. B. L-Form): der Umriss entsteht aus den Wand-Basislinien; Arch schneidet Raeume mit den unendlichen Ebenen der Begrenzungsflaechen, das stimmt nur konvex, deshalb wird ein nicht-konvexer Raum als Volumenkoerper (Umriss minus Waende) angelegt und mit Warnung "snapshot, nicht parametrisch" gemeldet; konvexe Raeume bleiben parametrisch.

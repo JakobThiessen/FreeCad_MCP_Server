@@ -27,7 +27,7 @@ BIM_TOOLS = {"bim_create_structure", "bim_create_wall", "bim_inspect", "bim_set_
              "bim_create_opening", "bim_set_hosting", "bim_create_roof", "bim_create_stairs", "bim_create_axes",
              "bim_edit_element", "bim_set_ifc", "bim_set_material", "bim_quantities",
              "bim_create_axis_system", "bim_create_grid",
-             "bim_create_space", "bim_create_schedule", "bim_create_section_plane"}
+             "bim_create_space", "bim_create_schedule", "bim_create_section_plane", "bim_create_section_view"}
 TOL = 1.0  # mm^3
 
 
@@ -55,12 +55,12 @@ async def gate(base):
             assert not BIM_TOOLS & set(await tool_names(host))
         async with ops.mcp_session(ROOT / "src", FREECAD_MCP_TOOLSETS="all,bim") as mcp:
             names = await tool_names(mcp)
-            assert len(names) == 213 and BIM_TOOLS <= set(names), len(names)
+            assert len(names) == 214 and BIM_TOOLS <= set(names), len(names)
             results["bim_tools"] = len(names)
             await mcp.ok("connect", port=PORT)
             capabilities, _ = await mcp.data("get_capabilities")
             bim = capabilities["options"]["bim"]
-            assert bim["arch_available"] is True and bim["stage"] == "14c-2", bim
+            assert bim["arch_available"] is True and bim["stage"] == "14c-4", bim
             assert capabilities["host_toolsets"]["enabled"].count("bim") == 1
             assert capabilities["features"]["raw_python_enabled"] is False
             results["arch"] = {key: bim[key] for key in ("arch_available", "ifcopenshell_version", "make_functions")}
@@ -241,6 +241,11 @@ async def check_ba1(mcp, results, base):
         grid, _ = await mcp.data("bim_create_grid", doc_name=doc, width=8000, height=6000, rows=3, columns=4, position=[1000, 2000, 0])
         close(grid["bbox_mm"]["max"][0] - grid["bbox_mm"]["min"][0], 8000, 1e-6)
         close(grid["bbox_mm"]["max"][1] - grid["bbox_mm"]["min"][1], 6000, 1e-6)
+        uneven, _ = await mcp.data("bim_create_grid", doc_name=doc, width=8000, height=6000, rows=3, columns=4,
+                                   column_sizes=[1000, 2000, 3000, 2000], row_sizes=[3000, 2000, 1000], name="Uneven")
+        assert uneven["x_lines_mm"] == [0.0, 1000.0, 3000.0, 6000.0, 8000.0], uneven
+        assert (await mcp.failure("bim_create_grid", doc_name=doc, width=8000, height=6000, rows=3, columns=4,
+                                  column_sizes=[1000, 2000, 3000, 1000]))["code"] == "invalid_arguments"
         # 14c-1: edit (B11), IFC (B22), material (B21), quantities (B30)
         edit_target = walls[3]["name"]
         before_edit = (await mcp.data("bim_inspect", doc_name=doc, obj_name=edit_target))[0]["quantities"]["volume_mm3"]
@@ -293,6 +298,9 @@ async def check_ba1(mcp, results, base):
             {"label": "Walls", "quantity": "count", "objects": [level0["name"]], "kind": "wall"},
             {"label": "Volume", "quantity": "volume", "objects": ring},
             {"label": "Length", "quantity": "length", "objects": ring}])
+        filtered, _ = await mcp.data("bim_create_schedule", doc_name=doc, name="IfcSchedule", rows=[
+            {"label": "IfcWalls", "quantity": "count", "objects": ring, "ifc_type": "Wall"}])
+        assert filtered["rows"][0]["value"] == 4, filtered
         rows = {row["label"]: row["value"] for row in schedule["rows"]}
         assert rows["Walls"] >= 4 and rows["Length"] > 0 and rows["Volume"] > 0, rows
         sheet = await mcp.data("read_spreadsheet", doc_name=doc, obj_name=schedule["sheet"]["object"], cell_range="A1:C4")
@@ -301,6 +309,12 @@ async def check_ba1(mcp, results, base):
         cut = [item for item in section["regions"] if item["kind"] == "wall"]
         assert len(cut) == 2 and all(abs(item["extent_mm"][1] - 200) < 1e-6 for item in cut), section
         assert (await mcp.failure("bim_create_section_plane", doc_name=doc, plane="xz", offset=50000, objects=ring))["code"] == "invalid_arguments"
+        # B32 section view on a TechDraw page (GUI session renders the Arch drawing)
+        page, _ = await mcp.data("techdraw_create_page", doc_name=doc, template="ISO/A4_Landscape_TD.svg")
+        view, _ = await mcp.data("bim_create_section_view", doc_name=doc, page=page["name"], section_plane=section["name"], scale=0.02)
+        assert view["kind"] == "section_view" and view["path_count"] > 0 and view["extent_mm"][0] > 0, view
+        assert (await mcp.failure("bim_create_section_view", doc_name=doc, page=ring[0], section_plane=section["name"]))["code"] == "invalid_arguments"
+        assert (await mcp.failure("bim_create_section_view", doc_name=doc, page=page["name"], section_plane=ring[0]))["code"] == "invalid_arguments"
         preview, _ = await mcp.data("preview_delete", doc_name=doc, obj_names=[ring[0]])
         previewed = {item["object"] for item in preview["references"]}
         assert ring[0] in previewed and level0["name"] not in previewed and ring[1] not in previewed, previewed

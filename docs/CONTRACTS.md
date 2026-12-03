@@ -1228,5 +1228,11 @@ keine pauschale native API-Garantie fuer andere FreeCAD-Versionen.
 `raw_python_enabled=true` beschreibt ehrlich den noch vorhandenen Altpfad;
 Normalmodusumstellung bleibt Stufe 12. FEM, CAM und BIM werden nicht aktiviert.
 
+BIM (Stufe 14, opt-in): Die `bim_*`-Tools erscheinen nur mit `FREECAD_MCP_TOOLSETS=all,bim`
+(Default bleibt 194 Tools). Koordinaten sind dokumentglobal in mm; Level gruppieren und tragen
+die Elevation. Grenzen: nicht-konvexe Raeume sind Solid-Snapshots (mit Warnung), Eck-/Wendeltreppen
+fehlen nativ, Schedules haben keine IFC-Eigenschaftsspalten, `bim_create_section_view` rendert nur in
+der GUI-Sitzung. Matrix und Abnahme: [BIM.md](BIM.md).
+
 Pruefkriterien: [ACCEPTANCE.md](ACCEPTANCE.md). Aktueller Abnahmestatus und
 reproduzierbare Testbefehle stehen in [memory.md](../memory.md).

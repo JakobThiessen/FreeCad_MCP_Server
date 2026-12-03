@@ -551,7 +551,7 @@ class FreeCADIntegrationTests(unittest.TestCase):
             self.assertAlmostEqual(second["quantities"]["volume_mm3"], 2000 * 200 * 2800, delta=1)
         caps = executor._execute_function("freecad_ai_bridge.operations", "get_capabilities", "{}")["options"]["bim"]
         self.assertTrue(caps["arch_available"])
-        self.assertEqual(caps["stage"], "14c-2")
+        self.assertEqual(caps["stage"], "14c-4")
 
     def test_stage14a_bim_containment_and_batch_native(self):
         """Stage 14a: B02 set_containment (move/release/undo/errors) and BIM batch steps with atomic rollback."""
@@ -880,7 +880,7 @@ class FreeCADIntegrationTests(unittest.TestCase):
             self.assertAlmostEqual(call("inspect", doc=self.doc.Name, obj_name=stairs["name"])["quantities"]["volume_mm3"],
                                    stairs["quantities"]["volume_mm3"], delta=1)
         caps = executor._execute_function("freecad_ai_bridge.operations", "get_capabilities", "{}")["options"]["bim"]
-        self.assertEqual(caps["stage"], "14c-2")
+        self.assertEqual(caps["stage"], "14c-4")
         self.assertIn("bim_create_axes", caps["operations"])
 
     def test_stage14c1_bim_edit_ifc_material_quantities_native(self):
@@ -1017,7 +1017,7 @@ class FreeCADIntegrationTests(unittest.TestCase):
             again = call("set_material", doc=self.doc.Name, obj_name=wall["name"], layers=[{"name": "Brick", "thickness": 200}, {"name": "Insulation", "thickness": 100}])
             close(again["volume_after_mm3"], wall_volume, delta=1)
         caps = executor._execute_function("freecad_ai_bridge.operations", "get_capabilities", "{}")["options"]["bim"]
-        self.assertEqual(caps["stage"], "14c-2")
+        self.assertEqual(caps["stage"], "14c-4")
         self.assertIn("bim_quantities", caps["operations"])
 
     def test_stage14b3_bim_roof_edges_stair_turns_axis_system_grid_native(self):
@@ -1085,6 +1085,13 @@ class FreeCADIntegrationTests(unittest.TestCase):
         self.assertAlmostEqual(grid["bbox_mm"]["max"][0] - grid["bbox_mm"]["min"][0], 8000, delta=1e-6)
         self.assertAlmostEqual(grid["bbox_mm"]["min"][0], 1000, delta=1e-6)
         self.assertAlmostEqual(grid["bbox_mm"]["max"][1] - grid["bbox_mm"]["min"][1], 6000, delta=1e-6)
+        uneven = call("create_grid", width=8000, height=6000, rows=3, columns=4, column_sizes=[1000, 2000, 3000, 2000],
+                      row_sizes=[3000, 2000, 1000], name="Uneven")
+        self.assertEqual(uneven["x_lines_mm"], [0.0, 1000.0, 3000.0, 6000.0, 8000.0])
+        self.assertEqual(uneven["y_lines_mm"], [-6000.0, -5000.0, -3000.0, 0.0])
+        failure("invalid_arguments", "create_grid", width=8000, height=6000, rows=3, columns=4, column_sizes=[1000, 2000, 3000])
+        failure("invalid_arguments", "create_grid", width=8000, height=6000, rows=3, columns=4, column_sizes=[1000, 2000, 3000, 1000])
+        failure("invalid_arguments", "create_grid", width=8000, height=6000, rows=3, columns=4, row_sizes="x")
         failure("invalid_arguments", "create_grid", width=8000, height=6000, rows=0, columns=4)
         failure("invalid_arguments", "create_grid", width=8000, height=6000, rows=2.5, columns=4)
         before = {obj.Name for obj in self.doc.Objects}
@@ -1188,6 +1195,16 @@ class FreeCADIntegrationTests(unittest.TestCase):
         failure("object_not_found", "create_schedule", name="Bad", rows=[{"label": "x", "quantity": "length", "objects": ["NoSuchObject"]}])
         failure("invalid_arguments", "create_schedule", name="Bad", rows=[{"label": "x", "quantity": "count", "objects": names, "kind": "door"}])
         failure("invalid_arguments", "create_schedule", name="Bad", rows=[])
+        # row filters: IfcType and material
+        wall_material = call("set_material", obj_name=names[0], name="Brick", color=[0.8, 0.3, 0.2], density="1800 kg/m^3")
+        filtered = call("create_schedule", name="Filtered", rows=[
+            {"label": "IfcWalls", "quantity": "count", "objects": names, "ifc_type": "Wall"},
+            {"label": "Brick", "quantity": "count", "objects": names, "material": "Brick"}])
+        counts = {row["label"]: row["value"] for row in filtered["rows"]}
+        self.assertEqual(counts["IfcWalls"], 4)
+        self.assertEqual(counts["Brick"], 1)
+        failure("invalid_arguments", "create_schedule", name="Bad", rows=[{"label": "x", "quantity": "count", "objects": names, "material": "NoSuch"}])
+        failure("invalid_arguments", "create_schedule", name="Bad", rows=[{"label": "x", "quantity": "count", "objects": names, "ifc_type": "Slab"}])
         # B32 section plane: yz at x=3000 cuts the two long walls, each 200 wide and 2800 high
         section = call("create_section_plane", plane="yz", offset=3000, objects=[level["name"]])
         self.assertEqual(section["kind"], "section_plane")

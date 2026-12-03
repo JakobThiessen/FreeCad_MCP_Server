@@ -1046,9 +1046,21 @@ def create_axis_system(doc_name: str, axes: list, name: str = "AxisSystem") -> d
             "axes": [_reference(axis) for axis in obj.Axes], "warnings": []}
 
 
+def _sizes(values, count, total, label):
+    if values is None:
+        return None
+    if not isinstance(values, list) or len(values) != count:
+        raise BridgeError("invalid_arguments", f"{label} requires exactly {count} sizes")
+    sizes = [_length(item, label) for item in values]
+    if abs(sum(sizes) - total) > 1e-6 * total:
+        raise BridgeError("invalid_arguments", f"{label} sum to {sum(sizes):g} mm but the grid spans {total:g} mm")
+    return sizes
+
+
 def create_grid(doc_name: str, width: float, height: float, rows: int, columns: int, position: list = None,
-                name: str = "Grid") -> dict:
-    """Native Arch grid: `rows` x `columns` cells spanning width (X) x height (Y) mm from position."""
+                name: str = "Grid", row_sizes: list = None, column_sizes: list = None) -> dict:
+    """Native Arch grid: `rows` x `columns` cells spanning width (X) x height (Y) mm from position. Optional
+    row_sizes/column_sizes (mm, summing to height/width) give unequal cells; rows are listed top-down towards -Y from the origin."""
     document = _document(doc_name)
     _name(name)
     width, height = _length(width, "width"), _length(height, "height")
@@ -1056,10 +1068,15 @@ def create_grid(doc_name: str, width: float, height: float, rows: int, columns: 
         if type(value) is not int or not 1 <= value <= 200:
             raise BridgeError("invalid_arguments", f"{label} must be an integer within 1..200")
     origin = _vector(position if position is not None else [0, 0, 0], "position")
+    row_sizes, column_sizes = _sizes(row_sizes, rows, height, "row_sizes"), _sizes(column_sizes, columns, width, "column_sizes")
     obj = _arch().makeGrid(name=name)
     if obj is None or obj.Document is not document:
         raise BridgeError("operation_failed", "Native Arch did not create a grid in the requested document")
     obj.Rows, obj.Columns, obj.Width, obj.Height = rows, columns, width, height
+    if row_sizes is not None:
+        obj.RowSize = row_sizes
+    if column_sizes is not None:
+        obj.ColumnSize = column_sizes
     obj.Placement = FreeCAD.Placement(origin, FreeCAD.Rotation())
     obj.Label = name
     _mark(obj, "grid")
@@ -1068,8 +1085,10 @@ def create_grid(doc_name: str, width: float, height: float, rows: int, columns: 
     if "Invalid" in obj.State or obj.Shape.isNull() or abs(box.XLength - width) > 1e-6 * width \
             or abs(box.YLength - height) > 1e-6 * height:
         raise BridgeError("invalid_geometry", "Native Arch grid does not span the requested width x height", [_reference(obj)])
+    x_lines = sorted({round(vertex.Point.x, 6) for edge in obj.Shape.Edges for vertex in edge.Vertexes})
+    y_lines = sorted({round(vertex.Point.y, 6) for edge in obj.Shape.Edges for vertex in edge.Vertexes})
     return {"reference": _reference(obj), "name": obj.Name, "kind": "grid", "rows": rows, "columns": columns,
-            "bbox_mm": {"min": [box.XMin, box.YMin, box.ZMin], "max": [box.XMax, box.YMax, box.ZMax]}, "warnings": []}
+            "x_lines_mm": x_lines, "y_lines_mm": y_lines, "bbox_mm": {"min": [box.XMin, box.YMin, box.ZMin], "max": [box.XMax, box.YMax, box.ZMax]}, "warnings": []}
 
 
 # ---- stage 14c-2: spaces (B20), schedules (B31), section planes (B32) ----
@@ -1213,12 +1232,20 @@ def _schedule_objects(doc_name, row):
     kind = row.get("kind")
     if kind is not None:
         elements = [leaf for leaf in elements if _kind(leaf) == kind]
+    ifc_type = row.get("ifc_type")
+    if ifc_type is not None:
+        elements = [leaf for leaf in elements if getattr(leaf, "IfcType", None) == _name(ifc_type, "ifc_type")]
+    material = row.get("material")
+    if material is not None:
+        wanted = _name(material, "material")
+        elements = [leaf for leaf in elements if getattr(leaf, "Material", None) is not None
+                    and wanted in (leaf.Material.Label, leaf.Material.Name)]
     return elements
 
 
 def create_schedule(doc_name: str, name: str, rows: list) -> dict:
     """Native Arch schedule written to a spreadsheet. rows: [{label, quantity: count|volume|length|area, objects: [names or
-    containers], kind: optional element kind filter}]. length/area need walls (side area). The sheet values are
+    containers], kind / ifc_type / material: optional element filters (IFC property columns are not supported)}]. length/area need walls (side area). The sheet values are
     verified against the element quantities (native output is rounded to 2 decimals)."""
     document = _document(doc_name)
     _name(name)
@@ -1226,7 +1253,7 @@ def create_schedule(doc_name: str, name: str, rows: list) -> dict:
         raise BridgeError("invalid_arguments", "rows requires 1..32 entries")
     plan = []
     for row in rows:
-        if not isinstance(row, dict) or set(row) - {"label", "quantity", "objects", "kind"} or row.get("quantity") not in SCHEDULE_QUANTITIES:
+        if not isinstance(row, dict) or set(row) - {"label", "quantity", "objects", "kind", "ifc_type", "material"} or row.get("quantity") not in SCHEDULE_QUANTITIES:
             raise BridgeError("invalid_arguments", f"Each row needs label, objects and quantity one of {list(SCHEDULE_QUANTITIES)}")
         label = _name(row.get("label"), "label")
         elements = _schedule_objects(doc_name, row)
@@ -1335,3 +1362,42 @@ def create_section_plane(doc_name: str, plane: str, offset: float, objects: list
     return {"reference": _reference(obj), "name": obj.Name, "kind": "section_plane", "plane": plane, "offset_mm": offset,
             "regions": regions[:MAX_LISTED], "region_count": len(regions), "total_area_mm2": total,
             "objects": [_reference(element) for element in elements[:MAX_LISTED]], "warnings": []}
+
+
+def create_section_view(doc_name: str, page: str, section_plane: str, scale: float = 1.0, x: float = 100.0,
+                        y: float = 100.0, name: str = "SectionView") -> dict:
+    """TechDraw view of a BIM section plane on an existing TechDraw page (native DrawViewArch). Needs the FreeCAD GUI
+    session (the Arch section drawing is rendered there); an empty drawing fails with invalid_geometry."""
+    import re
+    document = _document(doc_name)
+    _name(name)
+    scale = _number(scale, "scale")
+    if not 0.001 <= scale <= 1000:
+        raise BridgeError("invalid_arguments", "scale must be within 0.001..1000")
+    x, y = _number(x, "x"), _number(y, "y")
+    if abs(x) > 1e5 or abs(y) > 1e5:
+        raise BridgeError("invalid_arguments", "x and y must be within +-1e5 mm")
+    page_object = _object(doc_name, _name(page, "page"))
+    if page_object.TypeId != "TechDraw::DrawPage":
+        raise BridgeError("invalid_arguments", "page must be a TechDraw page", [_reference(page_object)])
+    plane = _object(doc_name, _name(section_plane, "section_plane"))
+    if _kind(plane) != "section_plane":
+        raise BridgeError("invalid_arguments", "section_plane must be a BIM section plane", [_reference(plane)])
+    view = document.addObject("TechDraw::DrawViewArch", name)
+    page_object.addView(view)
+    view.Source = plane
+    view.Scale = scale
+    view.X, view.Y = x, y
+    view.Label = name
+    document.recompute()
+    drawing = view.Symbol or ""
+    paths = re.findall(r'<path[^>]* d=" ([^"]*)"', drawing)
+    numbers = [float(item) for path in paths for item in re.findall(r"-?\d+(?:\.\d+)?", path)]
+    if "Invalid" in view.State or not paths:
+        raise BridgeError("invalid_geometry", "The section view is empty (no GUI session or the plane cuts nothing)",
+                          [_reference(view), _reference(plane)])
+    xs = numbers[0::2]
+    ys = numbers[1::2]
+    return {"reference": _reference(view), "name": view.Name, "kind": "section_view", "page": _reference(page_object),
+            "section_plane": _reference(plane), "scale": scale, "path_count": len(paths),
+            "extent_mm": [max(xs) - min(xs), max(ys) - min(ys)], "warnings": []}
