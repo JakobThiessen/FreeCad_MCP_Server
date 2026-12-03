@@ -119,6 +119,10 @@ own GUI processes). No automatic installation. Update: close FreeCAD, replace th
 `FREECAD_MCP_TOOLSETS` (optional, environment of the MCP process) limits the offered tool list, e.g. `core,sketch,partdesign`
 (toolsets: `core` always, `sketch`, `part`, `partdesign`, `assembly`, `techdraw`, `draft`, `mesh`; unknown name -> startup error; default
 empty/`all` = all 194 tools). The full tool list is about 0.5 MB of schema; `core` alone is 69 tools.
+Opt-in toolsets are never part of the default or of `all`; name them explicitly: `FREECAD_MCP_TOOLSETS=all,bim` adds the
+19 BIM/Arch tools on top of the 194 (213 in total; `bim_` prefix: structure, walls, openings, roof, stairs, axes, spaces,
+quantities, schedule, section plane, IFC type/properties, materials; also available as `execute_batch` steps). The same
+mechanism will carry further optional domains (e.g. FEM) as separate sets. Details and acceptance: [docs/BIM.md](docs/BIM.md).
 `FREECAD_MCP_TIMEOUT_SECONDS` (0.1..3600, default 30) sets the transport timeout of the MCP process; after a timeout the
 outcome is unknown (no automatic retry); after GUI loss old job IDs are `unknown`.
 
