@@ -572,6 +572,13 @@ def create_link(doc_name: str, name: str, source_document: str, source_object: s
             "warnings": ["External source file must remain available and be saved separately."] if source.Document is not document else []}
 
 
+def _is_bim_container_of(parent, child):
+    if "Group" not in parent.PropertiesList or child not in parent.Group:
+        return False
+    proxy = getattr(getattr(parent, "Proxy", None), "Type", None)
+    return proxy in ("Project", "Site", "BuildingPart")
+
+
 def _deletion_set(doc_name, obj_names):
     if not isinstance(obj_names, list) or not 1 <= len(obj_names) <= 100 or any(not isinstance(name, str) for name in obj_names) or len(set(obj_names)) != len(obj_names):
         raise BridgeError("invalid_arguments", "Select 1..100 unique object Names")
@@ -583,7 +590,12 @@ def _deletion_set(doc_name, obj_names):
         if key in objects:
             continue
         objects[key] = obj
-        pending.extend(obj.InList)
+        # BIM containment (Group links of project/site/building/level) is not a dependency: deleting a member must
+        # not delete its container or the siblings; an explicitly requested container still takes its members.
+        pending.extend(parent for parent in obj.InList if not _is_bim_container_of(parent, obj))
+        base = getattr(obj, "Base", None) if "MCPBimKind" in obj.PropertiesList else None
+        if base is not None and "MCPBimKind" in base.PropertiesList and base.MCPBimKind == "wall_base"                 and all(parent is obj or _is_bim_container_of(parent, base) for parent in base.InList):
+            pending.append(base)  # the base line generated for this wall goes with it
         if "Group" in obj.PropertiesList:
             pending.extend(obj.Group)
         if "Origin" in obj.PropertiesList and obj.Origin:

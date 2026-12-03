@@ -1,7 +1,7 @@
 # BIM/Arch: Abdeckungsmatrix und Abnahmevertrag (Stufe 14)
 
-Stand: 2026-12-02. **Status: Stufe 14 vom Benutzer aktiviert; nur Matrix und Abnahmekriterien,
-keine Implementierung. Jede Zeile unten ist `fehlt`, bis eine Teilstufe sie abnimmt.**
+Stand: 2026-12-03. **Status: Kern 14a-14e geprueft (Gesamtabnahme 2026-12-03, siehe CHANGELOG/memory.md).
+B16-B19 (14x) bleiben `fehlt` und sind nicht abgenommen. Die Zeilenstatus unten gelten je Teilstufe.**
 Entwurf: Umfang und die offenen Entscheidungen (Abschnitt "Zur Bestaetigung") muss der
 Benutzer bestaetigen, bevor 14a beginnt (analog Stufe 1).
 Grundlage: [AGENTS.md](../AGENTS.md), [COVERAGE.md](COVERAGE.md), [ACCEPTANCE.md](ACCEPTANCE.md)
@@ -67,21 +67,21 @@ Werkzeugnamen sind Vorschlaege; Gruppierung folgt `draft_create_element` (eine F
 
 | ID | Funktion | Arch-Quelle | Tool (Vorschlag) | Art | Status | Stufe | Pruefkriterium |
 |---|---|---|---|---|---|---|---|
-| B01 | Projekt, Site, Building, Level anlegen, Hierarchie | makeProject/makeSite/makeBuilding/makeFloor/makeBuildingPart | `bim_create_structure` | W | fehlt | 14a | Hierarchie Project>Site>Building>Level lesbar; Level-Hoehen 0/3000 mm; Containment per Inspect |
-| B02 | Elemente einem Level/Building zuordnen und loesen | Group/`Additions` | `bim_set_containment` | W | fehlt | 14a | Zuordnung, Umhaengen, Undo/Redo; Ziel ist kein Level -> strukturierter Fehler |
-| B03 | Achsen, Achssysteme, Raster | makeAxis/makeAxisSystem/makeGrid | `bim_create_axes` | W | fehlt | 14b | Achsabstaende gegen Sollmass; Wand daran ausrichtbar |
-| B04 | Hierarchie lesen/inspizieren | Arch-Objekte | `bim_inspect` | R | fehlt | 14a | begrenzte Antwort (kein Vollabzug): Typ, IfcType, Level, Host, Material, Mengen |
+| B01 | Projekt, Site, Building, Level anlegen, Hierarchie | makeProject/makeSite/makeBuilding/makeFloor/makeBuildingPart | `bim_create_structure` | W | getestet (14a, 2026-12-02) | 14a | Hierarchie Project>Site>Building>Level lesbar; Level-Hoehen 0/3000 mm; Containment per Inspect |
+| B02 | Elemente einem Level/Building zuordnen und loesen | Group/`Additions` | `bim_set_containment` | W | getestet (14a, 2026-12-02) | 14a | Zuordnung, Umhaengen, Undo/Redo; Ziel ist kein Level -> strukturierter Fehler |
+| B03 | Achsen, Achssysteme, Raster | makeAxis/makeAxisSystem/makeGrid | `bim_create_axes` | W | getestet (14b-2 Achsen, 14b-3 Achssystem `bim_create_axis_system` und Raster `bim_create_grid` inkl. ungleiche Zellen `row_sizes`/`column_sizes`, 14c-4) | 14b | Achsabstaende gegen Sollmass; Wand daran ausrichtbar |
+| B04 | Hierarchie lesen/inspizieren | Arch-Objekte | `bim_inspect` | R | getestet (14a, 2026-12-02) | 14a | begrenzte Antwort (kein Vollabzug): Typ, IfcType, Level, Host, Material, Mengen |
 
 ### Bauteile
 
 | ID | Funktion | Arch-Quelle | Tool | Art | Status | Stufe | Pruefkriterium |
 |---|---|---|---|---|---|---|---|
-| B10 | Wand: aus Linie/Skizze/Draft-Wire (Mitte/links/rechts), aus zwei Punkten, aus Volumen | makeWall | `bim_create_wall` | W | fehlt | 14a | gerade Wand 4000x200x2800 -> V=2.24e9 mm^3 (im Ist-Nachweis bestaetigt); Ausrichtung links/Mitte/rechts verschiebt Mittellinie um t/2 |
-| B11 | Wandparameter nachtraeglich aendern (Breite, Hoehe, Ausrichtung, Basislinie) | Wall-Properties | `bim_edit_element` | W | fehlt | 14c | Hoehe 2800->3000 -> V=2.4e9; Undo/Redo; schreibgeschuetzte/ungueltige Werte abgelehnt |
-| B12 | Fenster/Tuer inkl. Preset und Wand-Host | makeWindow/makeWindowPreset | `bim_create_opening` | W | fehlt | 14b | Oeffnung 1000x1200 in Wand t=200 reduziert V um 2.4e8 (Soll, in 14b zu verifizieren); Fenster ausserhalb Wand -> Fehler |
-| B13 | Stuetze/Balken/Platte als Structure mit IfcType-Preset | makeStructure/makeProfile | `bim_create_structure_element` | W | fehlt | 14b | Stuetze 300x300x3000 -> V=2.7e8; Platte 6000x4000x300 -> V=7.2e9 |
-| B14 | Dach (aus Profil/Wire, Neigung) | makeRoof | `bim_create_roof` | W | fehlt | 14b | Neigung 30 Grad: Flaechennormale gegen Soll; ungueltiges Profil -> Fehler |
-| B15 | Treppe (Laenge, Breite, Stufenzahl) | makeStairs | `bim_create_stairs` | W | fehlt | 14b | Stufenzahl/Hoehe gegen Level-Differenz; Steigung/Auftritt gemeldet |
+| B10 | Wand: aus Linie/Skizze/Draft-Wire (Mitte/links/rechts), aus zwei Punkten, aus Volumen | makeWall | `bim_create_wall` | W | getestet (14a; Ausrichtung Left einer +X-Basis liegt auf -Y) | 14a | gerade Wand 4000x200x2800 -> V=2.24e9 mm^3 (im Ist-Nachweis bestaetigt); Ausrichtung links/Mitte/rechts verschiebt Mittellinie um t/2 |
+| B11 | Wandparameter nachtraeglich aendern (Breite, Hoehe, Ausrichtung, Basislinie) | Wall-Properties | `bim_edit_element` | W | getestet (14c-1: Wand/Struktur; Level-Edit offen) | 14c | Hoehe 2800->3000 -> V=2.4e9; Undo/Redo; schreibgeschuetzte/ungueltige Werte abgelehnt |
+| B12 | Fenster/Tuer inkl. Preset und Wand-Host | makeWindow/makeWindowPreset | `bim_create_opening` | W | getestet (14b-1) | 14b | Oeffnung 1000x1200 in Wand t=200 reduziert V um 2.4e8 (Soll, in 14b zu verifizieren); Fenster ausserhalb Wand -> Fehler |
+| B13 | Stuetze/Balken/Platte als Structure mit IfcType-Preset | makeStructure/makeProfile | `bim_create_structure_element` | W | getestet (14b-1) | 14b | Stuetze 300x300x3000 -> V=2.7e8; Platte 6000x4000x300 -> V=7.2e9 |
+| B14 | Dach (aus Profil/Wire, Neigung) | makeRoof | `bim_create_roof` | W | getestet (14b-2/14b-3; Steigung ueber Rise run*tan(angle), je Kante inkl. Giebel 90 Grad) | 14b | Neigung 30 Grad: Flaechennormale gegen Soll; ungueltiges Profil -> Fehler |
+| B15 | Treppe (Laenge, Breite, Stufenzahl) | makeStairs | `bim_create_stairs` | W | getestet (14b-2/14b-3; gerade und U-Treppe mit Zwischenpodest; Eck-/Wendeltreppen bietet Arch nativ nicht an = Grenze) | 14b | Stufenzahl/Hoehe gegen Level-Differenz; Steigung/Auftritt gemeldet |
 | B16 | Gelaender, Zaun | makeRailing/makeFence | `bim_create_element` (`kind`) | W | fehlt | 14x | Pfadbezug, Hoehe gegen Soll |
 | B17 | Fassade/Vorhangwand, Panel, Frame | makeCurtainWall/makePanel/makeFrame | `bim_create_element` | W | fehlt | 14x | optional, gesondert abzunehmen |
 | B18 | Ausstattung, Equipment | makeEquipment | `bim_create_element` | W | fehlt | 14x | optional |
@@ -91,29 +91,29 @@ Werkzeugnamen sind Vorschlaege; Gruppierung folgt `draft_create_element` (eine F
 
 | ID | Funktion | Arch-Quelle | Tool | Art | Status | Stufe | Pruefkriterium |
 |---|---|---|---|---|---|---|---|
-| B20 | Raum aus Begrenzungen (Space) | makeSpace | `bim_create_space` | W | fehlt | 14c | Raum 5800x3800 innen -> Flaeche 22.04 m^2 gegen Soll; offene Begrenzung -> Fehler |
-| B21 | Material und Mehrschichtmaterial zuweisen | makeMaterial/makeMultiMaterial | `bim_set_material` | W | fehlt | 14c | Schichtdicken summieren auf Wandbreite; unbekanntes Material -> Fehler |
-| B22 | IFC-Typ und IFC-Properties setzen/lesen | IfcType/IfcProperties | `bim_set_ifc` | W/R | fehlt | 14c | IfcType-Aenderung wirkt im Export (14d); ungueltiger IfcType -> Fehler mit Auswahlliste |
-| B23 | Host/Oeffnungs-Beziehungen verwalten (Additions/Subtractions) | Component | `bim_set_hosting` | W | fehlt | 14b | Fenster loesen -> Wandvolumen wieder voll |
-| B24 | Elemente loeschen mit Abhaengigkeiten (Fenster beim Loeschen der Wand) | -- | vorhandenes `delete_objects` + Vorschau | W | teilweise (Kern) | 14c | Vorschau nennt Folgeobjekte; Rollback bei Fehler |
+| B20 | Raum aus Begrenzungen (Space) | makeSpace | `bim_create_space` | W | getestet (14c-2: Wandring/Solid; offener Ring -> Fehler) | 14c | Raum 5800x3800 innen -> Flaeche 22.04 m^2 gegen Soll; offene Begrenzung -> Fehler |
+| B21 | Material und Mehrschichtmaterial zuweisen | makeMaterial/makeMultiMaterial | `bim_set_material` | W | getestet (14c-1) | 14c | Schichtdicken summieren auf Wandbreite; unbekanntes Material -> Fehler |
+| B22 | IFC-Typ und IFC-Properties setzen/lesen | IfcType/IfcProperties | `bim_set_ifc` | W/R | getestet (14c-1; Wirkung im Export 14d offen) | 14c | IfcType-Aenderung wirkt im Export (14d); ungueltiger IfcType -> Fehler mit Auswahlliste |
+| B23 | Host/Oeffnungs-Beziehungen verwalten (Additions/Subtractions) | Component | `bim_set_hosting` | W | getestet (14b-1) | 14b | Fenster loesen -> Wandvolumen wieder voll |
+| B24 | Elemente loeschen mit Abhaengigkeiten (Fenster beim Loeschen der Wand) | -- | vorhandenes `delete_objects` + Vorschau | W | getestet (14c-2: BIM-Container zaehlen nicht als Abhaengigkeit, Wandbasis geht mit) | 14c | Vorschau nennt Folgeobjekte; Rollback bei Fehler |
 
 ### Auswertung und Ausgabe
 
 | ID | Funktion | Arch-Quelle | Tool | Art | Status | Stufe | Pruefkriterium |
 |---|---|---|---|---|---|---|---|
-| B30 | Mengen (Flaeche, Volumen, Laenge, Anzahl) je Element/Level/Building | Shape/Component | `bim_quantities` | R | fehlt | 14c | Summe Wandvolumen gegen Einzelvolumen; Soll analytisch |
-| B31 | Schedule/Auswertung als Spreadsheet | makeSchedule | `bim_create_schedule` | W/R | fehlt | 14c | Zeilenzahl/Summen gegen Mengen B30 |
-| B32 | Schnittebene und 2D-Ansicht | makeSectionPlane + TechDraw | `bim_create_section_plane`, vorhandene `techdraw_*` | W | fehlt | 14c | Schnitt durch Wand zeigt Wandbreite 200; PDF/SVG ueber vorhandenen Export |
+| B30 | Mengen (Flaeche, Volumen, Laenge, Anzahl) je Element/Level/Building | Shape/Component | `bim_quantities` | R | getestet (14c-1) | 14c | Summe Wandvolumen gegen Einzelvolumen; Soll analytisch |
+| B31 | Schedule/Auswertung als Spreadsheet | makeSchedule | `bim_create_schedule` | W/R | getestet (14c-2: count/volume/length/area gegen B30; 14c-4: Zeilenfilter `kind`/`ifc_type`/`material`; IFC-Eigenschaften als Spalten nativ nicht moeglich = Grenze) | 14c | Zeilenzahl/Summen gegen Mengen B30 |
+| B32 | Schnittebene und 2D-Ansicht | makeSectionPlane + TechDraw | `bim_create_section_plane`, `bim_create_section_view`, vorhandene `techdraw_*` | W | getestet (14c-2: Schnittregionen/-breite; 14c-4: `bim_create_section_view` = DrawViewArch auf TechDraw-Seite, nur in GUI-Sitzung gerendert) | 14c | Schnitt durch Wand zeigt Wandbreite 200; PDF/SVG ueber vorhandenen Export |
 | B33 | Ansichten/Screenshot | vorhanden | `capture_view`, `set_view` | R | vorhanden | -- | Kern, keine Neuarbeit |
 
 ### IFC
 
 | ID | Funktion | Quelle | Tool | Art | Status | Stufe | Pruefkriterium |
 |---|---|---|---|---|---|---|---|
-| B40 | IFC-Export (IFC4) | `importers.exportIFC` | `bim_export_ifc` | F | fehlt | 14d | im Ist-Nachweis 2520 Byte/IFC4; Zielstufe: Entitaetenzahl je Typ gegen Modell, Hierarchie, Mengen; No-Clobber/Overwrite wie X |
-| B41 | IFC-Datei inspizieren (ohne FreeCAD-Import): Schema, Entitaeten je Typ, Hierarchie, Mengen | IfcOpenShell (lesend) | `bim_inspect_ifc` | R/F | fehlt | 14d | Export aus B40 wird gelesen; defekte/fremde Datei -> strukturierter Fehler |
-| B42 | IFC-Import in ein Dokument | Legacy-Importer defekt, NativeIFC ungeprueft | offen (E3) | F | fehlt | 14d | siehe E3; unzulaessige Konvertierung/Informationsverlust explizit melden (X) |
-| B43 | IFC-Roundtrip (Export -> Inspect/Import -> Vergleich) | B40+B41(+B42) | -- | F | fehlt | 14d/14e | Entitaeten- und Mengenvergleich, Einheiten mm, Verlustliste |
+| B40 | IFC-Export (IFC4) | `importers.exportIFC` | `bim_export_ifc` | F | getestet (14d: IFC4, Hierarchie, Typen, Volumen gegen Modell, No-Clobber/Overwrite, Fehlerfaelle) | 14d | im Ist-Nachweis 2520 Byte/IFC4; Zielstufe: Entitaetenzahl je Typ gegen Modell, Hierarchie, Mengen; No-Clobber/Overwrite wie X |
+| B41 | IFC-Datei inspizieren (ohne FreeCAD-Import): Schema, Entitaeten je Typ, Hierarchie, Mengen | IfcOpenShell (lesend) | `bim_inspect_ifc` | R/F | getestet (14d: Schema, Entitaeten je Typ, Struktur, Volumen; defekte Datei -> `invalid_ifc`) | 14d | Export aus B40 wird gelesen; defekte/fremde Datei -> strukturierter Fehler |
+| B42 | IFC-Import in ein Dokument | Legacy-Importer defekt, NativeIFC ungeprueft | `bim_import_ifc` (NativeIFC, E3-Spike bestanden) | F | getestet (14d: geometry-only Projektobjekt, Volumen gegen IFC; Verlustliste im Ergebnis) | 14d | siehe E3; unzulaessige Konvertierung/Informationsverlust explizit melden (X) |
+| B43 | IFC-Roundtrip (Export -> Inspect/Import -> Vergleich) | B40+B41(+B42) | `bim_export_ifc` + `bim_inspect_ifc` + `bim_import_ifc` | F | getestet (14d: Export -> Inspect -> Import, Volumen auf 0.5 % gleich; Import nur geometrisch) | 14d/14e | Entitaeten- und Mengenvergleich, Einheiten mm, Verlustliste |
 
 ## Referenzaufgaben
 

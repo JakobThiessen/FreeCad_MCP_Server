@@ -35,6 +35,38 @@ def _bridge_install_identity() -> dict:
     return {"package_path": str(root), "file_count": len(files), "sha256": digest.hexdigest()}
 
 
+def _bim_capabilities() -> dict:
+    """Stage 14a (opt-in host toolset 'bim'): Arch/IfcOpenShell availability; Arch is imported lazily and never required."""
+    from freecad_ai_bridge.bim_ops import _arch_runtime
+
+    return {"stage": "14d", "host_toolset": "bim (opt-in: FREECAD_MCP_TOOLSETS=all,bim)",
+            "tested_versions": ["1.1.4"], **_arch_runtime(),
+            "operations": ["bim_create_structure", "bim_create_wall", "bim_inspect", "bim_set_containment",
+                           "bim_create_structure_element", "bim_create_opening", "bim_set_hosting", "bim_create_roof", "bim_create_stairs",
+                           "bim_create_axes", "bim_edit_element", "bim_set_ifc", "bim_set_material", "bim_quantities",
+                           "bim_create_axis_system", "bim_create_grid", "bim_create_space", "bim_create_schedule",
+                           "bim_create_section_plane", "bim_create_section_view", "bim_export_ifc", "bim_inspect_ifc", "bim_import_ifc"],
+            "ifc": {"schema": "IFC4", "export": "native exporter, staged + atomic, read back with IfcOpenShell",
+                    "inspect": "IfcOpenShell read-only, no document needed", "import": "NativeIFC, geometry-only project object (documented loss)"},
+            "spaces": "from a closed wall ring (inner faces) or a closed solid; open rooms rejected; area reported",
+            "schedule": "native Arch schedule spreadsheet; count/volume/length/area verified against quantities",
+            "section_plane": "native section plane; cut regions per element computed from the solids",
+            "edit": "walls (width, height, align, generated-base points) and structure elements (length, width, height)",
+            "materials": "single (reuse by label, color, density) or wall layers summing to the wall width",
+            "quantities": "per element and totals by kind; wall volume net of openings",
+            "roof": "closed planar wire base, uniform or per-edge angle/run (90 = gable); rise = run*tan(angle) reported",
+            "stairs": "straight or half-turn (U) flight with landing; riser=height/steps, tread=length/(steps-1); extends to -Y of its placement",
+            "axes": "parallel lines at absolute positions, direction x or y; end points returned",
+            "structure_elements": ["column", "beam", "slab"],
+            "openings": {"presets": "native ArchWindow presets (windows and doors)", "host": "straight wall segments",
+                         "void": "width x height x wall thickness, verified after recompute"},
+            "structure": ["project", "site", "building", "level"],
+            "wall_bases": ["points", "object_edge_path", "object_solid"], "wall_alignments": ["Left", "Center", "Right"],
+            "coordinates": "document_global mm; a level groups objects and carries its elevation, it does not move members",
+            "limits": ["corner/spiral stairs are not available in native Arch (straight and U-turn only)", "non-convex rooms are solid snapshots, not live boundary spaces", "schedules cannot hold IFC property columns", "IFC schema IFC4 only", "IFC import via the legacy importer is broken on 1.1.4 (NativeIFC geometry-only import is used)",
+                       "no structural, code-compliance or quantity-takeoff guarantee"]}
+
+
 def get_capabilities() -> dict:
     """Report loaded bridge contracts and runtime availability without recompute."""
     from freecad_ai_bridge.batch import BATCH_OPERATIONS
@@ -219,6 +251,7 @@ def get_capabilities() -> dict:
                                "limits": ["source provenance is object Names, not persistent UUID identity",
                                           "ordered geometry-rank provenance conservatively rejects projected topology changes; no automatic remapping",
                                           "no universal overlap validation or manufacturing assurance"]},
+            "bim": _bim_capabilities(),
             "normal_mode": {"raw_python_disabled": not raw_python_enabled(),
                             "developer_opt_in": "FREECAD_MCP_ALLOW_RAW_PYTHON=1",
                             "sandbox": False},

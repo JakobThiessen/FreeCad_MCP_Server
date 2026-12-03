@@ -7,6 +7,8 @@ safely dispatch operations from the RPC thread to the GUI thread.
 
 import json
 import inspect
+import math
+import os
 import queue
 from contextlib import nullcontext
 from concurrent.futures import Future, TimeoutError as FutureTimeoutError
@@ -19,6 +21,18 @@ except ImportError:
 
 import FreeCAD
 import FreeCADGui
+
+GUI_TIMEOUT_ENVIRONMENT = "FREECAD_MCP_GUI_TIMEOUT_SECONDS"
+
+
+def default_gui_timeout() -> float:
+    """GUI-thread wait limit: 30 s, or FREECAD_MCP_GUI_TIMEOUT_SECONDS (finite, 1..3600); invalid values fall back to 30."""
+    raw = os.environ.get(GUI_TIMEOUT_ENVIRONMENT, "").strip()
+    try:
+        value = float(raw) if raw else 30.0
+    except ValueError:
+        return 30.0
+    return value if math.isfinite(value) and 1 <= value <= 3600 else 30.0
 
 
 class _Task:
@@ -141,6 +155,12 @@ class GuiExecutor:
             mutates = function != "inspect_element"
             if doc_name is None:
                 raise BridgeError("invalid_arguments", "An explicit document Name is required")
+        if module == "freecad_ai_bridge.bim_ops":
+            mutates = function not in {"inspect", "quantities", "inspect_ifc", "export_ifc"}
+            if doc and function == "export_ifc" and (doc.HasPendingTransaction or FreeCAD.getActiveTransaction()):
+                raise BridgeError("transaction_conflict", "Cannot export during another caller's transaction", [{"document": doc.Name}])
+            if doc_name is None and function != "inspect_ifc":
+                raise BridgeError("invalid_arguments", "An explicit document Name is required")
         if module == "freecad_ai_bridge.mesh_ops":
             mutates = function != "inspect_mesh"
             if doc_name is None:
@@ -185,7 +205,7 @@ class GuiExecutor:
         context = document_transaction(doc, f"MCP: {function}", self._transaction_owner is doc,
                                        recompute=not defer_recompute) if mutates else nullcontext()
         activation = nullcontext()
-        if module in {"freecad_ai_bridge.draft_ops", "freecad_ai_bridge.exchange_ops"}:
+        if doc is not None and module in {"freecad_ai_bridge.draft_ops", "freecad_ai_bridge.exchange_ops", "freecad_ai_bridge.bim_ops"}:
             from freecad_ai_bridge.draft_ops import _active
 
             activation = _active(doc)
@@ -211,11 +231,11 @@ class GuiExecutor:
                 FreeCADGui.updateGui()
         return result
 
-    def run(self, code: str, timeout: float = 30.0) -> Any:
+    def run(self, code: str, timeout: float = None) -> Any:
         """Submit code for execution on GUI thread and wait for result."""
         return self._submit(_Task(code=code), timeout)
 
-    def run_function(self, module: str, function: str, args_json: str, timeout: float = 30.0) -> Any:
+    def run_function(self, module: str, function: str, args_json: str, timeout: float = None) -> Any:
         """Submit a function call for execution on GUI thread and wait for result."""
         return self._submit(_Task(module=module, function=function, args_json=args_json), timeout)
 
@@ -230,6 +250,8 @@ class GuiExecutor:
     def _submit(self, task, timeout):
         if not self._running:
             raise RuntimeError("GUI executor is not running")
+        if timeout is None:
+            timeout = default_gui_timeout()
         self._task_queue.put(task)
         try:
             return task.future.result(timeout)

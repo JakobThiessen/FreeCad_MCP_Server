@@ -5,6 +5,54 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 
 ## Aktuelle Uebergabe
 
+**2026-12-03 Stufe 14e (Kern 14a-14e) geprueft:** Host 84/84, nativ 92/92, contracts-only success (194 Default), stage14a_bim Exit 0 (217), stage12 50/50. 14x (B16-B19) offen/nicht umgesetzt. Naechster Schritt: FEM-Session (Konflikte schema.py TOOLSETS, Bridge-API-Version gemeinsam entscheiden); kein Push/Tag ohne Auftrag.
+
+**2026-12-03 Stage-12 Gesamtlauf Stand a6ba008: 50/50 PASS** (131,5 min, mit beiden Timeout-Overrides 180 s; A1-Ausfall aus Lauf 1 nicht wieder aufgetreten, Ursache ungeklaert). Offen fuer 14e: native Gesamtsuite auf Endstand, `mcp_smoke --contracts-only`, Abhaken der Matrix.
+
+**2026-12-03 Stage-12 Einzelgates 22-25 (Stand 14d):** mesh, legacy, techdraw, core je 2 Durchlaeufe PASS (mesh/core nur mit `FREECAD_MCP_TIMEOUT_SECONDS=180` bzw. neu `FREECAD_MCP_GUI_TIMEOUT_SECONDS=180`; ohne: 30-s-Timeouts auf diesem Rechner). Offen: durchgehender 50/50-Lauf, Gate-8-A1-Redo-Ausfall (nicht reproduziert). Details: CHANGELOG 2026-12-03.
+
+### Stufe 14c-3 (Level-Edit, nicht-konvexe Raeume): umgesetzt und geprueft 2026-12-03 (nicht gepusht)
+- `edit_element` fuer Level (elevation via Placement z, height); `create_space` nicht-konvex (Solid-Snapshot mit Warnung). Verifiziert: Host 83/83, nativ `test_stage14*` 7/7, MCP-Gate Exit 0.
+- Stage-12-Einzelgates (schnelles System, Stand 1bfc289/63c1172): mesh, core, legacy, techdraw alle Exit 0 (techdraw 51.9 min, 2 Laeufe x ~655 Aufrufe; fruehere Timeouts = zu kurzes Hilfsskript-Limit bzw. langsame Umgebung); voller `--stage12-only` (50 Gates) nicht wiederholt.
+- Offen: Schedule-Filter/IFC-Spalten, TechDraw-Ansicht aus Schnittebene, Raster-Unterteilungen, Eck-/Wendeltreppen (Arch kann nur gerade/U), CONTRACTS-Zeilen. 14d (IFC) nur auf Auftrag.
+
+### Stufe 14c-2 (B20 Raum, B31 Schedule, B32 Schnittebene, B24 Loeschvorschau): umgesetzt und geprueft 2026-12-03 (nicht gepusht)
+- Neu in `bim_ops.py`: `create_space`, `create_schedule`, `create_section_plane`; Tools `bim_create_space/_schedule/_section_plane` (213 mit `all,bim`), Batch; `document_ops._deletion_set`: BIM-Container sind keine Abhaengigkeit, generierte Wandbasis geht mit der Wand.
+- Verifiziert (FreeCAD 1.1.4, eigene GUIs): Host 83/83, native Suite 91/91 (63 s), MCP-Gate `stage14a_bim.py` Exit 0. Messwerte: Raum 5800x3800 = 22.04 m^2; Schedule 4 Waende V 11.2 m^3, L 20 m, A 56 m^2; Schnitt yz: 2 Waende je 200 breit.
+- Die native Suite lief jetzt wieder schnell (63 s statt 804 s): die frueheren Verlangsamungen/Timeouts waren offenbar umgebungsbedingt; Stage-12-Gates auf diesem Stand noch nicht neu gelaufen.
+- Offen: Raeume nur konvexe Wandringe; TechDraw-Ansicht aus Schnittebene; Schedule-Filter. 14d (IFC) nur auf Auftrag.
+
+### Stufe 14b-3 (Rest 14b: Dach je Kante, U-Treppe, Achssystem, Raster): umgesetzt und geprueft 2026-12-03 (nicht gepusht)
+- `create_roof(..., edges=...)`, `create_stairs(flight, landing)`, `create_axis_system`, `create_grid`; Tools `bim_create_axis_system`, `bim_create_grid` (210 mit `all,bim`). Signatur `create_roof`: `thickness` vor `angle` (Migration, siehe CHANGELOG).
+- Verifiziert: Host 83/83, nativ `test_stage14b*` 3 Tests, MCP-Gate Exit 0. Volle native Suite / Stage-12 nicht neu gelaufen.
+- Offen in 14b: Eckpodest-/Wendeltreppen, Raster-Unterteilungen. Naechster Einstieg: 14c-2 (B20 Raum, B31 Schedule, B32 Schnittebene, B24).
+
+### Stufe 14c-1 (B11 Bearbeiten, B22 IFC, B21 Material, B30 Mengen): umgesetzt und geprueft 2026-12-03 (nicht gepusht)
+- Neu in `bim_ops.py`: `edit_element`, `set_ifc`, `set_material`, `quantities`; Tools `bim_edit_element/_set_ifc/_set_material/_quantities` (208 mit `all,bim`), Batch fuer die drei schreibenden; `options.bim.stage` "14c-1".
+- Verifiziert (FreeCAD 1.1.4, eigene GUIs): Host 83/83, nativ `test_stage14*` 5/5, MCP-Gate Exit 0. Messwerte: Wand 6000x200: h 2800->3000 V 3.36e9->3.6e9; Mehrschicht (150+50 = 200) 2 Solids, V unveraendert; Mengensumme = Summe der Einzelvolumina.
+- Offen (14c-2): B20 Raum (Probe: `makeSpace` aus Rechteck-Face mit Placement lieferte Flaeche 0 -> Randbedingungen klaeren), B31 Schedule, B32 Schnittebene, B24 Loeschvorschau; Level-Edit; Volle native Suite/Stage-12 auf diesem Stand nicht neu gelaufen.
+
+### Stufe 14b-2 (B14 Dach, B15 Treppe, B03 Achsen): umgesetzt und geprueft 2026-12-03 (nicht gepusht)
+- Neu in `bim_ops.py`: `create_roof`, `create_stairs`, `create_axes` (+ `_kind` "axis"), Tools `bim_create_roof/_stairs/_axes`, Batchschritte, `options.bim.stage` "14b-2". 204 Tools mit `all,bim`.
+- Verifiziert (FreeCAD 1.1.4, eigene GUIs): Host 83/83, nativ `test_stage14*` 4/4, MCP-Gate `stage14a_bim.py` Exit 0. Messwerte: Dach 6000x4000, 30 Grad, run 2000 -> Rise 1154.7, Hoehe = Rise + 200/cos30; Treppe 4000x1000x3000/17 -> Steighoehe 176.47, Auftritt 250; Achsen 0/3000/6000/9000.
+- Nicht neu gelaufen: volle native Suite und Stage-12-Gates auf diesem Stand. Offen: Achssystem/Raster, Dach je Kante, Podest-/Wendeltreppen; 14c nur auf Auftrag.
+
+### Stufe 14b-1 (B13 Struktur-Elemente, B12 Fenster/Tueren, B23 Hosting): umgesetzt und geprueft 2026-12-03 (nicht gepusht)
+- Stand: im Worktree (`bim_ops.py`, `batch.py`, `operations.py`, `server.py`, Tests); `options.bim.stage` = "14b-1".
+- Neue Tools: `bim_create_structure_element` (column/beam/slab), `bim_create_opening` (native Fenster-/Tuer-Presets in geraden Wandsegmenten), `bim_set_hosting`; auch als Batchschritte (`host`/`level` als `$ref`). 201 Tools mit `all,bim`, 194 Default.
+- Verifiziert im Worktree (FreeCAD 1.1.4, eigene GUIs, Benutzer-GUI unberuehrt): Host 82/82, native Suite 87/87 (804 s), MCP-Gate `stage14a_bim.py` Exit 0 (194 Default / 201 mit `all,bim`). Messwerte: Fenster 1000x1200 in t=200 -> Void 2.4e8; Tuer 900x2100 -> 3.78e8 (unabhaengig von Left/Center/Right, Diagonale, z-Versatz); Saeule 300x300x3000 2.7e8; Platte 6000x4000x300 7.2e9. Befunde: Arch-Strukturbox je nach IfcType verankert (Saeule/Platte XY-zentriert ab z; Balken ab x=0, y/z zentriert); Fenster ausserhalb der Wand schneidet nichts (Fehler muss vorher geprueft werden); Fensterueberstand schneidet nur teilweise -> Bereichspruefung.
+- Stage-12-Teilgates 2026-12-03: legacy bestanden; mesh/core Transport-Timeouts (core identisch auf main 7277d21 -> nicht BIM), techdraw lief ins 1500-s-Limit; Ursache der Verlangsamung offen (native Suite 804 s statt ~150 s).
+- Offen in 14b: B14 Dach, B15 Treppe, B03 Achsen (14b-2); Docs CONTRACTS/README.
+
+### Stufe 14a BIM umgesetzt (2026-12-02, ungetaggt, nicht committet)
+
+- Geaendert/neu: `freecad_addon/freecad_ai_bridge/bim_ops.py` (neu), `security.py` (ALLOWED_MODULES), `gui_executor.py` (bim_ops: mutiert ausser `inspect`, explizites Dokument, `_active`), `operations.py` (`options.bim`), `src/freecad_mcp/schema.py` (`OPT_IN_TOOLSETS`, `DEFAULT_TOOLSETS`, generisch fuer spaeter `fem`), `server.py` (3 `bim_`-Tools, `host_toolsets` in `get_capabilities`), `tests/test_tool_contracts.py`, `tests/freecad_integration.py` (+`test_stage14a_bim_native`), `tests/stage14a_bim.py` (neu, MCP-Gate), docs/BIM.md/CHANGELOG.
+- Verifiziert: Host 80/80; native Suite (FreeCAD 1.1.4, eigene GUI) 85/85; `tests/stage14a_bim.py` Exit 0 (Port 9987, 194 Default / 197 mit `all,bim`, Arch verfuegbar, IfcOpenShell 0.8.4, 39 make*). Benutzer-GUI nicht beruehrt.
+- Entscheidungen/Befunde: Bridge-API 0.11.0 unveraendert (nur additive Operationen; Bump gemeinsam mit FEM-Session entscheiden). Level traegt Elevation, verschiebt Mitglieder nicht (Koordinaten global). Left/Right-Ausrichtung gemessen: Left einer +X-Basis -> y in [-t,0].
+- **Rest 14a (2026-12-02):** B02 `bim_set_containment` und BIM-Batchschritte (`bim_create_structure/wall/set_containment`, `$ref` fuer parent/container/spec.level/spec.base.name) umgesetzt; Host 82/82, nativ 2/2 (`test_stage14a*`), MCP-Gate `tests/stage14a_bim.py` bestanden (198 Tools mit `all,bim`). `--stage12-only` auf diesem Stand: Lauf gestartet, Ergebnis siehe unten/CHANGELOG (nur eintragen, wenn Exit 0 verifiziert).
+- Offen: `mcp_smoke --contracts-only` nicht neu gelaufen; Doku-Zeilen in CONTRACTS/COVERAGE/README fuer bim nicht ergaenzt; Merge-Konflikte mit FEM-Session in `schema.py` (TOOLSETS-Zeilen) erwartbar.
+- Naechster Einstieg: Rest 14a (B02, Batch-Rollback, Docs, `--stage12-only`), danach 14b (Oeffnungen, Platten, Dach, Treppe) nur auf Auftrag.
+
 ### Stufe 15a FEM: Vertrag und Laufzeitprobe (2026-12-02, teilweise; 15b-15e nicht begonnen)
 
 - Benutzer hat FEM aktiviert (Entscheidungen: opt-in Toolset `fem`, nur Gmsh, kein Netgen, nur linear-statisch/CalculiX). Vertrag: [docs/FEM.md](docs/FEM.md) (Matrix M01-M42, FA1-FA3, F1-F4 offen).
@@ -13,7 +61,7 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 - Verifiziert (FreeCAD 1.1.4, ccx 2.22, gmsh 4.15.0): `freecadcmd tests/fem_native_feasibility.py` -> `FEM15A_PASS`, 25 237 Tet10, Verschiebung 0.19113 mm vs. analytisch 0.19048 mm (0.34 %). Hosttests `.venv\Scripts\python.exe -B -m unittest discover -s tests -p "test_*.py"` mit `PYTHONPATH=src;freecad_addon`: 78/78. `get_capabilities` headless: `fem_runtime.usable=true`.
 - Behoben waehrend 15a: `test_tool_contracts` (oeffentliche Funktion in `*_ops` ohne Tool) und `test_gui_executor` (Stub ohne `getHomePath`) -> Probe privat und fehlertolerant.
 - **Nicht gelaufen:** Live-/MCP-Gate gegen eigene GUI (Addon `fem_ops.py` neu, Benutzerinstallation nicht aktualisiert), `mcp_smoke`, `--stage12-only`. Bridge-Install-Hash aendert sich durch das neue Modul. 15a daher nicht abgenommen.
-- Abhaengigkeit: opt-in-Toolset-Mechanik entsteht in 14a (Branch `claude/bim-14a-486803`, parallele Session, nicht gemergt); 15b nutzt sie wieder. Merge-Reihenfolge klaeren (F4).
+- Abhaengigkeit: opt-in-Toolset-Mechanik entsteht in 14a (jetzt vorhanden: `OPT_IN_TOOLSETS` in `schema.py`, per Merge von Branch `claude/bim-14a-486803` zusammengefuehrt); 15b nutzt sie wieder. Merge-Reihenfolge klaeren (F4).
 - Naechster Einstieg: F1-F4 klaeren, Live-Gate fuer 15a auf isolierter Instanz, dann 15b (`fem_create_analysis`, Material, Constraints).
 
 ### Stufe 14 BIM aktiviert: Matrix angelegt (2026-12-02, nur Doku, nichts implementiert)
@@ -2734,3 +2782,14 @@ Blocker oder verbleibende Teilaufgaben:
 Installation / geladener Code / offene Testdokumente:
 Konkreter Startauftrag fuer den naechsten Chat:
 ```
+
+
+## 2026-12-03 - Stufe 14c-4 (BIM-Restpunkte 14b/14c)
+Umgesetzt: `bim_create_section_view`, Grid `row_sizes`/`column_sizes`, Schedule-Filter `ifc_type`/`material`; Grenzen in docs/BIM.md, CONTRACTS.md, capabilities. Geprueft: Host 83/83, nativ test_stage14* 7/7, MCP-Gate stage14a_bim.py Exit 0 (214 Tools; `bim` allein 89). Offen: 14d (IFC), voller `--stage12-only`-Lauf (50 Gates) auf Endstand.
+
+
+## 2026-12-03 - Stufe 14d (IFC)
+Umgesetzt: `bim_export_ifc`, `bim_inspect_ifc`, `bim_import_ifc` (NativeIFC, geometry-only; Dialog per silent=True unterdrueckt). Geprueft: Host 84/84, nativ test_stage14d OK, MCP-Gate stage14a_bim.py Exit 0 (217 Tools; `bim` allein 92). Offen: volle native Suite auf Endstand, voller `--stage12-only`-Lauf, 14e Gesamtabnahme.
+
+## 2026-12-03 - Stage-12-Gesamtlauf auf Stand 14d
+Lauf 1: A1 (Gate 8) Redo-Zustand-Fehler, A1 einzeln Exit 0. Lauf 2: Gates 1-21 PASS, Gate 22 stage12b_mesh `mesh_to_shape` transport_error timed out, 22-50 nicht gelaufen. Kein 50/50 auf diesem Stand; naechster Einstieg: Einzelgates ab 22 (`--stage12b-mesh-only` usw.) oder Wiederholung.

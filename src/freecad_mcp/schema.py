@@ -155,7 +155,9 @@ def _serialized(function):
 
 TOOLSETS_ENVIRONMENT = "FREECAD_MCP_TOOLSETS"
 OPTIONAL_TOOLSETS = ("sketch", "part", "partdesign", "assembly", "techdraw", "draft", "mesh")
-TOOLSETS = ("core",) + OPTIONAL_TOOLSETS
+OPT_IN_TOOLSETS = ("bim",)  # not part of "all"/default; enabled only by naming them (e.g. FREECAD_MCP_TOOLSETS=all,bim)
+TOOLSETS = ("core",) + OPTIONAL_TOOLSETS + OPT_IN_TOOLSETS
+DEFAULT_TOOLSETS = ("core",) + OPTIONAL_TOOLSETS
 
 
 def toolset_of(tool_name):
@@ -165,19 +167,21 @@ def toolset_of(tool_name):
         return "part"
     if tool_name == "create_sketch":
         return "sketch"
-    return prefix if prefix in OPTIONAL_TOOLSETS else "core"
+    return prefix if prefix in OPTIONAL_TOOLSETS + OPT_IN_TOOLSETS else "core"
 
 
 def enabled_toolsets(raw=None):
-    """Parse FREECAD_MCP_TOOLSETS: unset/empty/'all' = every tool (default); else comma list, core always included."""
+    """Parse FREECAD_MCP_TOOLSETS: unset/empty/'all' = every default tool; else comma list, core always included.
+
+    'all' means the default sets only; opt-in sets (OPT_IN_TOOLSETS) must be named, e.g. 'all,bim'."""
     raw = os.environ.get(TOOLSETS_ENVIRONMENT) if raw is None else raw
     if raw is None or raw.strip() == "" or raw.strip().lower() == "all":
-        return frozenset(TOOLSETS)
+        return frozenset(DEFAULT_TOOLSETS)
     names = {item.strip().lower() for item in raw.split(",") if item.strip()}
     unknown = sorted(names - set(TOOLSETS) - {"all"})
     if unknown:
         raise ValueError(f"{TOOLSETS_ENVIRONMENT}: unknown toolset(s) {unknown}; valid: all, {', '.join(TOOLSETS)}")
-    return frozenset(TOOLSETS) if "all" in names else frozenset(names | {"core"})
+    return frozenset(DEFAULT_TOOLSETS) | (names & set(OPT_IN_TOOLSETS)) if "all" in names else frozenset(names | {"core"})
 
 
 class SchemaMCP(MCPServer):

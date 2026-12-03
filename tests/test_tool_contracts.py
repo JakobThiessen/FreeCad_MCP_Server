@@ -1,5 +1,7 @@
 import ast
 import asyncio
+import os
+import subprocess
 import importlib
 import json
 from pathlib import Path
@@ -620,7 +622,7 @@ class ToolContractTests(unittest.TestCase):
         tree = ast.parse((ROOT / "src/freecad_mcp/server.py").read_text(encoding="utf-8"))
         checked = 0
         for call in ast.walk(tree):
-            if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Name) or call.func.id not in {"_call", "_document_call", "_geometry_call", "_assembly_call", "_techdraw_call", "_draft_call", "_mesh_call", "_exchange_call"}:
+            if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Name) or call.func.id not in {"_call", "_document_call", "_geometry_call", "_assembly_call", "_techdraw_call", "_draft_call", "_mesh_call", "_exchange_call", "_bim_call"}:
                 continue
             if call.func.id == "_call":
                 module_name, function_name = [argument.value for argument in call.args[:2]]
@@ -631,7 +633,8 @@ class ToolContractTests(unittest.TestCase):
                            "_techdraw_call": "freecad_ai_bridge.techdraw_ops",
                            "_draft_call": "freecad_ai_bridge.draft_ops",
                            "_mesh_call": "freecad_ai_bridge.mesh_ops",
-                           "_exchange_call": "freecad_ai_bridge.exchange_ops"}
+                           "_exchange_call": "freecad_ai_bridge.exchange_ops",
+                           "_bim_call": "freecad_ai_bridge.bim_ops"}
                 module_name, function_name = modules[call.func.id], call.args[0].value
             path = ROOT / "freecad_addon" / (module_name.replace(".", "/") + ".py")
             module = ast.parse(path.read_text(encoding="utf-8"))
@@ -671,6 +674,8 @@ class ToolContractTests(unittest.TestCase):
                if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == "_mesh_call")
         targets.update(("freecad_ai_bridge.exchange_ops", call.args[0].value) for call in ast.walk(tree)
                if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == "_exchange_call")
+        targets.update(("freecad_ai_bridge.bim_ops", call.args[0].value) for call in ast.walk(tree)
+               if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == "_bim_call")
         for path in (ROOT / "freecad_addon/freecad_ai_bridge").glob("*_ops.py"):
             module_name = f"freecad_ai_bridge.{path.stem}"
             module = ast.parse(path.read_text(encoding="utf-8"))
@@ -698,12 +703,15 @@ class ToolContractTests(unittest.TestCase):
 class ToolsetTests(unittest.TestCase):
     def test_toolset_selection_is_opt_in_and_validated(self):
         from freecad_mcp import schema
-        everything = frozenset(schema.TOOLSETS)
+        everything = frozenset(schema.DEFAULT_TOOLSETS)  # opt-in sets (bim) are not part of the default
         for raw in (None, "", "  ", "all", "ALL"):
             self.assertEqual(schema.enabled_toolsets(raw if raw is not None else ""), everything)
         self.assertEqual(schema.enabled_toolsets("sketch, Part"), frozenset({"core", "sketch", "part"}))
         with self.assertRaises(ValueError):
             schema.enabled_toolsets("sketch,nonsense")
+        self.assertNotIn("bim", schema.enabled_toolsets("all"))
+        self.assertEqual(schema.enabled_toolsets("all,bim"), everything | {"bim"})
+        self.assertEqual(schema.enabled_toolsets("bim"), frozenset({"core", "bim"}))
         names = [tool.name for tool in asyncio.run(server.mcp.list_tools())]
         self.assertEqual(len(names), 194)  # default exposes every tool
         for name in names:
@@ -711,6 +719,80 @@ class ToolsetTests(unittest.TestCase):
         self.assertEqual(schema.toolset_of("boolean_cut"), "part")
         self.assertEqual(schema.toolset_of("create_sketch"), "sketch")
         self.assertEqual(schema.toolset_of("get_status"), "core")
+        self.assertEqual(schema.toolset_of("bim_create_wall"), "bim")
+        self.assertFalse([name for name in names if name.startswith("bim_")])  # opt-in: absent by default
+
+    def test_bim_tools_appear_only_with_opt_in_toolset(self):
+        code = ("import asyncio; from freecad_mcp import server; "
+                "print(sorted(t.name for t in asyncio.run(server.mcp.list_tools()) if t.name.startswith('bim_')), "
+                "len(asyncio.run(server.mcp.list_tools())))")
+        for toolsets, expected in (("all,bim", "['bim_create_axes', 'bim_create_axis_system', 'bim_create_grid', 'bim_create_opening', 'bim_create_roof', 'bim_create_schedule', 'bim_create_section_plane', 'bim_create_section_view', 'bim_create_space', 'bim_create_stairs', 'bim_create_structure', 'bim_create_structure_element', 'bim_create_wall', 'bim_edit_element', 'bim_export_ifc', 'bim_import_ifc', 'bim_inspect', 'bim_inspect_ifc', 'bim_quantities', 'bim_set_containment', 'bim_set_hosting', 'bim_set_ifc', 'bim_set_material'] 217"),
+                                   ("bim", "'bim_set_material'] 92"),
+                                   ("all", "[] 194")):
+            with self.subTest(toolsets=toolsets):
+                done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
+                                      env={**os.environ, "FREECAD_MCP_TOOLSETS": toolsets, "PYTHONPATH": str(ROOT / "src")})
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertIn(expected, done.stdout)
+
+    def test_bim_batch_operations_only_with_opt_in(self):
+        code = ("from freecad_mcp import server; import typing; "
+                "print(sorted(o for o in typing.get_args(server.BatchStep.model_fields['operation'].annotation) if o.startswith('bim_')))")
+        for toolsets, expected in (("all,bim", "['bim_create_axes', 'bim_create_axis_system', 'bim_create_grid', 'bim_create_opening', 'bim_create_roof', 'bim_create_schedule', 'bim_create_section_plane', 'bim_create_section_view', 'bim_create_space', 'bim_create_stairs', 'bim_create_structure', 'bim_create_structure_element', 'bim_create_wall', 'bim_edit_element', 'bim_set_containment', 'bim_set_hosting', 'bim_set_ifc', 'bim_set_material']"), ("all", "[]")):
+            with self.subTest(toolsets=toolsets):
+                done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
+                                      env={**os.environ, "FREECAD_MCP_TOOLSETS": toolsets, "PYTHONPATH": str(ROOT / "src")})
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertIn(expected, done.stdout)
+
+    def test_bim_ifc_tools_forwarded(self):
+        with patch.object(server._conn, "call_function", return_value={"schema": "IFC4"}) as call:
+            server.bim_export_ifc("D", ["B"], "C:/x/a.ifc", overwrite=True)
+            call.assert_called_with("freecad_ai_bridge.bim_ops", "export_ifc", doc_name="D", objects=["B"], path="C:/x/a.ifc", overwrite=True)
+            server.bim_inspect_ifc("C:/x/a.ifc")
+            call.assert_called_with("freecad_ai_bridge.bim_ops", "inspect_ifc", path="C:/x/a.ifc")
+            server.bim_import_ifc("D", "C:/x/a.ifc")
+            call.assert_called_with("freecad_ai_bridge.bim_ops", "import_ifc", doc_name="D", path="C:/x/a.ifc")
+
+    def test_bim_set_containment_forwarded(self):
+        with patch.object(server._conn, "call_function", return_value={"reference": {"document": "D", "object": "W"}}) as call:
+            server.bim_set_containment("D", "W", "L1")
+            self.assertEqual(call.call_args.args[:2], ("freecad_ai_bridge.bim_ops", "set_containment"))
+            self.assertEqual(call.call_args.kwargs, {"doc_name": "D", "obj_name": "W", "container": "L1"})
+
+    def test_bim_tool_arguments_are_forwarded_and_validated(self):
+        with patch.object(server._conn, "call_function", return_value={"reference": {"document": "D", "object": "W"}}) as call:
+            spec = {"base": {"kind": "points", "points": [[0, 0, 0], [4000, 0, 0]]}, "width": 200, "height": 2800}
+            model = server.BimWallSpec.model_validate(spec)
+            response = server.bim_create_wall("D", model)
+            self.assertEqual(response.status, "success")
+            self.assertEqual(call.call_args.args[:2], ("freecad_ai_bridge.bim_ops", "create_wall"))
+            self.assertEqual(call.call_args.kwargs["spec"]["base"]["points"][1], [4000, 0, 0])
+        for bad in ({"base": {"kind": "points", "points": [[0, 0, 0]]}, "width": 1, "height": 1},
+                    {"base": {"kind": "points", "points": [[0, 0, 0], [1, 0, 0]]}, "width": 0, "height": 1},
+                    {"base": {"kind": "points", "points": [[0, 0, 0], [1, 0, 0]]}, "width": 1, "height": 1, "align": "Top"},
+                    {"base": {"kind": "none"}, "width": 1, "height": 1},
+                    {"width": 1, "height": 1}):
+            with self.subTest(bad=bad), self.assertRaises(Exception):
+                server.BimWallSpec.model_validate(bad)
+
+    def test_bim_14b2_tools_forward_and_validate(self):
+        with patch.object(server._conn, "call_function", return_value={"reference": {"document": "D", "object": "X"}}) as call:
+            server.bim_create_roof("D", "Rect", 200.0, 30.0, 2000.0)
+            self.assertEqual(call.call_args.args[:2], ("freecad_ai_bridge.bim_ops", "create_roof"))
+            server.bim_create_stairs("D", 4000.0, 1000.0, 3000.0, 17)
+            self.assertEqual(call.call_args.kwargs["steps"], 17)
+            server.bim_create_axes("D", [0.0, 3000.0, 6000.0], 5000.0, "y")
+            self.assertEqual(call.call_args.kwargs["positions"], [0.0, 3000.0, 6000.0])
+        for tool, bad in (("bim_create_roof", ("D", "Rect", 1.0, 90.0, 1.0)), ("bim_create_roof", ("D", "Rect", 1.0, 0.0, 1.0)),
+                          ("bim_create_stairs", ("D", 1.0, 1.0, 1.0, 1)), ("bim_create_stairs", ("D", 1.0, 1.0, 1.0, 2.5)),
+                          ("bim_create_axes", ("D", [], 1.0)), ("bim_create_axes", ("D", [0.0], 1.0, "z"))):
+            with self.subTest(tool=tool, bad=bad):
+                with self.assertRaises(Exception):
+                    asyncio.run(server.mcp.call_tool(tool, dict(zip(
+                        {"bim_create_roof": ("doc_name", "base", "thickness", "angle", "run"),
+                         "bim_create_stairs": ("doc_name", "length", "width", "height", "steps"),
+                         "bim_create_axes": ("doc_name", "positions", "length", "direction")}[tool], bad))))
 
     def test_tool_exception_text_stays_visible_to_clients(self):
         from mcp.server.mcpserver.exceptions import ToolError

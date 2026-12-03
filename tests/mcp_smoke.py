@@ -9267,7 +9267,14 @@ async def main():
             await session.initialize()
             tools = await session.list_tools()
 
+            progress = {"run": 0, "runs": 1, "calls": 0, "expected": 0, "started": time.time()}
+
             async def call(tool_identifier, **arguments):
+                progress["calls"] += 1
+                if progress["calls"] % 5 == 0 and progress["run"]:  # heartbeat for single-gate runs, see show_gate_progress
+                    percent = f" {min(99, 100 * progress['calls'] // progress['expected'])}%" if progress["expected"] else ""
+                    print(f"{time.strftime('%H:%M:%S')} PROGRESS run {progress['run']}/{progress['runs']} "
+                          f"calls={progress['calls']}{percent} elapsed={int(time.time() - progress['started'])}s", flush=True)
                 response = await session.call_tool(tool_identifier, arguments)
                 if response.is_error:
                     raise AssertionError(f"{tool_identifier}: {response.content}")
@@ -9352,11 +9359,17 @@ async def main():
                           "os": platform.platform(), "port": int(os.environ.get("FREECAD_TEST_PORT", "9876")),
                           "server_sha256": hashlib.sha256((server_path / "freecad_mcp" / "server.py").read_bytes()).hexdigest()}
                 try:
+                    progress.update(runs=2, started=time.time())
                     for index in range(2):
                         run_directory = directory / str(index + 1)
                         run_directory.mkdir()
+                        progress.update(run=index + 1, calls=0)
+                        print(f"{time.strftime('%H:%M:%S')} START run {index + 1}/2 gate={gate_id}", flush=True)
                         report["runs"].append(await gate(session, call, run_directory))
-                        print(f"PASS run={index + 1} gate={gate_id}", flush=True)
+                        if index == 0:
+                            progress["expected"] = progress["calls"]  # run 2 repeats run 1: percentages from its call count
+                        print(f"{time.strftime('%H:%M:%S')} PASS run={index + 1} gate={gate_id} calls={progress['calls']} "
+                              f"elapsed={int(time.time() - progress['started'])}s", flush=True)
                     report["success"] = True
                 except BaseException as error:
                     report["error"] = {"type": type(error).__name__, "message": str(error)}

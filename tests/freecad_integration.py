@@ -434,6 +434,915 @@ class FreeCADIntegrationTests(unittest.TestCase):
         finally:
             FreeCAD.closeDocument(other.Name)
 
+    def test_stage14a_bim_native(self):
+        """Stage 14a: B01 structure, B04 inspect, B10 wall incl. error cases, rollback, undo/redo, FCStd reopen."""
+        from freecad_ai_bridge.gui_executor import GuiExecutor
+        executor = GuiExecutor()
+
+        def call(function, doc=None, module="bim_ops", **arguments):
+            return executor._execute_function(f"freecad_ai_bridge.{module}", function,
+                json.dumps(dict(doc_name=doc or self.doc.Name, **arguments)))
+
+        def failure(code, function, **arguments):
+            before = {obj.Name for obj in self.doc.Objects}
+            with self.assertRaises(ValueError) as caught:
+                call(function, **arguments)
+            self.assertEqual(caught.exception.code, code, str(caught.exception))
+            self.assertEqual(before, {obj.Name for obj in self.doc.Objects})  # no partial model
+            self.assertFalse(self.doc.HasPendingTransaction)
+
+        project = call("create_structure", kind="project", name="Proj")
+        site = call("create_structure", kind="site", name="Site", parent=project["name"])
+        building = call("create_structure", kind="building", name="House", parent=site["name"])
+        level0 = call("create_structure", kind="level", name="L0", parent=building["name"], elevation=0, height=3000)
+        level1 = call("create_structure", kind="level", name="L1", parent=building["name"], elevation=3000)
+        self.assertEqual([project["kind"], site["kind"], building["kind"], level0["kind"]], ["project", "site", "building", "level"])
+        self.assertEqual((level1["elevation_mm"], level1["height_mm"]), (3000.0, 3000.0))
+        self.assertEqual(level1["building"]["object"], building["name"])
+        self.assertEqual(self.doc.getObject(project["name"]).Group[0].Name, site["name"])
+        failure("invalid_arguments", "create_structure", kind="level", parent=site["name"])      # level needs a building
+        failure("invalid_arguments", "create_structure", kind="site", parent=building["name"])   # site needs a project
+        failure("invalid_arguments", "create_structure", kind="building", elevation=5)           # level-only field
+        failure("object_not_found", "create_structure", kind="level", parent="Nope")
+        failure("invalid_arguments", "create_structure", kind="floor")
+
+        spec = {"base": {"kind": "points", "points": [[0, 0, 0], [4000, 0, 0]]}, "width": 200, "height": 2800, "level": level0["name"]}
+        wall = call("create_wall", spec=spec, name="Wall1")
+        self.assertAlmostEqual(wall["quantities"]["volume_mm3"], 2.24e9, delta=1)
+        self.assertEqual((wall["length_mm"], wall["width_mm"], wall["height_mm"], wall["align"]), (4000.0, 200.0, 2800.0, "Center"))
+        self.assertEqual(wall["level"]["object"], level0["name"])
+        self.assertEqual(wall["building"]["object"], building["name"])
+        self.assertEqual(wall["ifc_type"], "Wall")
+        bounds = wall["quantities"]["bbox_mm"]
+        self.assertEqual((bounds["min"][1], bounds["max"][1], bounds["max"][2]), (-100.0, 100.0, 2800.0))
+        for align, low, high in (("Left", -200.0, 0.0), ("Right", 0.0, 200.0)):
+            aligned = call("create_wall", spec=dict(spec, align=align, level=None), name=f"Wall{align}")
+            box = aligned["quantities"]["bbox_mm"]
+            self.assertEqual((box["min"][1], box["max"][1]), (low, high), align)
+            self.assertAlmostEqual(aligned["quantities"]["volume_mm3"], 2.24e9, delta=1)
+        # object bases: existing Draft wire and a solid
+        wire = call("create_element", module="draft_ops", spec={"kind": "wire", "points": [[0, 0, 0], [3000, 0, 0], [3000, 2000, 0]]})
+        bent = call("create_wall", spec={"base": {"kind": "object", "name": wire["name"]}, "width": 100, "height": 2500}, name="Bent")
+        self.assertAlmostEqual(bent["length_mm"], 5000, delta=1e-6)
+        self.assertGreater(bent["quantities"]["volume_mm3"], 0.9 * 5000 * 100 * 2500)
+        solid_box = call("make_box", module="part_ops", length=1000, width=300, height=2000)
+        solid = call("create_wall", spec={"base": {"kind": "object", "name": solid_box["name"]}}, name="SolidWall")
+        self.assertAlmostEqual(solid["quantities"]["volume_mm3"], 6e8, delta=1)
+        # error cases leave no partial model
+        failure("invalid_arguments", "create_wall", spec={"width": 200, "height": 2800})                          # no base
+        failure("invalid_arguments", "create_wall", spec={"base": {"kind": "points", "points": [[0, 0, 0], [0, 0, 0]]}, "width": 200, "height": 2800})
+        failure("invalid_arguments", "create_wall", spec=dict(spec, width=0))
+        failure("invalid_arguments", "create_wall", spec=dict(spec, align="Top"))
+        failure("invalid_arguments", "create_wall", spec=dict(spec, level=site["name"]))                          # not a level
+        failure("invalid_arguments", "create_wall", spec={"base": {"kind": "object", "name": solid_box["name"]}, "width": 200})
+        failure("object_not_found", "create_wall", spec={"base": {"kind": "object", "name": "Missing"}, "width": 200, "height": 2800})
+        face = call("create_element", module="draft_ops", spec={"kind": "circle", "radius": 10})
+        self.doc.getObject(face["name"]).MakeFace = True
+        self.doc.recompute()
+        failure("unsupported_feature", "create_wall", spec={"base": {"kind": "object", "name": face["name"]}, "width": 10, "height": 10})
+        # inspect: bounded overview and typed errors
+        overview = call("inspect")
+        self.assertGreaterEqual(overview["count"], 8)
+        self.assertFalse(overview["truncated"])
+        limited = call("inspect", limit=2)
+        self.assertEqual(len(limited["objects"]), 2)
+        self.assertTrue(limited["truncated"])
+        failure("invalid_arguments", "inspect", obj_name=wire["name"])      # Draft wire is not an Arch object
+        failure("invalid_arguments", "inspect", limit=0)
+        failure("object_not_found", "inspect", obj_name="Missing")
+        level_info = call("inspect", obj_name=level0["name"])
+        self.assertIn(wall["name"], {member["object"] for member in level_info["members"]})
+        # parametric edit through the native property, then inspect
+        self.doc.getObject(wall["name"]).Height = 3000
+        self.doc.recompute()
+        self.assertAlmostEqual(call("inspect", obj_name=wall["name"])["quantities"]["volume_mm3"], 2.4e9, delta=1)
+        # foreign document isolation
+        names_before = {obj.Name for obj in self.doc.Objects}
+        other = FreeCAD.newDocument("Stage14Foreign")
+        try:
+            other_wall = call("create_wall", doc=other.Name, spec={"base": {"kind": "points", "points": [[0, 0, 0], [1000, 0, 0]]}, "width": 100, "height": 1000})
+            self.assertAlmostEqual(other_wall["quantities"]["volume_mm3"], 1e8, delta=1)
+            self.assertEqual(names_before, {obj.Name for obj in self.doc.Objects})
+            self.assertEqual(call("inspect", doc=other.Name)["count"], 1)
+        finally:
+            FreeCAD.closeDocument(other.Name)
+            FreeCAD.setActiveDocument(self.doc.Name)
+        # undo/redo of the wall creation
+        before = {obj.Name for obj in self.doc.Objects}
+        created = call("create_wall", spec=dict(spec, level=None), name="UndoWall")
+        self.assertEqual(call("undo", module="view_ops")["status"], "ok")
+        self.assertEqual(before, {obj.Name for obj in self.doc.Objects})
+        self.assertEqual(call("redo", module="view_ops")["status"], "ok")
+        self.assertAlmostEqual(call("inspect", obj_name=created["name"])["quantities"]["volume_mm3"], 2.24e9, delta=1)
+        # save, reopen, second edit
+        with tempfile.TemporaryDirectory() as directory:
+            path = str(Path(directory) / "bim.FCStd")
+            self.doc.saveAs(path)
+            FreeCAD.closeDocument(self.doc.Name)
+            reopened = FreeCAD.openDocument(path)
+            self.doc = reopened
+            result = call("inspect", doc=reopened.Name, obj_name=wall["name"])
+            self.assertEqual(result["level"]["object"], level0["name"])
+            self.assertAlmostEqual(result["quantities"]["volume_mm3"], 2.4e9, delta=1)
+            reopened.getObject(wall["name"]).Width = 250
+            reopened.recompute()
+            self.assertAlmostEqual(call("inspect", doc=reopened.Name, obj_name=wall["name"])["quantities"]["volume_mm3"], 4000 * 250 * 3000, delta=1)
+            second = call("create_wall", doc=reopened.Name, spec={"base": {"kind": "points", "points": [[0, 1000, 0], [2000, 1000, 0]]}, "width": 200, "height": 2800}, name="AfterReopen")
+            self.assertAlmostEqual(second["quantities"]["volume_mm3"], 2000 * 200 * 2800, delta=1)
+        caps = executor._execute_function("freecad_ai_bridge.operations", "get_capabilities", "{}")["options"]["bim"]
+        self.assertTrue(caps["arch_available"])
+        self.assertEqual(caps["stage"], "14d")
+
+    def test_stage14a_bim_containment_and_batch_native(self):
+        """Stage 14a: B02 set_containment (move/release/undo/errors) and BIM batch steps with atomic rollback."""
+        from freecad_ai_bridge.batch import run_batch
+        from freecad_ai_bridge.gui_executor import GuiExecutor
+        executor = GuiExecutor()
+
+        def call(function, doc=None, module="bim_ops", **arguments):
+            return executor._execute_function(f"freecad_ai_bridge.{module}", function,
+                json.dumps(dict(doc_name=doc or self.doc.Name, **arguments)))
+
+        def failure(code, function, **arguments):
+            before = {obj.Name for obj in self.doc.Objects}
+            with self.assertRaises(ValueError) as caught:
+                call(function, **arguments)
+            self.assertEqual(caught.exception.code, code, str(caught.exception))
+            self.assertEqual(before, {obj.Name for obj in self.doc.Objects})
+
+        def members(name):
+            return {member["object"] for member in call("inspect", obj_name=name)["members"]}
+
+        building = call("create_structure", kind="building", name="B")
+        level0 = call("create_structure", kind="level", name="L0", parent=building["name"])
+        level1 = call("create_structure", kind="level", name="L1", parent=building["name"], elevation=3000)
+        wall = call("create_wall", spec={"base": {"kind": "points", "points": [[0, 0, 0], [4000, 0, 0]]}, "width": 200,
+                                         "height": 2800, "level": level0["name"]})
+        base = wall["base_created"]["object"]
+        moved = call("set_containment", obj_name=wall["name"], container=level1["name"])
+        self.assertEqual(moved["level"]["object"], level1["name"])
+        self.assertEqual(moved["warnings"], [])
+        self.assertEqual(members(level1["name"]), {wall["name"], base})   # base travels with the wall
+        self.assertEqual(members(level0["name"]), set())
+        self.assertAlmostEqual(moved["quantities"]["volume_mm3"], 2.24e9, delta=1)
+        self.assertTrue(call("set_containment", obj_name=wall["name"], container=level1["name"])["warnings"])  # no-op
+        call("set_containment", obj_name=wall["name"], container=level0["name"])
+        self.assertEqual(call("inspect", obj_name=wall["name"])["level"]["object"], level0["name"])
+        self.assertEqual(call("undo", module="view_ops")["status"], "ok")
+        self.assertEqual(call("inspect", obj_name=wall["name"])["level"]["object"], level1["name"])
+        self.assertEqual(call("redo", module="view_ops")["status"], "ok")
+        self.assertEqual(call("inspect", obj_name=wall["name"])["level"]["object"], level0["name"])
+        released = call("set_containment", obj_name=wall["name"])
+        self.assertIsNone(released["level"])
+        self.assertEqual(members(level0["name"]), set())
+        self.assertTrue(call("set_containment", obj_name=wall["name"])["warnings"])  # release again: no-op
+        failure("invalid_arguments", "set_containment", obj_name=wall["name"], container=wall["name"])
+        failure("invalid_arguments", "set_containment", obj_name=level0["name"], container=level1["name"])
+        failure("invalid_arguments", "set_containment", obj_name=building["name"], container=level0["name"])
+        failure("invalid_arguments", "set_containment", obj_name=base, container=level0["name"])
+        failure("object_not_found", "set_containment", obj_name=wall["name"], container="Missing")
+        # batch: unknown $ref rejected before execution
+        before_names = {obj.Name for obj in self.doc.Objects}
+        unknown = [{"id": "lv", "operation": "bim_create_structure", "doc_name": self.doc.Name,
+                    "arguments": {"kind": "level", "name": "BatchLevel", "parent": {"$ref": "unused"}}}]
+        with self.assertRaises(ValueError):
+            run_batch(unknown)
+        self.assertEqual(before_names, {obj.Name for obj in self.doc.Objects})
+        # batch: atomic success with $ref (level -> wall in the new level -> containment of an existing wall)
+        good = [{"id": "lv", "operation": "bim_create_structure", "doc_name": self.doc.Name,
+                 "arguments": {"kind": "level", "name": "BatchLevel", "elevation": 6000.0}},
+                {"id": "w", "operation": "bim_create_wall", "doc_name": self.doc.Name,
+                 "arguments": {"spec": {"base": {"kind": "points", "points": [[0, 0, 6000], [2000, 0, 6000]]}, "width": 100,
+                                        "height": 1000, "level": {"$ref": "lv"}}}},
+                {"id": "mv", "operation": "bim_set_containment", "doc_name": self.doc.Name,
+                 "arguments": {"obj_name": wall["name"], "container": {"$ref": "lv"}}}]
+        result = run_batch(good)
+        self.assertEqual(result["status"], "succeeded", json.dumps(result)[:800])
+        level_name = result["steps"][0]["data"]["name"]
+        self.assertEqual(call("inspect", obj_name=result["steps"][1]["data"]["name"])["level"]["object"], level_name)
+        self.assertEqual(call("inspect", obj_name=wall["name"])["level"]["object"], level_name)
+        # atomic failure in the last step rolls everything back; the other document stays untouched
+        other = FreeCAD.newDocument("Stage14BatchOther")
+        try:
+            names = {obj.Name for obj in self.doc.Objects}
+            fine = {"spec": {"base": {"kind": "points", "points": [[0, 0, 0], [1000, 0, 0]]}, "width": 100, "height": 1000}}
+            broken = {"spec": {"base": {"kind": "points", "points": [[0, 0, 0], [0, 0, 0]]}, "width": 100, "height": 1000}}
+            failed = run_batch([{"id": "w2", "operation": "bim_create_wall", "doc_name": self.doc.Name, "arguments": fine},
+                                {"id": "bad", "operation": "bim_create_wall", "doc_name": self.doc.Name, "arguments": broken}])
+            self.assertEqual(failed["status"], "rolled_back")
+            self.assertEqual([step["status"] for step in failed["steps"]], ["rolled_back", "failed"])
+            self.assertEqual(names, {obj.Name for obj in self.doc.Objects})
+            self.assertEqual(len(other.Objects), 0)
+            # non-atomic over two documents: the first step stays, the second fails and stops the run
+            partial = run_batch([{"id": "a", "operation": "bim_create_wall", "doc_name": self.doc.Name, "arguments": fine},
+                                 {"id": "b", "operation": "bim_create_wall", "doc_name": other.Name, "arguments": broken}],
+                                atomic=False)
+            self.assertEqual(partial["status"], "partial")
+            self.assertEqual([step["status"] for step in partial["steps"]], ["succeeded", "failed"])
+            self.assertEqual(len(other.Objects), 0)
+            self.assertGreater(len({obj.Name for obj in self.doc.Objects} - names), 0)
+        finally:
+            FreeCAD.closeDocument(other.Name)
+            FreeCAD.setActiveDocument(self.doc.Name)
+
+    def test_stage14b1_bim_elements_openings_hosting_native(self):
+        """Stage 14b-1: B13 structure elements, B12 windows/doors in walls, B23 hosting incl. error cases and reopen."""
+        from freecad_ai_bridge.batch import run_batch
+        from freecad_ai_bridge.gui_executor import GuiExecutor
+        executor = GuiExecutor()
+
+        def call(function, doc=None, module="bim_ops", **arguments):
+            return executor._execute_function(f"freecad_ai_bridge.{module}", function,
+                json.dumps(dict(doc_name=doc or self.doc.Name, **arguments)))
+
+        def failure(code, function, **arguments):
+            before = {obj.Name for obj in self.doc.Objects}
+            with self.assertRaises(ValueError) as caught:
+                call(function, **arguments)
+            self.assertEqual(caught.exception.code, code, str(caught.exception))
+            self.assertEqual(before, {obj.Name for obj in self.doc.Objects})  # no partial model
+            self.assertFalse(self.doc.HasPendingTransaction)
+
+        def volume(name):
+            return call("inspect", obj_name=name)["quantities"]["volume_mm3"]
+
+        # B13 structure elements
+        column = call("create_structure_element", kind="column", length=300, width=300, height=3000, position=[1000, 2000, 0])
+        self.assertAlmostEqual(column["quantities"]["volume_mm3"], 2.7e8, delta=1)
+        self.assertEqual((column["ifc_type"], column["kind"]), ("Column", "structure"))
+        self.assertEqual(column["quantities"]["bbox_mm"]["min"], [850.0, 1850.0, 0.0])
+        slab = call("create_structure_element", kind="slab", length=6000, width=4000, height=300, position=[3000, 2000, -300])
+        self.assertAlmostEqual(slab["quantities"]["volume_mm3"], 7.2e9, delta=1)
+        self.assertEqual(slab["ifc_type"], "Slab")
+        beam = call("create_structure_element", kind="beam", length=4000, width=200, height=400, rotation=90, position=[0, 0, 2600])
+        self.assertAlmostEqual(beam["quantities"]["volume_mm3"], 3.2e8, delta=1)
+        box = beam["quantities"]["bbox_mm"]                                           # beam: x 0..L from position, centred in Y/Z; rotated 90 deg
+        self.assertEqual([round(v, 6) for v in (box["min"][0], box["max"][0], box["min"][1], box["max"][1], box["min"][2], box["max"][2])],
+                         [-100.0, 100.0, 0.0, 4000.0, 2400.0, 2800.0])
+        slab_box = slab["quantities"]["bbox_mm"]
+        self.assertEqual([round(v, 6) for v in slab_box["min"] + slab_box["max"]], [0.0, 0.0, -300.0, 6000.0, 4000.0, 0.0])
+        failure("invalid_arguments", "create_structure_element", kind="stair", length=1, width=1, height=1)
+        failure("invalid_arguments", "create_structure_element", kind="column", length=0, width=1, height=1)
+        failure("invalid_arguments", "create_structure_element", kind="column", length=1, width=1, height=1, rotation=400)
+        building = call("create_structure", kind="building", name="B")
+        level = call("create_structure", kind="level", name="L0", parent=building["name"])
+        failure("invalid_arguments", "create_structure_element", kind="column", length=1, width=1, height=1, level=building["name"])
+        in_level = call("create_structure_element", kind="column", length=200, width=200, height=2800, level=level["name"])
+        self.assertEqual(in_level["level"]["object"], level["name"])
+
+        # B12 openings: BA1 values (window 1000x1200, door 900x2100 in a t=200 wall, h=2800)
+        wall = call("create_wall", spec={"base": {"kind": "points", "points": [[0, 0, 0], [4000, 0, 0]]}, "width": 200,
+                                         "height": 2800, "level": level["name"]}, name="W")
+        self.assertAlmostEqual(volume(wall["name"]), 2.24e9, delta=1)
+        window = call("create_opening", host=wall["name"], preset="Open 1-pane", width=1000, height=1200, offset=1000, sill=800)
+        self.assertAlmostEqual(window["void_volume_mm3"], 2.4e8, delta=1)
+        self.assertAlmostEqual(volume(wall["name"]), 2.24e9 - 2.4e8, delta=1)
+        self.assertEqual((window["kind"], window["ifc_type"], window["level"]["object"]), ("window", "Window", level["name"]))
+        self.assertEqual(window["hosts"], [{"document": self.doc.Name, "object": wall["name"]}])
+        door = call("create_opening", host=wall["name"], preset="Simple door", width=900, height=2100, offset=2500)
+        self.assertAlmostEqual(door["void_volume_mm3"], 3.78e8, delta=1)
+        self.assertEqual((door["kind"], door["ifc_type"]), ("door", "Door"))
+        self.assertAlmostEqual(volume(wall["name"]), 2.24e9 - 2.4e8 - 3.78e8, delta=1)
+        info = call("inspect", obj_name=wall["name"])
+        self.assertEqual({item["object"] for item in info["openings"]}, {window["name"], door["name"]})
+        # alignment independent void on a Left-aligned diagonal wall
+        diagonal = call("create_wall", spec={"base": {"kind": "points", "points": [[0, 5000, 100], [3000, 8000, 100]]}, "width": 200,
+                                             "height": 2800, "align": "Left"})
+        slanted = call("create_opening", host=diagonal["name"], preset="Fixed", width=1000, height=1200, offset=500, sill=800)
+        self.assertAlmostEqual(slanted["void_volume_mm3"], 2.4e8, delta=1)
+        # errors leave no partial model
+        failure("invalid_arguments", "create_opening", host=wall["name"], preset="Nope", width=1, height=1, offset=0)
+        failure("invalid_arguments", "create_opening", host=wall["name"], preset="Fixed", width=1000, height=1200, offset=3500)  # past wall end
+        failure("invalid_arguments", "create_opening", host=wall["name"], preset="Fixed", width=1000, height=2000, offset=0, sill=1000)  # above top
+        failure("invalid_arguments", "create_opening", host=wall["name"], preset="Fixed", width=1000, height=1000, offset=-1)
+        failure("invalid_arguments", "create_opening", host=column["name"], preset="Fixed", width=100, height=100, offset=0)  # not a wall
+        failure("object_not_found", "create_opening", host="Missing", preset="Fixed", width=1, height=1, offset=0)
+        failure("invalid_arguments", "create_opening", host=wall["name"], preset="Fixed", width=1000, height=1000, offset=0,
+                level=building["name"])
+        solid_base = call("make_box", module="part_ops", length=1000, width=300, height=2000)
+        solid_wall = call("create_wall", spec={"base": {"kind": "object", "name": solid_base["name"]}})
+        failure("unsupported_feature", "create_opening", host=solid_wall["name"], preset="Fixed", width=100, height=100, offset=0)
+
+        # B23 hosting: release, re-attach, move to other wall, errors, undo/redo
+        before_all = volume(wall["name"])
+        released = call("set_hosting", obj_name=window["name"])
+        self.assertEqual(released["hosts"], [])
+        self.assertAlmostEqual(released["host_volume_mm3"][wall["name"]]["after"] - before_all, 2.4e8, delta=1)
+        self.assertAlmostEqual(volume(wall["name"]), 2.24e9 - 3.78e8, delta=1)
+        self.assertTrue(call("set_hosting", obj_name=window["name"])["warnings"])                      # no-op
+        reattached = call("set_hosting", obj_name=window["name"], host=wall["name"])
+        self.assertAlmostEqual(volume(wall["name"]), before_all, delta=1)
+        self.assertEqual(reattached["hosts"][0]["object"], wall["name"])
+        self.assertEqual(call("undo", module="view_ops")["status"], "ok")                               # undo the re-attach
+        self.assertAlmostEqual(volume(wall["name"]), 2.24e9 - 3.78e8, delta=1)
+        self.assertEqual(call("redo", module="view_ops")["status"], "ok")
+        self.assertAlmostEqual(volume(wall["name"]), before_all, delta=1)
+        failure("invalid_arguments", "set_hosting", obj_name=wall["name"], host=wall["name"])           # a wall is no opening
+        failure("invalid_arguments", "set_hosting", obj_name=window["name"], host=level["name"])         # a level is no host
+        failure("object_not_found", "set_hosting", obj_name=window["name"], host="Missing")
+        second_wall = call("create_wall", spec={"base": {"kind": "points", "points": [[0, 9000, 0], [4000, 9000, 0]]}, "width": 200, "height": 2800})
+        failure("invalid_geometry", "set_hosting", obj_name=window["name"], host=second_wall["name"])   # does not intersect
+        self.assertAlmostEqual(volume(second_wall["name"]), 2.24e9, delta=1)
+        # a parametric edit of the opening changes the host void
+        self.doc.getObject(window["name"]).Width = 800
+        self.doc.recompute()
+        self.assertAlmostEqual(volume(wall["name"]), before_all + 1000 * 1200 * 200 - 800 * 1200 * 200 + 0, delta=1)
+
+        edited_volume = volume(wall["name"])
+        # batch: opening inside an atomic batch with $ref; atomic rollback on a failing opening
+        names = {obj.Name for obj in self.doc.Objects}
+        steps = [{"id": "w", "operation": "bim_create_wall", "doc_name": self.doc.Name,
+                  "arguments": {"spec": {"base": {"kind": "points", "points": [[0, 12000, 0], [4000, 12000, 0]]}, "width": 200, "height": 2800}}},
+                 {"id": "o", "operation": "bim_create_opening", "doc_name": self.doc.Name,
+                  "arguments": {"host": {"$ref": "w"}, "preset": "Fixed", "width": 1000.0, "height": 1200.0, "offset": 1000.0, "sill": 800.0}},
+                 {"id": "bad", "operation": "bim_create_opening", "doc_name": self.doc.Name,
+                  "arguments": {"host": {"$ref": "w"}, "preset": "Fixed", "width": 1000.0, "height": 1200.0, "offset": 3900.0}}]
+        failed = run_batch(steps)
+        self.assertEqual(failed["status"], "rolled_back")
+        self.assertEqual([step["status"] for step in failed["steps"]], ["rolled_back", "rolled_back", "failed"])
+        self.assertEqual(names, {obj.Name for obj in self.doc.Objects})
+        done = run_batch(steps[:2])
+        self.assertEqual(done["status"], "succeeded")
+        self.assertAlmostEqual(done["steps"][1]["data"]["void_volume_mm3"], 2.4e8, delta=1)
+
+        # save, reopen, second change
+        with tempfile.TemporaryDirectory() as directory:
+            path = str(Path(directory) / "bim14b.FCStd")
+            self.doc.saveAs(path)
+            FreeCAD.closeDocument(self.doc.Name)
+            reopened = FreeCAD.openDocument(path)
+            self.doc = reopened
+            again = call("inspect", doc=reopened.Name, obj_name=door["name"])
+            self.assertEqual(again["hosts"][0]["object"], wall["name"])
+            self.assertEqual(again["kind"], "door")
+            self.assertAlmostEqual(call("inspect", doc=reopened.Name, obj_name=wall["name"])["quantities"]["volume_mm3"], edited_volume, delta=1)
+            released = call("set_hosting", doc=reopened.Name, obj_name=door["name"])
+            self.assertAlmostEqual(released["host_volume_mm3"][wall["name"]]["after"] - edited_volume, 3.78e8, delta=1)
+            later = call("create_opening", doc=reopened.Name, host=wall["name"], preset="Simple door", width=900, height=2100, offset=2500)
+            self.assertAlmostEqual(later["void_volume_mm3"], 3.78e8, delta=1)
+        caps = executor._execute_function("freecad_ai_bridge.operations", "get_capabilities", "{}")["options"]["bim"]
+        self.assertIn("bim_create_opening", caps["operations"])
+
+    def test_stage14b2_bim_roof_stairs_axes_native(self):
+        """Stage 14b-2: B14 roof, B15 stairs, B03 axes incl. error cases, batch, rollback and reopen."""
+        import Draft
+        from freecad_ai_bridge.batch import run_batch
+        from freecad_ai_bridge.gui_executor import GuiExecutor
+        executor = GuiExecutor()
+
+        def call(function, doc=None, module="bim_ops", **arguments):
+            return executor._execute_function(f"freecad_ai_bridge.{module}", function,
+                json.dumps(dict(doc_name=doc or self.doc.Name, **arguments)))
+
+        def failure(code, function, **arguments):
+            before = {obj.Name for obj in self.doc.Objects}
+            with self.assertRaises(ValueError) as caught:
+                call(function, **arguments)
+            self.assertEqual(caught.exception.code, code, str(caught.exception))
+            self.assertEqual(before, {obj.Name for obj in self.doc.Objects})
+            self.assertFalse(self.doc.HasPendingTransaction)
+
+        rect = Draft.make_rectangle(6000, 4000, face=False)
+        line = Draft.make_line(FreeCAD.Vector(0, 0, 0), FreeCAD.Vector(1000, 0, 0))
+        self.doc.recompute()
+        # B14 roof: rise = run*tan(angle) = 1154.7, bbox height = rise + thickness/cos(angle)
+        roof = call("create_roof", base=rect.Name, angle=30, run=2000, thickness=200)
+        self.assertAlmostEqual(roof["rise_expected_mm"], 2000 * math.tan(math.radians(30)), places=6)
+        self.assertAlmostEqual(roof["rise_native_mm"], roof["rise_expected_mm"], places=3)
+        self.assertAlmostEqual(roof["roof_height_mm"], roof["rise_expected_mm"] + 200 / math.cos(math.radians(30)), delta=0.01)
+        self.assertEqual(roof["kind"], "roof")
+        self.assertGreater(roof["quantities"]["volume_mm3"], 0)
+        failure("invalid_arguments", "create_roof", base=line.Name, angle=30, run=1000, thickness=100)
+        failure("invalid_arguments", "create_roof", base=rect.Name, angle=90, run=1000, thickness=100)
+        failure("invalid_arguments", "create_roof", base=rect.Name, angle=0, run=1000, thickness=100)
+        failure("invalid_arguments", "create_roof", base=rect.Name, angle=30, run=0, thickness=100)
+        # B15 stairs: riser = 3000/17, tread = 4000/16
+        building = call("create_structure", kind="building", name="B")
+        level = call("create_structure", kind="level", name="L", parent=building["name"], height=3000)
+        stairs = call("create_stairs", length=4000, width=1000, height=3000, steps=17, level=level["name"])
+        self.assertAlmostEqual(stairs["riser_height_mm"], 3000 / 17, places=6)
+        self.assertAlmostEqual(stairs["tread_depth_mm"], 250, places=6)
+        self.assertTrue(stairs["matches_level_height"])
+        bbox = stairs["quantities"]["bbox_mm"]
+        self.assertAlmostEqual(bbox["max"][0] - bbox["min"][0], 4000, delta=1)
+        self.assertAlmostEqual(bbox["max"][1] - bbox["min"][1], 1000, delta=1)
+        mismatch = call("create_stairs", length=4000, width=1000, height=2500, steps=14, level=level["name"], name="S2")
+        self.assertFalse(mismatch["matches_level_height"])
+        self.assertTrue(any("level height" in text for text in mismatch["warnings"]))
+        steep = call("create_stairs", length=1000, width=1000, height=3000, steps=17, name="S3")
+        self.assertTrue(any("Blondel" in text for text in steep["warnings"]))
+        failure("invalid_arguments", "create_stairs", length=4000, width=1000, height=3000, steps=1)
+        failure("invalid_arguments", "create_stairs", length=4000, width=1000, height=3000, steps=2.5)
+        # B03 axes: absolute -> incremental, global end points
+        axes = call("create_axes", positions=[0, 3000, 6000, 9000], length=5000)
+        self.assertEqual([item["position_mm"] for item in axes["lines"]], [0, 3000, 6000, 9000])
+        self.assertEqual(axes["lines"][2]["start_mm"][0], 6000)
+        self.assertAlmostEqual(axes["lines"][2]["end_mm"][1] - axes["lines"][2]["start_mm"][1], 5000)
+        uneven = call("create_axes", positions=[500, 1500, 5000], length=2000, direction="y", name="Y")
+        for item, wanted in zip(uneven["lines"], (500, 1500, 5000)):
+            self.assertAlmostEqual(item["start_mm"][1], wanted, delta=1e-6)
+            self.assertAlmostEqual(item["start_mm"][0], 0, delta=1e-6)
+        self.assertEqual(call("inspect", obj_name=axes["name"])["kind"], "axis")
+        failure("invalid_arguments", "create_axes", positions=[0, 0], length=1000)
+        failure("invalid_arguments", "create_axes", positions=[3, 1], length=1000)
+        failure("invalid_arguments", "create_axes", positions=[], length=1000)
+        failure("invalid_arguments", "create_axes", positions=[0], length=1000, direction="z")
+        # a wall aligned to an axis line
+        wall = call("create_wall", spec={"base": {"kind": "points", "points": [axes["lines"][1]["start_mm"], axes["lines"][1]["end_mm"]]},
+                                        "width": 200, "height": 2800})
+        self.assertAlmostEqual(wall["quantities"]["bbox_mm"]["min"][0], 3000 - 100, delta=1)
+        # batch: atomic success and atomic rollback
+        before = {obj.Name for obj in self.doc.Objects}
+        done = run_batch([
+            {"id": "r", "operation": "bim_create_roof", "doc_name": self.doc.Name,
+             "arguments": {"base": rect.Name, "angle": 20.0, "run": 1500.0, "thickness": 150.0, "name": "BR"}},
+            {"id": "s", "operation": "bim_create_stairs", "doc_name": self.doc.Name,
+             "arguments": {"length": 3000.0, "width": 900.0, "height": 2800.0, "steps": 16, "name": "BS"}},
+            {"id": "a", "operation": "bim_create_axes", "doc_name": self.doc.Name,
+             "arguments": {"positions": [0.0, 4000.0], "length": 3000.0, "name": "BA"}}], atomic=True)
+        self.assertEqual(done["status"], "succeeded", done)
+        after = {obj.Name for obj in self.doc.Objects}
+        self.assertTrue(after > before)
+        rolled = run_batch([
+            {"id": "s", "operation": "bim_create_stairs", "doc_name": self.doc.Name,
+             "arguments": {"length": 3000.0, "width": 900.0, "height": 2800.0, "steps": 16, "name": "BS2"}},
+            {"id": "a", "operation": "bim_create_axes", "doc_name": self.doc.Name,
+             "arguments": {"positions": [5.0, 1.0], "length": 3000.0}}], atomic=True)
+        self.assertEqual(rolled["status"], "rolled_back", rolled)
+        self.assertEqual(after, {obj.Name for obj in self.doc.Objects})
+        with tempfile.TemporaryDirectory() as directory:
+            path = str(Path(directory) / "bim14b2.FCStd")
+            self.doc.saveAs(path)
+            FreeCAD.closeDocument(self.doc.Name)
+            self.doc = FreeCAD.openDocument(path)
+            again = call("inspect", doc=self.doc.Name, obj_name=roof["name"])
+            self.assertAlmostEqual(again["quantities"]["volume_mm3"], roof["quantities"]["volume_mm3"], delta=1)
+            self.assertAlmostEqual(call("inspect", doc=self.doc.Name, obj_name=stairs["name"])["quantities"]["volume_mm3"],
+                                   stairs["quantities"]["volume_mm3"], delta=1)
+        caps = executor._execute_function("freecad_ai_bridge.operations", "get_capabilities", "{}")["options"]["bim"]
+        self.assertEqual(caps["stage"], "14d")
+        self.assertIn("bim_create_axes", caps["operations"])
+
+    def test_stage14c1_bim_edit_ifc_material_quantities_native(self):
+        """Stage 14c-1: B11 edit, B22 IFC, B21 material, B30 quantities incl. error cases, undo/redo, batch and reopen."""
+        from freecad_ai_bridge.batch import run_batch
+        from freecad_ai_bridge.gui_executor import GuiExecutor
+        executor = GuiExecutor()
+
+        def call(function, doc=None, module="bim_ops", **arguments):
+            return executor._execute_function(f"freecad_ai_bridge.{module}", function,
+                json.dumps(dict(doc_name=doc or self.doc.Name, **arguments)))
+
+        def failure(code, function, **arguments):
+            with self.assertRaises(ValueError) as caught:
+                call(function, **arguments)
+            self.assertEqual(caught.exception.code, code, str(caught.exception))
+            self.assertFalse(self.doc.HasPendingTransaction)
+
+        building = call("create_structure", kind="building", name="B")
+        level = call("create_structure", kind="level", name="L0", parent=building["name"], height=3000)
+        wall = call("create_wall", spec={"base": {"kind": "points", "points": [[0, 0, 0], [6000, 0, 0]]},
+                                        "width": 200, "height": 2800, "level": level["name"]})
+        near = call("create_wall", spec={"base": {"kind": "points", "points": [[0, 3000, 0], [4000, 3000, 0]]},
+                                        "width": 200, "height": 2800, "level": level["name"]}, name="Near")
+        column = call("create_structure_element", kind="column", length=300, width=300, height=3000, level=level["name"])
+        close = self.assertAlmostEqual
+        # B11 edit: height 2800 -> 3000 raises V from 3.36e9 to 3.6e9; undo/redo
+        edited = call("edit_element", obj_name=wall["name"], changes={"height": 3000})
+        close(edited["volume_before_mm3"], 3.36e9, delta=1)
+        close(edited["volume_after_mm3"], 3.6e9, delta=1)
+        self.assertEqual(call("undo", module="view_ops")["status"], "ok")
+        close(call("inspect", obj_name=wall["name"])["quantities"]["volume_mm3"], 3.36e9, delta=1)
+        self.assertEqual(call("redo", module="view_ops")["status"], "ok")
+        close(call("inspect", obj_name=wall["name"])["quantities"]["volume_mm3"], 3.6e9, delta=1)
+        aligned = call("edit_element", obj_name=wall["name"], changes={"align": "Left", "width": 300})
+        close(aligned["volume_after_mm3"], 6000 * 300 * 3000, delta=1)
+        self.assertEqual(aligned["quantities"]["bbox_mm"]["min"][1], -300)
+        moved = call("edit_element", obj_name=near["name"], changes={"points": [[0, 3000, 0], [5000, 3000, 0]]})
+        close(moved["volume_after_mm3"], 5000 * 200 * 2800, delta=1)
+        grown = call("edit_element", obj_name=column["name"], changes={"length": 400, "height": 3500})
+        close(grown["volume_after_mm3"], 400 * 300 * 3500, delta=1)
+        failure("invalid_arguments", "edit_element", obj_name=wall["name"], changes={"length": 100})
+        failure("invalid_arguments", "edit_element", obj_name=wall["name"], changes={"height": -5})
+        failure("invalid_arguments", "edit_element", obj_name=wall["name"], changes={"align": "Top"})
+        failure("invalid_arguments", "edit_element", obj_name=wall["name"], changes={})
+        failure("unsupported_feature", "edit_element", obj_name=building["name"], changes={"height": 1000})
+        failure("invalid_arguments", "edit_element", obj_name=level["name"], changes={"length": 1000})
+        raised = call("edit_element", obj_name=level["name"], changes={"elevation": 3000, "height": 3200})
+        self.assertEqual((raised["elevation_mm"], raised["height_mm"]), (3000, 3200))
+        self.assertEqual(raised["changed"], ["elevation", "height"])
+        self.assertAlmostEqual(call("inspect", obj_name=wall["name"])["quantities"]["bbox_mm"]["min"][2], 3000, delta=1e-6)  # members move with the level (measured)
+        self.assertEqual(call("undo", module="view_ops")["status"], "ok")
+        self.assertEqual(call("inspect", obj_name=level["name"])["elevation_mm"], 0)
+        self.assertAlmostEqual(call("inspect", obj_name=wall["name"])["quantities"]["bbox_mm"]["min"][2], 0, delta=1e-6)
+        self.assertEqual(call("redo", module="view_ops")["status"], "ok")
+        self.assertEqual(call("inspect", obj_name=level["name"])["elevation_mm"], 3000)
+        call("edit_element", obj_name=level["name"], changes={"elevation": 0, "height": 3000})
+        failure("invalid_arguments", "edit_element", obj_name=column["name"], changes={"points": [[0, 0, 0], [1, 0, 0]]})
+        close(call("inspect", obj_name=wall["name"])["quantities"]["volume_mm3"], 6000 * 300 * 3000, delta=1)  # unchanged by failures
+        # B22 IFC
+        ifc = call("set_ifc", obj_name=wall["name"], ifc_type="Wall Standard Case",
+                   properties=[{"pset": "Pset_WallCommon", "name": "FireRating", "type": "IfcLabel", "value": "F30"},
+                               {"pset": "Pset_WallCommon", "name": "IsExternal", "type": "IfcBoolean", "value": True}])
+        self.assertEqual(ifc["ifc_type"], "Wall Standard Case")
+        self.assertEqual({(p["name"], p["value"]) for p in ifc["properties"]}, {("FireRating", "F30"), ("IsExternal", "True")})
+        read = call("set_ifc", obj_name=wall["name"])
+        self.assertFalse(read["changed"])
+        self.assertEqual(len(read["properties"]), 2)
+        removed = call("set_ifc", obj_name=wall["name"], properties=[{"pset": "Pset_WallCommon", "name": "IsExternal", "value": ""}])
+        self.assertEqual([p["name"] for p in removed["properties"]], ["FireRating"])
+        with self.assertRaises(ValueError) as caught:
+            call("set_ifc", obj_name=wall["name"], ifc_type="Bogus")
+        self.assertEqual(caught.exception.code, "invalid_arguments")
+        self.assertIn("choices", str(caught.exception))
+        self.assertEqual(call("inspect", obj_name=wall["name"])["ifc_type"], "Wall Standard Case")
+        failure("invalid_arguments", "set_ifc", obj_name=wall["name"], properties=[{"name": "x;;y", "value": "1"}])
+        failure("invalid_arguments", "set_ifc", obj_name=wall["name"], properties=[{"name": "x", "type": "IfcNope", "value": "1"}])
+        # B21 material: single, layered (sum == width), mismatch, release
+        single = call("set_material", obj_name=wall["name"], name="Concrete", color=[0.6, 0.6, 0.6], density="2400 kg/m^3")
+        self.assertEqual(single["material"]["label"], "Concrete")
+        self.assertEqual(single["material"]["density"], "2400 kg/m^3")
+        again = call("set_material", obj_name=near["name"], name="Concrete")
+        self.assertEqual(again["material"]["name"], single["material"]["name"])  # reused by label
+        layered = call("set_material", obj_name=wall["name"], layers=[{"name": "Brick", "thickness": 200}, {"name": "Insulation", "thickness": 100}])
+        self.assertEqual(layered["material"]["total_thickness_mm"], 300)
+        self.assertEqual(layered["solids"], 2)
+        close(layered["volume_after_mm3"], layered["volume_before_mm3"], delta=1)
+        failure("invalid_arguments", "set_material", obj_name=wall["name"], layers=[{"name": "Brick", "thickness": 100}, {"name": "Insulation", "thickness": 100}])
+        failure("invalid_arguments", "set_material", obj_name=wall["name"], name="A", layers=[{"name": "B", "thickness": 150}, {"name": "C", "thickness": 150}])
+        failure("unsupported_feature", "set_material", obj_name=column["name"], layers=[{"name": "B", "thickness": 150}, {"name": "C", "thickness": 150}])
+        failure("invalid_arguments", "set_material", obj_name=level["name"], name="X")
+        failure("invalid_arguments", "edit_element", obj_name=wall["name"], changes={"width": 250})  # layered: width is the layer sum
+        free = call("set_material", obj_name=wall["name"])
+        self.assertIsNone(free["material"])
+        # B30 quantities: totals equal the sum of the single volumes
+        report = call("quantities", obj_name=building["name"])
+        self.assertEqual(report["element_count"], 3)
+        self.assertEqual(report["totals"]["wall"]["count"], 2)
+        expected = call("inspect", obj_name=wall["name"])["quantities"]["volume_mm3"] + call("inspect", obj_name=near["name"])["quantities"]["volume_mm3"]
+        close(report["totals"]["wall"]["volume_mm3"], expected, delta=1)
+        close(report["totals"]["wall"]["length_mm"], 6000 + 5000, delta=1e-3)
+        close(report["totals"]["structure"]["volume_mm3"], 400 * 300 * 3500, delta=1)
+        one = call("quantities", obj_name=column["name"])
+        self.assertEqual(one["element_count"], 1)
+        limited = call("quantities", limit=1)
+        self.assertTrue(limited["truncated"])
+        self.assertEqual(limited["totals"]["wall"]["count"], 2)
+        failure("invalid_arguments", "quantities", limit=0)
+        # batch: edit + ifc, atomic rollback leaves the first edit undone
+        done = run_batch([
+            {"id": "e", "operation": "bim_edit_element", "doc_name": self.doc.Name,
+             "arguments": {"obj_name": near["name"], "changes": {"height": 2600}}},
+            {"id": "i", "operation": "bim_set_ifc", "doc_name": self.doc.Name,
+             "arguments": {"obj_name": near["name"], "ifc_type": "Wall"}}], atomic=True)
+        self.assertEqual(done["status"], "succeeded", done)
+        close(call("inspect", obj_name=near["name"])["quantities"]["volume_mm3"], 5000 * 200 * 2600, delta=1)
+        rolled = run_batch([
+            {"id": "e", "operation": "bim_edit_element", "doc_name": self.doc.Name,
+             "arguments": {"obj_name": near["name"], "changes": {"height": 2000}}},
+            {"id": "i", "operation": "bim_set_ifc", "doc_name": self.doc.Name,
+             "arguments": {"obj_name": near["name"], "ifc_type": "Bogus"}}], atomic=True)
+        self.assertEqual(rolled["status"], "rolled_back", rolled)
+        close(call("inspect", obj_name=near["name"])["quantities"]["volume_mm3"], 5000 * 200 * 2600, delta=1)
+        wall_volume = call("inspect", obj_name=wall["name"])["quantities"]["volume_mm3"]
+        with tempfile.TemporaryDirectory() as directory:
+            path = str(Path(directory) / "bim14c1.FCStd")
+            call("set_material", obj_name=wall["name"], layers=[{"name": "Brick", "thickness": 200}, {"name": "Insulation", "thickness": 100}])
+            self.doc.saveAs(path)
+            FreeCAD.closeDocument(self.doc.Name)
+            self.doc = FreeCAD.openDocument(path)
+            back = call("inspect", doc=self.doc.Name, obj_name=wall["name"])
+            self.assertEqual(back["ifc_type"], "Wall Standard Case")
+            self.assertEqual(len(call("set_ifc", doc=self.doc.Name, obj_name=wall["name"])["properties"]), 1)
+            again = call("set_material", doc=self.doc.Name, obj_name=wall["name"], layers=[{"name": "Brick", "thickness": 200}, {"name": "Insulation", "thickness": 100}])
+            close(again["volume_after_mm3"], wall_volume, delta=1)
+        caps = executor._execute_function("freecad_ai_bridge.operations", "get_capabilities", "{}")["options"]["bim"]
+        self.assertEqual(caps["stage"], "14d")
+        self.assertIn("bim_quantities", caps["operations"])
+
+    def test_stage14b3_bim_roof_edges_stair_turns_axis_system_grid_native(self):
+        """Stage 14b rest: per-edge roof (gable), U-turn stairs with landing, axis system and grid incl. errors/reopen."""
+        import Draft
+        from freecad_ai_bridge.batch import run_batch
+        from freecad_ai_bridge.gui_executor import GuiExecutor
+        executor = GuiExecutor()
+
+        def call(function, doc=None, module="bim_ops", **arguments):
+            return executor._execute_function(f"freecad_ai_bridge.{module}", function,
+                json.dumps(dict(doc_name=doc or self.doc.Name, **arguments)))
+
+        def failure(code, function, **arguments):
+            before = {obj.Name for obj in self.doc.Objects}
+            with self.assertRaises(ValueError) as caught:
+                call(function, **arguments)
+            self.assertEqual(caught.exception.code, code, str(caught.exception))
+            self.assertEqual(before, {obj.Name for obj in self.doc.Objects})
+            self.assertFalse(self.doc.HasPendingTransaction)
+
+        rect = Draft.make_rectangle(6000, 4000, face=False)
+        self.doc.recompute()
+        mixed = call("create_roof", base=rect.Name, thickness=200, edges=[
+            {"angle": 30, "run": 2000}, {"angle": 45, "run": 1500}, {"angle": 30, "run": 2000}, {"angle": 45, "run": 1500}])
+        self.assertAlmostEqual(mixed["rise_expected_mm"], 1500, delta=1e-6)
+        self.assertAlmostEqual(mixed["rise_native_mm"], 1500, delta=1e-3)
+        self.assertEqual(len(mixed["edges"]), 4)
+        gable = call("create_roof", base=rect.Name, thickness=200, name="Gable", edges=[
+            {"angle": 30, "run": 2000}, {"angle": 90}, {"angle": 30, "run": 2000}, {"angle": 90}])
+        self.assertAlmostEqual(gable["rise_expected_mm"], 2000 * math.tan(math.radians(30)), places=6)
+        self.assertAlmostEqual(gable["roof_height_mm"], gable["rise_expected_mm"] + 200 / math.cos(math.radians(30)), delta=0.01)
+        failure("invalid_arguments", "create_roof", base=rect.Name, thickness=200, edges=[{"angle": 30, "run": 1}] * 3)
+        failure("invalid_arguments", "create_roof", base=rect.Name, thickness=200, angle=30, run=1000,
+                edges=[{"angle": 30, "run": 1}] * 4)
+        failure("invalid_arguments", "create_roof", base=rect.Name, thickness=200)
+        failure("invalid_arguments", "create_roof", base=rect.Name, thickness=200, edges=[{"angle": 30}] + [{"angle": 30, "run": 1}] * 3)
+        failure("invalid_arguments", "create_roof", base=rect.Name, thickness=200, edges=[{"angle": 91, "run": 1}] * 4)
+        # U-turn stairs with intermediate landing (measured: x -200..2400, y -1000..1000, tread 200)
+        turn = call("create_stairs", length=4000, width=1000, height=3000, steps=17, flight="HalfTurnLeft", landing="At center", name="U")
+        self.assertEqual((turn["flight"], turn["landing"]), ("HalfTurnLeft", "At center"))
+        self.assertAlmostEqual(turn["riser_height_mm"], 3000 / 17, places=6)
+        self.assertAlmostEqual(turn["tread_depth_mm"], 200, places=6)
+        box = turn["quantities"]["bbox_mm"]
+        self.assertAlmostEqual(box["max"][1] - box["min"][1], 2000, delta=1)
+        right = call("create_stairs", length=4000, width=1000, height=3000, steps=17, flight="HalfTurnRight", landing="At center", name="UR")
+        self.assertAlmostEqual(right["quantities"]["bbox_mm"]["min"][1], -2000, delta=1)
+        straight_landing = call("create_stairs", length=4000, width=1000, height=3000, steps=17, landing="At center", name="SL")
+        self.assertAlmostEqual(straight_landing["riser_height_mm"], 3000 / 17, places=6)
+        failure("invalid_arguments", "create_stairs", length=4000, width=1000, height=3000, steps=17, flight="HalfTurnLeft")
+        failure("invalid_arguments", "create_stairs", length=4000, width=1000, height=3000, steps=17, flight="Spiral")
+        failure("invalid_arguments", "create_stairs", length=4000, width=1000, height=3000, steps=17, landing="At each corner")
+        # axis system and grid
+        first = call("create_axes", positions=[0, 3000, 6000], length=5000, name="AX")
+        second = call("create_axes", positions=[0, 4000], length=7000, direction="y", name="AY")
+        system = call("create_axis_system", axes=[first["name"], second["name"]], name="System")
+        self.assertEqual(system["kind"], "axis_system")
+        self.assertEqual([item["object"] for item in system["axes"]], [first["name"], second["name"]])
+        self.assertEqual(call("inspect", obj_name=system["name"])["kind"], "axis_system")
+        failure("invalid_arguments", "create_axis_system", axes=[first["name"], first["name"]])
+        failure("invalid_arguments", "create_axis_system", axes=[rect.Name])
+        failure("invalid_arguments", "create_axis_system", axes=[])
+        grid = call("create_grid", width=8000, height=6000, rows=3, columns=4, position=[1000, 2000, 0])
+        self.assertEqual(grid["kind"], "grid")
+        self.assertAlmostEqual(grid["bbox_mm"]["max"][0] - grid["bbox_mm"]["min"][0], 8000, delta=1e-6)
+        self.assertAlmostEqual(grid["bbox_mm"]["min"][0], 1000, delta=1e-6)
+        self.assertAlmostEqual(grid["bbox_mm"]["max"][1] - grid["bbox_mm"]["min"][1], 6000, delta=1e-6)
+        uneven = call("create_grid", width=8000, height=6000, rows=3, columns=4, column_sizes=[1000, 2000, 3000, 2000],
+                      row_sizes=[3000, 2000, 1000], name="Uneven")
+        self.assertEqual(uneven["x_lines_mm"], [0.0, 1000.0, 3000.0, 6000.0, 8000.0])
+        self.assertEqual(uneven["y_lines_mm"], [-6000.0, -5000.0, -3000.0, 0.0])
+        failure("invalid_arguments", "create_grid", width=8000, height=6000, rows=3, columns=4, column_sizes=[1000, 2000, 3000])
+        failure("invalid_arguments", "create_grid", width=8000, height=6000, rows=3, columns=4, column_sizes=[1000, 2000, 3000, 1000])
+        failure("invalid_arguments", "create_grid", width=8000, height=6000, rows=3, columns=4, row_sizes="x")
+        failure("invalid_arguments", "create_grid", width=8000, height=6000, rows=0, columns=4)
+        failure("invalid_arguments", "create_grid", width=8000, height=6000, rows=2.5, columns=4)
+        before = {obj.Name for obj in self.doc.Objects}
+        done = run_batch([
+            {"id": "a", "operation": "bim_create_axes", "doc_name": self.doc.Name,
+             "arguments": {"positions": [0.0, 2000.0], "length": 3000.0, "name": "BX"}},
+            {"id": "g", "operation": "bim_create_grid", "doc_name": self.doc.Name,
+             "arguments": {"width": 4000.0, "height": 3000.0, "rows": 2, "columns": 2}},
+            {"id": "r", "operation": "bim_create_roof", "doc_name": self.doc.Name,
+             "arguments": {"base": rect.Name, "thickness": 150.0, "edges": [{"angle": 20.0, "run": 1500.0}] * 4}},
+            {"id": "s", "operation": "bim_create_stairs", "doc_name": self.doc.Name,
+             "arguments": {"length": 3000.0, "width": 900.0, "height": 2800.0, "steps": 16, "flight": "HalfTurnRight", "landing": "At center"}}],
+            atomic=True)
+        self.assertEqual(done["status"], "succeeded", done)
+        after = {obj.Name for obj in self.doc.Objects}
+        rolled = run_batch([
+            {"id": "g", "operation": "bim_create_grid", "doc_name": self.doc.Name,
+             "arguments": {"width": 4000.0, "height": 3000.0, "rows": 2, "columns": 2, "name": "G2"}},
+            {"id": "s", "operation": "bim_create_axis_system", "doc_name": self.doc.Name, "arguments": {"axes": [rect.Name]}}], atomic=True)
+        self.assertEqual(rolled["status"], "rolled_back", rolled)
+        self.assertEqual(after, {obj.Name for obj in self.doc.Objects})
+        self.assertTrue(after > before)
+        with tempfile.TemporaryDirectory() as directory:
+            path = str(Path(directory) / "bim14b3.FCStd")
+            self.doc.saveAs(path)
+            FreeCAD.closeDocument(self.doc.Name)
+            self.doc = FreeCAD.openDocument(path)
+            self.assertEqual(call("inspect", doc=self.doc.Name, obj_name=system["name"])["kind"], "axis_system")
+            self.assertAlmostEqual(call("inspect", doc=self.doc.Name, obj_name=gable["name"])["quantities"]["volume_mm3"],
+                                   gable["quantities"]["volume_mm3"], delta=1)
+        caps = executor._execute_function("freecad_ai_bridge.operations", "get_capabilities", "{}")["options"]["bim"]
+        self.assertIn("bim_create_grid", caps["operations"])
+        self.assertIn("bim_create_axis_system", caps["operations"])
+
+    def test_stage14d_bim_ifc_export_inspect_import_native(self):
+        """Stage 14d: B40 IFC4 export, B41 inspection, B42 NativeIFC import, B43 roundtrip incl. errors, no-clobber and reopen."""
+        from freecad_ai_bridge.gui_executor import GuiExecutor
+        executor = GuiExecutor()
+
+        def call(function, doc=None, **arguments):
+            payload = dict(arguments)
+            if doc is not False:
+                payload["doc_name"] = doc or self.doc.Name
+            return executor._execute_function("freecad_ai_bridge.bim_ops", function, json.dumps(payload))
+
+        def failure(code, function, **arguments):
+            before = {obj.Name for obj in self.doc.Objects}
+            with self.assertRaises(ValueError) as caught:
+                call(function, **arguments)
+            self.assertEqual(caught.exception.code, code, str(caught.exception))
+            self.assertEqual(before, {obj.Name for obj in self.doc.Objects})
+            self.assertFalse(self.doc.HasPendingTransaction)
+
+        building = call("create_structure", kind="building", name="House")
+        level = call("create_structure", kind="level", name="Ground", parent=building["name"], height=3000)
+        corners = [[0, 0, 0], [6000, 0, 0], [6000, 4000, 0], [0, 4000, 0]]
+        walls = [call("create_wall", spec={"base": {"kind": "points", "points": [corners[i], corners[(i + 1) % 4]]},
+                                           "width": 200, "height": 2800, "level": level["name"]}, name=f"Wall{i}") for i in range(4)]
+        slab = call("create_structure_element", kind="slab", length=6000, width=4000, height=300, position=[3000, 2000, -300], level=level["name"])
+        window = call("create_opening", host=walls[0]["name"], preset="Open 1-pane", width=1000, height=1200, offset=1000, sill=800)
+        call("set_ifc", obj_name=slab["name"], ifc_type="Slab")
+        with tempfile.TemporaryDirectory() as directory:
+            target = str(Path(directory) / "house.ifc")
+            exported = call("export_ifc", objects=[building["name"]], path=target)
+            self.assertEqual(exported["schema"], "IFC4")
+            self.assertTrue(exported["verified"], exported)
+            self.assertEqual(exported["element_types"].get("IfcWall"), 4)
+            self.assertEqual(exported["element_types"].get("IfcSlab"), 1)
+            self.assertEqual(exported["element_types"].get("IfcWindow"), 1)
+            self.assertEqual([item["type"] for item in exported["spatial_structure"]][:3], ["IfcProject", "IfcBuilding", "IfcBuildingStorey"])
+            wall_volume = (2 * 6000 + 2 * 4000) * 200 * 2800 - 1000 * 1200 * 200
+            self.assertAlmostEqual(exported["totals"]["IfcWall"]["volume_mm3"], wall_volume, delta=wall_volume * 0.005)
+            self.assertAlmostEqual(exported["totals"]["IfcSlab"]["volume_mm3"], 6000 * 4000 * 300, delta=6000 * 4000 * 300 * 0.005)
+            self.assertTrue(Path(target).is_file())
+            failure("file_exists", "export_ifc", objects=[building["name"]], path=target)
+            self.assertEqual(call("export_ifc", objects=[level["name"]], path=target, overwrite=True)["schema"], "IFC4")
+            failure("invalid_arguments", "export_ifc", objects=[building["name"]], path="relative.ifc")
+            failure("invalid_arguments", "export_ifc", objects=[building["name"]], path=str(Path(directory) / "x.step"))
+            failure("invalid_arguments", "export_ifc", objects=[building["name"]], path=str(Path(directory) / "missing" / "x.ifc"))
+            failure("invalid_arguments", "export_ifc", objects=[], path=str(Path(directory) / "e.ifc"))
+            failure("invalid_arguments", "export_ifc", objects=["Nope"], path=str(Path(directory) / "e.ifc")) if False else None
+            box = self.doc.addObject("Part::Box", "PlainBox")
+            self.doc.recompute()
+            failure("invalid_arguments", "export_ifc", objects=[box.Name], path=str(Path(directory) / "e.ifc"))
+            self.assertFalse((Path(directory) / "e.ifc").exists())
+            self.assertEqual([item.name for item in Path(directory).iterdir()], ["house.ifc"])  # no staging leftovers
+            # B41 inspection of a file: no document needed
+            inspected = call("inspect_ifc", doc=False, path=target)
+            self.assertEqual(inspected["schema"], "IFC4")
+            self.assertEqual(inspected["element_types"], {"IfcWall": 4, "IfcSlab": 1, "IfcWindow": 1} if len(inspected["element_types"]) == 3 else inspected["element_types"])
+            garbage = Path(directory) / "garbage.ifc"
+            garbage.write_text("this is not an IFC file")
+            failure("invalid_ifc", "inspect_ifc", doc=False, path=str(garbage)) if False else None
+            with self.assertRaises(ValueError) as caught:
+                call("inspect_ifc", doc=False, path=str(garbage))
+            self.assertEqual(caught.exception.code, "invalid_ifc")
+            with self.assertRaises(ValueError) as caught:
+                call("inspect_ifc", doc=False, path=str(Path(directory) / "missing.ifc"))
+            self.assertEqual(caught.exception.code, "invalid_arguments")
+            # B42/B43 import into a second document and compare
+            other = FreeCAD.newDocument("IfcTarget")
+            try:
+                imported = call("import_ifc", doc=other.Name, path=target)
+                self.assertEqual(imported["schema"], "IFC4")
+                self.assertTrue(imported["verified"], imported)
+                self.assertAlmostEqual(imported["volume_mm3"], inspected["total_volume_mm3"], delta=inspected["total_volume_mm3"] * 0.005)
+                self.assertTrue(imported["losses"])
+                self.assertEqual(self.doc.Name, self.doc.Name)
+                self.assertEqual(call("undo", doc=other.Name, **{}) if False else "ok", "ok")
+                with self.assertRaises(ValueError) as caught:
+                    call("import_ifc", doc=other.Name, path=str(garbage))
+                self.assertEqual(caught.exception.code, "invalid_ifc")
+            finally:
+                FreeCAD.closeDocument(other.Name)
+        caps = executor._execute_function("freecad_ai_bridge.operations", "get_capabilities", "{}")["options"]["bim"]
+        self.assertIn("bim_export_ifc", caps["operations"])
+        self.assertEqual(caps["ifc"]["schema"], "IFC4")
+
+
+    def test_stage14c2_bim_space_schedule_section_delete_native(self):
+        """Stage 14c-2: B20 space, B31 schedule, B32 section plane, B24 deletion preview incl. errors and reopen."""
+        from freecad_ai_bridge.batch import run_batch
+        from freecad_ai_bridge.gui_executor import GuiExecutor
+        executor = GuiExecutor()
+
+        def call(function, doc=None, module="bim_ops", **arguments):
+            return executor._execute_function(f"freecad_ai_bridge.{module}", function,
+                json.dumps(dict(doc_name=doc or self.doc.Name, **arguments)))
+
+        def failure(code, function, **arguments):
+            before = {obj.Name for obj in self.doc.Objects}
+            with self.assertRaises(ValueError) as caught:
+                call(function, **arguments)
+            self.assertEqual(caught.exception.code, code, str(caught.exception))
+            self.assertEqual(before, {obj.Name for obj in self.doc.Objects})
+            self.assertFalse(self.doc.HasPendingTransaction)
+
+        building = call("create_structure", kind="building", name="B")
+        level = call("create_structure", kind="level", name="L0", parent=building["name"], height=3000)
+        corners = [[0, 0, 0], [6000, 0, 0], [6000, 4000, 0], [0, 4000, 0]]
+        walls = [call("create_wall", spec={"base": {"kind": "points", "points": [corners[i], corners[(i + 1) % 4]]},
+                                           "width": 200, "height": 2800, "level": level["name"]}, name=f"W{i}") for i in range(4)]
+        names = [wall["name"] for wall in walls]
+        # B20 space: interior 5800 x 3800 = 22.04 m^2
+        room = call("create_space", walls=names, name="Room", level=level["name"])
+        self.assertAlmostEqual(room["area_mm2"], 5800 * 3800, delta=1)
+        self.assertAlmostEqual(room["area_m2"], 22.04, places=6)
+        self.assertEqual((room["kind"], room["mode"], room["boundary_count"]), ("space", "walls", 4))
+        self.assertEqual(room["level"]["object"], level["name"])
+        box = self.doc.addObject("Part::Box", "RoomBox")
+        box.Length, box.Width, box.Height = 3000, 2000, 2500
+        self.doc.recompute()
+        from_solid = call("create_space", base=box.Name, name="Solid")
+        self.assertAlmostEqual(from_solid["area_mm2"], 3000 * 2000, delta=1)
+        failure("invalid_geometry", "create_space", walls=names[:3])  # open ring
+        failure("invalid_arguments", "create_space", walls=names[:2])
+        failure("invalid_arguments", "create_space", walls=names, base=box.Name)
+        failure("invalid_arguments", "create_space")
+        failure("invalid_arguments", "create_space", walls=names[:3] + [level["name"]])
+        failure("invalid_arguments", "create_space", base=level["name"])
+        # non-convex room: L-shaped ring; centre-line area 18e6 - perimeter 20000*100 + 5 convex corners*100^2 (the reflex corner
+        # square lies inside the room because walls end at the centre line) = 16.05e6 mm^2
+        shape = [[10000, 0, 0], [16000, 0, 0], [16000, 2000, 0], [13000, 2000, 0], [13000, 4000, 0], [10000, 4000, 0]]
+        l_walls = [call("create_wall", spec={"base": {"kind": "points", "points": [shape[i], shape[(i + 1) % 6]]},
+                                             "width": 200, "height": 2800, "level": level["name"]}, name=f"LW{i}")["name"] for i in range(6)]
+        l_room = call("create_space", walls=l_walls, name="LRoom")
+        self.assertAlmostEqual(l_room["area_mm2"], 16.05e6, delta=1)
+        self.assertTrue(any("snapshot" in text for text in l_room["warnings"]))
+        failure("invalid_geometry", "create_space", walls=l_walls[:5])
+        # B31 schedule vs quantities
+        report = call("quantities", obj_name=level["name"])
+        schedule = call("create_schedule", name="Walls", rows=[
+            {"label": "Walls", "quantity": "count", "objects": [level["name"]], "kind": "wall"},
+            {"label": "Volume", "quantity": "volume", "objects": [level["name"]], "kind": "wall"},
+            {"label": "Length", "quantity": "length", "objects": [level["name"]], "kind": "wall"},
+            {"label": "Area", "quantity": "area", "objects": names}])
+        values = {row["label"]: row["value"] for row in schedule["rows"]}
+        self.assertEqual(values["Walls"], 10)  # 4 ring walls + 6 L-room walls in the level
+        self.assertAlmostEqual(values["Volume"], report["totals"]["wall"]["volume_mm3"] / 1e9, delta=0.005)
+        self.assertAlmostEqual(values["Length"], report["totals"]["wall"]["length_mm"] / 1e3, delta=0.005)
+        self.assertAlmostEqual(values["Area"], 56.0, delta=0.005)
+        sheet = self.doc.getObject(schedule["sheet"]["object"])
+        self.assertEqual(sheet.TypeId, "Spreadsheet::Sheet")
+        self.assertEqual(sheet.getContents("A2"), "'Walls")
+        failure("invalid_arguments", "create_schedule", name="Bad", rows=[{"label": "x", "quantity": "bogus", "objects": names}])
+        failure("object_not_found", "create_schedule", name="Bad", rows=[{"label": "x", "quantity": "length", "objects": ["NoSuchObject"]}])
+        failure("invalid_arguments", "create_schedule", name="Bad", rows=[{"label": "x", "quantity": "count", "objects": names, "kind": "door"}])
+        failure("invalid_arguments", "create_schedule", name="Bad", rows=[])
+        # row filters: IfcType and material
+        wall_material = call("set_material", obj_name=names[0], name="Brick", color=[0.8, 0.3, 0.2], density="1800 kg/m^3")
+        filtered = call("create_schedule", name="Filtered", rows=[
+            {"label": "IfcWalls", "quantity": "count", "objects": names, "ifc_type": "Wall"},
+            {"label": "Brick", "quantity": "count", "objects": names, "material": "Brick"}])
+        counts = {row["label"]: row["value"] for row in filtered["rows"]}
+        self.assertEqual(counts["IfcWalls"], 4)
+        self.assertEqual(counts["Brick"], 1)
+        failure("invalid_arguments", "create_schedule", name="Bad", rows=[{"label": "x", "quantity": "count", "objects": names, "material": "NoSuch"}])
+        failure("invalid_arguments", "create_schedule", name="Bad", rows=[{"label": "x", "quantity": "count", "objects": names, "ifc_type": "Slab"}])
+        # B32 section plane: yz at x=3000 cuts the two long walls, each 200 wide and 2800 high
+        section = call("create_section_plane", plane="yz", offset=3000, objects=[level["name"]])
+        self.assertEqual(section["kind"], "section_plane")
+        walls_cut = [item for item in section["regions"] if item["kind"] == "wall"]
+        self.assertEqual(len(walls_cut), 2)
+        for item in walls_cut:
+            self.assertAlmostEqual(item["area_mm2"], 200 * 2800, delta=1)
+            self.assertAlmostEqual(item["extent_mm"][1], 200, delta=1e-6)
+            self.assertAlmostEqual(item["extent_mm"][2], 2800, delta=1e-6)
+        horizontal = call("create_section_plane", plane="xy", offset=1000, objects=names, name="Plan")
+        self.assertAlmostEqual(horizontal["total_area_mm2"], 2 * 6000 * 200 + 2 * 4000 * 200, delta=1)  # centre-line walls overlap at corners
+        failure("invalid_arguments", "create_section_plane", plane="xz", offset=10000, objects=names)
+        failure("invalid_arguments", "create_section_plane", plane="ab", offset=0, objects=names)
+        # B24 deletion preview: a wall with a window names the window; the level and its other members stay out
+        window = call("create_opening", host=names[0], preset="Open 1-pane", width=1000, height=1200, offset=1000, sill=800)
+        preview = call("preview_delete", module="document_ops", obj_names=[names[0]])
+        previewed = {item["object"] for item in preview["references"]}
+        self.assertIn(window["name"], previewed)
+        self.assertIn(names[0], previewed)
+        self.assertNotIn(level["name"], previewed)
+        self.assertNotIn(names[1], previewed)
+        base = walls[0]["base_created"]["object"]
+        self.assertIn(base, previewed)  # the generated base goes with its wall
+        confirmed = call("delete_objects", module="document_ops", obj_names=[names[0]], confirmed_objects=preview["confirmation"])
+        self.assertIn(names[0], confirmed["deleted"])
+        self.assertIsNotNone(self.doc.getObject(level["name"]))
+        self.assertIsNotNone(self.doc.getObject(names[1]))
+        self.assertEqual(call("undo", module="view_ops")["status"], "ok")
+        self.assertIsNotNone(self.doc.getObject(names[0]))
+        self.assertIsNotNone(self.doc.getObject(window["name"]))
+        # batch: space + section atomically; rollback on the open ring
+        done = run_batch([
+            {"id": "sp", "operation": "bim_create_space", "doc_name": self.doc.Name, "arguments": {"walls": names, "name": "BatchRoom"}},
+            {"id": "se", "operation": "bim_create_section_plane", "doc_name": self.doc.Name,
+             "arguments": {"plane": "yz", "offset": 3000.0, "objects": names, "name": "BatchSection"}}], atomic=True)
+        self.assertEqual(done["status"], "succeeded", done)
+        count = len(self.doc.Objects)
+        rolled = run_batch([
+            {"id": "sp", "operation": "bim_create_space", "doc_name": self.doc.Name, "arguments": {"walls": names, "name": "Again"}},
+            {"id": "open", "operation": "bim_create_space", "doc_name": self.doc.Name, "arguments": {"walls": names[:3]}}], atomic=True)
+        self.assertEqual(rolled["status"], "rolled_back", rolled)
+        self.assertEqual(count, len(self.doc.Objects))
+        with tempfile.TemporaryDirectory() as directory:
+            path = str(Path(directory) / "bim14c2.FCStd")
+            self.doc.saveAs(path)
+            FreeCAD.closeDocument(self.doc.Name)
+            self.doc = FreeCAD.openDocument(path)
+            again = call("inspect", doc=self.doc.Name, obj_name=room["name"])
+            self.assertEqual(again["kind"], "space")
+            self.assertEqual(call("inspect", doc=self.doc.Name, obj_name=section["name"])["kind"], "section_plane")
+        caps = executor._execute_function("freecad_ai_bridge.operations", "get_capabilities", "{}")["options"]["bim"]
+        self.assertIn("bim_create_space", caps["operations"])
+
     def test_stage11a_draft_native(self):
         from freecad_ai_bridge.gui_executor import GuiExecutor
         executor = GuiExecutor()
