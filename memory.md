@@ -7,7 +7,7 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 
 ### Stufe 14c-3 (Level-Edit, nicht-konvexe Raeume): umgesetzt und geprueft 2026-12-03 (nicht gepusht)
 - `edit_element` fuer Level (elevation via Placement z, height); `create_space` nicht-konvex (Solid-Snapshot mit Warnung). Verifiziert: Host 83/83, nativ `test_stage14*` 7/7, MCP-Gate Exit 0.
-- Stage-12-Einzelgates (schnelles System): mesh, core, legacy Exit 0; techdraw: Hilfsskript-Limit 40 min (Exit 143) erreicht, ohne gesehenen Fehler; voller `--stage12-only` (50 Gates) nicht wiederholt.
+- Stage-12-Einzelgates (schnelles System, Stand 1bfc289/63c1172): mesh, core, legacy, techdraw alle Exit 0 (techdraw 51.9 min, 2 Laeufe x ~655 Aufrufe; fruehere Timeouts = zu kurzes Hilfsskript-Limit bzw. langsame Umgebung); voller `--stage12-only` (50 Gates) nicht wiederholt.
 - Offen: Schedule-Filter/IFC-Spalten, TechDraw-Ansicht aus Schnittebene, Raster-Unterteilungen, Eck-/Wendeltreppen (Arch kann nur gerade/U), CONTRACTS-Zeilen. 14d (IFC) nur auf Auftrag.
 
 ### Stufe 14c-2 (B20 Raum, B31 Schedule, B32 Schnittebene, B24 Loeschvorschau): umgesetzt und geprueft 2026-12-03 (nicht gepusht)

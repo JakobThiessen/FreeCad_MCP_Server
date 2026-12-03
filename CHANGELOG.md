@@ -14,7 +14,7 @@ markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 - **Neu:** `bim_edit_element` bearbeitet jetzt auch Level (`elevation`, `height`). Gemessen: Die Elevation folgt der Level-Placement (z); bereits enthaltene Mitglieder wandern in globalen Koordinaten mit; Undo/Redo stellen beides wieder her. `bim_create_space` akzeptiert nicht-konvexe Wandringe (z. B. L-Form): der Umriss entsteht aus den Wand-Basislinien; Arch schneidet Raeume mit den unendlichen Ebenen der Begrenzungsflaechen, das stimmt nur konvex, deshalb wird ein nicht-konvexer Raum als Volumenkoerper (Umriss minus Waende) angelegt und mit Warnung "snapshot, nicht parametrisch" gemeldet; konvexe Raeume bleiben parametrisch.
 - **Geaendert:** Die Ringpruefung erkennt offene Wandringe jetzt schon an nicht geschlossenen Basislinien (`invalid_geometry`).
 - **Befund (gemessen):** L-Ring (Mittellinie 18e6 mm^2, Wandstaerke 200) -> Raum 16.05e6 mm^2: Wandenden liegen auf der Mittellinie, das Quadrat am einspringenden Eck gehoert zum Raum (formel 18e6 - 20000*100 + 5*100^2).
-- **Tests:** Host 83/83; nativ `test_stage14*` (7 Tests: 14a/14b/14c); MCP-Gate `tests/stage14a_bim.py` Exit 0 (213 Tools); Stage-12-Einzelgates mesh, core, legacy Exit 0 (techdraw brauchte mehr als das 40-min-Limit des Hilfsskripts, kein Fehler gesehen; Wiederholung mit grossem Limit siehe memory.md).
+- **Tests:** Host 83/83; nativ `test_stage14*` (7 Tests: 14a/14b/14c); MCP-Gate `tests/stage14a_bim.py` Exit 0 (213 Tools); Stage-12-Einzelgates mesh, core, legacy, techdraw Exit 0 (techdraw 51.9 min; der frühere Exit 143 war das 40-min-Limit des Hilfsskripts, kein Fehler).
 
 ## 2026-12-03 - Stufe 14c-2: Raeume, Schedule, Schnittebene, Loeschvorschau (opt-in Toolset `bim`)
 
