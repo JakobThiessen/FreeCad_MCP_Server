@@ -9,6 +9,12 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-03 - Stage-12-Gesamtlauf auf Stand 14d: NICHT bestanden (Transport-Timeout)
+
+- Lauf 1 (`--stage12-only`, FreeCAD 1.1.4, eigene GUI): Gates 1-7 bestanden, Gate 8 (A1) fiel mit "Redo must restore the complete post-edit state" aus; A1 allein (`--stage8-a1-only`) bestand sofort danach (Exit 0, 3,4 min).
+- Lauf 2: Gates 1-21 bestanden (inkl. A1, 87,7 min bis Abbruch), Gate 22 (`stage12b_mesh`) brach mit `transport_error timed out` bei `mesh_to_shape` ab; Gates 22-50 nicht gelaufen. Dieselbe Timeout-Signatur trat frueher auch auf `main` auf (nicht BIM-bedingt); der Einzelgate mesh bestand zuvor (Exit 0).
+- Damit ist der volle 50/50-Lauf auf diesem Stand **offen**; kein Stufenabschluss. Naechster Schritt: Einzelgates ab 22 bzw. Wiederholung des Gesamtlaufs.
+
 ## 2026-12-03 - Stufe 14d: IFC4-Export, Inspektion und NativeIFC-Import (opt-in Toolset `bim`)
 
 - **Neu** (217 Tools mit `all,bim`, nur `bim`: 92, Default 194): `bim_export_ifc` (B40: nativer Exporter, IFC4 erzwungen und geprueft, staged + atomar, no-clobber ausser `overwrite=true`; liest die Datei per IfcOpenShell zurueck: Entitaeten je Typ, Struktur Project/Building/Storey, Volumen je Element gegen Modell, `verified`); `bim_inspect_ifc` (B41: nur IfcOpenShell, kein Dokument noetig; defekte Datei -> `invalid_ifc`); `bim_import_ifc` (B42: NativeIFC, E3-Spike bestanden; ein geometrisches IFC-Projektobjekt, Volumen gegen IFC verglichen, Verlustliste im Ergebnis). B43-Roundtrip: Export -> Inspect -> Import, Volumen innerhalb 0.5 %.

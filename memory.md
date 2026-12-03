@@ -2784,3 +2784,6 @@ Umgesetzt: `bim_create_section_view`, Grid `row_sizes`/`column_sizes`, Schedule-
 
 ## 2026-12-03 - Stufe 14d (IFC)
 Umgesetzt: `bim_export_ifc`, `bim_inspect_ifc`, `bim_import_ifc` (NativeIFC, geometry-only; Dialog per silent=True unterdrueckt). Geprueft: Host 84/84, nativ test_stage14d OK, MCP-Gate stage14a_bim.py Exit 0 (217 Tools; `bim` allein 92). Offen: volle native Suite auf Endstand, voller `--stage12-only`-Lauf, 14e Gesamtabnahme.
+
+## 2026-12-03 - Stage-12-Gesamtlauf auf Stand 14d
+Lauf 1: A1 (Gate 8) Redo-Zustand-Fehler, A1 einzeln Exit 0. Lauf 2: Gates 1-21 PASS, Gate 22 stage12b_mesh `mesh_to_shape` transport_error timed out, 22-50 nicht gelaufen. Kein 50/50 auf diesem Stand; naechster Einstieg: Einzelgates ab 22 (`--stage12b-mesh-only` usw.) oder Wiederholung.
