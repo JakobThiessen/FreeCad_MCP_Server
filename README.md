@@ -125,6 +125,7 @@ quantities, schedule, section plane, IFC type/properties, materials; also availa
 mechanism will carry further optional domains (e.g. FEM) as separate sets. Details and acceptance: [docs/BIM.md](docs/BIM.md).
 `FREECAD_MCP_TIMEOUT_SECONDS` (0.1..3600, default 30) sets the transport timeout of the MCP process; after a timeout the
 outcome is unknown (no automatic retry); after GUI loss old job IDs are `unknown`.
+`FREECAD_MCP_GUI_TIMEOUT_SECONDS` (1..3600, default 30; set in the FreeCAD GUI process) raises the addon's wait limit for a synchronous GUI call, e.g. large `execute_batch` calls on slow machines; invalid values fall back to 30.
 
 Reproducible partial test against your own empty GUI from
 [tests/start_bridge.FCMacro](tests/start_bridge.FCMacro): set an explicit free

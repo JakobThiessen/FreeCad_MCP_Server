@@ -5,6 +5,8 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 
 ## Aktuelle Uebergabe
 
+**2026-12-03 Stage-12 Einzelgates 22-25 (Stand 14d):** mesh, legacy, techdraw, core je 2 Durchlaeufe PASS (mesh/core nur mit `FREECAD_MCP_TIMEOUT_SECONDS=180` bzw. neu `FREECAD_MCP_GUI_TIMEOUT_SECONDS=180`; ohne: 30-s-Timeouts auf diesem Rechner). Offen: durchgehender 50/50-Lauf, Gate-8-A1-Redo-Ausfall (nicht reproduziert). Details: CHANGELOG 2026-12-03.
+
 ### Stufe 14c-3 (Level-Edit, nicht-konvexe Raeume): umgesetzt und geprueft 2026-12-03 (nicht gepusht)
 - `edit_element` fuer Level (elevation via Placement z, height); `create_space` nicht-konvex (Solid-Snapshot mit Warnung). Verifiziert: Host 83/83, nativ `test_stage14*` 7/7, MCP-Gate Exit 0.
 - Stage-12-Einzelgates (schnelles System, Stand 1bfc289/63c1172): mesh, core, legacy, techdraw alle Exit 0 (techdraw 51.9 min, 2 Laeufe x ~655 Aufrufe; fruehere Timeouts = zu kurzes Hilfsskript-Limit bzw. langsame Umgebung); voller `--stage12-only` (50 Gates) nicht wiederholt.

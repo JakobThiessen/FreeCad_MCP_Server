@@ -9,6 +9,13 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-03 - Stage-12-Einzelgates 22-25 auf Stand 14d bestanden; GUI-Timeout konfigurierbar
+
+- **Neu:** `FREECAD_MCP_GUI_TIMEOUT_SECONDS` (Umgebung des FreeCAD-GUI-Prozesses, 1..3600 s, Standard 30 s unveraendert, ungueltig = 30) fuer das Warte-Limit synchroner GUI-Aufrufe (`gui_executor.py`). Bridge-API-Version unveraendert (0.11.0).
+- **Ursache der Gate-Ausfaelle 22/core:** Auf diesem Rechner dauern `mesh_to_shape` bzw. ein synchroner `execute_batch` mit 100 `part_box` laenger als die festen 30 s (Transport bzw. GUI-Limit); kein Funktionsfehler.
+- **Tests:** Einzelgates mit `FREECAD_MCP_TIMEOUT_SECONDS=180` (core zusaetzlich `FREECAD_MCP_GUI_TIMEOUT_SECONDS=180`), je 2 Durchlaeufe, eigene GUI: `stage12b_mesh` PASS (736 Aufrufe, 43,9 min), `stage12b_legacy` PASS (16,1 min, ohne Override), `stage12b_techdraw` PASS (663 Aufrufe, 51,9 min), `stage12b_core` PASS (25,2 min). Ohne Override scheiterten mesh und core mit `transport_error`/`execution_timeout` (30 s). Host-Tests 84/84.
+- **Offen:** Ein durchgehender `--stage12-only`-Lauf (50/50) auf Stand 14d ist nicht bestanden; Gate-8-Ausfall (A1, Redo) aus Lauf 1 nicht reproduziert, Ursache ungeklaert. Durchlauf 2 der Gates 1-21 nicht einzeln wiederholt.
+
 ## 2026-12-03 - Stage-12-Gesamtlauf auf Stand 14d: NICHT bestanden (Transport-Timeout)
 
 - Lauf 1 (`--stage12-only`, FreeCAD 1.1.4, eigene GUI): Gates 1-7 bestanden, Gate 8 (A1) fiel mit "Redo must restore the complete post-edit state" aus; A1 allein (`--stage8-a1-only`) bestand sofort danach (Exit 0, 3,4 min).

@@ -7,6 +7,8 @@ safely dispatch operations from the RPC thread to the GUI thread.
 
 import json
 import inspect
+import math
+import os
 import queue
 from contextlib import nullcontext
 from concurrent.futures import Future, TimeoutError as FutureTimeoutError
@@ -19,6 +21,18 @@ except ImportError:
 
 import FreeCAD
 import FreeCADGui
+
+GUI_TIMEOUT_ENVIRONMENT = "FREECAD_MCP_GUI_TIMEOUT_SECONDS"
+
+
+def default_gui_timeout() -> float:
+    """GUI-thread wait limit: 30 s, or FREECAD_MCP_GUI_TIMEOUT_SECONDS (finite, 1..3600); invalid values fall back to 30."""
+    raw = os.environ.get(GUI_TIMEOUT_ENVIRONMENT, "").strip()
+    try:
+        value = float(raw) if raw else 30.0
+    except ValueError:
+        return 30.0
+    return value if math.isfinite(value) and 1 <= value <= 3600 else 30.0
 
 
 class _Task:
@@ -217,11 +231,11 @@ class GuiExecutor:
                 FreeCADGui.updateGui()
         return result
 
-    def run(self, code: str, timeout: float = 30.0) -> Any:
+    def run(self, code: str, timeout: float = None) -> Any:
         """Submit code for execution on GUI thread and wait for result."""
         return self._submit(_Task(code=code), timeout)
 
-    def run_function(self, module: str, function: str, args_json: str, timeout: float = 30.0) -> Any:
+    def run_function(self, module: str, function: str, args_json: str, timeout: float = None) -> Any:
         """Submit a function call for execution on GUI thread and wait for result."""
         return self._submit(_Task(module=module, function=function, args_json=args_json), timeout)
 
@@ -236,6 +250,8 @@ class GuiExecutor:
     def _submit(self, task, timeout):
         if not self._running:
             raise RuntimeError("GUI executor is not running")
+        if timeout is None:
+            timeout = default_gui_timeout()
         self._task_queue.put(task)
         try:
             return task.future.result(timeout)
