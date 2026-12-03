@@ -5,6 +5,11 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 
 ## Aktuelle Uebergabe
 
+### Stufe 14c-1 (B11 Bearbeiten, B22 IFC, B21 Material, B30 Mengen): umgesetzt und geprueft 2026-12-03 (nicht gepusht)
+- Neu in `bim_ops.py`: `edit_element`, `set_ifc`, `set_material`, `quantities`; Tools `bim_edit_element/_set_ifc/_set_material/_quantities` (208 mit `all,bim`), Batch fuer die drei schreibenden; `options.bim.stage` "14c-1".
+- Verifiziert (FreeCAD 1.1.4, eigene GUIs): Host 83/83, nativ `test_stage14*` 5/5, MCP-Gate Exit 0. Messwerte: Wand 6000x200: h 2800->3000 V 3.36e9->3.6e9; Mehrschicht (150+50 = 200) 2 Solids, V unveraendert; Mengensumme = Summe der Einzelvolumina.
+- Offen (14c-2): B20 Raum (Probe: `makeSpace` aus Rechteck-Face mit Placement lieferte Flaeche 0 -> Randbedingungen klaeren), B31 Schedule, B32 Schnittebene, B24 Loeschvorschau; Level-Edit; Volle native Suite/Stage-12 auf diesem Stand nicht neu gelaufen.
+
 ### Stufe 14b-2 (B14 Dach, B15 Treppe, B03 Achsen): umgesetzt und geprueft 2026-12-03 (nicht gepusht)
 - Neu in `bim_ops.py`: `create_roof`, `create_stairs`, `create_axes` (+ `_kind` "axis"), Tools `bim_create_roof/_stairs/_axes`, Batchschritte, `options.bim.stage` "14b-2". 204 Tools mit `all,bim`.
 - Verifiziert (FreeCAD 1.1.4, eigene GUIs): Host 83/83, nativ `test_stage14*` 4/4, MCP-Gate `stage14a_bim.py` Exit 0. Messwerte: Dach 6000x4000, 30 Grad, run 2000 -> Rise 1154.7, Hoehe = Rise + 200/cos30; Treppe 4000x1000x3000/17 -> Steighoehe 176.47, Auftritt 250; Achsen 0/3000/6000/9000.

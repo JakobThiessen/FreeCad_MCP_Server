@@ -9,6 +9,12 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-03 - Stufe 14c-1: Bearbeiten, IFC, Material, Mengen (opt-in Toolset `bim`)
+
+- **Neu** (nur mit `FREECAD_MCP_TOOLSETS=all,bim`; 208 Tools, Default 194): `bim_edit_element` (B11: Wand width/height/align/Basispunkte, Struktur length/width/height; Volumen vorher/nachher), `bim_set_ifc` (B22: IfcType mit Auswahlliste im Fehler, IFC-Properties setzen/lesen/entfernen), `bim_set_material` (B21: Einzelmaterial wiederverwendet per Label, Farbe/Dichte, Wandschichten), `bim_quantities` (B30: je Element und Summen je Kind, Wandvolumen netto, Laenge/Seitenflaeche); `bim_edit_element`/`bim_set_ifc`/`bim_set_material` auch als Batchschritte. `options.bim.stage` = "14c-1". Teilstufe 14c-2 (B20 Raum, B31 Schedule, B32 Schnittebene, B24 Loeschvorschau) offen.
+- **Befund (gemessen):** Ein Arch-MultiMaterial mit Schichtsumme != Wandbreite ueberschreibt die Wandbreite still (200 -> 250); deshalb verlangt `bim_set_material` Summe == Breite (sonst `invalid_arguments`). Mit Schichten besteht die Wand aus einem Solid je Schicht, Gesamtvolumen unveraendert. IFC-Properties: Schluessel `name;;pset`, Wert `typ;;wert`.
+- **Tests:** Host 83/83; nativ `test_stage14*` 5/5; MCP-Gate `tests/stage14a_bim.py` Exit 0 (194 Default / 208 mit `all,bim`). Volle native Suite und Stage-12-Gates auf diesem Stand nicht neu gelaufen.
+
 ## 2026-12-03 - Stufe 14b-2: Dach, Treppe, Achsen (opt-in Toolset `bim`)
 
 - **Neu** (nur mit `FREECAD_MCP_TOOLSETS=all,bim`; 204 Tools, Default 194): `bim_create_roof` (B14: geschlossener Wire, Neigung/Run/Dicke; offene/mehrfache Profile -> `invalid_arguments`, Rise = run*tan(angle) gemeldet), `bim_create_stairs` (B15: gerader Lauf, Steighoehe/Auftritt/Blondel gemeldet, Vergleich mit Level-Hoehe), `bim_create_axes` (B03: absolute Positionen -> inkrementelle Arch-`Distances`, globale Endpunkte der Linien, Richtung x/y); alle auch als Batchschritte (`base` als `$ref`; Batch akzeptiert jetzt int-Parameter). `options.bim.stage` = "14b-2".

@@ -24,7 +24,8 @@ import stage12c_operations as ops  # noqa: E402  (shared isolated-GUI and MCP cl
 
 PORT = int(sys.argv[sys.argv.index("--port") + 1]) if "--port" in sys.argv else 9987
 BIM_TOOLS = {"bim_create_structure", "bim_create_wall", "bim_inspect", "bim_set_containment", "bim_create_structure_element",
-             "bim_create_opening", "bim_set_hosting", "bim_create_roof", "bim_create_stairs", "bim_create_axes"}
+             "bim_create_opening", "bim_set_hosting", "bim_create_roof", "bim_create_stairs", "bim_create_axes",
+             "bim_edit_element", "bim_set_ifc", "bim_set_material", "bim_quantities"}
 TOL = 1.0  # mm^3
 
 
@@ -52,12 +53,12 @@ async def gate(base):
             assert not BIM_TOOLS & set(await tool_names(host))
         async with ops.mcp_session(ROOT / "src", FREECAD_MCP_TOOLSETS="all,bim") as mcp:
             names = await tool_names(mcp)
-            assert len(names) == 204 and BIM_TOOLS <= set(names), len(names)
+            assert len(names) == 208 and BIM_TOOLS <= set(names), len(names)
             results["bim_tools"] = len(names)
             await mcp.ok("connect", port=PORT)
             capabilities, _ = await mcp.data("get_capabilities")
             bim = capabilities["options"]["bim"]
-            assert bim["arch_available"] is True and bim["stage"] == "14b-2", bim
+            assert bim["arch_available"] is True and bim["stage"] == "14c-1", bim
             assert capabilities["host_toolsets"]["enabled"].count("bim") == 1
             assert capabilities["features"]["raw_python_enabled"] is False
             results["arch"] = {key: bim[key] for key in ("arch_available", "ifcopenshell_version", "make_functions")}
@@ -219,6 +220,38 @@ async def check_ba1(mcp, results, base):
         assert batch["status"] == "succeeded", batch
         listing = (await mcp.data("bim_inspect", doc_name=doc))[0]
         assert {"roof", "stairs", "axis"} <= {item["kind"] for item in listing["objects"]}, listing
+        # 14c-1: edit (B11), IFC (B22), material (B21), quantities (B30)
+        edit_target = walls[3]["name"]
+        before_edit = (await mcp.data("bim_inspect", doc_name=doc, obj_name=edit_target))[0]["quantities"]["volume_mm3"]
+        edited, _ = await mcp.data("bim_edit_element", doc_name=doc, obj_name=edit_target, changes={"height": 3000})
+        close(edited["volume_before_mm3"], before_edit)
+        close(edited["volume_after_mm3"], before_edit * 3000 / 2800, 2.0)
+        await mcp.ok("undo", doc_name=doc)
+        close((await mcp.data("bim_inspect", doc_name=doc, obj_name=edit_target))[0]["quantities"]["volume_mm3"], before_edit)
+        await mcp.ok("redo", doc_name=doc)
+        assert (await mcp.failure("bim_edit_element", doc_name=doc, obj_name=edit_target, changes={"length": 100}))["code"] == "invalid_arguments"
+        assert (await mcp.failure("bim_edit_element", doc_name=doc, obj_name=level0["name"], changes={"height": 100}))["code"] == "unsupported_feature"
+        ifc, _ = await mcp.data("bim_set_ifc", doc_name=doc, obj_name=edit_target, ifc_type="Wall Standard Case",
+                                properties=[{"pset": "Pset_WallCommon", "name": "FireRating", "type": "IfcLabel", "value": "F30"}])
+        assert ifc["ifc_type"] == "Wall Standard Case" and ifc["properties"][0]["value"] == "F30", ifc
+        failure = await mcp.failure("bim_set_ifc", doc_name=doc, obj_name=edit_target, ifc_type="Bogus")
+        assert failure["code"] == "invalid_arguments" and "choices" in failure["message"], failure
+        material, _ = await mcp.data("bim_set_material", doc_name=doc, obj_name=edit_target, name="Concrete", color=[0.6, 0.6, 0.6], density="2400 kg/m^3")
+        assert material["material"]["label"] == "Concrete"
+        assert (await mcp.failure("bim_set_material", doc_name=doc, obj_name=edit_target,
+                                  layers=[{"name": "Brick", "thickness": 100}, {"name": "Insulation", "thickness": 50}]))["code"] == "invalid_arguments"
+        layered, _ = await mcp.data("bim_set_material", doc_name=doc, obj_name=edit_target,
+                                    layers=[{"name": "Brick", "thickness": 150}, {"name": "Insulation", "thickness": 50}])
+        assert layered["material"]["total_thickness_mm"] == 200 and layered["solids"] == 2, layered
+        close(layered["volume_after_mm3"], layered["volume_before_mm3"], 2.0)
+        report, _ = await mcp.data("bim_quantities", doc_name=doc, obj_name=building["name"])
+        single_sum = 0.0
+        for row in report["elements"]:
+            single_sum += row["volume_mm3"] if row["kind"] == "wall" else 0.0
+        if not report["truncated"]:
+            close(report["totals"]["wall"]["volume_mm3"], single_sum, 2.0)
+        assert report["totals"]["wall"]["count"] >= 4 and report["totals"]["wall"]["length_mm"] > 0, report
+        assert (await mcp.data("bim_quantities", doc_name=doc, obj_name=column["name"]))[0]["element_count"] == 1
         # B02: move to another level (generated base travels along), undo/redo, release, errors
         moved, _ = await mcp.data("bim_set_containment", doc_name=doc, obj_name=walls[1]["name"], container=level1["name"])
         assert moved["level"]["object"] == level1["name"] and moved["warnings"] == []

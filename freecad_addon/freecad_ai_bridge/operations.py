@@ -39,11 +39,14 @@ def _bim_capabilities() -> dict:
     """Stage 14a (opt-in host toolset 'bim'): Arch/IfcOpenShell availability; Arch is imported lazily and never required."""
     from freecad_ai_bridge.bim_ops import _arch_runtime
 
-    return {"stage": "14b-2", "host_toolset": "bim (opt-in: FREECAD_MCP_TOOLSETS=all,bim)",
+    return {"stage": "14c-1", "host_toolset": "bim (opt-in: FREECAD_MCP_TOOLSETS=all,bim)",
             "tested_versions": ["1.1.4"], **_arch_runtime(),
             "operations": ["bim_create_structure", "bim_create_wall", "bim_inspect", "bim_set_containment",
                            "bim_create_structure_element", "bim_create_opening", "bim_set_hosting", "bim_create_roof", "bim_create_stairs",
-                           "bim_create_axes"],
+                           "bim_create_axes", "bim_edit_element", "bim_set_ifc", "bim_set_material", "bim_quantities"],
+            "edit": "walls (width, height, align, generated-base points) and structure elements (length, width, height)",
+            "materials": "single (reuse by label, color, density) or wall layers summing to the wall width",
+            "quantities": "per element and totals by kind; wall volume net of openings",
             "roof": "closed planar wire base, uniform slope angle/run; rise = run*tan(angle) reported",
             "stairs": "straight flight; riser=height/steps, tread=length/(steps-1); extends to -Y of its placement",
             "axes": "parallel lines at absolute positions, direction x or y; end points returned",

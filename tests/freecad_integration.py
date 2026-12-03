@@ -551,7 +551,7 @@ class FreeCADIntegrationTests(unittest.TestCase):
             self.assertAlmostEqual(second["quantities"]["volume_mm3"], 2000 * 200 * 2800, delta=1)
         caps = executor._execute_function("freecad_ai_bridge.operations", "get_capabilities", "{}")["options"]["bim"]
         self.assertTrue(caps["arch_available"])
-        self.assertEqual(caps["stage"], "14b-2")
+        self.assertEqual(caps["stage"], "14c-1")
 
     def test_stage14a_bim_containment_and_batch_native(self):
         """Stage 14a: B02 set_containment (move/release/undo/errors) and BIM batch steps with atomic rollback."""
@@ -880,8 +880,134 @@ class FreeCADIntegrationTests(unittest.TestCase):
             self.assertAlmostEqual(call("inspect", doc=self.doc.Name, obj_name=stairs["name"])["quantities"]["volume_mm3"],
                                    stairs["quantities"]["volume_mm3"], delta=1)
         caps = executor._execute_function("freecad_ai_bridge.operations", "get_capabilities", "{}")["options"]["bim"]
-        self.assertEqual(caps["stage"], "14b-2")
+        self.assertEqual(caps["stage"], "14c-1")
         self.assertIn("bim_create_axes", caps["operations"])
+
+    def test_stage14c1_bim_edit_ifc_material_quantities_native(self):
+        """Stage 14c-1: B11 edit, B22 IFC, B21 material, B30 quantities incl. error cases, undo/redo, batch and reopen."""
+        from freecad_ai_bridge.batch import run_batch
+        from freecad_ai_bridge.gui_executor import GuiExecutor
+        executor = GuiExecutor()
+
+        def call(function, doc=None, module="bim_ops", **arguments):
+            return executor._execute_function(f"freecad_ai_bridge.{module}", function,
+                json.dumps(dict(doc_name=doc or self.doc.Name, **arguments)))
+
+        def failure(code, function, **arguments):
+            with self.assertRaises(ValueError) as caught:
+                call(function, **arguments)
+            self.assertEqual(caught.exception.code, code, str(caught.exception))
+            self.assertFalse(self.doc.HasPendingTransaction)
+
+        building = call("create_structure", kind="building", name="B")
+        level = call("create_structure", kind="level", name="L0", parent=building["name"], height=3000)
+        wall = call("create_wall", spec={"base": {"kind": "points", "points": [[0, 0, 0], [6000, 0, 0]]},
+                                        "width": 200, "height": 2800, "level": level["name"]})
+        near = call("create_wall", spec={"base": {"kind": "points", "points": [[0, 3000, 0], [4000, 3000, 0]]},
+                                        "width": 200, "height": 2800, "level": level["name"]}, name="Near")
+        column = call("create_structure_element", kind="column", length=300, width=300, height=3000, level=level["name"])
+        close = self.assertAlmostEqual
+        # B11 edit: height 2800 -> 3000 raises V from 3.36e9 to 3.6e9; undo/redo
+        edited = call("edit_element", obj_name=wall["name"], changes={"height": 3000})
+        close(edited["volume_before_mm3"], 3.36e9, delta=1)
+        close(edited["volume_after_mm3"], 3.6e9, delta=1)
+        self.assertEqual(call("undo", module="view_ops")["status"], "ok")
+        close(call("inspect", obj_name=wall["name"])["quantities"]["volume_mm3"], 3.36e9, delta=1)
+        self.assertEqual(call("redo", module="view_ops")["status"], "ok")
+        close(call("inspect", obj_name=wall["name"])["quantities"]["volume_mm3"], 3.6e9, delta=1)
+        aligned = call("edit_element", obj_name=wall["name"], changes={"align": "Left", "width": 300})
+        close(aligned["volume_after_mm3"], 6000 * 300 * 3000, delta=1)
+        self.assertEqual(aligned["quantities"]["bbox_mm"]["min"][1], -300)
+        moved = call("edit_element", obj_name=near["name"], changes={"points": [[0, 3000, 0], [5000, 3000, 0]]})
+        close(moved["volume_after_mm3"], 5000 * 200 * 2800, delta=1)
+        grown = call("edit_element", obj_name=column["name"], changes={"length": 400, "height": 3500})
+        close(grown["volume_after_mm3"], 400 * 300 * 3500, delta=1)
+        failure("invalid_arguments", "edit_element", obj_name=wall["name"], changes={"length": 100})
+        failure("invalid_arguments", "edit_element", obj_name=wall["name"], changes={"height": -5})
+        failure("invalid_arguments", "edit_element", obj_name=wall["name"], changes={"align": "Top"})
+        failure("invalid_arguments", "edit_element", obj_name=wall["name"], changes={})
+        failure("unsupported_feature", "edit_element", obj_name=level["name"], changes={"height": 1000})
+        failure("invalid_arguments", "edit_element", obj_name=column["name"], changes={"points": [[0, 0, 0], [1, 0, 0]]})
+        close(call("inspect", obj_name=wall["name"])["quantities"]["volume_mm3"], 6000 * 300 * 3000, delta=1)  # unchanged by failures
+        # B22 IFC
+        ifc = call("set_ifc", obj_name=wall["name"], ifc_type="Wall Standard Case",
+                   properties=[{"pset": "Pset_WallCommon", "name": "FireRating", "type": "IfcLabel", "value": "F30"},
+                               {"pset": "Pset_WallCommon", "name": "IsExternal", "type": "IfcBoolean", "value": True}])
+        self.assertEqual(ifc["ifc_type"], "Wall Standard Case")
+        self.assertEqual({(p["name"], p["value"]) for p in ifc["properties"]}, {("FireRating", "F30"), ("IsExternal", "True")})
+        read = call("set_ifc", obj_name=wall["name"])
+        self.assertFalse(read["changed"])
+        self.assertEqual(len(read["properties"]), 2)
+        removed = call("set_ifc", obj_name=wall["name"], properties=[{"pset": "Pset_WallCommon", "name": "IsExternal", "value": ""}])
+        self.assertEqual([p["name"] for p in removed["properties"]], ["FireRating"])
+        with self.assertRaises(ValueError) as caught:
+            call("set_ifc", obj_name=wall["name"], ifc_type="Bogus")
+        self.assertEqual(caught.exception.code, "invalid_arguments")
+        self.assertIn("choices", str(caught.exception))
+        self.assertEqual(call("inspect", obj_name=wall["name"])["ifc_type"], "Wall Standard Case")
+        failure("invalid_arguments", "set_ifc", obj_name=wall["name"], properties=[{"name": "x;;y", "value": "1"}])
+        failure("invalid_arguments", "set_ifc", obj_name=wall["name"], properties=[{"name": "x", "type": "IfcNope", "value": "1"}])
+        # B21 material: single, layered (sum == width), mismatch, release
+        single = call("set_material", obj_name=wall["name"], name="Concrete", color=[0.6, 0.6, 0.6], density="2400 kg/m^3")
+        self.assertEqual(single["material"]["label"], "Concrete")
+        self.assertEqual(single["material"]["density"], "2400 kg/m^3")
+        again = call("set_material", obj_name=near["name"], name="Concrete")
+        self.assertEqual(again["material"]["name"], single["material"]["name"])  # reused by label
+        layered = call("set_material", obj_name=wall["name"], layers=[{"name": "Brick", "thickness": 200}, {"name": "Insulation", "thickness": 100}])
+        self.assertEqual(layered["material"]["total_thickness_mm"], 300)
+        self.assertEqual(layered["solids"], 2)
+        close(layered["volume_after_mm3"], layered["volume_before_mm3"], delta=1)
+        failure("invalid_arguments", "set_material", obj_name=wall["name"], layers=[{"name": "Brick", "thickness": 100}, {"name": "Insulation", "thickness": 100}])
+        failure("invalid_arguments", "set_material", obj_name=wall["name"], name="A", layers=[{"name": "B", "thickness": 150}, {"name": "C", "thickness": 150}])
+        failure("unsupported_feature", "set_material", obj_name=column["name"], layers=[{"name": "B", "thickness": 150}, {"name": "C", "thickness": 150}])
+        failure("invalid_arguments", "set_material", obj_name=level["name"], name="X")
+        failure("invalid_arguments", "edit_element", obj_name=wall["name"], changes={"width": 250})  # layered: width is the layer sum
+        free = call("set_material", obj_name=wall["name"])
+        self.assertIsNone(free["material"])
+        # B30 quantities: totals equal the sum of the single volumes
+        report = call("quantities", obj_name=building["name"])
+        self.assertEqual(report["element_count"], 3)
+        self.assertEqual(report["totals"]["wall"]["count"], 2)
+        expected = call("inspect", obj_name=wall["name"])["quantities"]["volume_mm3"] + call("inspect", obj_name=near["name"])["quantities"]["volume_mm3"]
+        close(report["totals"]["wall"]["volume_mm3"], expected, delta=1)
+        close(report["totals"]["wall"]["length_mm"], 6000 + 5000, delta=1e-3)
+        close(report["totals"]["structure"]["volume_mm3"], 400 * 300 * 3500, delta=1)
+        one = call("quantities", obj_name=column["name"])
+        self.assertEqual(one["element_count"], 1)
+        limited = call("quantities", limit=1)
+        self.assertTrue(limited["truncated"])
+        self.assertEqual(limited["totals"]["wall"]["count"], 2)
+        failure("invalid_arguments", "quantities", limit=0)
+        # batch: edit + ifc, atomic rollback leaves the first edit undone
+        done = run_batch([
+            {"id": "e", "operation": "bim_edit_element", "doc_name": self.doc.Name,
+             "arguments": {"obj_name": near["name"], "changes": {"height": 2600}}},
+            {"id": "i", "operation": "bim_set_ifc", "doc_name": self.doc.Name,
+             "arguments": {"obj_name": near["name"], "ifc_type": "Wall"}}], atomic=True)
+        self.assertEqual(done["status"], "succeeded", done)
+        close(call("inspect", obj_name=near["name"])["quantities"]["volume_mm3"], 5000 * 200 * 2600, delta=1)
+        rolled = run_batch([
+            {"id": "e", "operation": "bim_edit_element", "doc_name": self.doc.Name,
+             "arguments": {"obj_name": near["name"], "changes": {"height": 2000}}},
+            {"id": "i", "operation": "bim_set_ifc", "doc_name": self.doc.Name,
+             "arguments": {"obj_name": near["name"], "ifc_type": "Bogus"}}], atomic=True)
+        self.assertEqual(rolled["status"], "rolled_back", rolled)
+        close(call("inspect", obj_name=near["name"])["quantities"]["volume_mm3"], 5000 * 200 * 2600, delta=1)
+        wall_volume = call("inspect", obj_name=wall["name"])["quantities"]["volume_mm3"]
+        with tempfile.TemporaryDirectory() as directory:
+            path = str(Path(directory) / "bim14c1.FCStd")
+            call("set_material", obj_name=wall["name"], layers=[{"name": "Brick", "thickness": 200}, {"name": "Insulation", "thickness": 100}])
+            self.doc.saveAs(path)
+            FreeCAD.closeDocument(self.doc.Name)
+            self.doc = FreeCAD.openDocument(path)
+            back = call("inspect", doc=self.doc.Name, obj_name=wall["name"])
+            self.assertEqual(back["ifc_type"], "Wall Standard Case")
+            self.assertEqual(len(call("set_ifc", doc=self.doc.Name, obj_name=wall["name"])["properties"]), 1)
+            again = call("set_material", doc=self.doc.Name, obj_name=wall["name"], layers=[{"name": "Brick", "thickness": 200}, {"name": "Insulation", "thickness": 100}])
+            close(again["volume_after_mm3"], wall_volume, delta=1)
+        caps = executor._execute_function("freecad_ai_bridge.operations", "get_capabilities", "{}")["options"]["bim"]
+        self.assertEqual(caps["stage"], "14c-1")
+        self.assertIn("bim_quantities", caps["operations"])
 
     def test_stage11a_draft_native(self):
         from freecad_ai_bridge.gui_executor import GuiExecutor

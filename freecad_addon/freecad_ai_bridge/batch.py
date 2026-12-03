@@ -34,6 +34,9 @@ BATCH_OPERATIONS = {
     "bim_create_roof": ("bim_ops", "create_roof"),
     "bim_create_stairs": ("bim_ops", "create_stairs"),
     "bim_create_axes": ("bim_ops", "create_axes"),
+    "bim_edit_element": ("bim_ops", "edit_element"),
+    "bim_set_ifc": ("bim_ops", "set_ifc"),
+    "bim_set_material": ("bim_ops", "set_material"),
 }
 REFERENCE_PARAMETERS = {"obj_name", "base_name", "tool_name", "parent", "container", "host", "level", "base"}
 

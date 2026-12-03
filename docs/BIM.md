@@ -77,7 +77,7 @@ Werkzeugnamen sind Vorschlaege; Gruppierung folgt `draft_create_element` (eine F
 | ID | Funktion | Arch-Quelle | Tool | Art | Status | Stufe | Pruefkriterium |
 |---|---|---|---|---|---|---|---|
 | B10 | Wand: aus Linie/Skizze/Draft-Wire (Mitte/links/rechts), aus zwei Punkten, aus Volumen | makeWall | `bim_create_wall` | W | getestet (14a; Ausrichtung Left einer +X-Basis liegt auf -Y) | 14a | gerade Wand 4000x200x2800 -> V=2.24e9 mm^3 (im Ist-Nachweis bestaetigt); Ausrichtung links/Mitte/rechts verschiebt Mittellinie um t/2 |
-| B11 | Wandparameter nachtraeglich aendern (Breite, Hoehe, Ausrichtung, Basislinie) | Wall-Properties | `bim_edit_element` | W | fehlt | 14c | Hoehe 2800->3000 -> V=2.4e9; Undo/Redo; schreibgeschuetzte/ungueltige Werte abgelehnt |
+| B11 | Wandparameter nachtraeglich aendern (Breite, Hoehe, Ausrichtung, Basislinie) | Wall-Properties | `bim_edit_element` | W | getestet (14c-1: Wand/Struktur; Level-Edit offen) | 14c | Hoehe 2800->3000 -> V=2.4e9; Undo/Redo; schreibgeschuetzte/ungueltige Werte abgelehnt |
 | B12 | Fenster/Tuer inkl. Preset und Wand-Host | makeWindow/makeWindowPreset | `bim_create_opening` | W | getestet (14b-1) | 14b | Oeffnung 1000x1200 in Wand t=200 reduziert V um 2.4e8 (Soll, in 14b zu verifizieren); Fenster ausserhalb Wand -> Fehler |
 | B13 | Stuetze/Balken/Platte als Structure mit IfcType-Preset | makeStructure/makeProfile | `bim_create_structure_element` | W | getestet (14b-1) | 14b | Stuetze 300x300x3000 -> V=2.7e8; Platte 6000x4000x300 -> V=7.2e9 |
 | B14 | Dach (aus Profil/Wire, Neigung) | makeRoof | `bim_create_roof` | W | getestet (14b-2; Steigung ueber Rise run*tan(angle), nicht Flaechennormale) | 14b | Neigung 30 Grad: Flaechennormale gegen Soll; ungueltiges Profil -> Fehler |
@@ -92,8 +92,8 @@ Werkzeugnamen sind Vorschlaege; Gruppierung folgt `draft_create_element` (eine F
 | ID | Funktion | Arch-Quelle | Tool | Art | Status | Stufe | Pruefkriterium |
 |---|---|---|---|---|---|---|---|
 | B20 | Raum aus Begrenzungen (Space) | makeSpace | `bim_create_space` | W | fehlt | 14c | Raum 5800x3800 innen -> Flaeche 22.04 m^2 gegen Soll; offene Begrenzung -> Fehler |
-| B21 | Material und Mehrschichtmaterial zuweisen | makeMaterial/makeMultiMaterial | `bim_set_material` | W | fehlt | 14c | Schichtdicken summieren auf Wandbreite; unbekanntes Material -> Fehler |
-| B22 | IFC-Typ und IFC-Properties setzen/lesen | IfcType/IfcProperties | `bim_set_ifc` | W/R | fehlt | 14c | IfcType-Aenderung wirkt im Export (14d); ungueltiger IfcType -> Fehler mit Auswahlliste |
+| B21 | Material und Mehrschichtmaterial zuweisen | makeMaterial/makeMultiMaterial | `bim_set_material` | W | getestet (14c-1) | 14c | Schichtdicken summieren auf Wandbreite; unbekanntes Material -> Fehler |
+| B22 | IFC-Typ und IFC-Properties setzen/lesen | IfcType/IfcProperties | `bim_set_ifc` | W/R | getestet (14c-1; Wirkung im Export 14d offen) | 14c | IfcType-Aenderung wirkt im Export (14d); ungueltiger IfcType -> Fehler mit Auswahlliste |
 | B23 | Host/Oeffnungs-Beziehungen verwalten (Additions/Subtractions) | Component | `bim_set_hosting` | W | getestet (14b-1) | 14b | Fenster loesen -> Wandvolumen wieder voll |
 | B24 | Elemente loeschen mit Abhaengigkeiten (Fenster beim Loeschen der Wand) | -- | vorhandenes `delete_objects` + Vorschau | W | teilweise (Kern) | 14c | Vorschau nennt Folgeobjekte; Rollback bei Fehler |
 
@@ -101,7 +101,7 @@ Werkzeugnamen sind Vorschlaege; Gruppierung folgt `draft_create_element` (eine F
 
 | ID | Funktion | Arch-Quelle | Tool | Art | Status | Stufe | Pruefkriterium |
 |---|---|---|---|---|---|---|---|
-| B30 | Mengen (Flaeche, Volumen, Laenge, Anzahl) je Element/Level/Building | Shape/Component | `bim_quantities` | R | fehlt | 14c | Summe Wandvolumen gegen Einzelvolumen; Soll analytisch |
+| B30 | Mengen (Flaeche, Volumen, Laenge, Anzahl) je Element/Level/Building | Shape/Component | `bim_quantities` | R | getestet (14c-1) | 14c | Summe Wandvolumen gegen Einzelvolumen; Soll analytisch |
 | B31 | Schedule/Auswertung als Spreadsheet | makeSchedule | `bim_create_schedule` | W/R | fehlt | 14c | Zeilenzahl/Summen gegen Mengen B30 |
 | B32 | Schnittebene und 2D-Ansicht | makeSectionPlane + TechDraw | `bim_create_section_plane`, vorhandene `techdraw_*` | W | fehlt | 14c | Schnitt durch Wand zeigt Wandbreite 200; PDF/SVG ueber vorhandenen Export |
 | B33 | Ansichten/Screenshot | vorhanden | `capture_view`, `set_view` | R | vorhanden | -- | Kern, keine Neuarbeit |

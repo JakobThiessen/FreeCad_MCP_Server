@@ -50,7 +50,7 @@ _BATCH_OPERATIONS = ("part_box", "part_cylinder", "part_sphere", "part_cone", "p
                      "move_object", "set_placement", "boolean_cut", "part_fillet", "part_chamfer", "delete_object")
 if "bim" in enabled_toolsets():  # opt-in toolset: BIM steps appear in the batch schema only when enabled
     _BATCH_OPERATIONS += ("bim_create_structure", "bim_create_wall", "bim_set_containment", "bim_create_structure_element",
-                          "bim_create_opening", "bim_set_hosting", "bim_create_roof", "bim_create_stairs", "bim_create_axes")
+                          "bim_create_opening", "bim_set_hosting", "bim_create_roof", "bim_create_stairs", "bim_create_axes", "bim_edit_element", "bim_set_ifc", "bim_set_material")
 
 
 class BatchStep(BaseModel):
@@ -2306,6 +2306,90 @@ def bim_create_axes(
 ) -> ContractResponse:
     """Create parallel structural axes; returns the global start/end point of every line so walls can be aligned to them."""
     return _bim_call("create_axes", doc_name=doc_name, positions=positions, length=length, direction=direction, name=name)
+
+
+class BimEditChanges(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    width: BimLength | None = Field(default=None, description="Wall thickness or structure width in mm.")
+    height: BimLength | None = Field(default=None, description="Wall or structure height in mm.")
+    length: BimLength | None = Field(default=None, description="Structure length in mm (not for walls: a wall's length follows its base).")
+    align: BimAlign | None = Field(default=None, description="Wall side of the base path.")
+    points: Annotated[list[BimPoint], Field(min_length=2, max_length=64)] | None = Field(
+        default=None, description="New document-global base polyline of a wall created by bim_create_wall from points.")
+
+
+@mcp.tool()
+def bim_edit_element(
+        doc_name: DrawingName, obj_name: DrawingName,
+        changes: Annotated[BimEditChanges, Field(description="Fields to change; walls: width, height, align, points; structure elements: length, width, height.")],
+) -> ContractResponse:
+    """Edit native parameters of a BIM wall or structure element with validation, recompute and rollback (B11).
+
+    Reports volume_before_mm3/volume_after_mm3 (wall 6000 long, t=200: height 2800 -> 3000 raises V from 3.36e9 to 3.6e9).
+    A layered-material wall refuses a width change (reassign layers). Unknown/disallowed fields give invalid_arguments.
+    """
+    fields = changes.model_dump(exclude_none=True)
+    return _bim_call("edit_element", doc_name=doc_name, obj_name=obj_name, changes=fields)
+
+
+class BimIfcProperty(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    name: Annotated[str, Field(min_length=1, max_length=128, description="Property name, e.g. FireRating.")]
+    pset: Annotated[str, Field(max_length=128, description="Property set name, e.g. Pset_WallCommon.")] = ""
+    type: Literal["IfcLabel", "IfcText", "IfcIdentifier", "IfcBoolean", "IfcInteger", "IfcReal", "IfcLengthMeasure",
+                  "IfcAreaMeasure", "IfcVolumeMeasure", "IfcPositiveLengthMeasure"] = "IfcLabel"
+    value: Annotated[str | bool | int | float, Field(description="Value; an empty string removes the property.")] = ""
+
+
+@mcp.tool()
+def bim_set_ifc(
+        doc_name: DrawingName, obj_name: DrawingName,
+        ifc_type: Annotated[str | None, Field(min_length=1, max_length=64, description="IfcType to set, e.g. 'Wall', 'Column'; an invalid value lists valid choices.")] = None,
+        properties: Annotated[list[BimIfcProperty] | None, Field(max_length=256, description="IFC properties to set/merge.")] = None,
+        replace: Annotated[bool, Field(description="True drops all IFC properties that are not listed.")] = False,
+) -> ContractResponse:
+    """Read or set the IFC type and IFC properties of a BIM component (B22); with no change fields it only reads.
+
+    Returns ifc_type and all properties as {pset, name, type, value}. The values are exported by the IFC export (14d).
+    """
+    fields = None if properties is None else [item.model_dump() for item in properties]
+    return _bim_call("set_ifc", doc_name=doc_name, obj_name=obj_name, ifc_type=ifc_type, properties=fields, replace=replace)
+
+
+class BimMaterialLayer(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    name: Annotated[str, Field(min_length=1, max_length=128, description="Layer material name (created or reused).")]
+    thickness: BimLength
+
+
+@mcp.tool()
+def bim_set_material(
+        doc_name: DrawingName, obj_name: DrawingName,
+        name: Annotated[str | None, Field(min_length=1, max_length=128, description="Single material name; created or reused by label.")] = None,
+        layers: Annotated[list[BimMaterialLayer] | None, Field(min_length=2, max_length=16, description="Wall layers, outside to inside; thicknesses must sum to the wall width.")] = None,
+        color: Annotated[list[Annotated[float, Field(strict=True, ge=0, le=1)]] | None, Field(min_length=3, max_length=3, description="RGB 0..1 for a single material.")] = None,
+        density: Annotated[str | None, Field(pattern=r"^\d+(\.\d+)? kg/m\^3$", description="Single-material density, e.g. '2400 kg/m^3'.")] = None,
+) -> ContractResponse:
+    """Assign a material (name), a layered wall material (layers) or release the material when both are omitted (B21).
+
+    Layer sums that differ from the wall width fail with invalid_arguments (Arch would otherwise silently resize the
+    wall). Reports the material, volume before/after and the solid count (one solid per layer).
+    """
+    fields = None if layers is None else [item.model_dump() for item in layers]
+    return _bim_call("set_material", doc_name=doc_name, obj_name=obj_name, name=name, layers=fields, color=color, density=density)
+
+
+@mcp.tool()
+def bim_quantities(
+        doc_name: DrawingName,
+        obj_name: Annotated[DrawingName | None, Field(description="Element or container (project/site/building/level); omit for the whole document.")] = None,
+        limit: Annotated[int, Field(strict=True, ge=1, le=256, description="Maximum element rows returned.")] = 64,
+) -> ContractResponse:
+    """Read quantities (B30): per element volume (net of openings), wall length and side area, and totals by kind.
+
+    Read-only; the totals always cover all elements even when the rows are truncated by limit.
+    """
+    return _bim_call("quantities", doc_name=doc_name, obj_name=obj_name, limit=limit)
 
 
 MeshCoordinate = Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-1e6, le=1e6)]
