@@ -931,9 +931,10 @@ class FreeCADIntegrationTests(unittest.TestCase):
         raised = call("edit_element", obj_name=level["name"], changes={"elevation": 3000, "height": 3200})
         self.assertEqual((raised["elevation_mm"], raised["height_mm"]), (3000, 3200))
         self.assertEqual(raised["changed"], ["elevation", "height"])
-        self.assertAlmostEqual(call("inspect", obj_name=wall["name"])["quantities"]["bbox_mm"]["min"][2], 0, delta=1e-6)  # members stay
+        self.assertAlmostEqual(call("inspect", obj_name=wall["name"])["quantities"]["bbox_mm"]["min"][2], 3000, delta=1e-6)  # members move with the level (measured)
         self.assertEqual(call("undo", module="view_ops")["status"], "ok")
         self.assertEqual(call("inspect", obj_name=level["name"])["elevation_mm"], 0)
+        self.assertAlmostEqual(call("inspect", obj_name=wall["name"])["quantities"]["bbox_mm"]["min"][2], 0, delta=1e-6)
         self.assertEqual(call("redo", module="view_ops")["status"], "ok")
         self.assertEqual(call("inspect", obj_name=level["name"])["elevation_mm"], 3000)
         call("edit_element", obj_name=level["name"], changes={"elevation": 0, "height": 3000})
@@ -1159,12 +1160,14 @@ class FreeCADIntegrationTests(unittest.TestCase):
         failure("invalid_arguments", "create_space")
         failure("invalid_arguments", "create_space", walls=names[:3] + [level["name"]])
         failure("invalid_arguments", "create_space", base=level["name"])
-        # non-convex room: L-shaped ring, interior = 18e6 - 20000*100 + (5-1)*100^2 = 16.04e6 mm^2
+        # non-convex room: L-shaped ring; centre-line area 18e6 - perimeter 20000*100 + 5 convex corners*100^2 (the reflex corner
+        # square lies inside the room because walls end at the centre line) = 16.05e6 mm^2
         shape = [[10000, 0, 0], [16000, 0, 0], [16000, 2000, 0], [13000, 2000, 0], [13000, 4000, 0], [10000, 4000, 0]]
         l_walls = [call("create_wall", spec={"base": {"kind": "points", "points": [shape[i], shape[(i + 1) % 6]]},
                                              "width": 200, "height": 2800, "level": level["name"]}, name=f"LW{i}")["name"] for i in range(6)]
         l_room = call("create_space", walls=l_walls, name="LRoom")
-        self.assertAlmostEqual(l_room["area_mm2"], 16.04e6, delta=1)
+        self.assertAlmostEqual(l_room["area_mm2"], 16.05e6, delta=1)
+        self.assertTrue(any("snapshot" in text for text in l_room["warnings"]))
         failure("invalid_geometry", "create_space", walls=l_walls[:5])
         # B31 schedule vs quantities
         report = call("quantities", obj_name=level["name"])
@@ -1174,9 +1177,9 @@ class FreeCADIntegrationTests(unittest.TestCase):
             {"label": "Length", "quantity": "length", "objects": [level["name"]], "kind": "wall"},
             {"label": "Area", "quantity": "area", "objects": names}])
         values = {row["label"]: row["value"] for row in schedule["rows"]}
-        self.assertEqual(values["Walls"], 4)
+        self.assertEqual(values["Walls"], 10)  # 4 ring walls + 6 L-room walls in the level
         self.assertAlmostEqual(values["Volume"], report["totals"]["wall"]["volume_mm3"] / 1e9, delta=0.005)
-        self.assertAlmostEqual(values["Length"], 20.0, delta=0.005)
+        self.assertAlmostEqual(values["Length"], report["totals"]["wall"]["length_mm"] / 1e3, delta=0.005)
         self.assertAlmostEqual(values["Area"], 56.0, delta=0.005)
         sheet = self.doc.getObject(schedule["sheet"]["object"])
         self.assertEqual(sheet.TypeId, "Spreadsheet::Sheet")

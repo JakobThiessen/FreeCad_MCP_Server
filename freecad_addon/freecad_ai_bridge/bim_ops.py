@@ -766,7 +766,7 @@ def _require_ready(obj):
 
 def edit_element(doc_name: str, obj_name: str, changes: dict) -> dict:
     """Change native parameters of a wall (width, height, align, points of a generated base), a structure element
-    (length, width, height) or a level (elevation, height; members are not moved); validated before any change,
+    (length, width, height) or a level (elevation, height; existing members move with it); validated before any change,
     recomputed, volume before/after reported (none for levels)."""
     document = _document(doc_name)
     obj = _object(doc_name, obj_name)
@@ -812,9 +812,13 @@ def edit_element(doc_name: str, obj_name: str, changes: dict) -> dict:
         obj.Align = values["align"]
     if "points" in values:
         obj.Base.Points = values["points"]
-    for key in ("length", "width", "height", "elevation"):
+    for key in ("length", "width", "height"):
         if key in values:
             setattr(obj, key.capitalize(), values[key])
+    if "elevation" in values:  # a level's Elevation follows its Placement z
+        placement = obj.Placement
+        obj.Placement = FreeCAD.Placement(FreeCAD.Vector(placement.Base.x, placement.Base.y, values["elevation"]),
+                                          placement.Rotation)
     document.recompute()
     if "Invalid" in obj.State:
         raise BridgeError("invalid_geometry", "The edit produced an invalid object", [_reference(obj)])
@@ -1110,7 +1114,14 @@ def _wall_inner_faces(walls):
         if not found:
             raise BridgeError("invalid_geometry", "A wall has no face towards the room", [_reference(wall)])
         boundaries.append((wall, found))
-    return boundaries
+    points = [vertex.Point for vertex in wire.OrderedVertexes]
+    signs = set()
+    for index in range(len(points)):
+        a, b, c = points[index - 1], points[index], points[(index + 1) % len(points)]
+        cross = (b - a).cross(c - b).z
+        if abs(cross) > 1e-6:
+            signs.add(cross > 0)
+    return boundaries, outline, len(signs) <= 1
 
 
 def create_space(doc_name: str, name: str = "Space", walls: list = None, base: str = None, level: str = None) -> dict:
@@ -1121,7 +1132,7 @@ def create_space(doc_name: str, name: str = "Space", walls: list = None, base: s
     if (walls is None) == (base is None):
         raise BridgeError("invalid_arguments", "Give either walls or base")
     container = _optional_level(doc_name, level)
-    boundaries, outer = None, None
+    boundaries, outer, mode_note = None, None, None
     if walls is not None:
         if not isinstance(walls, list) or not 3 <= len(walls) <= 64 or len(set(walls)) != len(walls):
             raise BridgeError("invalid_arguments", "walls requires 3..64 distinct wall names")
@@ -1133,7 +1144,29 @@ def create_space(doc_name: str, name: str = "Space", walls: list = None, base: s
         outer = FreeCAD.BoundBox()
         for item in objects:
             outer.add(item.Shape.BoundBox)
-        boundaries = _wall_inner_faces(objects)
+        boundaries, outline, convex = _wall_inner_faces(objects)
+        if not convex:
+            # Arch cuts a room with the infinite planes of its boundary faces, which is only right for convex rooms:
+            # a non-convex ring becomes a room solid (outline minus the walls), a snapshot that is not parametric.
+            import Part
+            floor = min(item.Shape.BoundBox.ZMin for item in objects)
+            top = min(item.Shape.BoundBox.ZMax for item in objects)
+            if top - floor <= MIN_LENGTH:
+                raise BridgeError("invalid_geometry", "The walls have no common height range")
+            prism = outline.copy()
+            prism.translate(FreeCAD.Vector(0, 0, floor - prism.BoundBox.ZMin))
+            prism = prism.extrude(FreeCAD.Vector(0, 0, top - floor))
+            cutter = objects[0].Shape.copy()
+            for item in objects[1:]:
+                cutter = cutter.fuse(item.Shape)
+            rooms = [solid for solid in prism.cut(cutter).Solids if solid.Volume > 1.0]
+            if len(rooms) != 1:
+                raise BridgeError("invalid_geometry", f"The walls enclose {len(rooms)} separate rooms; expected exactly one",
+                                  [_reference(item) for item in objects])
+            solid = document.addObject("Part::Feature", f"{name}Base")
+            solid.Shape = rooms[0]
+            _mark(solid, "space_base")
+            boundaries, mode_note = None, "non-convex ring: room is a solid snapshot, not parametric to the walls"
     else:
         solid = _object(doc_name, _name(base, "base"))
         if getattr(solid, "Shape", None) is None or solid.Shape.isNull() or not solid.Shape.Solids \
@@ -1158,8 +1191,10 @@ def create_space(doc_name: str, name: str = "Space", walls: list = None, base: s
     result = inspect(doc_name, obj.Name)
     result["area_mm2"] = _mm(obj.Area)
     result["area_m2"] = _mm(obj.Area) / 1e6
-    result["mode"] = "walls" if boundaries else "base"
+    result["mode"] = "walls" if walls is not None else "base"
     result["boundary_count"] = len(boundaries) if boundaries else 0
+    if mode_note:
+        result["warnings"].append(mode_note)
     return result
 
 

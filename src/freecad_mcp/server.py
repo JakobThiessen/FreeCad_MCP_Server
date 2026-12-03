@@ -2327,7 +2327,7 @@ class BimEditChanges(BaseModel):
     height: BimLength | None = Field(default=None, description="Wall or structure height in mm.")
     length: BimLength | None = Field(default=None, description="Structure length in mm (not for walls: a wall's length follows its base).")
     align: BimAlign | None = Field(default=None, description="Wall side of the base path.")
-    elevation: Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-1e9, le=1e9)] | None = Field(default=None, description="Level elevation in mm (levels only; members keep their coordinates).")
+    elevation: Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-1e9, le=1e9)] | None = Field(default=None, description="Level elevation in mm (levels only; existing members move with the level).")
     points: Annotated[list[BimPoint], Field(min_length=2, max_length=64)] | None = Field(
         default=None, description="New document-global base polyline of a wall created by bim_create_wall from points.")
 
@@ -2335,7 +2335,7 @@ class BimEditChanges(BaseModel):
 @mcp.tool()
 def bim_edit_element(
         doc_name: DrawingName, obj_name: DrawingName,
-        changes: Annotated[BimEditChanges, Field(description="Fields to change; walls: width, height, align, points; structure elements: length, width, height; levels: elevation, height.")],
+        changes: Annotated[BimEditChanges, Field(description="Fields to change; walls: width, height, align, points; structure elements: length, width, height; levels: elevation, height (existing members move with the level in global coordinates).")],
 ) -> ContractResponse:
     """Edit native parameters of a BIM wall or structure element with validation, recompute and rollback (B11).
 

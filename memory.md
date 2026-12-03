@@ -5,9 +5,10 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 
 ## Aktuelle Uebergabe
 
-### WIP nach 14c-2 (2026-12-03, UNGETESTET, committet auf Benutzerwunsch)
-- Codiert, aber noch nicht gelaufen: `bim_edit_element` fuer Level (elevation/height; Test in `test_stage14c1...` und Gate ergaenzt), nicht-konvexe Raeume aus Wandring (Umriss aus Wand-Basislinien statt Schwerpunkt; L-Form-Test in `test_stage14c2...`, Soll 16.04e6 mm^2). Naechster Schritt: `NATIVE_PATTERN="test_stage14*"`, Host-Tests, MCP-Gate `tests/stage14a_bim.py`; erst danach CHANGELOG-Eintrag.
-- Stage-12-Einzelgates auf dem schnellen System: mesh, core, legacy Exit 0; techdraw lief beim Commit noch; voller `--stage12-only` (50 Gates) nicht wiederholt.
+### Stufe 14c-3 (Level-Edit, nicht-konvexe Raeume): umgesetzt und geprueft 2026-12-03 (nicht gepusht)
+- `edit_element` fuer Level (elevation via Placement z, height); `create_space` nicht-konvex (Solid-Snapshot mit Warnung). Verifiziert: Host 83/83, nativ `test_stage14*` 7/7, MCP-Gate Exit 0.
+- Stage-12-Einzelgates (schnelles System): mesh, core, legacy Exit 0; techdraw: Hilfsskript-Limit 40 min (Exit 143) erreicht, ohne gesehenen Fehler; voller `--stage12-only` (50 Gates) nicht wiederholt.
+- Offen: Schedule-Filter/IFC-Spalten, TechDraw-Ansicht aus Schnittebene, Raster-Unterteilungen, Eck-/Wendeltreppen (Arch kann nur gerade/U), CONTRACTS-Zeilen. 14d (IFC) nur auf Auftrag.
 
 ### Stufe 14c-2 (B20 Raum, B31 Schedule, B32 Schnittebene, B24 Loeschvorschau): umgesetzt und geprueft 2026-12-03 (nicht gepusht)
 - Neu in `bim_ops.py`: `create_space`, `create_schedule`, `create_section_plane`; Tools `bim_create_space/_schedule/_section_plane` (213 mit `all,bim`), Batch; `document_ops._deletion_set`: BIM-Container sind keine Abhaengigkeit, generierte Wandbasis geht mit der Wand.

@@ -9,6 +9,13 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-03 - Stufe 14c-3: Level-Edit und nicht-konvexe Raeume (opt-in Toolset `bim`)
+
+- **Neu:** `bim_edit_element` bearbeitet jetzt auch Level (`elevation`, `height`). Gemessen: Die Elevation folgt der Level-Placement (z); bereits enthaltene Mitglieder wandern in globalen Koordinaten mit; Undo/Redo stellen beides wieder her. `bim_create_space` akzeptiert nicht-konvexe Wandringe (z. B. L-Form): der Umriss entsteht aus den Wand-Basislinien; Arch schneidet Raeume mit den unendlichen Ebenen der Begrenzungsflaechen, das stimmt nur konvex, deshalb wird ein nicht-konvexer Raum als Volumenkoerper (Umriss minus Waende) angelegt und mit Warnung "snapshot, nicht parametrisch" gemeldet; konvexe Raeume bleiben parametrisch.
+- **Geaendert:** Die Ringpruefung erkennt offene Wandringe jetzt schon an nicht geschlossenen Basislinien (`invalid_geometry`).
+- **Befund (gemessen):** L-Ring (Mittellinie 18e6 mm^2, Wandstaerke 200) -> Raum 16.05e6 mm^2: Wandenden liegen auf der Mittellinie, das Quadrat am einspringenden Eck gehoert zum Raum (formel 18e6 - 20000*100 + 5*100^2).
+- **Tests:** Host 83/83; nativ `test_stage14*` (7 Tests: 14a/14b/14c); MCP-Gate `tests/stage14a_bim.py` Exit 0 (213 Tools); Stage-12-Einzelgates mesh, core, legacy Exit 0 (techdraw brauchte mehr als das 40-min-Limit des Hilfsskripts, kein Fehler gesehen; Wiederholung mit grossem Limit siehe memory.md).
+
 ## 2026-12-03 - Stufe 14c-2: Raeume, Schedule, Schnittebene, Loeschvorschau (opt-in Toolset `bim`)
 
 - **Neu** (nur mit `FREECAD_MCP_TOOLSETS=all,bim`; 213 Tools, Default 194): `bim_create_space` (B20: aus geschlossenem Wandring (Innenflaechen) oder geschlossenem Solid; Flaeche gemeldet; offene Raeume -> `invalid_geometry`, zurueckgerollt), `bim_create_schedule` (B31: natives Arch-Schedule als Spreadsheet, Zeilen count/volume/length/area, gegen B30-Mengen geprueft), `bim_create_section_plane` (B32: Schnittebene xy/xz/yz mit Schnittregionen je Element); alle auch als Batchschritte. `options.bim.stage` = "14c-2".
