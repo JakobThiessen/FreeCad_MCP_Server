@@ -41,7 +41,7 @@ An MCP server that connects Claude (and other AI assistants) directly to a runni
 - Collision and contact checks are static; there is no continuous collision or safety guarantee. Valid CAD geometry is no statement about strength or manufacturability.
 - Free Python execution is disabled in normal mode.
 
-**Status:** Version 1.1.2 (Bridge API 0.11.0), reference runtime FreeCAD 1.1.4. FEM is excluded; CAM and BIM are not activated. Update the addon and the MCP package together and restart MCP; the user installation is not changed automatically.
+**Status:** Version 1.1.2 (Bridge API 0.11.0), reference runtime FreeCAD 1.1.4. FEM is excluded; CAM is not activated; BIM/Arch (core 14a-14e) is available as an opt-in toolset. Update the addon and the MCP package together and restart MCP; the user installation is not changed automatically.
 Details: [CHANGELOG.md](CHANGELOG.md), [docs/CONTRACTS.md](docs/CONTRACTS.md), [docs/COVERAGE.md](docs/COVERAGE.md), [memory.md](memory.md); remaining limits: [Open items](#open-items-and-roadmap).
 
 ## FreeCAD versions
@@ -120,8 +120,9 @@ own GUI processes). No automatic installation. Update: close FreeCAD, replace th
 (toolsets: `core` always, `sketch`, `part`, `partdesign`, `assembly`, `techdraw`, `draft`, `mesh`; unknown name -> startup error; default
 empty/`all` = all 194 tools). The full tool list is about 0.5 MB of schema; `core` alone is 69 tools.
 Opt-in toolsets are never part of the default or of `all`; name them explicitly: `FREECAD_MCP_TOOLSETS=all,bim` adds the
-19 BIM/Arch tools on top of the 194 (213 in total; `bim_` prefix: structure, walls, openings, roof, stairs, axes, spaces,
-quantities, schedule, section plane, IFC type/properties, materials; also available as `execute_batch` steps). The same
+23 BIM/Arch tools on top of the 194 (217 in total; `bim` alone = 92 tools; `bim_` prefix: structure, walls, openings, roof, stairs, axes/grid, spaces,
+quantities, schedule, section plane/view, IFC type/properties, materials, IFC4 export/inspect/import; most creators also available as `execute_batch` steps;
+IFC import is geometry only, B16-B19 railings/curtain walls/equipment/specialist parts are not implemented). The same
 mechanism will carry further optional domains (e.g. FEM) as separate sets. Details and acceptance: [docs/BIM.md](docs/BIM.md).
 `FREECAD_MCP_TIMEOUT_SECONDS` (0.1..3600, default 30) sets the transport timeout of the MCP process; after a timeout the
 outcome is unknown (no automatic retry); after GUI loss old job IDs are `unknown`.
@@ -297,6 +298,14 @@ Claude calls:
 - Mesh (5): `mesh_create`, `mesh_inspect`, `mesh_repair`, `mesh_from_shape`, `mesh_to_shape`
 - Exchange (2): `exchange_export`, `exchange_import` (STEP AP214/AP242, STL ASCII/binary,
   OBJ, planar DXF/SVG; information losses are reported)
+
+### BIM/Arch (23, opt-in toolset `bim`, not part of the 194)
+
+- Structure and elements: `bim_create_structure`, `bim_create_wall`, `bim_create_structure_element`, `bim_create_opening`,
+  `bim_create_roof`, `bim_create_stairs`, `bim_create_axes`, `bim_create_axis_system`, `bim_create_grid`, `bim_create_space`,
+  `bim_edit_element`, `bim_set_containment`, `bim_set_hosting`, `bim_set_material`, `bim_set_ifc`
+- Evaluation: `bim_inspect`, `bim_quantities`, `bim_create_schedule`, `bim_create_section_plane`, `bim_create_section_view`
+- IFC4: `bim_export_ifc`, `bim_inspect_ifc`, `bim_import_ifc` (import geometry only)
 
 ### Jobs and document overview
 
@@ -567,5 +576,5 @@ Changes per step: [CHANGELOG.md](CHANGELOG.md).
 ### Optional later stages (only on explicit request)
 
 - [ ] Stage 13: CAM (fixtures, tools, operations, toolpaths, postprocessors)
-- [ ] Stage 14: BIM/Arch (building elements, building structure, IFC)
+- [x] Stage 14: BIM/Arch core 14a-14e (2026-12-03: opt-in toolset `bim`, IFC4 export/inspect/import; railings, curtain walls, equipment and specialist parts remain open as 14x)
 - FEM remains excluded.
