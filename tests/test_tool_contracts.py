@@ -726,8 +726,8 @@ class ToolsetTests(unittest.TestCase):
         code = ("import asyncio; from freecad_mcp import server; "
                 "print(sorted(t.name for t in asyncio.run(server.mcp.list_tools()) if t.name.startswith('bim_')), "
                 "len(asyncio.run(server.mcp.list_tools())))")
-        for toolsets, expected in (("all,bim", "['bim_create_axes', 'bim_create_axis_system', 'bim_create_grid', 'bim_create_opening', 'bim_create_roof', 'bim_create_schedule', 'bim_create_section_plane', 'bim_create_section_view', 'bim_create_space', 'bim_create_stairs', 'bim_create_structure', 'bim_create_structure_element', 'bim_create_wall', 'bim_edit_element', 'bim_inspect', 'bim_quantities', 'bim_set_containment', 'bim_set_hosting', 'bim_set_ifc', 'bim_set_material'] 214"),
-                                   ("bim", "'bim_set_material'] 89"),
+        for toolsets, expected in (("all,bim", "['bim_create_axes', 'bim_create_axis_system', 'bim_create_grid', 'bim_create_opening', 'bim_create_roof', 'bim_create_schedule', 'bim_create_section_plane', 'bim_create_section_view', 'bim_create_space', 'bim_create_stairs', 'bim_create_structure', 'bim_create_structure_element', 'bim_create_wall', 'bim_edit_element', 'bim_export_ifc', 'bim_import_ifc', 'bim_inspect', 'bim_inspect_ifc', 'bim_quantities', 'bim_set_containment', 'bim_set_hosting', 'bim_set_ifc', 'bim_set_material'] 217"),
+                                   ("bim", "'bim_set_material'] 92"),
                                    ("all", "[] 194")):
             with self.subTest(toolsets=toolsets):
                 done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
@@ -744,6 +744,15 @@ class ToolsetTests(unittest.TestCase):
                                       env={**os.environ, "FREECAD_MCP_TOOLSETS": toolsets, "PYTHONPATH": str(ROOT / "src")})
                 self.assertEqual(done.returncode, 0, done.stderr)
                 self.assertIn(expected, done.stdout)
+
+    def test_bim_ifc_tools_forwarded(self):
+        with patch.object(server._conn, "call_function", return_value={"schema": "IFC4"}) as call:
+            server.bim_export_ifc("D", ["B"], "C:/x/a.ifc", overwrite=True)
+            call.assert_called_with("freecad_ai_bridge.bim_ops", "export_ifc", doc_name="D", objects=["B"], path="C:/x/a.ifc", overwrite=True)
+            server.bim_inspect_ifc("C:/x/a.ifc")
+            call.assert_called_with("freecad_ai_bridge.bim_ops", "inspect_ifc", path="C:/x/a.ifc")
+            server.bim_import_ifc("D", "C:/x/a.ifc")
+            call.assert_called_with("freecad_ai_bridge.bim_ops", "import_ifc", doc_name="D", path="C:/x/a.ifc")
 
     def test_bim_set_containment_forwarded(self):
         with patch.object(server._conn, "call_function", return_value={"reference": {"document": "D", "object": "W"}}) as call:

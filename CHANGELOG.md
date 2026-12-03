@@ -9,6 +9,13 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-03 - Stufe 14d: IFC4-Export, Inspektion und NativeIFC-Import (opt-in Toolset `bim`)
+
+- **Neu** (217 Tools mit `all,bim`, nur `bim`: 92, Default 194): `bim_export_ifc` (B40: nativer Exporter, IFC4 erzwungen und geprueft, staged + atomar, no-clobber ausser `overwrite=true`; liest die Datei per IfcOpenShell zurueck: Entitaeten je Typ, Struktur Project/Building/Storey, Volumen je Element gegen Modell, `verified`); `bim_inspect_ifc` (B41: nur IfcOpenShell, kein Dokument noetig; defekte Datei -> `invalid_ifc`); `bim_import_ifc` (B42: NativeIFC, E3-Spike bestanden; ein geometrisches IFC-Projektobjekt, Volumen gegen IFC verglichen, Verlustliste im Ergebnis). B43-Roundtrip: Export -> Inspect -> Import, Volumen innerhalb 0.5 %.
+- **Befund (gemessen):** `nativeifc.ifc_import.insert` oeffnet in der GUI einen modalen Optionsdialog und blockiert die Sitzung; die Bridge ruft ihn mit `silent=True`, expliziten Optionen und `singledoc=False` auf (kein Dokument-Lock). Der Legacy-Importer bleibt auf 1.1.4 defekt und wird nicht genutzt. IFC-Einheit der Exportdatei ist METRE, Geometrie wird in mm^3 ausgewertet.
+- **Geaendert:** GuiExecutor behandelt `bim_ops.inspect_ifc` ohne Dokumentpflicht und `export_ifc` wie einen lesenden Aufruf (Transaktionskonflikt-Pruefung); Capabilities Stage `14d`, Block `ifc`.
+- **Tests:** Host 84/84; nativ `test_stage14d` (Export/Inspect/Import/Fehlerfaelle/No-Clobber/keine Staging-Reste); MCP-Gate `tests/stage14a_bim.py` Exit 0 (217 Tools, BA3 gegen BA1-Gebaeude, 13 IFC-Elemente). Volle native Suite 92/92 OK (1044 s). Voller Stage-12-Lauf auf diesem Stand: offen.
+
 ## 2026-12-03 - Stufe 14c-4: Schnittansicht, Raster-Zellgroessen, Schedule-Filter (opt-in Toolset `bim`)
 
 - **Neu** (214 Tools mit `all,bim`, nur `bim`: 89, Default 194): `bim_create_section_view` (B32: native `TechDraw::DrawViewArch` einer Schnittebene auf einer TechDraw-Seite; liefert `path_count`/`extent_mm`, leere Ansicht -> `invalid_geometry`; nur in der GUI-Sitzung gerendert); `bim_create_grid` mit `row_sizes`/`column_sizes` (Summe muss Hoehe/Breite entsprechen; Linienpositionen `x_lines_mm`/`y_lines_mm` gemeldet, Zeilen laufen von oben nach -Y); Schedule-Zeilenfilter `ifc_type` und `material`.

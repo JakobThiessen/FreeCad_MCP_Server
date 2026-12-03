@@ -110,10 +110,10 @@ Werkzeugnamen sind Vorschlaege; Gruppierung folgt `draft_create_element` (eine F
 
 | ID | Funktion | Quelle | Tool | Art | Status | Stufe | Pruefkriterium |
 |---|---|---|---|---|---|---|---|
-| B40 | IFC-Export (IFC4) | `importers.exportIFC` | `bim_export_ifc` | F | fehlt | 14d | im Ist-Nachweis 2520 Byte/IFC4; Zielstufe: Entitaetenzahl je Typ gegen Modell, Hierarchie, Mengen; No-Clobber/Overwrite wie X |
-| B41 | IFC-Datei inspizieren (ohne FreeCAD-Import): Schema, Entitaeten je Typ, Hierarchie, Mengen | IfcOpenShell (lesend) | `bim_inspect_ifc` | R/F | fehlt | 14d | Export aus B40 wird gelesen; defekte/fremde Datei -> strukturierter Fehler |
-| B42 | IFC-Import in ein Dokument | Legacy-Importer defekt, NativeIFC ungeprueft | offen (E3) | F | fehlt | 14d | siehe E3; unzulaessige Konvertierung/Informationsverlust explizit melden (X) |
-| B43 | IFC-Roundtrip (Export -> Inspect/Import -> Vergleich) | B40+B41(+B42) | -- | F | fehlt | 14d/14e | Entitaeten- und Mengenvergleich, Einheiten mm, Verlustliste |
+| B40 | IFC-Export (IFC4) | `importers.exportIFC` | `bim_export_ifc` | F | getestet (14d: IFC4, Hierarchie, Typen, Volumen gegen Modell, No-Clobber/Overwrite, Fehlerfaelle) | 14d | im Ist-Nachweis 2520 Byte/IFC4; Zielstufe: Entitaetenzahl je Typ gegen Modell, Hierarchie, Mengen; No-Clobber/Overwrite wie X |
+| B41 | IFC-Datei inspizieren (ohne FreeCAD-Import): Schema, Entitaeten je Typ, Hierarchie, Mengen | IfcOpenShell (lesend) | `bim_inspect_ifc` | R/F | getestet (14d: Schema, Entitaeten je Typ, Struktur, Volumen; defekte Datei -> `invalid_ifc`) | 14d | Export aus B40 wird gelesen; defekte/fremde Datei -> strukturierter Fehler |
+| B42 | IFC-Import in ein Dokument | Legacy-Importer defekt, NativeIFC ungeprueft | `bim_import_ifc` (NativeIFC, E3-Spike bestanden) | F | getestet (14d: geometry-only Projektobjekt, Volumen gegen IFC; Verlustliste im Ergebnis) | 14d | siehe E3; unzulaessige Konvertierung/Informationsverlust explizit melden (X) |
+| B43 | IFC-Roundtrip (Export -> Inspect/Import -> Vergleich) | B40+B41(+B42) | `bim_export_ifc` + `bim_inspect_ifc` + `bim_import_ifc` | F | getestet (14d: Export -> Inspect -> Import, Volumen auf 0.5 % gleich; Import nur geometrisch) | 14d/14e | Entitaeten- und Mengenvergleich, Einheiten mm, Verlustliste |
 
 ## Referenzaufgaben
 

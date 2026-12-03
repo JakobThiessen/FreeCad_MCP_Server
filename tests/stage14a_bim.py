@@ -27,7 +27,8 @@ BIM_TOOLS = {"bim_create_structure", "bim_create_wall", "bim_inspect", "bim_set_
              "bim_create_opening", "bim_set_hosting", "bim_create_roof", "bim_create_stairs", "bim_create_axes",
              "bim_edit_element", "bim_set_ifc", "bim_set_material", "bim_quantities",
              "bim_create_axis_system", "bim_create_grid",
-             "bim_create_space", "bim_create_schedule", "bim_create_section_plane", "bim_create_section_view"}
+             "bim_create_space", "bim_create_schedule", "bim_create_section_plane", "bim_create_section_view",
+             "bim_export_ifc", "bim_inspect_ifc", "bim_import_ifc"}
 TOL = 1.0  # mm^3
 
 
@@ -55,12 +56,12 @@ async def gate(base):
             assert not BIM_TOOLS & set(await tool_names(host))
         async with ops.mcp_session(ROOT / "src", FREECAD_MCP_TOOLSETS="all,bim") as mcp:
             names = await tool_names(mcp)
-            assert len(names) == 214 and BIM_TOOLS <= set(names), len(names)
+            assert len(names) == 217 and BIM_TOOLS <= set(names), len(names)
             results["bim_tools"] = len(names)
             await mcp.ok("connect", port=PORT)
             capabilities, _ = await mcp.data("get_capabilities")
             bim = capabilities["options"]["bim"]
-            assert bim["arch_available"] is True and bim["stage"] == "14c-4", bim
+            assert bim["arch_available"] is True and bim["stage"] == "14d", bim
             assert capabilities["host_toolsets"]["enabled"].count("bim") == 1
             assert capabilities["features"]["raw_python_enabled"] is False
             results["arch"] = {key: bim[key] for key in ("arch_available", "ifcopenshell_version", "make_functions")}
@@ -318,6 +319,26 @@ async def check_ba1(mcp, results, base):
         preview, _ = await mcp.data("preview_delete", doc_name=doc, obj_names=[ring[0]])
         previewed = {item["object"] for item in preview["references"]}
         assert ring[0] in previewed and level0["name"] not in previewed and ring[1] not in previewed, previewed
+        # 14d: IFC4 export (B40), inspection (B41), NativeIFC import (B42), roundtrip (B43) of the BA1 building
+        ifc_path = str(base / "ba1.ifc")
+        exported, _ = await mcp.data("bim_export_ifc", doc_name=doc, objects=[building["name"]], path=ifc_path)
+        assert exported["schema"] == "IFC4" and exported["verified"] is True, exported
+        assert exported["element_types"].get("IfcWall", 0) >= 4 and exported["spatial_structure"][0]["type"] == "IfcProject", exported
+        assert abs(exported["total_volume_mm3"] - exported["model_volume_mm3"]) <= 0.005 * exported["model_volume_mm3"], exported
+        assert (await mcp.failure("bim_export_ifc", doc_name=doc, objects=[building["name"]], path=ifc_path))["code"] == "file_exists"
+        assert (await mcp.failure("bim_export_ifc", doc_name=doc, objects=[building["name"]], path="relative.ifc"))["code"] == "invalid_arguments"
+        inspected, _ = await mcp.data("bim_inspect_ifc", path=ifc_path)
+        assert inspected["schema"] == "IFC4" and inspected["element_types"] == exported["element_types"], inspected
+        close(inspected["total_volume_mm3"], exported["total_volume_mm3"], 1.0)
+        bad_file = base / "bad.ifc"
+        bad_file.write_text("not an ifc file")
+        assert (await mcp.failure("bim_inspect_ifc", path=str(bad_file)))["code"] == "invalid_ifc"
+        json.loads(await mcp.text("create_document", name="IfcRoundtrip"))
+        imported, _ = await mcp.data("bim_import_ifc", doc_name="IfcRoundtrip", path=ifc_path)
+        assert imported["verified"] is True and imported["losses"], imported
+        close(imported["volume_mm3"], inspected["total_volume_mm3"], 0.005 * inspected["total_volume_mm3"])
+        assert (await mcp.failure("bim_import_ifc", doc_name="IfcRoundtrip", path=str(bad_file)))["code"] == "invalid_ifc"
+        results["ifc"] = {"elements": exported["element_count"], "volume_mm3": exported["total_volume_mm3"]}
         # B02: move to another level (generated base travels along), undo/redo, release, errors
         moved, _ = await mcp.data("bim_set_containment", doc_name=doc, obj_name=walls[1]["name"], container=level1["name"])
         assert moved["level"]["object"] == level1["name"] and moved["warnings"] == []

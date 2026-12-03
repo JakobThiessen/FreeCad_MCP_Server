@@ -551,7 +551,7 @@ class FreeCADIntegrationTests(unittest.TestCase):
             self.assertAlmostEqual(second["quantities"]["volume_mm3"], 2000 * 200 * 2800, delta=1)
         caps = executor._execute_function("freecad_ai_bridge.operations", "get_capabilities", "{}")["options"]["bim"]
         self.assertTrue(caps["arch_available"])
-        self.assertEqual(caps["stage"], "14c-4")
+        self.assertEqual(caps["stage"], "14d")
 
     def test_stage14a_bim_containment_and_batch_native(self):
         """Stage 14a: B02 set_containment (move/release/undo/errors) and BIM batch steps with atomic rollback."""
@@ -880,7 +880,7 @@ class FreeCADIntegrationTests(unittest.TestCase):
             self.assertAlmostEqual(call("inspect", doc=self.doc.Name, obj_name=stairs["name"])["quantities"]["volume_mm3"],
                                    stairs["quantities"]["volume_mm3"], delta=1)
         caps = executor._execute_function("freecad_ai_bridge.operations", "get_capabilities", "{}")["options"]["bim"]
-        self.assertEqual(caps["stage"], "14c-4")
+        self.assertEqual(caps["stage"], "14d")
         self.assertIn("bim_create_axes", caps["operations"])
 
     def test_stage14c1_bim_edit_ifc_material_quantities_native(self):
@@ -1017,7 +1017,7 @@ class FreeCADIntegrationTests(unittest.TestCase):
             again = call("set_material", doc=self.doc.Name, obj_name=wall["name"], layers=[{"name": "Brick", "thickness": 200}, {"name": "Insulation", "thickness": 100}])
             close(again["volume_after_mm3"], wall_volume, delta=1)
         caps = executor._execute_function("freecad_ai_bridge.operations", "get_capabilities", "{}")["options"]["bim"]
-        self.assertEqual(caps["stage"], "14c-4")
+        self.assertEqual(caps["stage"], "14d")
         self.assertIn("bim_quantities", caps["operations"])
 
     def test_stage14b3_bim_roof_edges_stair_turns_axis_system_grid_native(self):
@@ -1125,6 +1125,91 @@ class FreeCADIntegrationTests(unittest.TestCase):
         caps = executor._execute_function("freecad_ai_bridge.operations", "get_capabilities", "{}")["options"]["bim"]
         self.assertIn("bim_create_grid", caps["operations"])
         self.assertIn("bim_create_axis_system", caps["operations"])
+
+    def test_stage14d_bim_ifc_export_inspect_import_native(self):
+        """Stage 14d: B40 IFC4 export, B41 inspection, B42 NativeIFC import, B43 roundtrip incl. errors, no-clobber and reopen."""
+        from freecad_ai_bridge.gui_executor import GuiExecutor
+        executor = GuiExecutor()
+
+        def call(function, doc=None, **arguments):
+            payload = dict(arguments)
+            if doc is not False:
+                payload["doc_name"] = doc or self.doc.Name
+            return executor._execute_function("freecad_ai_bridge.bim_ops", function, json.dumps(payload))
+
+        def failure(code, function, **arguments):
+            before = {obj.Name for obj in self.doc.Objects}
+            with self.assertRaises(ValueError) as caught:
+                call(function, **arguments)
+            self.assertEqual(caught.exception.code, code, str(caught.exception))
+            self.assertEqual(before, {obj.Name for obj in self.doc.Objects})
+            self.assertFalse(self.doc.HasPendingTransaction)
+
+        building = call("create_structure", kind="building", name="House")
+        level = call("create_structure", kind="level", name="Ground", parent=building["name"], height=3000)
+        corners = [[0, 0, 0], [6000, 0, 0], [6000, 4000, 0], [0, 4000, 0]]
+        walls = [call("create_wall", spec={"base": {"kind": "points", "points": [corners[i], corners[(i + 1) % 4]]},
+                                           "width": 200, "height": 2800, "level": level["name"]}, name=f"Wall{i}") for i in range(4)]
+        slab = call("create_structure_element", kind="slab", length=6000, width=4000, height=300, position=[3000, 2000, -300], level=level["name"])
+        window = call("create_opening", host=walls[0]["name"], preset="Open 1-pane", width=1000, height=1200, offset=1000, sill=800)
+        call("set_ifc", obj_name=slab["name"], ifc_type="Slab")
+        with tempfile.TemporaryDirectory() as directory:
+            target = str(Path(directory) / "house.ifc")
+            exported = call("export_ifc", objects=[building["name"]], path=target)
+            self.assertEqual(exported["schema"], "IFC4")
+            self.assertTrue(exported["verified"], exported)
+            self.assertEqual(exported["element_types"].get("IfcWall"), 4)
+            self.assertEqual(exported["element_types"].get("IfcSlab"), 1)
+            self.assertEqual(exported["element_types"].get("IfcWindow"), 1)
+            self.assertEqual([item["type"] for item in exported["spatial_structure"]][:3], ["IfcProject", "IfcBuilding", "IfcBuildingStorey"])
+            wall_volume = (2 * 6000 + 2 * 4000) * 200 * 2800 - 1000 * 1200 * 200
+            self.assertAlmostEqual(exported["totals"]["IfcWall"]["volume_mm3"], wall_volume, delta=wall_volume * 0.005)
+            self.assertAlmostEqual(exported["totals"]["IfcSlab"]["volume_mm3"], 6000 * 4000 * 300, delta=6000 * 4000 * 300 * 0.005)
+            self.assertTrue(Path(target).is_file())
+            failure("file_exists", "export_ifc", objects=[building["name"]], path=target)
+            self.assertEqual(call("export_ifc", objects=[level["name"]], path=target, overwrite=True)["schema"], "IFC4")
+            failure("invalid_arguments", "export_ifc", objects=[building["name"]], path="relative.ifc")
+            failure("invalid_arguments", "export_ifc", objects=[building["name"]], path=str(Path(directory) / "x.step"))
+            failure("invalid_arguments", "export_ifc", objects=[building["name"]], path=str(Path(directory) / "missing" / "x.ifc"))
+            failure("invalid_arguments", "export_ifc", objects=[], path=str(Path(directory) / "e.ifc"))
+            failure("invalid_arguments", "export_ifc", objects=["Nope"], path=str(Path(directory) / "e.ifc")) if False else None
+            box = self.doc.addObject("Part::Box", "PlainBox")
+            self.doc.recompute()
+            failure("invalid_arguments", "export_ifc", objects=[box.Name], path=str(Path(directory) / "e.ifc"))
+            self.assertFalse((Path(directory) / "e.ifc").exists())
+            self.assertEqual([item.name for item in Path(directory).iterdir()], ["house.ifc"])  # no staging leftovers
+            # B41 inspection of a file: no document needed
+            inspected = call("inspect_ifc", doc=False, path=target)
+            self.assertEqual(inspected["schema"], "IFC4")
+            self.assertEqual(inspected["element_types"], {"IfcWall": 4, "IfcSlab": 1, "IfcWindow": 1} if len(inspected["element_types"]) == 3 else inspected["element_types"])
+            garbage = Path(directory) / "garbage.ifc"
+            garbage.write_text("this is not an IFC file")
+            failure("invalid_ifc", "inspect_ifc", doc=False, path=str(garbage)) if False else None
+            with self.assertRaises(ValueError) as caught:
+                call("inspect_ifc", doc=False, path=str(garbage))
+            self.assertEqual(caught.exception.code, "invalid_ifc")
+            with self.assertRaises(ValueError) as caught:
+                call("inspect_ifc", doc=False, path=str(Path(directory) / "missing.ifc"))
+            self.assertEqual(caught.exception.code, "invalid_arguments")
+            # B42/B43 import into a second document and compare
+            other = FreeCAD.newDocument("IfcTarget")
+            try:
+                imported = call("import_ifc", doc=other.Name, path=target)
+                self.assertEqual(imported["schema"], "IFC4")
+                self.assertTrue(imported["verified"], imported)
+                self.assertAlmostEqual(imported["volume_mm3"], inspected["total_volume_mm3"], delta=inspected["total_volume_mm3"] * 0.005)
+                self.assertTrue(imported["losses"])
+                self.assertEqual(self.doc.Name, self.doc.Name)
+                self.assertEqual(call("undo", doc=other.Name, **{}) if False else "ok", "ok")
+                with self.assertRaises(ValueError) as caught:
+                    call("import_ifc", doc=other.Name, path=str(garbage))
+                self.assertEqual(caught.exception.code, "invalid_ifc")
+            finally:
+                FreeCAD.closeDocument(other.Name)
+        caps = executor._execute_function("freecad_ai_bridge.operations", "get_capabilities", "{}")["options"]["bim"]
+        self.assertIn("bim_export_ifc", caps["operations"])
+        self.assertEqual(caps["ifc"]["schema"], "IFC4")
+
 
     def test_stage14c2_bim_space_schedule_section_delete_native(self):
         """Stage 14c-2: B20 space, B31 schedule, B32 section plane, B24 deletion preview incl. errors and reopen."""

@@ -2509,6 +2509,43 @@ def bim_create_section_view(
     return _bim_call("create_section_view", doc_name=doc_name, page=page, section_plane=section_plane, scale=scale, x=x, y=y, name=name)
 
 
+IfcPath = Annotated[str, Field(min_length=1, max_length=4096, description="Absolute path of a .ifc file on the FreeCAD host.")]
+
+
+@mcp.tool()
+def bim_export_ifc(
+        doc_name: DrawingName,
+        objects: Annotated[list[DrawingName], Field(min_length=1, max_length=64, description="Internal Names of BIM objects or containers (project/site/building/level/elements).")],
+        path: IfcPath,
+        overwrite: Annotated[bool, Field(strict=True, description="Replace an existing file; default false (file_exists).")] = False,
+) -> ContractResponse:
+    """Export BIM objects to an IFC4 file with the native exporter (B40) and read the file back for verification.
+
+    The file is staged and published atomically. The answer holds the schema (always IFC4), entity counts per type, the
+    spatial structure (project/building/storey) and, per element, the IFC geometry volume in mm^3 compared with the model
+    volume (verified=false plus warnings on deviations above 0.5% or unmatched elements). Files are outside undo/rollback.
+    """
+    return _bim_call("export_ifc", doc_name=doc_name, objects=objects, path=path, overwrite=overwrite)
+
+
+@mcp.tool()
+def bim_inspect_ifc(path: IfcPath) -> ContractResponse:
+    """Inspect an IFC file without importing it (B41, IfcOpenShell): schema, entity counts per element type, spatial
+    structure, and per-element geometry volumes in mm^3. A damaged or foreign file fails with invalid_ifc."""
+    return _bim_call("inspect_ifc", path=path)
+
+
+@mcp.tool()
+def bim_import_ifc(doc_name: DrawingName, path: IfcPath) -> ContractResponse:
+    """Import an IFC file with the NativeIFC importer (B42) as one geometry-only IFC project object.
+
+    Documented loss: walls, levels, openings, materials and properties are not recreated as editable bim_* objects. The
+    imported solid volume is compared with the IFC geometry (deviation, verified). The legacy IFC importer is broken on
+    FreeCAD 1.1.4 and is not used.
+    """
+    return _bim_call("import_ifc", doc_name=doc_name, path=path)
+
+
 MeshCoordinate = Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-1e6, le=1e6)]
 MeshVertex = Annotated[list[MeshCoordinate], Field(min_length=3, max_length=3, description="XYZ vertex in document-global mm, each component within +-1e6.")]
 MeshTriangle = Annotated[list[MeshVertex], Field(min_length=3, max_length=3, description="Three document-global XYZ vertices in mm.")]

@@ -1401,3 +1401,224 @@ def create_section_view(doc_name: str, page: str, section_plane: str, scale: flo
     return {"reference": _reference(view), "name": view.Name, "kind": "section_view", "page": _reference(page_object),
             "section_plane": _reference(plane), "scale": scale, "path_count": len(paths),
             "extent_mm": [max(xs) - min(xs), max(ys) - min(ys)], "warnings": []}
+
+
+# --- Stage 14d: IFC4 export, inspection (IfcOpenShell, read-only) and NativeIFC import --------------------------
+
+IFC_MAX_BYTES = 64 * 1024 * 1024
+IFC_MAX_ELEMENTS = 2000
+IFC_VOLUME_TOLERANCE = 0.005   # relative deviation between model and IFC geometry that is still reported as verified
+IFC_IMPORT_LOSSES = ("NativeIFC import creates one geometry-only IFC project object: Arch walls, levels, openings, "
+                     "materials and IFC properties are not recreated as editable bim_* objects",
+                     "bim_edit_element/bim_set_* do not apply to the imported object")
+
+
+def _ifc_path(path, writing=False):
+    from pathlib import Path
+
+    if not isinstance(path, str):
+        raise BridgeError("invalid_arguments", "An absolute .ifc path is required")
+    target = Path(path)
+    if not target.is_absolute() or target.suffix.lower() != ".ifc":
+        raise BridgeError("invalid_arguments", "path must be absolute and end in .ifc")
+    if writing:
+        if not target.parent.is_dir() or (target.exists() and not target.is_file()):
+            raise BridgeError("invalid_arguments", "Existing parent directory and regular output file required")
+    elif not target.is_file() or not 0 < target.stat().st_size <= IFC_MAX_BYTES:
+        raise BridgeError("invalid_arguments", "Input must be a nonempty regular .ifc file of at most 64 MiB")
+    return target.resolve()
+
+
+def _mesh_volume(verts, faces):
+    total = 0.0
+    for index in range(0, len(faces), 3):
+        a, b, c = (verts[faces[index + k] * 3: faces[index + k] * 3 + 3] for k in range(3))
+        total += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6.0
+    return abs(total)
+
+
+def _ifc_summary(path, geometry=True) -> dict:
+    """Read an IFC file with IfcOpenShell only (no FreeCAD document): schema, entity counts, spatial structure and, per
+    element, the volume of its (triangulated) geometry in mm^3."""
+    from collections import Counter
+
+    try:
+        import ifcopenshell
+        import ifcopenshell.geom
+        import ifcopenshell.util.element as element_util
+    except ImportError as error:
+        raise BridgeError("unsupported_feature", f"IfcOpenShell is not available: {error}") from error
+    try:
+        model = ifcopenshell.open(str(path))
+    except Exception as error:  # IfcOpenShell raises its own error types for damaged or foreign files
+        raise BridgeError("invalid_ifc", f"Not a readable IFC file: {error}") from error
+    projects = model.by_type("IfcProject")
+    if not projects:
+        raise BridgeError("invalid_ifc", "The file contains no IfcProject")
+    elements = [item for item in model.by_type("IfcElement") if not item.is_a("IfcOpeningElement")]
+    counts = Counter(item.is_a() for item in elements)
+    spatial = []
+
+    def walk(node, parent, depth):
+        count = sum(len(rel.RelatedElements) for rel in getattr(node, "ContainsElements", None) or [])
+        spatial.append({"type": node.is_a(), "name": node.Name, "parent": parent, "element_count": count})
+        if depth < 12:
+            for rel in getattr(node, "IsDecomposedBy", None) or []:
+                for child in rel.RelatedObjects:
+                    walk(child, node.Name, depth + 1)
+
+    walk(projects[0], None, 0)
+    settings = ifcopenshell.geom.settings()
+    rows, totals, failed = [], {}, 0
+    for item in elements[:IFC_MAX_ELEMENTS]:
+        container = element_util.get_container(item)
+        row = {"id": item.id(), "global_id": item.GlobalId, "type": item.is_a(), "name": item.Name,
+               "container": container.Name if container else None}
+        if geometry:
+            try:
+                shape = ifcopenshell.geom.create_shape(settings, item)
+                row["volume_mm3"] = _mesh_volume(shape.geometry.verts, shape.geometry.faces) * 1e9
+                total = totals.setdefault(item.is_a(), {"count": 0, "volume_mm3": 0.0})
+                total["count"] += 1
+                total["volume_mm3"] += row["volume_mm3"]
+            except Exception:  # elements without a body representation
+                row["volume_mm3"] = None
+                failed += 1
+        rows.append(row)
+    warnings = []
+    if len(elements) > IFC_MAX_ELEMENTS:
+        warnings.append(f"Only the first {IFC_MAX_ELEMENTS} of {len(elements)} elements are listed")
+    if failed:
+        warnings.append(f"{failed} elements have no computable body geometry")
+    return {"schema": model.schema, "entity_count": len(list(model)), "element_count": len(elements),
+            "element_types": dict(counts), "spatial_structure": spatial, "elements": rows[:MAX_LISTED],
+            "elements_listed": min(len(rows), MAX_LISTED), "totals": totals,
+            "total_volume_mm3": sum(item["volume_mm3"] for item in totals.values()), "units": "mm (volumes in mm^3)",
+            "warnings": warnings, "_all_elements": rows}
+
+
+def inspect_ifc(path: str, doc_name: str = None) -> dict:
+    """Inspect an IFC file without importing it (IfcOpenShell): schema, entity counts per type, spatial structure and
+    per-element geometry volumes in mm^3. A damaged or foreign file fails with invalid_ifc."""
+    target = _ifc_path(path)
+    summary = _ifc_summary(target)
+    summary.pop("_all_elements")
+    summary["file_name"] = str(target)
+    summary["bytes"] = target.stat().st_size
+    return summary
+
+
+def export_ifc(doc_name: str, objects: list, path: str, overwrite: bool = False) -> dict:
+    """IFC4 export of BIM objects/containers (project, site, building, level or elements) with the native exporter. The
+    file is staged beside the target and published atomically (no clobber unless overwrite=true) and then read back:
+    schema, element counts and per-element volumes are compared with the model."""
+    import os
+    import tempfile
+
+    document = _document(doc_name)
+    target = _ifc_path(path, writing=True)
+    if type(overwrite) is not bool:
+        raise BridgeError("invalid_arguments", "overwrite must be boolean")
+    if not isinstance(objects, list) or not 1 <= len(objects) <= 64 or len(set(objects)) != len(objects):
+        raise BridgeError("invalid_arguments", "objects requires 1..64 distinct object or container names")
+    roots = []
+    for item in objects:
+        root = _object(doc_name, _name(item, "objects"))
+        if _kind(root) is None:
+            raise BridgeError("invalid_arguments", f"'{item}' is not an Arch/BIM object", [_reference(root)])
+        roots.append(root)
+    leaves = [leaf for root in roots for leaf in _leaves(root)]
+    solids = []
+    for leaf in leaves:
+        _require_ready(leaf)
+        if _volume(leaf) is not None and leaf not in solids:
+            solids.append(leaf)
+    if not solids:
+        raise BridgeError("invalid_arguments", "The selection contains no BIM element with a solid", [_reference(root) for root in roots])
+    if target.exists() and not overwrite:
+        raise BridgeError("file_exists", "Existing output requires overwrite=true")
+    try:
+        import importers.exportIFC as exporter
+    except ImportError as error:
+        raise BridgeError("unsupported_feature", f"The native IFC exporter is not available: {error}") from error
+    with tempfile.TemporaryDirectory(prefix="freecad-ifc-", dir=target.parent) as directory:
+        from pathlib import Path
+
+        staged = Path(directory) / "model.ifc"
+        preferences = exporter.getPreferences()
+        preferences["SCHEMA"] = "IFC4"
+        exporter.export(roots, str(staged), preferences=preferences)
+        if not staged.is_file() or not staged.stat().st_size:
+            raise BridgeError("file_write_failed", "The native IFC exporter produced no file")
+        summary = _ifc_summary(staged)
+        if summary["schema"] != "IFC4":
+            raise BridgeError("unsupported_feature", f"The exporter wrote {summary['schema']}, not IFC4")
+        try:
+            if overwrite:
+                os.replace(staged, target)
+            else:
+                os.link(staged, target)
+        except FileExistsError as error:
+            raise BridgeError("file_exists", "Output appeared during export; not overwritten") from error
+    rows = summary.pop("_all_elements")
+    by_name = {}
+    for row in rows:
+        by_name.setdefault(row["name"], []).append(row)
+    comparison, unmatched = [], []
+    for element in solids:
+        candidates = by_name.get(element.Label) or []
+        if len(candidates) != 1 or candidates[0]["volume_mm3"] is None:
+            unmatched.append(_reference(element))
+            continue
+        expected, actual = _volume(element), candidates[0]["volume_mm3"]
+        comparison.append({"reference": _reference(element), "ifc_type": candidates[0]["type"], "model_volume_mm3": expected,
+                           "ifc_volume_mm3": actual, "deviation": abs(actual - expected) / expected if expected else 0.0})
+    deviating = [item for item in comparison if item["deviation"] > IFC_VOLUME_TOLERANCE]
+    warnings = list(summary["warnings"])
+    if unmatched:
+        warnings.append(f"{len(unmatched)} model elements could not be matched one-to-one to an IFC element by name")
+    if deviating:
+        warnings.append(f"{len(deviating)} elements deviate more than {IFC_VOLUME_TOLERANCE:.1%} in volume from the IFC geometry")
+    return {"file_name": str(target), "bytes": target.stat().st_size, "schema": summary["schema"],
+            "element_count": summary["element_count"], "element_types": summary["element_types"],
+            "spatial_structure": summary["spatial_structure"], "totals": summary["totals"],
+            "total_volume_mm3": summary["total_volume_mm3"],
+            "model_element_count": len(solids), "model_volume_mm3": sum(_volume(item) for item in solids),
+            "verified": not unmatched and not deviating, "comparison": comparison[:MAX_LISTED], "unmatched": unmatched[:MAX_LISTED],
+            "references": [_reference(root) for root in roots], "units": "mm (volumes in mm^3)", "warnings": warnings}
+
+
+def import_ifc(doc_name: str, path: str) -> dict:
+    """Import an IFC file with the NativeIFC importer (the legacy importer is broken on FreeCAD 1.1.4). The result is one
+    geometry-only IFC project object; the geometry volume is compared with the IFC file read by IfcOpenShell."""
+    document = _document(doc_name)
+    target = _ifc_path(path)
+    summary = _ifc_summary(target)
+    summary.pop("_all_elements")
+    try:
+        from nativeifc import ifc_import
+    except ImportError as error:
+        raise BridgeError("unsupported_feature", f"NativeIFC is not available: {error}") from error
+    before = {obj.Name for obj in document.Objects}
+    try:
+        # silent + explicit options: the interactive option dialog of NativeIFC must never open (it would block the GUI);
+        # singledoc=False adds an IFC project object instead of converting/locking the whole document
+        ifc_import.insert(str(target), document.Name, strategy=0, shapemode=0, switchwb=False, silent=True, singledoc=False)
+    except Exception as error:
+        raise BridgeError("operation_failed", f"NativeIFC import failed: {error}") from error
+    document.recompute()
+    created = [obj for obj in document.Objects if obj.Name not in before]
+    solids = [obj for obj in created if hasattr(obj, "Shape") and not obj.Shape.isNull() and obj.Shape.Solids]
+    if not solids:
+        raise BridgeError("invalid_geometry", "The IFC import produced no solid geometry", [_reference(obj) for obj in created[:8]])
+    volume = sum(obj.Shape.Volume for obj in solids)
+    expected = summary["total_volume_mm3"]
+    deviation = abs(volume - expected) / expected if expected else 0.0
+    warnings = list(IFC_IMPORT_LOSSES) + summary["warnings"]
+    if deviation > IFC_VOLUME_TOLERANCE:
+        warnings.append(f"Imported volume deviates {deviation:.2%} from the IFC geometry")
+    return {"reference": _reference(solids[0]), "references": [_reference(obj) for obj in created[:MAX_LISTED]],
+            "file_name": str(target), "schema": summary["schema"], "element_count": summary["element_count"],
+            "element_types": summary["element_types"], "volume_mm3": volume, "ifc_volume_mm3": expected,
+            "deviation": deviation, "verified": deviation <= IFC_VOLUME_TOLERANCE, "units": "mm (volumes in mm^3)",
+            "losses": list(IFC_IMPORT_LOSSES), "warnings": warnings}
