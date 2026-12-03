@@ -25,7 +25,8 @@ import stage12c_operations as ops  # noqa: E402  (shared isolated-GUI and MCP cl
 PORT = int(sys.argv[sys.argv.index("--port") + 1]) if "--port" in sys.argv else 9987
 BIM_TOOLS = {"bim_create_structure", "bim_create_wall", "bim_inspect", "bim_set_containment", "bim_create_structure_element",
              "bim_create_opening", "bim_set_hosting", "bim_create_roof", "bim_create_stairs", "bim_create_axes",
-             "bim_edit_element", "bim_set_ifc", "bim_set_material", "bim_quantities"}
+             "bim_edit_element", "bim_set_ifc", "bim_set_material", "bim_quantities",
+             "bim_create_axis_system", "bim_create_grid"}
 TOL = 1.0  # mm^3
 
 
@@ -53,7 +54,7 @@ async def gate(base):
             assert not BIM_TOOLS & set(await tool_names(host))
         async with ops.mcp_session(ROOT / "src", FREECAD_MCP_TOOLSETS="all,bim") as mcp:
             names = await tool_names(mcp)
-            assert len(names) == 208 and BIM_TOOLS <= set(names), len(names)
+            assert len(names) == 210 and BIM_TOOLS <= set(names), len(names)
             results["bim_tools"] = len(names)
             await mcp.ok("connect", port=PORT)
             capabilities, _ = await mcp.data("get_capabilities")
@@ -220,6 +221,25 @@ async def check_ba1(mcp, results, base):
         assert batch["status"] == "succeeded", batch
         listing = (await mcp.data("bim_inspect", doc_name=doc))[0]
         assert {"roof", "stairs", "axis"} <= {item["kind"] for item in listing["objects"]}, listing
+        # 14b rest: per-edge roof, U-turn stairs, axis system, grid
+        gable, _ = await mcp.data("bim_create_roof", doc_name=doc, base=rect["name"], thickness=200, name="Gable", edges=[
+            {"angle": 30, "run": 2000}, {"angle": 90}, {"angle": 30, "run": 2000}, {"angle": 90}])
+        close(gable["rise_expected_mm"], 2000 * math.tan(math.radians(30)), 1e-6)
+        close(gable["roof_height_mm"], gable["rise_expected_mm"] + 200 / math.cos(math.radians(30)), 0.01)
+        assert (await mcp.failure("bim_create_roof", doc_name=doc, base=rect["name"], thickness=200, edges=[{"angle": 30, "run": 1000}] * 3))["code"] == "invalid_arguments"
+        assert (await mcp.failure("bim_create_roof", doc_name=doc, base=rect["name"], thickness=200))["code"] == "invalid_arguments"
+        turn, _ = await mcp.data("bim_create_stairs", doc_name=doc, length=4000, width=1000, height=3000, steps=17,
+                                 flight="HalfTurnLeft", landing="At center", position=[0, 12000, 0], name="UStairs")
+        close(turn["riser_height_mm"], 3000 / 17, 1e-6)
+        close(turn["quantities"]["bbox_mm"]["max"][1] - turn["quantities"]["bbox_mm"]["min"][1], 2000, 1.0)
+        assert (await mcp.failure("bim_create_stairs", doc_name=doc, length=4000, width=1000, height=3000, steps=17,
+                                  flight="HalfTurnLeft"))["code"] == "invalid_arguments"
+        system, _ = await mcp.data("bim_create_axis_system", doc_name=doc, axes=[axes["name"]], name="AxisSystem")
+        assert system["kind"] == "axis_system" and system["axes"][0]["object"] == axes["name"]
+        assert (await mcp.failure("bim_create_axis_system", doc_name=doc, axes=[rect["name"]]))["code"] == "invalid_arguments"
+        grid, _ = await mcp.data("bim_create_grid", doc_name=doc, width=8000, height=6000, rows=3, columns=4, position=[1000, 2000, 0])
+        close(grid["bbox_mm"]["max"][0] - grid["bbox_mm"]["min"][0], 8000, 1e-6)
+        close(grid["bbox_mm"]["max"][1] - grid["bbox_mm"]["min"][1], 6000, 1e-6)
         # 14c-1: edit (B11), IFC (B22), material (B21), quantities (B30)
         edit_target = walls[3]["name"]
         before_edit = (await mcp.data("bim_inspect", doc_name=doc, obj_name=edit_target))[0]["quantities"]["volume_mm3"]

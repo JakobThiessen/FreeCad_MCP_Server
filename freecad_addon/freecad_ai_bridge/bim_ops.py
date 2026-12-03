@@ -84,8 +84,8 @@ def _name(value, label="name"):
 def _kind(obj):
     """Semantic kind of an Arch object, or None for non-BIM objects."""
     proxy = getattr(getattr(obj, "Proxy", None), "Type", None)
-    if proxy == "Axis":  # axes carry no IfcType property
-        return "axis"
+    if proxy in ("Axis", "AxisSystem", "Grid"):  # carry no IfcType property
+        return {"Axis": "axis", "AxisSystem": "axis_system", "Grid": "grid"}[proxy]
     if "IfcType" not in obj.PropertiesList:
         return None
     if proxy == "Project":
@@ -592,19 +592,19 @@ def _check_solid(obj, what):
         raise BridgeError("invalid_geometry", f"Native Arch produced an invalid or empty {what}", [_reference(obj)])
 
 
-def create_roof(doc_name: str, base: str, angle: float, run: float, thickness: float, overhang: float = 0.0,
-                name: str = "Roof", level: str = None) -> dict:
-    """Pitched roof on a closed planar wire object: every edge gets the same slope `angle` (degrees from
-    horizontal) and horizontal `run` (mm). The rise of a fully developed slope is run * tan(angle)."""
+def create_roof(doc_name: str, base: str, thickness: float, angle: float = None, run: float = None, edges: list = None,
+                overhang: float = 0.0, name: str = "Roof", level: str = None) -> dict:
+    """Pitched roof on a closed planar wire object. Either one slope for every edge (`angle` degrees from horizontal
+    and horizontal `run` mm; rise = run * tan(angle)) or `edges`: one {angle, run} per base edge in wire order,
+    where angle 90 makes a vertical gable edge (run ignored)."""
     document = _document(doc_name)
     _name(name)
-    angle = _number(angle, "angle")
-    if not 0 < angle < 90:
-        raise BridgeError("invalid_arguments", "angle must be greater than 0 and less than 90 degrees")
-    run, thickness = _length(run, "run"), _length(thickness, "thickness")
+    thickness = _length(thickness, "thickness")
     overhang = _number(overhang, "overhang")
     if not 0 <= overhang <= MAX_LENGTH:
         raise BridgeError("invalid_arguments", "overhang must be 0 or positive")
+    if (edges is None) == (angle is None and run is None) or (edges is None and (angle is None or run is None)):
+        raise BridgeError("invalid_arguments", "Give either angle and run, or edges, not both or neither")
     container = _optional_level(doc_name, level)
     profile = _object(doc_name, base)
     shape = getattr(profile, "Shape", None)
@@ -614,8 +614,23 @@ def create_roof(doc_name: str, base: str, angle: float, run: float, thickness: f
         raise BridgeError("invalid_arguments", "base must be one closed wire (open or multiple profiles give no roof)",
                           [_reference(profile)])
     count = len(shape.Wires[0].Edges)
-    obj = _arch().makeRoof(profile, angles=[angle] * count, run=[run] * count, idrel=[-1] * count,
-                           thickness=[thickness], overhang=[overhang])
+    if edges is None:
+        angle = _number(angle, "angle")
+        if not 0 < angle < 90:
+            raise BridgeError("invalid_arguments", "angle must be greater than 0 and less than 90 degrees")
+        edges = [{"angle": angle, "run": _length(run, "run")}] * count
+    if not isinstance(edges, list) or len(edges) != count:
+        raise BridgeError("invalid_arguments", f"edges requires exactly {count} entries (one per base edge)")
+    angles, runs = [], []
+    for entry in edges:
+        if not isinstance(entry, dict) or set(entry) - {"angle", "run"} or "angle" not in entry:
+            raise BridgeError("invalid_arguments", "Each edge needs angle and run")
+        edge_angle = _number(entry["angle"], "angle")
+        if not 0 < edge_angle <= 90:
+            raise BridgeError("invalid_arguments", "Edge angles must be greater than 0 and at most 90 degrees")
+        angles.append(edge_angle)
+        runs.append(0.0 if edge_angle == 90 else _length(entry.get("run"), "run"))
+    obj = _arch().makeRoof(profile, angles=angles, run=runs, idrel=[-1] * count, thickness=[thickness], overhang=[overhang])
     if obj is None or obj.Document is not document:
         raise BridgeError("operation_failed", "Native Arch did not create a roof in the requested document")
     obj.Label = name
@@ -624,19 +639,31 @@ def create_roof(doc_name: str, base: str, angle: float, run: float, thickness: f
     document.recompute()
     _check_solid(obj, "roof")
     result = inspect(doc_name, obj.Name)
-    result["rise_expected_mm"] = run * math.tan(math.radians(angle))
+    expected = max(0.0 if a == 90 else r * math.tan(math.radians(a)) for a, r in zip(angles, runs))
+    result["rise_expected_mm"] = expected
     heights = [_mm(item) for item in obj.Heights]
     result["rise_native_mm"] = max(heights) if heights else None
-    if heights and abs(max(heights) - result["rise_expected_mm"]) > 1e-3 * result["rise_expected_mm"]:
+    if heights and abs(max(heights) - expected) > 1e-3 * max(expected, 1.0):
         result["warnings"].append("run is larger than the half span: native rise is lower than run*tan(angle)")
     result["roof_height_mm"] = result["quantities"]["bbox_mm"]["max"][2] - result["quantities"]["bbox_mm"]["min"][2]
-    result["angle_deg"], result["run_mm"], result["thickness_mm"] = angle, run, thickness
+    result["edges"] = [{"angle_deg": a, "run_mm": r} for a, r in zip(angles, runs)]
+    result["thickness_mm"] = thickness
     return result
 
 
+STAIR_FLIGHTS = ("Straight", "HalfTurnLeft", "HalfTurnRight")
+STAIR_LANDINGS = ("None", "At center")
+
+
 def create_stairs(doc_name: str, length: float, width: float, height: float, steps: int,
-                  position: list = None, rotation: float = 0.0, name: str = "Stairs", level: str = None) -> dict:
-    """Straight flight: `length` is the horizontal run along local X, `width` along Y, `height` the total rise."""
+                  position: list = None, rotation: float = 0.0, name: str = "Stairs", level: str = None,
+                  flight: str = "Straight", landing: str = "None") -> dict:
+    """Stair flight: `length` is the horizontal run along local X, `width` along Y, `height` the total rise.
+    flight HalfTurnLeft/Right with landing "At center" gives a U-turn stair with an intermediate landing."""
+    if flight not in STAIR_FLIGHTS or landing not in STAIR_LANDINGS:
+        raise BridgeError("invalid_arguments", f"flight must be one of {STAIR_FLIGHTS}, landing one of {STAIR_LANDINGS}")
+    if flight != "Straight" and landing != "At center":
+        raise BridgeError("invalid_arguments", "A half-turn flight needs landing 'At center' (native Arch ignores the turn otherwise)")
     document = _document(doc_name)
     _name(name)
     length, width, height = _length(length, "length"), _length(width, "width"), _length(height, "height")
@@ -651,6 +678,7 @@ def create_stairs(doc_name: str, length: float, width: float, height: float, ste
     if obj is None or obj.Document is not document:
         raise BridgeError("operation_failed", "Native Arch did not create stairs in the requested document")
     obj.Label = name
+    obj.Flight, obj.Landings = flight, landing
     obj.Placement = FreeCAD.Placement(origin, FreeCAD.Rotation(FreeCAD.Vector(0, 0, 1), rotation))
     _place_in_level(container, obj)
     _mark(obj, "stairs")
@@ -661,9 +689,11 @@ def create_stairs(doc_name: str, length: float, width: float, height: float, ste
     result["steps"] = int(obj.NumberOfSteps)
     result["riser_height_mm"], result["tread_depth_mm"] = riser, tread
     result["blondel_2r_plus_t_mm"] = 2 * riser + tread
-    if abs(riser - height / steps) > 1e-6 * height or abs(tread - length / (steps - 1)) > 1e-6 * length:
+    straight = flight == "Straight" and landing == "None"
+    if abs(riser - height / steps) > 1e-6 * height or (straight and abs(tread - length / (steps - 1)) > 1e-6 * length):
         raise BridgeError("invalid_geometry", "Native Arch stairs deviate from riser=height/steps, tread=length/(steps-1)",
                           [_reference(obj)])
+    result["flight"], result["landing"] = flight, landing
     warnings = result["warnings"]
     if not 580 <= 2 * riser + tread <= 660:
         warnings.append("Blondel rule 2*riser+tread is outside 580..660 mm (comfort guide only)")
@@ -977,3 +1007,53 @@ def quantities(doc_name: str, obj_name: str = None, limit: int = 64) -> dict:
         rows.append(row)
     return {"scope": scope, "element_count": len(rows), "elements": rows[:limit], "truncated": len(rows) > limit,
             "totals": totals, "warnings": []}
+
+
+def create_axis_system(doc_name: str, axes: list, name: str = "AxisSystem") -> dict:
+    """Group existing axes objects (made by bim_create_axes) into a native Arch axis system."""
+    document = _document(doc_name)
+    _name(name)
+    if not isinstance(axes, list) or not 1 <= len(axes) <= 16 or len(set(axes)) != len(axes):
+        raise BridgeError("invalid_arguments", "axes requires 1..16 distinct axes object names")
+    members = []
+    for item in axes:
+        axis = _object(doc_name, _name(item, "axes"))
+        if _kind(axis) != "axis":
+            raise BridgeError("invalid_arguments", f"'{item}' is not an axes object", [_reference(axis)])
+        members.append(axis)
+    obj = _arch().makeAxisSystem(members, name=name)
+    if obj is None or obj.Document is not document:
+        raise BridgeError("operation_failed", "Native Arch did not create an axis system in the requested document")
+    obj.Label = name
+    _mark(obj, "axis_system")
+    document.recompute()
+    if "Invalid" in obj.State or [axis.Name for axis in obj.Axes] != [axis.Name for axis in members]:
+        raise BridgeError("invalid_geometry", "Native Arch did not keep the requested axes", [_reference(obj)])
+    return {"reference": _reference(obj), "name": obj.Name, "kind": "axis_system",
+            "axes": [_reference(axis) for axis in obj.Axes], "warnings": []}
+
+
+def create_grid(doc_name: str, width: float, height: float, rows: int, columns: int, position: list = None,
+                name: str = "Grid") -> dict:
+    """Native Arch grid: `rows` x `columns` cells spanning width (X) x height (Y) mm from position."""
+    document = _document(doc_name)
+    _name(name)
+    width, height = _length(width, "width"), _length(height, "height")
+    for label, value in (("rows", rows), ("columns", columns)):
+        if type(value) is not int or not 1 <= value <= 200:
+            raise BridgeError("invalid_arguments", f"{label} must be an integer within 1..200")
+    origin = _vector(position if position is not None else [0, 0, 0], "position")
+    obj = _arch().makeGrid(name=name)
+    if obj is None or obj.Document is not document:
+        raise BridgeError("operation_failed", "Native Arch did not create a grid in the requested document")
+    obj.Rows, obj.Columns, obj.Width, obj.Height = rows, columns, width, height
+    obj.Placement = FreeCAD.Placement(origin, FreeCAD.Rotation())
+    obj.Label = name
+    _mark(obj, "grid")
+    document.recompute()
+    box = obj.Shape.BoundBox
+    if "Invalid" in obj.State or obj.Shape.isNull() or abs(box.XLength - width) > 1e-6 * width \
+            or abs(box.YLength - height) > 1e-6 * height:
+        raise BridgeError("invalid_geometry", "Native Arch grid does not span the requested width x height", [_reference(obj)])
+    return {"reference": _reference(obj), "name": obj.Name, "kind": "grid", "rows": rows, "columns": columns,
+            "bbox_mm": {"min": [box.XMin, box.YMin, box.ZMin], "max": [box.XMax, box.YMax, box.ZMax]}, "warnings": []}

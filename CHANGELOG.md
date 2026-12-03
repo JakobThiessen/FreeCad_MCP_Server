@@ -9,6 +9,14 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-03 - Stufe 14b-3: Rest von 14b (Dach je Kante, U-Treppe, Achssystem, Raster)
+
+- **Neu** (opt-in Toolset `bim`; 210 Tools mit `all,bim`, Default 194): `bim_create_roof` mit `edges` (je Kante `{angle, run}`, 90 Grad = Giebelkante); `bim_create_stairs` mit `flight` (Straight/HalfTurnLeft/HalfTurnRight) und `landing` ("At center"); neu `bim_create_axis_system` (B03) und `bim_create_grid` (B03); alle auch als Batchschritte.
+- **Geaendert (Migration):** Bridge-Funktion `create_roof(doc_name, base, thickness, angle=None, run=None, edges=None, ...)`: `thickness` steht jetzt vor `angle`/`run`, Tool `bim_create_roof` entsprechend (Positionsaufrufe anpassen; Keyword-/MCP-Aufrufe unveraendert). Batch-Pruefung `edges` (Fillet-Kantenliste) gilt nur noch fuer Nicht-BIM-Operationen.
+- **Befunde (gemessen):** Gemischte Kantenneigung 30/45 Grad: Rise = max der Kanten (1500); Giebelkante: Arch `Heights` 0. Treppe mit Zwischenpodest: Auftritt 200 mm (Arch-Vorgabe), Halbwendung braucht `landing "At center"` (sonst ignoriert Arch die Wendung), `At each corner` ist wirkungslos und wird abgelehnt; U-Treppe 4000x1000: x -200..2400, y -1000..1000. Arch-Raster: `Rows/Columns` + Width/Height; Bounding-Box = Width x Height.
+- **Tests:** Host 83/83; nativ `test_stage14b*` (3 Tests); MCP-Gate `tests/stage14a_bim.py` Exit 0 (210 Tools).
+- **Offen:** Wendel-/Podesttreppen mit Eckpodesten, Raster-Unterteilungen.
+
 ## 2026-12-03 - Stufe 14c-1: Bearbeiten, IFC, Material, Mengen (opt-in Toolset `bim`)
 
 - **Neu** (nur mit `FREECAD_MCP_TOOLSETS=all,bim`; 208 Tools, Default 194): `bim_edit_element` (B11: Wand width/height/align/Basispunkte, Struktur length/width/height; Volumen vorher/nachher), `bim_set_ifc` (B22: IfcType mit Auswahlliste im Fehler, IFC-Properties setzen/lesen/entfernen), `bim_set_material` (B21: Einzelmaterial wiederverwendet per Label, Farbe/Dichte, Wandschichten), `bim_quantities` (B30: je Element und Summen je Kind, Wandvolumen netto, Laenge/Seitenflaeche); `bim_edit_element`/`bim_set_ifc`/`bim_set_material` auch als Batchschritte. `options.bim.stage` = "14c-1". Teilstufe 14c-2 (B20 Raum, B31 Schedule, B32 Schnittebene, B24 Loeschvorschau) offen.

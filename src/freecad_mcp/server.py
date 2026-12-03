@@ -50,7 +50,8 @@ _BATCH_OPERATIONS = ("part_box", "part_cylinder", "part_sphere", "part_cone", "p
                      "move_object", "set_placement", "boolean_cut", "part_fillet", "part_chamfer", "delete_object")
 if "bim" in enabled_toolsets():  # opt-in toolset: BIM steps appear in the batch schema only when enabled
     _BATCH_OPERATIONS += ("bim_create_structure", "bim_create_wall", "bim_set_containment", "bim_create_structure_element",
-                          "bim_create_opening", "bim_set_hosting", "bim_create_roof", "bim_create_stairs", "bim_create_axes", "bim_edit_element", "bim_set_ifc", "bim_set_material")
+                          "bim_create_opening", "bim_set_hosting", "bim_create_roof", "bim_create_stairs", "bim_create_axes", "bim_edit_element", "bim_set_ifc", "bim_set_material",
+                          "bim_create_axis_system", "bim_create_grid")
 
 
 class BatchStep(BaseModel):
@@ -2256,24 +2257,32 @@ def bim_set_hosting(
     return _bim_call("set_hosting", doc_name=doc_name, obj_name=obj_name, host=host)
 
 
+class BimRoofEdge(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    angle: Annotated[float, Field(strict=True, allow_inf_nan=False, gt=0, le=90, description="Slope in degrees from horizontal; 90 makes a vertical gable edge (run ignored).")]
+    run: Annotated[float | None, Field(strict=True, allow_inf_nan=False, ge=1e-3, le=1e8, description="Horizontal run in mm; required unless angle is 90.")] = None
+
+
 @mcp.tool()
 def bim_create_roof(
         doc_name: DrawingName,
         base: Annotated[DrawingName, Field(description="Internal Name of a closed planar wire object (e.g. a Draft rectangle/wire without face).")],
-        angle: Annotated[float, Field(strict=True, allow_inf_nan=False, gt=0, lt=90, description="Slope in degrees from horizontal for every edge.")],
-        run: BimLength,
         thickness: BimLength,
+        angle: Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, lt=90, description="Uniform slope in degrees from horizontal for every edge; give with run, or use edges.")] = None,
+        run: Annotated[float | None, Field(strict=True, allow_inf_nan=False, ge=1e-3, le=1e8, description="Uniform horizontal run in mm; give with angle.")] = None,
+        edges: Annotated[list[BimRoofEdge] | None, Field(min_length=3, max_length=64, description="Per-edge {angle, run} in wire order of the base (count must equal the edge count); instead of angle/run.")] = None,
         overhang: Annotated[float, Field(strict=True, allow_inf_nan=False, ge=0, le=1e8, description="Eave overhang in mm.")] = 0.0,
         name: DrawingName = "Roof",
         level: Annotated[DrawingName | None, Field(description="Optional Level Name that will contain the roof.")] = None,
 ) -> ContractResponse:
-    """Create a native Arch roof from a closed wire: every edge gets the same slope `angle` and horizontal `run` (mm).
+    """Create a native Arch roof from a closed wire: one slope for all edges (angle, run) or per edge (edges).
 
     Open or multi-wire profiles fail with invalid_arguments (the native roof would be silently empty). Reports
-    rise_expected_mm = run*tan(angle), the native rise, and roof_height_mm (= rise + thickness/cos(angle) for a fully
-    developed slope). A 6000x4000 rectangle with 30 deg and run 2000 gives rise 1154.7 mm.
+    rise_expected_mm = max(run*tan(angle)), the native rise, and roof_height_mm (= rise + thickness/cos(angle) for a fully
+    developed slope). A 6000x4000 rectangle with 30 deg and run 2000 gives rise 1154.7 mm; edges with 90 deg make gables.
     """
-    return _bim_call("create_roof", doc_name=doc_name, base=base, angle=angle, run=run, thickness=thickness,
+    fields = None if edges is None else [item.model_dump(exclude_none=True) for item in edges]
+    return _bim_call("create_roof", doc_name=doc_name, base=base, thickness=thickness, angle=angle, run=run, edges=fields,
                      overhang=overhang, name=name, level=level)
 
 
@@ -2286,14 +2295,17 @@ def bim_create_stairs(
         rotation: Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-360, le=360, description="Rotation about global Z in degrees.")] = 0.0,
         name: DrawingName = "Stairs",
         level: Annotated[DrawingName | None, Field(description="Optional Level Name; the stair height is compared with the level height.")] = None,
+        flight: Annotated[Literal["Straight", "HalfTurnLeft", "HalfTurnRight"], Field(description="Straight run or U-turn (half turn) with an intermediate landing.")] = "Straight",
+        landing: Annotated[Literal["None", "At center"], Field(description="Intermediate landing; required for half-turn flights.")] = "None",
 ) -> ContractResponse:
-    """Create a native straight stair flight: length = horizontal run (local +X), width extends to local -Y, height = total rise (mm).
+    """Create a native stair flight: length = horizontal run (local +X), width extends to local -Y, height = total rise (mm).
 
-    Reports riser_height_mm = height/steps, tread_depth_mm = length/(steps-1), Blondel 2r+t (warning outside 580..660 mm)
-    and, with a level, whether height equals the level height. Example: 4000 x 1000 x 3000 with 17 steps: riser 176.5, tread 250.
+    Reports riser_height_mm = height/steps, tread_depth_mm (straight: length/(steps-1); with a landing Arch sets 200 mm),
+    Blondel 2r+t (warning outside 580..660 mm) and, with a level, whether height equals the level height.
+    Example: 4000 x 1000 x 3000 with 17 steps: riser 176.5, tread 250. Half turns turn about the landing.
     """
     return _bim_call("create_stairs", doc_name=doc_name, length=length, width=width, height=height, steps=steps,
-                     position=position, rotation=rotation, name=name, level=level)
+                     position=position, rotation=rotation, name=name, level=level, flight=flight, landing=landing)
 
 
 @mcp.tool()
@@ -2390,6 +2402,30 @@ def bim_quantities(
     Read-only; the totals always cover all elements even when the rows are truncated by limit.
     """
     return _bim_call("quantities", doc_name=doc_name, obj_name=obj_name, limit=limit)
+
+
+@mcp.tool()
+def bim_create_axis_system(
+        doc_name: DrawingName,
+        axes: Annotated[list[DrawingName], Field(min_length=1, max_length=16, description="Internal Names of axes objects made by bim_create_axes.")],
+        name: DrawingName = "AxisSystem",
+) -> ContractResponse:
+    """Group axes objects into a native Arch axis system (B03); other object kinds fail with invalid_arguments."""
+    return _bim_call("create_axis_system", doc_name=doc_name, axes=axes, name=name)
+
+
+@mcp.tool()
+def bim_create_grid(
+        doc_name: DrawingName,
+        width: BimLength, height: BimLength,
+        rows: Annotated[int, Field(strict=True, ge=1, le=200, description="Number of rows.")],
+        columns: Annotated[int, Field(strict=True, ge=1, le=200, description="Number of columns.")],
+        position: Annotated[BimPoint | None, Field(description="Document-global XYZ origin in mm; default [0,0,0].")] = None,
+        name: DrawingName = "Grid",
+) -> ContractResponse:
+    """Create a native Arch grid of rows x columns cells spanning width (X) x height (Y) mm (B03); the span is verified."""
+    return _bim_call("create_grid", doc_name=doc_name, width=width, height=height, rows=rows, columns=columns,
+                     position=position, name=name)
 
 
 MeshCoordinate = Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-1e6, le=1e6)]

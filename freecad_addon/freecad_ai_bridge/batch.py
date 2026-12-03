@@ -34,6 +34,8 @@ BATCH_OPERATIONS = {
     "bim_create_roof": ("bim_ops", "create_roof"),
     "bim_create_stairs": ("bim_ops", "create_stairs"),
     "bim_create_axes": ("bim_ops", "create_axes"),
+    "bim_create_axis_system": ("bim_ops", "create_axis_system"),
+    "bim_create_grid": ("bim_ops", "create_grid"),
     "bim_edit_element": ("bim_ops", "edit_element"),
     "bim_set_ifc": ("bim_ops", "set_ifc"),
     "bim_set_material": ("bim_ops", "set_material"),
@@ -114,7 +116,7 @@ def _validate(steps, atomic):
                 _invalid(f"{name} must be nonnegative in mm")
             if name == "angle" and not 0 < value <= 360:
                 _invalid("Cylinder angle must be in (0,360] deg")
-            if name == "edges" and (not value or any(
+            if name == "edges" and not operation.startswith("bim_") and (not value or any(
                     not ((type(edge) is int and edge > 0) or (isinstance(edge, str) and re.fullmatch(r"Edge[1-9][0-9]*", edge)))
                     for edge in value)):
                 _invalid("edges requires nonempty EdgeN or positive integer selections")

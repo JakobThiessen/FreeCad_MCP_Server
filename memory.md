@@ -5,6 +5,11 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 
 ## Aktuelle Uebergabe
 
+### Stufe 14b-3 (Rest 14b: Dach je Kante, U-Treppe, Achssystem, Raster): umgesetzt und geprueft 2026-12-03 (nicht gepusht)
+- `create_roof(..., edges=...)`, `create_stairs(flight, landing)`, `create_axis_system`, `create_grid`; Tools `bim_create_axis_system`, `bim_create_grid` (210 mit `all,bim`). Signatur `create_roof`: `thickness` vor `angle` (Migration, siehe CHANGELOG).
+- Verifiziert: Host 83/83, nativ `test_stage14b*` 3 Tests, MCP-Gate Exit 0. Volle native Suite / Stage-12 nicht neu gelaufen.
+- Offen in 14b: Eckpodest-/Wendeltreppen, Raster-Unterteilungen. Naechster Einstieg: 14c-2 (B20 Raum, B31 Schedule, B32 Schnittebene, B24).
+
 ### Stufe 14c-1 (B11 Bearbeiten, B22 IFC, B21 Material, B30 Mengen): umgesetzt und geprueft 2026-12-03 (nicht gepusht)
 - Neu in `bim_ops.py`: `edit_element`, `set_ifc`, `set_material`, `quantities`; Tools `bim_edit_element/_set_ifc/_set_material/_quantities` (208 mit `all,bim`), Batch fuer die drei schreibenden; `options.bim.stage` "14c-1".
 - Verifiziert (FreeCAD 1.1.4, eigene GUIs): Host 83/83, nativ `test_stage14*` 5/5, MCP-Gate Exit 0. Messwerte: Wand 6000x200: h 2800->3000 V 3.36e9->3.6e9; Mehrschicht (150+50 = 200) 2 Solids, V unveraendert; Mengensumme = Summe der Einzelvolumina.

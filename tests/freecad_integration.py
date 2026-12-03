@@ -1009,6 +1009,105 @@ class FreeCADIntegrationTests(unittest.TestCase):
         self.assertEqual(caps["stage"], "14c-1")
         self.assertIn("bim_quantities", caps["operations"])
 
+    def test_stage14b3_bim_roof_edges_stair_turns_axis_system_grid_native(self):
+        """Stage 14b rest: per-edge roof (gable), U-turn stairs with landing, axis system and grid incl. errors/reopen."""
+        import Draft
+        from freecad_ai_bridge.batch import run_batch
+        from freecad_ai_bridge.gui_executor import GuiExecutor
+        executor = GuiExecutor()
+
+        def call(function, doc=None, module="bim_ops", **arguments):
+            return executor._execute_function(f"freecad_ai_bridge.{module}", function,
+                json.dumps(dict(doc_name=doc or self.doc.Name, **arguments)))
+
+        def failure(code, function, **arguments):
+            before = {obj.Name for obj in self.doc.Objects}
+            with self.assertRaises(ValueError) as caught:
+                call(function, **arguments)
+            self.assertEqual(caught.exception.code, code, str(caught.exception))
+            self.assertEqual(before, {obj.Name for obj in self.doc.Objects})
+            self.assertFalse(self.doc.HasPendingTransaction)
+
+        rect = Draft.make_rectangle(6000, 4000, face=False)
+        self.doc.recompute()
+        mixed = call("create_roof", base=rect.Name, thickness=200, edges=[
+            {"angle": 30, "run": 2000}, {"angle": 45, "run": 1500}, {"angle": 30, "run": 2000}, {"angle": 45, "run": 1500}])
+        self.assertAlmostEqual(mixed["rise_expected_mm"], 1500, delta=1e-6)
+        self.assertAlmostEqual(mixed["rise_native_mm"], 1500, delta=1e-3)
+        self.assertEqual(len(mixed["edges"]), 4)
+        gable = call("create_roof", base=rect.Name, thickness=200, name="Gable", edges=[
+            {"angle": 30, "run": 2000}, {"angle": 90}, {"angle": 30, "run": 2000}, {"angle": 90}])
+        self.assertAlmostEqual(gable["rise_expected_mm"], 2000 * math.tan(math.radians(30)), places=6)
+        self.assertAlmostEqual(gable["roof_height_mm"], gable["rise_expected_mm"] + 200 / math.cos(math.radians(30)), delta=0.01)
+        failure("invalid_arguments", "create_roof", base=rect.Name, thickness=200, edges=[{"angle": 30, "run": 1}] * 3)
+        failure("invalid_arguments", "create_roof", base=rect.Name, thickness=200, angle=30, run=1000,
+                edges=[{"angle": 30, "run": 1}] * 4)
+        failure("invalid_arguments", "create_roof", base=rect.Name, thickness=200)
+        failure("invalid_arguments", "create_roof", base=rect.Name, thickness=200, edges=[{"angle": 30}] + [{"angle": 30, "run": 1}] * 3)
+        failure("invalid_arguments", "create_roof", base=rect.Name, thickness=200, edges=[{"angle": 91, "run": 1}] * 4)
+        # U-turn stairs with intermediate landing (measured: x -200..2400, y -1000..1000, tread 200)
+        turn = call("create_stairs", length=4000, width=1000, height=3000, steps=17, flight="HalfTurnLeft", landing="At center", name="U")
+        self.assertEqual((turn["flight"], turn["landing"]), ("HalfTurnLeft", "At center"))
+        self.assertAlmostEqual(turn["riser_height_mm"], 3000 / 17, places=6)
+        self.assertAlmostEqual(turn["tread_depth_mm"], 200, places=6)
+        box = turn["quantities"]["bbox_mm"]
+        self.assertAlmostEqual(box["max"][1] - box["min"][1], 2000, delta=1)
+        right = call("create_stairs", length=4000, width=1000, height=3000, steps=17, flight="HalfTurnRight", landing="At center", name="UR")
+        self.assertAlmostEqual(right["quantities"]["bbox_mm"]["min"][1], -2000, delta=1)
+        straight_landing = call("create_stairs", length=4000, width=1000, height=3000, steps=17, landing="At center", name="SL")
+        self.assertAlmostEqual(straight_landing["riser_height_mm"], 3000 / 17, places=6)
+        failure("invalid_arguments", "create_stairs", length=4000, width=1000, height=3000, steps=17, flight="HalfTurnLeft")
+        failure("invalid_arguments", "create_stairs", length=4000, width=1000, height=3000, steps=17, flight="Spiral")
+        failure("invalid_arguments", "create_stairs", length=4000, width=1000, height=3000, steps=17, landing="At each corner")
+        # axis system and grid
+        first = call("create_axes", positions=[0, 3000, 6000], length=5000, name="AX")
+        second = call("create_axes", positions=[0, 4000], length=7000, direction="y", name="AY")
+        system = call("create_axis_system", axes=[first["name"], second["name"]], name="System")
+        self.assertEqual(system["kind"], "axis_system")
+        self.assertEqual([item["object"] for item in system["axes"]], [first["name"], second["name"]])
+        self.assertEqual(call("inspect", obj_name=system["name"])["kind"], "axis_system")
+        failure("invalid_arguments", "create_axis_system", axes=[first["name"], first["name"]])
+        failure("invalid_arguments", "create_axis_system", axes=[rect.Name])
+        failure("invalid_arguments", "create_axis_system", axes=[])
+        grid = call("create_grid", width=8000, height=6000, rows=3, columns=4, position=[1000, 2000, 0])
+        self.assertEqual(grid["kind"], "grid")
+        self.assertAlmostEqual(grid["bbox_mm"]["max"][0] - grid["bbox_mm"]["min"][0], 8000, delta=1e-6)
+        self.assertAlmostEqual(grid["bbox_mm"]["min"][0], 1000, delta=1e-6)
+        self.assertAlmostEqual(grid["bbox_mm"]["max"][1] - grid["bbox_mm"]["min"][1], 6000, delta=1e-6)
+        failure("invalid_arguments", "create_grid", width=8000, height=6000, rows=0, columns=4)
+        failure("invalid_arguments", "create_grid", width=8000, height=6000, rows=2.5, columns=4)
+        before = {obj.Name for obj in self.doc.Objects}
+        done = run_batch([
+            {"id": "a", "operation": "bim_create_axes", "doc_name": self.doc.Name,
+             "arguments": {"positions": [0.0, 2000.0], "length": 3000.0, "name": "BX"}},
+            {"id": "g", "operation": "bim_create_grid", "doc_name": self.doc.Name,
+             "arguments": {"width": 4000.0, "height": 3000.0, "rows": 2, "columns": 2}},
+            {"id": "r", "operation": "bim_create_roof", "doc_name": self.doc.Name,
+             "arguments": {"base": rect.Name, "thickness": 150.0, "edges": [{"angle": 20.0, "run": 1500.0}] * 4}},
+            {"id": "s", "operation": "bim_create_stairs", "doc_name": self.doc.Name,
+             "arguments": {"length": 3000.0, "width": 900.0, "height": 2800.0, "steps": 16, "flight": "HalfTurnRight", "landing": "At center"}}],
+            atomic=True)
+        self.assertEqual(done["status"], "succeeded", done)
+        after = {obj.Name for obj in self.doc.Objects}
+        rolled = run_batch([
+            {"id": "g", "operation": "bim_create_grid", "doc_name": self.doc.Name,
+             "arguments": {"width": 4000.0, "height": 3000.0, "rows": 2, "columns": 2, "name": "G2"}},
+            {"id": "s", "operation": "bim_create_axis_system", "doc_name": self.doc.Name, "arguments": {"axes": [rect.Name]}}], atomic=True)
+        self.assertEqual(rolled["status"], "rolled_back", rolled)
+        self.assertEqual(after, {obj.Name for obj in self.doc.Objects})
+        self.assertTrue(after > before)
+        with tempfile.TemporaryDirectory() as directory:
+            path = str(Path(directory) / "bim14b3.FCStd")
+            self.doc.saveAs(path)
+            FreeCAD.closeDocument(self.doc.Name)
+            self.doc = FreeCAD.openDocument(path)
+            self.assertEqual(call("inspect", doc=self.doc.Name, obj_name=system["name"])["kind"], "axis_system")
+            self.assertAlmostEqual(call("inspect", doc=self.doc.Name, obj_name=gable["name"])["quantities"]["volume_mm3"],
+                                   gable["quantities"]["volume_mm3"], delta=1)
+        caps = executor._execute_function("freecad_ai_bridge.operations", "get_capabilities", "{}")["options"]["bim"]
+        self.assertIn("bim_create_grid", caps["operations"])
+        self.assertIn("bim_create_axis_system", caps["operations"])
+
     def test_stage11a_draft_native(self):
         from freecad_ai_bridge.gui_executor import GuiExecutor
         executor = GuiExecutor()
