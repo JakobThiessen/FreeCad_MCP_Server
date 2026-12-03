@@ -278,7 +278,7 @@ Claude calls:
 8. screenshot(view="isometric")
 ```
 
-## Available tools (194)
+## Available tools (194 by default; +23 BIM tools with `FREECAD_MCP_TOOLSETS=all,bim`)
 
 ### TechDraw (15)
 
