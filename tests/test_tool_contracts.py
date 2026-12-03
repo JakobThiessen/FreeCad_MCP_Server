@@ -726,8 +726,8 @@ class ToolsetTests(unittest.TestCase):
         code = ("import asyncio; from freecad_mcp import server; "
                 "print(sorted(t.name for t in asyncio.run(server.mcp.list_tools()) if t.name.startswith('bim_')), "
                 "len(asyncio.run(server.mcp.list_tools())))")
-        for toolsets, expected in (("all,bim", "['bim_create_structure', 'bim_create_wall', 'bim_inspect', 'bim_set_containment'] 198"),
-                                   ("bim", "['bim_create_structure', 'bim_create_wall', 'bim_inspect', 'bim_set_containment']"),
+        for toolsets, expected in (("all,bim", "['bim_create_opening', 'bim_create_structure', 'bim_create_structure_element', 'bim_create_wall', 'bim_inspect', 'bim_set_containment', 'bim_set_hosting'] 201"),
+                                   ("bim", "'bim_set_hosting']"),
                                    ("all", "[] 194")):
             with self.subTest(toolsets=toolsets):
                 done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
@@ -738,7 +738,7 @@ class ToolsetTests(unittest.TestCase):
     def test_bim_batch_operations_only_with_opt_in(self):
         code = ("from freecad_mcp import server; import typing; "
                 "print(sorted(o for o in typing.get_args(server.BatchStep.model_fields['operation'].annotation) if o.startswith('bim_')))")
-        for toolsets, expected in (("all,bim", "['bim_create_structure', 'bim_create_wall', 'bim_set_containment']"), ("all", "[]")):
+        for toolsets, expected in (("all,bim", "['bim_create_opening', 'bim_create_structure', 'bim_create_structure_element', 'bim_create_wall', 'bim_set_containment', 'bim_set_hosting']"), ("all", "[]")):
             with self.subTest(toolsets=toolsets):
                 done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
                                       env={**os.environ, "FREECAD_MCP_TOOLSETS": toolsets, "PYTHONPATH": str(ROOT / "src")})

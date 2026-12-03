@@ -49,7 +49,8 @@ class ContractResponse(BaseModel):
 _BATCH_OPERATIONS = ("part_box", "part_cylinder", "part_sphere", "part_cone", "part_torus",
                      "move_object", "set_placement", "boolean_cut", "part_fillet", "part_chamfer", "delete_object")
 if "bim" in enabled_toolsets():  # opt-in toolset: BIM steps appear in the batch schema only when enabled
-    _BATCH_OPERATIONS += ("bim_create_structure", "bim_create_wall", "bim_set_containment")
+    _BATCH_OPERATIONS += ("bim_create_structure", "bim_create_wall", "bim_set_containment", "bim_create_structure_element",
+                          "bim_create_opening", "bim_set_hosting")
 
 
 class BatchStep(BaseModel):
@@ -2200,6 +2201,59 @@ def bim_set_containment(
     Undo/redo restores the previous containment.
     """
     return _bim_call("set_containment", doc_name=doc_name, obj_name=obj_name, container=container)
+
+
+@mcp.tool()
+def bim_create_structure_element(
+        doc_name: DrawingName,
+        kind: Annotated[Literal["column", "beam", "slab"], Field(description="Arch Structure preset; sets IfcType Column, Beam or Slab.")],
+        length: BimLength, width: BimLength, height: BimLength,
+        position: Annotated[BimPoint | None, Field(description="Document-global XYZ of the bottom-centre of the box in mm; default [0,0,0].")] = None,
+        rotation: Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-360, le=360, description="Rotation about global Z in degrees.")] = 0.0,
+        name: DrawingName = "Structure",
+        level: Annotated[DrawingName | None, Field(description="Optional internal Name of a Level that will contain the element.")] = None,
+) -> ContractResponse:
+    """Create a native parametric Arch column, beam or slab as a box: length along local X, width along Y, height along Z (mm).
+
+    Anchors (position): column and slab are centred in XY and rise from its z; a beam starts at position along +X and
+    is centred in Y and Z. Column 300x300x3000 gives V = 2.7e8 mm^3, slab
+    6000x4000x300 gives 7.2e9 mm^3. Edit later via set_properties (Length/Width/Height) or set_placement.
+    """
+    return _bim_call("create_structure_element", doc_name=doc_name, kind=kind, length=length, width=width, height=height,
+                     position=position, rotation=rotation, name=name, level=level)
+
+
+@mcp.tool()
+def bim_create_opening(
+        doc_name: DrawingName,
+        host: Annotated[DrawingName, Field(description="Internal Name of the hosting wall (straight, connected edge-path base, identity placement).")],
+        preset: Annotated[str, Field(min_length=1, max_length=64, description="Native window/door preset, e.g. 'Open 1-pane', 'Fixed', 'Simple door', 'Glass door', 'Opening only'; unknown names list the valid presets.")],
+        width: BimLength, height: BimLength,
+        offset: Annotated[float, Field(strict=True, allow_inf_nan=False, ge=0, le=1e8, description="Distance in mm along the wall base from its start to the opening's left edge.")],
+        sill: Annotated[float, Field(strict=True, allow_inf_nan=False, ge=0, le=1e8, description="Height in mm of the opening bottom above the wall base.")] = 0.0,
+        name: DrawingName = "Opening",
+        level: Annotated[DrawingName | None, Field(description="Optional Level Name; default is the host wall's level.")] = None,
+) -> ContractResponse:
+    """Create a native window or door in a wall: the wall volume is reduced by width x height x wall thickness.
+
+    The opening must lie completely within one straight wall segment and below the wall top; otherwise
+    invalid_arguments, and a void that does not match the expectation fails with invalid_geometry (rolled back).
+    Reports void_volume_mm3 and the host volume before/after. Door presets set IfcType Door.
+    """
+    return _bim_call("create_opening", doc_name=doc_name, host=host, preset=preset, width=width, height=height,
+                     offset=offset, sill=sill, name=name, level=level)
+
+
+@mcp.tool()
+def bim_set_hosting(
+        doc_name: DrawingName, obj_name: DrawingName,
+        host: Annotated[DrawingName | None, Field(description="Internal Name of the new host wall/structure, or omit to release the opening (host volume becomes whole again).")] = None,
+) -> ContractResponse:
+    """Attach a window or door to a host or release it; reports the volume of every affected host before and after.
+
+    A host that the opening does not intersect fails with invalid_geometry and is rolled back. Undo/redo restore it.
+    """
+    return _bim_call("set_hosting", doc_name=doc_name, obj_name=obj_name, host=host)
 
 
 MeshCoordinate = Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-1e6, le=1e6)]

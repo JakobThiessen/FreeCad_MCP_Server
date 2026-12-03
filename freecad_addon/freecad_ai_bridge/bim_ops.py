@@ -19,6 +19,10 @@ MAX_POINTS = 64
 MAX_LISTED = 256          # bounded inspect answers
 STRUCTURE_KINDS = ("project", "site", "building", "level")
 ALIGNMENTS = ("Left", "Center", "Right")
+STRUCTURE_ELEMENTS = {"column": "Column", "beam": "Beam", "slab": "Slab"}
+OPENING_KINDS = ("window", "door")
+_HOST_KINDS = ("wall", "structure")
+_OPENING_FRAME = (50, 50, 0, 100, 50, 0, 50)  # h1, h2, h3, w1, w2, o1, o2 defaults of the native presets
 _IFC_OF_KIND = {"building": "Building", "level": "Building Storey"}
 _PARENT_KINDS = {"project": (), "site": ("project",), "building": ("site", "project"), "level": ("building",)}
 
@@ -89,6 +93,10 @@ def _kind(obj):
         return {"Building": "building", "Building Storey": "level"}.get(obj.IfcType, "building_part")
     if proxy == "Wall":
         return "wall"
+    if proxy == "Window":
+        return "door" if obj.IfcType == "Door" else "window"
+    if proxy == "Structure":
+        return "structure"
     return str(proxy or obj.IfcType).lower().replace(" ", "_")
 
 
@@ -165,6 +173,15 @@ def _inspect_object(obj):
     level, building = _ancestor(obj, "level"), _ancestor(obj, "building")
     result["level"] = _reference(level) if level else None
     result["building"] = _reference(building) if building else None
+    if "Hosts" in obj.PropertiesList:
+        result["hosts"] = [_reference(host) for host in obj.Hosts]
+        result["width_mm"], result["height_mm"] = _mm(obj.Width), _mm(obj.Height)
+        result["preset"] = obj.Preset
+    if kind in {"wall", "structure"}:
+        result["openings"] = [_reference(item) for item in obj.InList
+                              if "Hosts" in item.PropertiesList and obj in item.Hosts]
+    if kind == "structure":
+        result["length_mm"], result["width_mm"], result["height_mm"] = _mm(obj.Length), _mm(obj.Width), _mm(obj.Height)
     if "Host" in obj.PropertiesList:
         result["host"] = _reference(obj.Host) if getattr(obj, "Host", None) else None
     if "Base" in obj.PropertiesList:
@@ -392,3 +409,167 @@ def _is_inside(candidate, root):
                 seen.add(parent.Name)
                 queue.append(parent)
     return False
+
+
+def _optional_level(doc_name, level):
+    return _container(doc_name, level, ("level",), "level") if level is not None else None
+
+
+def create_structure_element(doc_name: str, kind: str, length: float, width: float, height: float,
+                             position: list = None, rotation: float = 0.0, name: str = "Structure",
+                             level: str = None) -> dict:
+    """Column, beam or slab as a native Arch Structure box: length along local X, width along Y, height along Z.
+
+    Native anchors (measured): column and slab are centred in XY on position and rise from its z; a beam starts at
+    position along +X and is centred in Y and Z."""
+    document = _document(doc_name)
+    if kind not in STRUCTURE_ELEMENTS:
+        raise BridgeError("invalid_arguments", f"kind must be one of {', '.join(STRUCTURE_ELEMENTS)}")
+    _name(name)
+    length, width, height = _length(length, "length"), _length(width, "width"), _length(height, "height")
+    origin = _vector(position if position is not None else [0, 0, 0], "position")
+    rotation = _number(rotation, "rotation")
+    if abs(rotation) > 360:
+        raise BridgeError("invalid_arguments", "rotation must be within +-360 degrees")
+    container = _optional_level(doc_name, level)
+    obj = _arch().makeStructure(length=length, width=width, height=height)
+    if obj is None or obj.Document is not document:
+        raise BridgeError("operation_failed", "Native Arch did not create a structure in the requested document")
+    obj.IfcType = STRUCTURE_ELEMENTS[kind]
+    obj.Label = name
+    obj.Placement = FreeCAD.Placement(origin, FreeCAD.Rotation(FreeCAD.Vector(0, 0, 1), rotation))
+    if container is not None:
+        container.addObject(obj)
+        if obj not in container.Group:
+            raise BridgeError("operation_failed", "Native Arch did not add the element to the level",
+                              [_reference(container), _reference(obj)])
+    _mark(obj, f"structure_{kind}")
+    document.recompute()
+    if "Invalid" in obj.State or obj.Shape.isNull() or not obj.Shape.isValid() or not obj.Shape.Solids \
+            or obj.Shape.Volume <= 0:
+        raise BridgeError("invalid_geometry", "Native Arch produced an invalid or empty structure element", [_reference(obj)])
+    local = obj.Shape.copy()
+    local.Placement = FreeCAD.Placement()
+    box = local.BoundBox
+    if any(abs(actual - wanted) > 1e-6 * max(1.0, wanted) for actual, wanted in
+           ((box.XLength, length), (box.YLength, width), (box.ZLength, height))):
+        raise BridgeError("invalid_geometry", "Native Arch oriented the element differently from length x width x height",
+                          [_reference(obj)])
+    return inspect(doc_name, obj.Name)
+
+
+def _wall_segments(wall):
+    """Straight, connected base segments of a wall as [(start, end, length)]; anything else is unsupported."""
+    base = getattr(wall, "Base", None)
+    if base is None or getattr(base, "Shape", None) is None or base.Shape.isNull() or not base.Shape.Edges:
+        raise BridgeError("unsupported_feature", "Opening placement needs a wall with an edge-path base", [_reference(wall)])
+    if not wall.Placement.isIdentity(1e-9):
+        raise BridgeError("unsupported_feature", "Opening placement needs a wall with identity placement", [_reference(wall)])
+    segments = []
+    for edge in base.Shape.Edges:
+        start, end = edge.Vertexes[0].Point, edge.Vertexes[-1].Point
+        if abs(edge.Length - (end - start).Length) > 1e-6 * max(1.0, edge.Length):
+            raise BridgeError("unsupported_feature", "Opening placement supports straight wall segments only",
+                              [_reference(wall)])
+        if segments and not segments[-1][1].isEqual(start, 1e-6):
+            raise BridgeError("unsupported_feature", "Wall base edges are not a connected ordered path", [_reference(wall)])
+        segments.append((start, end, edge.Length))
+    return segments
+
+
+def _presets():
+    import ArchWindow
+    return list(ArchWindow.WindowPresets)
+
+
+def _host_volume(host):
+    return float(host.Shape.Volume)
+
+
+def create_opening(doc_name: str, host: str, preset: str, width: float, height: float, offset: float,
+                   sill: float = 0.0, name: str = "Opening", level: str = None) -> dict:
+    """Window or door (native preset) hosted in a straight wall segment; offset is measured along the wall base."""
+    document = _document(doc_name)
+    _name(name)
+    wall = _container(doc_name, host, ("wall",), "host")
+    presets = _presets()
+    if preset not in presets:
+        raise BridgeError("invalid_arguments", f"preset must be one of {', '.join(presets)}")
+    width, height = _length(width, "width"), _length(height, "height")
+    offset, sill = _number(offset, "offset"), _number(sill, "sill")
+    if offset < 0 or sill < 0:
+        raise BridgeError("invalid_arguments", "offset and sill must not be negative")
+    if "Touched" in wall.State or wall.Shape.isNull() or not wall.Shape.Solids:
+        raise BridgeError("geometry_not_ready", "Recompute a valid wall before placing an opening", [_reference(wall)])
+    if sill + height > _mm(wall.Height) + 1e-6:
+        raise BridgeError("invalid_arguments", "Opening exceeds the wall height", [_reference(wall)])
+    segments = _wall_segments(wall)
+    cursor, chosen = 0.0, None
+    for start, end, length in segments:
+        if offset >= cursor - 1e-9 and offset + width <= cursor + length + 1e-6:
+            chosen = (start, end, offset - cursor)
+            break
+        cursor += length
+    if chosen is None:
+        raise BridgeError("invalid_arguments", "Opening must lie completely within one straight segment of the wall",
+                          [_reference(wall)])
+    start, end, local = chosen
+    direction = end - start
+    direction.normalize()
+    angle = math.degrees(math.atan2(direction.y, direction.x))
+    rotation = FreeCAD.Rotation(FreeCAD.Vector(0, 0, 1), angle) * FreeCAD.Rotation(FreeCAD.Vector(1, 0, 0), 90)
+    origin = start + direction * local + FreeCAD.Vector(0, 0, sill)
+    container = _optional_level(doc_name, level) if level is not None else (_ancestor(wall, "level"))
+    before = _host_volume(wall)
+    window = _arch().makeWindowPreset(preset, width, height, *_OPENING_FRAME, FreeCAD.Placement(origin, rotation))
+    if window is None or window.Document is not document:
+        raise BridgeError("operation_failed", "Native Arch did not create an opening in the requested document")
+    window.Label = name
+    window.Hosts = [wall]
+    if container is not None:
+        container.addObject(window)
+    _mark(window, "opening")
+    document.recompute()
+    if "Invalid" in window.State or "Invalid" in wall.State or not wall.Shape.isValid() or not wall.Shape.Solids:
+        raise BridgeError("invalid_geometry", "Native Arch produced an invalid opening or host", [_reference(window), _reference(wall)])
+    void = before - _host_volume(wall)
+    expected = width * height * _mm(wall.Width)
+    if void <= 0 or abs(void - expected) > 1e-4 * expected + 1.0:
+        raise BridgeError("invalid_geometry", f"Opening does not cut the expected void ({void:.6g} of {expected:.6g} mm^3)",
+                          [_reference(window), _reference(wall)])
+    result = inspect(doc_name, window.Name)
+    result["void_volume_mm3"] = void
+    result["host_volume_mm3"] = {"before": before, "after": _host_volume(wall)}
+    return result
+
+
+def set_hosting(doc_name: str, obj_name: str, host: str = None) -> dict:
+    """Attach an opening to a wall/structure host or release it (host omitted); reports the host volumes."""
+    document = _document(doc_name)
+    opening = _object(doc_name, _name(obj_name, "obj_name"))
+    if _kind(opening) not in OPENING_KINDS:
+        raise BridgeError("invalid_arguments", f"Object '{obj_name}' is not an opening (window or door)", [_reference(opening)])
+    target = _container(doc_name, host, _HOST_KINDS, "host") if host is not None else None
+    if target is not None and (target.Shape.isNull() or not target.Shape.Solids):
+        raise BridgeError("geometry_not_ready", "Recompute a valid host before attaching an opening", [_reference(target)])
+    old = list(opening.Hosts)
+    affected = {item.Name: item for item in old + ([target] if target is not None else [])}
+    before = {name: _host_volume(item) for name, item in affected.items()}
+    warnings = []
+    if target is None and not old:
+        warnings.append("Opening has no host")
+    elif target is not None and old == [target]:
+        warnings.append("Opening is already hosted by the requested object")
+    else:
+        opening.Hosts = [target] if target is not None else []
+        document.recompute()
+    if any("Invalid" in item.State or not item.Shape.isValid() for item in affected.values()):
+        raise BridgeError("invalid_geometry", "A host became invalid after changing the opening host",
+                          [_reference(item) for item in affected.values()])
+    after = {name: _host_volume(item) for name, item in affected.items()}
+    if target is not None and old != [target] and abs(before[target.Name] - after[target.Name]) <= 1e-6:
+        raise BridgeError("invalid_geometry", "The opening does not intersect the new host", [_reference(opening), _reference(target)])
+    result = inspect(doc_name, opening.Name)
+    result["host_volume_mm3"] = {name: {"before": before[name], "after": after[name]} for name in affected}
+    result["warnings"] = warnings
+    return result

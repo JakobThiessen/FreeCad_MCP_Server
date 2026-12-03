@@ -1,7 +1,7 @@
 """Stage 14a MCP gate: BIM structure, wall and inspect over the real MCP stdio transport.
 
 Starts its own isolated FreeCAD GUI (private config, working-tree addon via -M, raw Python disabled) and
-two MCP host processes: default toolsets (no bim tools, 194 tools) and FREECAD_MCP_TOOLSETS=all,bim (198).
+two MCP host processes: default toolsets (no bim tools, 194 tools) and FREECAD_MCP_TOOLSETS=all,bim (201).
 The user's FreeCAD session is never touched; only the GUI started here is terminated, by its own PID.
 
 Usage (host venv):  .venv\\Scripts\\python.exe -B tests\\stage14a_bim.py [--port 9987]
@@ -22,7 +22,8 @@ os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 import stage12c_operations as ops  # noqa: E402  (shared isolated-GUI and MCP client helpers)
 
 PORT = int(sys.argv[sys.argv.index("--port") + 1]) if "--port" in sys.argv else 9987
-BIM_TOOLS = {"bim_create_structure", "bim_create_wall", "bim_inspect", "bim_set_containment"}
+BIM_TOOLS = {"bim_create_structure", "bim_create_wall", "bim_inspect", "bim_set_containment", "bim_create_structure_element",
+             "bim_create_opening", "bim_set_hosting"}
 TOL = 1.0  # mm^3
 
 
@@ -50,12 +51,12 @@ async def gate(base):
             assert not BIM_TOOLS & set(await tool_names(host))
         async with ops.mcp_session(ROOT / "src", FREECAD_MCP_TOOLSETS="all,bim") as mcp:
             names = await tool_names(mcp)
-            assert len(names) == 198 and BIM_TOOLS <= set(names), len(names)
+            assert len(names) == 201 and BIM_TOOLS <= set(names), len(names)
             results["bim_tools"] = len(names)
             await mcp.ok("connect", port=PORT)
             capabilities, _ = await mcp.data("get_capabilities")
             bim = capabilities["options"]["bim"]
-            assert bim["arch_available"] is True and bim["stage"] == "14a", bim
+            assert bim["arch_available"] is True and bim["stage"] == "14b-1", bim
             assert capabilities["host_toolsets"]["enabled"].count("bim") == 1
             assert capabilities["features"]["raw_python_enabled"] is False
             results["arch"] = {key: bim[key] for key in ("arch_available", "ifcopenshell_version", "make_functions")}
@@ -153,6 +154,42 @@ async def check_ba1(mcp, results, base):
             "base": {"kind": "points", "points": [[0, 0, 0], [1000, 0, 0]]}, "width": 100, "height": 1000})
         close(foreign["quantities"]["volume_mm3"], 1e8)
         assert (await mcp.data("bim_inspect", doc_name=other))[0]["count"] == 1
+        # 14b-1: structure elements (B13), openings (B12) and hosting (B23) with BA1 values, wall walls[2] runs in -X
+        column, _ = await mcp.data("bim_create_structure_element", doc_name=doc, kind="column", length=300, width=300, height=3000,
+                                   position=[500, 500, 0], name="Column", level=level0["name"])
+        close(column["quantities"]["volume_mm3"], 2.7e8)
+        assert column["ifc_type"] == "Column" and column["level"]["object"] == level0["name"]
+        slab, _ = await mcp.data("bim_create_structure_element", doc_name=doc, kind="slab", length=6000, width=4000, height=300,
+                                 position=[3000, 2000, -300], name="Slab")
+        close(slab["quantities"]["volume_mm3"], 7.2e9)
+        assert (await mcp.failure("bim_create_structure_element", doc_name=doc, kind="column", length=1, width=1, height=1,
+                                  level=building["name"]))["code"] == "invalid_arguments"
+        target = walls[2]["name"]
+        window, _ = await mcp.data("bim_create_opening", doc_name=doc, host=target, preset="Open 1-pane", width=1000, height=1200,
+                                   offset=1000, sill=800, name="Window")
+        close(window["void_volume_mm3"], 1000 * 1200 * 200)
+        assert window["kind"] == "window" and window["level"]["object"] == level0["name"]
+        door, _ = await mcp.data("bim_create_opening", doc_name=doc, host=target, preset="Simple door", width=900, height=2100, offset=3000, name="Door")
+        close(door["void_volume_mm3"], 900 * 2100 * 200)
+        assert door["ifc_type"] == "Door"
+        host_volume = (await mcp.data("bim_inspect", doc_name=doc, obj_name=target))[0]
+        close(host_volume["quantities"]["volume_mm3"], 6000 * 200 * 2800 - 2.4e8 - 3.78e8)
+        assert len(host_volume["openings"]) == 2
+        for arguments, code in [(dict(host=target, preset="Fixed", width=1000, height=1000, offset=5500), "invalid_arguments"),
+                                (dict(host=target, preset="Bogus", width=1, height=1, offset=0), "invalid_arguments"),
+                                (dict(host=column["name"], preset="Fixed", width=1, height=1, offset=0), "invalid_arguments"),
+                                (dict(host="Missing", preset="Fixed", width=1, height=1, offset=0), "object_not_found")]:
+            assert (await mcp.failure("bim_create_opening", doc_name=doc, **arguments))["code"] == code, arguments
+        freed, _ = await mcp.data("bim_set_hosting", doc_name=doc, obj_name=window["name"])
+        assert freed["hosts"] == [] and abs(freed["host_volume_mm3"][target]["after"] - freed["host_volume_mm3"][target]["before"] - 2.4e8) < 1
+        back, _ = await mcp.data("bim_set_hosting", doc_name=doc, obj_name=window["name"], host=target)
+        assert back["hosts"][0]["object"] == target
+        assert (await mcp.failure("bim_set_hosting", doc_name=doc, obj_name=walls[1]["name"], host=target))["code"] == "invalid_arguments"
+        assert (await mcp.failure("bim_set_hosting", doc_name=doc, obj_name=window["name"], host=walls[3]["name"]))["code"] == "invalid_geometry"
+        await mcp.ok("undo", doc_name=doc)  # undo the re-attach
+        assert (await mcp.data("bim_inspect", doc_name=doc, obj_name=window["name"]))[0]["hosts"] == []
+        await mcp.ok("redo", doc_name=doc)
+        assert (await mcp.data("bim_inspect", doc_name=doc, obj_name=window["name"]))[0]["hosts"][0]["object"] == target
         # B02: move to another level (generated base travels along), undo/redo, release, errors
         moved, _ = await mcp.data("bim_set_containment", doc_name=doc, obj_name=walls[1]["name"], container=level1["name"])
         assert moved["level"]["object"] == level1["name"] and moved["warnings"] == []

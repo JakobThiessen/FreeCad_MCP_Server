@@ -39,9 +39,13 @@ def _bim_capabilities() -> dict:
     """Stage 14a (opt-in host toolset 'bim'): Arch/IfcOpenShell availability; Arch is imported lazily and never required."""
     from freecad_ai_bridge.bim_ops import _arch_runtime
 
-    return {"stage": "14a", "host_toolset": "bim (opt-in: FREECAD_MCP_TOOLSETS=all,bim)",
+    return {"stage": "14b-1", "host_toolset": "bim (opt-in: FREECAD_MCP_TOOLSETS=all,bim)",
             "tested_versions": ["1.1.4"], **_arch_runtime(),
-            "operations": ["bim_create_structure", "bim_create_wall", "bim_inspect"],
+            "operations": ["bim_create_structure", "bim_create_wall", "bim_inspect", "bim_set_containment",
+                           "bim_create_structure_element", "bim_create_opening", "bim_set_hosting"],
+            "structure_elements": ["column", "beam", "slab"],
+            "openings": {"presets": "native ArchWindow presets (windows and doors)", "host": "straight wall segments",
+                         "void": "width x height x wall thickness, verified after recompute"},
             "structure": ["project", "site", "building", "level"],
             "wall_bases": ["points", "object_edge_path", "object_solid"], "wall_alignments": ["Left", "Center", "Right"],
             "coordinates": "document_global mm; a level groups objects and carries its elevation, it does not move members",

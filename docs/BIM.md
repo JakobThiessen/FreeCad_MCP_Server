@@ -78,8 +78,8 @@ Werkzeugnamen sind Vorschlaege; Gruppierung folgt `draft_create_element` (eine F
 |---|---|---|---|---|---|---|---|
 | B10 | Wand: aus Linie/Skizze/Draft-Wire (Mitte/links/rechts), aus zwei Punkten, aus Volumen | makeWall | `bim_create_wall` | W | getestet (14a; Ausrichtung Left einer +X-Basis liegt auf -Y) | 14a | gerade Wand 4000x200x2800 -> V=2.24e9 mm^3 (im Ist-Nachweis bestaetigt); Ausrichtung links/Mitte/rechts verschiebt Mittellinie um t/2 |
 | B11 | Wandparameter nachtraeglich aendern (Breite, Hoehe, Ausrichtung, Basislinie) | Wall-Properties | `bim_edit_element` | W | fehlt | 14c | Hoehe 2800->3000 -> V=2.4e9; Undo/Redo; schreibgeschuetzte/ungueltige Werte abgelehnt |
-| B12 | Fenster/Tuer inkl. Preset und Wand-Host | makeWindow/makeWindowPreset | `bim_create_opening` | W | fehlt | 14b | Oeffnung 1000x1200 in Wand t=200 reduziert V um 2.4e8 (Soll, in 14b zu verifizieren); Fenster ausserhalb Wand -> Fehler |
-| B13 | Stuetze/Balken/Platte als Structure mit IfcType-Preset | makeStructure/makeProfile | `bim_create_structure_element` | W | fehlt | 14b | Stuetze 300x300x3000 -> V=2.7e8; Platte 6000x4000x300 -> V=7.2e9 |
+| B12 | Fenster/Tuer inkl. Preset und Wand-Host | makeWindow/makeWindowPreset | `bim_create_opening` | W | getestet (14b-1) | 14b | Oeffnung 1000x1200 in Wand t=200 reduziert V um 2.4e8 (Soll, in 14b zu verifizieren); Fenster ausserhalb Wand -> Fehler |
+| B13 | Stuetze/Balken/Platte als Structure mit IfcType-Preset | makeStructure/makeProfile | `bim_create_structure_element` | W | getestet (14b-1) | 14b | Stuetze 300x300x3000 -> V=2.7e8; Platte 6000x4000x300 -> V=7.2e9 |
 | B14 | Dach (aus Profil/Wire, Neigung) | makeRoof | `bim_create_roof` | W | fehlt | 14b | Neigung 30 Grad: Flaechennormale gegen Soll; ungueltiges Profil -> Fehler |
 | B15 | Treppe (Laenge, Breite, Stufenzahl) | makeStairs | `bim_create_stairs` | W | fehlt | 14b | Stufenzahl/Hoehe gegen Level-Differenz; Steigung/Auftritt gemeldet |
 | B16 | Gelaender, Zaun | makeRailing/makeFence | `bim_create_element` (`kind`) | W | fehlt | 14x | Pfadbezug, Hoehe gegen Soll |
@@ -94,7 +94,7 @@ Werkzeugnamen sind Vorschlaege; Gruppierung folgt `draft_create_element` (eine F
 | B20 | Raum aus Begrenzungen (Space) | makeSpace | `bim_create_space` | W | fehlt | 14c | Raum 5800x3800 innen -> Flaeche 22.04 m^2 gegen Soll; offene Begrenzung -> Fehler |
 | B21 | Material und Mehrschichtmaterial zuweisen | makeMaterial/makeMultiMaterial | `bim_set_material` | W | fehlt | 14c | Schichtdicken summieren auf Wandbreite; unbekanntes Material -> Fehler |
 | B22 | IFC-Typ und IFC-Properties setzen/lesen | IfcType/IfcProperties | `bim_set_ifc` | W/R | fehlt | 14c | IfcType-Aenderung wirkt im Export (14d); ungueltiger IfcType -> Fehler mit Auswahlliste |
-| B23 | Host/Oeffnungs-Beziehungen verwalten (Additions/Subtractions) | Component | `bim_set_hosting` | W | fehlt | 14b | Fenster loesen -> Wandvolumen wieder voll |
+| B23 | Host/Oeffnungs-Beziehungen verwalten (Additions/Subtractions) | Component | `bim_set_hosting` | W | getestet (14b-1) | 14b | Fenster loesen -> Wandvolumen wieder voll |
 | B24 | Elemente loeschen mit Abhaengigkeiten (Fenster beim Loeschen der Wand) | -- | vorhandenes `delete_objects` + Vorschau | W | teilweise (Kern) | 14c | Vorschau nennt Folgeobjekte; Rollback bei Fehler |
 
 ### Auswertung und Ausgabe

@@ -28,8 +28,11 @@ BATCH_OPERATIONS = {
     "bim_create_structure": ("bim_ops", "create_structure"),
     "bim_create_wall": ("bim_ops", "create_wall"),
     "bim_set_containment": ("bim_ops", "set_containment"),
+    "bim_create_structure_element": ("bim_ops", "create_structure_element"),
+    "bim_create_opening": ("bim_ops", "create_opening"),
+    "bim_set_hosting": ("bim_ops", "set_hosting"),
 }
-REFERENCE_PARAMETERS = {"obj_name", "base_name", "tool_name", "parent", "container"}
+REFERENCE_PARAMETERS = {"obj_name", "base_name", "tool_name", "parent", "container", "host", "level"}
 
 
 def _spec_references(arguments):

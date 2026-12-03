@@ -5,10 +5,11 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 
 ## Aktuelle Uebergabe
 
-### Stufe 14b-1 (B13 Struktur-Elemente, B12 Fenster/Tueren, B23 Hosting): Arbeitsstand 2026-12-02, NOCH NICHT im Worktree
-- Wegen des laufenden `--stage12-only` (Port 9989, nutzt den Worktree-Stand) wurde 14b-1 in einer Scratchpad-Kopie entwickelt: `C:/Users/jakob/AppData/Local/Temp/claude/b78bb1e3a4d2f5d9/63ec8996-36f3-4848-872f-a463ddcace68/scratchpad/c14b` (Dateien: `freecad_addon/freecad_ai_bridge/{bim_ops,batch,operations}.py`, `src/freecad_mcp/server.py`, `tests/{freecad_integration,stage14a_bim,test_tool_contracts}.py`). **Sync in den Worktree erst nach Ende des stage12-Laufs** (diese 7 Dateien kopieren; danach Host-/Nativ-/Gate-Lauf wiederholen; sonst ist stage12 nicht der Endstand).
+### Stufe 14b-1 (B13 Struktur-Elemente, B12 Fenster/Tueren, B23 Hosting): umgesetzt und geprueft 2026-12-03 (nicht gepusht)
+- Stand: im Worktree (`bim_ops.py`, `batch.py`, `operations.py`, `server.py`, Tests); `options.bim.stage` = "14b-1".
 - Neue Tools: `bim_create_structure_element` (column/beam/slab), `bim_create_opening` (native Fenster-/Tuer-Presets in geraden Wandsegmenten), `bim_set_hosting`; auch als Batchschritte (`host`/`level` als `$ref`). 201 Tools mit `all,bim`, 194 Default.
-- Verifiziert in der Kopie (FreeCAD 1.1.4, eigene GUI Port 9988/9987): Host 46/46 (contracts+batch), nativ `test_stage14*` 3/3, MCP-Gate `stage14a_bim.py` bestanden. Messwerte: Fenster 1000x1200 in t=200 -> Void 2.4e8; Tuer 900x2100 -> 3.78e8 (unabhaengig von Left/Center/Right, Diagonale, z-Versatz); Saeule 300x300x3000 2.7e8; Platte 6000x4000x300 7.2e9. Befunde: Arch-Strukturbox je nach IfcType verankert (Saeule/Platte XY-zentriert ab z; Balken ab x=0, y/z zentriert); Fenster ausserhalb der Wand schneidet nichts (Fehler muss vorher geprueft werden); Fensterueberstand schneidet nur teilweise -> Bereichspruefung.
+- Verifiziert im Worktree (FreeCAD 1.1.4, eigene GUIs, Benutzer-GUI unberuehrt): Host 82/82, native Suite 87/87 (804 s), MCP-Gate `stage14a_bim.py` Exit 0 (194 Default / 201 mit `all,bim`). Messwerte: Fenster 1000x1200 in t=200 -> Void 2.4e8; Tuer 900x2100 -> 3.78e8 (unabhaengig von Left/Center/Right, Diagonale, z-Versatz); Saeule 300x300x3000 2.7e8; Platte 6000x4000x300 7.2e9. Befunde: Arch-Strukturbox je nach IfcType verankert (Saeule/Platte XY-zentriert ab z; Balken ab x=0, y/z zentriert); Fenster ausserhalb der Wand schneidet nichts (Fehler muss vorher geprueft werden); Fensterueberstand schneidet nur teilweise -> Bereichspruefung.
+- Stage-12-Teilgates 2026-12-03: legacy bestanden; mesh/core Transport-Timeouts (core identisch auf main 7277d21 -> nicht BIM), techdraw lief ins 1500-s-Limit; Ursache der Verlangsamung offen (native Suite 804 s statt ~150 s).
 - Offen in 14b: B14 Dach, B15 Treppe, B03 Achsen (14b-2); Docs CONTRACTS/README.
 
 ### Stufe 14a BIM umgesetzt (2026-12-02, ungetaggt, nicht committet)

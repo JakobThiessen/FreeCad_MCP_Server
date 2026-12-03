@@ -9,6 +9,12 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-03 - Stufe 14b-1: Struktur-Elemente, Fenster/Tueren, Hosting (opt-in Toolset `bim`)
+
+- **Neu** (nur mit `FREECAD_MCP_TOOLSETS=all,bim`, Default bleibt 194 Tools): `bim_create_structure_element` (B13: column/beam/slab), `bim_create_opening` (B12: Fenster-/Tuer-Presets in geraden Wandsegmenten, Voidvolumen geprueft), `bim_set_hosting` (B23); alle auch als Batchschritte (`host`/`level` als `$ref`). `options.bim.stage` = "14b-1".
+- **Tests (FreeCAD 1.1.4, eigene GUIs):** Host 82/82; native Suite 87/87; MCP-Gate `tests/stage14a_bim.py` Exit 0 (194 Default / 201 mit `all,bim`).
+- **Stage 12 (offen, nicht BIM-bedingt):** Teilgates auf dem Stand: `stage12b_legacy` bestanden; `stage12b_mesh` (`mesh_to_shape`), `stage12b_core` scheitern mit `transport_error: timed out`, `stage12b_techdraw` lief in das 1500-s-Limit. `stage12b_core` scheitert identisch auf `main` (7277d21, ohne BIM) -> Umgebungs-/Laufzeitproblem (native Suite ebenfalls ca. 6x langsamer als frueher), Ursache ungeklaert; Stufe-12-Gesamtlauf auf diesem Stand NICHT bestanden/verifiziert.
+
 ## 2026-12-02 - Stufe 14a Rest: B02 `bim_set_containment` und BIM-Batch (opt-in Toolset `bim`)
 
 **Neu**: `bim_set_containment` (Objekt in Level/Building/Site/Project verschieben oder loesen; Art und Zyklen vorab geprueft, generierte Wandbasis wandert mit, No-op meldet Warnung). `execute_batch`/`start_batch_job` erlauben `bim_create_structure`, `bim_create_wall`, `bim_set_containment` (Bridge-Allowlist; im Host-Schema nur mit Toolset `bim`), `{"$ref": ...}` auch fuer `parent`, `container`, `spec.level` und `spec.base.name`. Toolzahl: 194 Default, 198 mit `all,bim`.
