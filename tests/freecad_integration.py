@@ -926,7 +926,17 @@ class FreeCADIntegrationTests(unittest.TestCase):
         failure("invalid_arguments", "edit_element", obj_name=wall["name"], changes={"height": -5})
         failure("invalid_arguments", "edit_element", obj_name=wall["name"], changes={"align": "Top"})
         failure("invalid_arguments", "edit_element", obj_name=wall["name"], changes={})
-        failure("unsupported_feature", "edit_element", obj_name=level["name"], changes={"height": 1000})
+        failure("unsupported_feature", "edit_element", obj_name=building["name"], changes={"height": 1000})
+        failure("invalid_arguments", "edit_element", obj_name=level["name"], changes={"length": 1000})
+        raised = call("edit_element", obj_name=level["name"], changes={"elevation": 3000, "height": 3200})
+        self.assertEqual((raised["elevation_mm"], raised["height_mm"]), (3000, 3200))
+        self.assertEqual(raised["changed"], ["elevation", "height"])
+        self.assertAlmostEqual(call("inspect", obj_name=wall["name"])["quantities"]["bbox_mm"]["min"][2], 0, delta=1e-6)  # members stay
+        self.assertEqual(call("undo", module="view_ops")["status"], "ok")
+        self.assertEqual(call("inspect", obj_name=level["name"])["elevation_mm"], 0)
+        self.assertEqual(call("redo", module="view_ops")["status"], "ok")
+        self.assertEqual(call("inspect", obj_name=level["name"])["elevation_mm"], 3000)
+        call("edit_element", obj_name=level["name"], changes={"elevation": 0, "height": 3000})
         failure("invalid_arguments", "edit_element", obj_name=column["name"], changes={"points": [[0, 0, 0], [1, 0, 0]]})
         close(call("inspect", obj_name=wall["name"])["quantities"]["volume_mm3"], 6000 * 300 * 3000, delta=1)  # unchanged by failures
         # B22 IFC
@@ -1149,6 +1159,13 @@ class FreeCADIntegrationTests(unittest.TestCase):
         failure("invalid_arguments", "create_space")
         failure("invalid_arguments", "create_space", walls=names[:3] + [level["name"]])
         failure("invalid_arguments", "create_space", base=level["name"])
+        # non-convex room: L-shaped ring, interior = 18e6 - 20000*100 + (5-1)*100^2 = 16.04e6 mm^2
+        shape = [[10000, 0, 0], [16000, 0, 0], [16000, 2000, 0], [13000, 2000, 0], [13000, 4000, 0], [10000, 4000, 0]]
+        l_walls = [call("create_wall", spec={"base": {"kind": "points", "points": [shape[i], shape[(i + 1) % 6]]},
+                                             "width": 200, "height": 2800, "level": level["name"]}, name=f"LW{i}")["name"] for i in range(6)]
+        l_room = call("create_space", walls=l_walls, name="LRoom")
+        self.assertAlmostEqual(l_room["area_mm2"], 16.04e6, delta=1)
+        failure("invalid_geometry", "create_space", walls=l_walls[:5])
         # B31 schedule vs quantities
         report = call("quantities", obj_name=level["name"])
         schedule = call("create_schedule", name="Walls", rows=[

@@ -750,7 +750,8 @@ def create_axes(doc_name: str, positions: list, length: float, direction: str = 
 
 _IFC_VALUE_TYPES = ("IfcLabel", "IfcText", "IfcIdentifier", "IfcBoolean", "IfcInteger", "IfcReal", "IfcLengthMeasure",
                     "IfcAreaMeasure", "IfcVolumeMeasure", "IfcPositiveLengthMeasure")
-_EDIT_FIELDS = {"wall": ("width", "height", "align", "points"), "structure": ("length", "width", "height")}
+_EDIT_FIELDS = {"wall": ("width", "height", "align", "points"), "structure": ("length", "width", "height"),
+                "level": ("elevation", "height")}
 
 
 def _volume(obj):
@@ -764,8 +765,9 @@ def _require_ready(obj):
 
 
 def edit_element(doc_name: str, obj_name: str, changes: dict) -> dict:
-    """Change native parameters of a wall (width, height, align, points of a generated base) or a structure element
-    (length, width, height); validated before any change, recomputed, volume before/after reported."""
+    """Change native parameters of a wall (width, height, align, points of a generated base), a structure element
+    (length, width, height) or a level (elevation, height; members are not moved); validated before any change,
+    recomputed, volume before/after reported (none for levels)."""
     document = _document(doc_name)
     obj = _object(doc_name, obj_name)
     kind = _kind(obj)
@@ -784,6 +786,10 @@ def edit_element(doc_name: str, obj_name: str, changes: dict) -> dict:
             if value not in ALIGNMENTS:
                 raise BridgeError("invalid_arguments", f"align must be one of {', '.join(ALIGNMENTS)}")
             values[key] = value
+        elif key == "elevation":
+            values[key] = _number(value, key)
+            if abs(values[key]) > MAX_COORDINATE:
+                raise BridgeError("invalid_arguments", "elevation exceeds the coordinate limit")
         elif key == "points":
             if not isinstance(value, list) or not 2 <= len(value) <= MAX_POINTS:
                 raise BridgeError("invalid_arguments", f"points requires 2..{MAX_POINTS} XYZ points in mm")
@@ -806,11 +812,13 @@ def edit_element(doc_name: str, obj_name: str, changes: dict) -> dict:
         obj.Align = values["align"]
     if "points" in values:
         obj.Base.Points = values["points"]
-    for key in ("length", "width", "height"):
+    for key in ("length", "width", "height", "elevation"):
         if key in values:
             setattr(obj, key.capitalize(), values[key])
     document.recompute()
-    if "Invalid" in obj.State or obj.Shape.isNull() or not obj.Shape.isValid() or not obj.Shape.Solids or obj.Shape.Volume <= 0:
+    if "Invalid" in obj.State:
+        raise BridgeError("invalid_geometry", "The edit produced an invalid object", [_reference(obj)])
+    if kind != "level" and (obj.Shape.isNull() or not obj.Shape.isValid() or not obj.Shape.Solids or obj.Shape.Volume <= 0):
         raise BridgeError("invalid_geometry", "The edit produced an invalid or empty shape", [_reference(obj)])
     result = inspect(doc_name, obj.Name)
     result["volume_before_mm3"], result["volume_after_mm3"] = before, _volume(obj)
@@ -1067,28 +1075,46 @@ SCHEDULE_QUANTITIES = {"count": ("count", ""), "volume": ("Shape.Volume", "m^3")
 
 
 def _wall_inner_faces(walls):
-    """Per wall the vertical long face that is closest to the common centre of the walls (convex rooms)."""
-    centre = FreeCAD.Vector()
+    """Vertical long faces of the walls that face the room enclosed by the walls' base lines (any simple ring,
+    convex or not). The room outline is the closed polygon of the wall base edges."""
+    import Part
+    edges = []
     for wall in walls:
-        centre += wall.Shape.BoundBox.Center
-    centre = centre * (1.0 / len(walls))
+        base = getattr(wall, "Base", None)
+        if base is None or getattr(base, "Shape", None) is None or base.Shape.isNull() or not base.Shape.Edges:
+            raise BridgeError("unsupported_feature", "Spaces from walls need walls with an edge-path base", [_reference(wall)])
+        edges.extend(edge.copy() for edge in base.Shape.Edges)
+    try:
+        ordered = Part.__sortEdges__(edges)
+    except Exception as error:  # native sorting failure on degenerate input
+        raise BridgeError("invalid_geometry", "The wall base lines do not form a ring") from error
+    if len(ordered) != len(edges):
+        raise BridgeError("invalid_geometry", "The wall base lines do not form a ring")
+    wire = Part.Wire(ordered)
+    if not wire.isClosed():
+        raise BridgeError("invalid_geometry", "The room is open: the wall base lines do not form a closed ring",
+                          [_reference(wall) for wall in walls])
+    outline = Part.Face(wire)
     boundaries = []
     for wall in walls:
-        best = None
+        width, found = _mm(wall.Width), []
         for index, face in enumerate(wall.Shape.Faces):
-            if abs(face.normalAt(0, 0).z) > 1e-6:
-                continue
-            distance = (face.CenterOfMass - centre).Length
-            if best is None or distance < best[0]:
-                best = (distance, index + 1)
-        if best is None:
-            raise BridgeError("invalid_geometry", "Wall has no vertical face", [_reference(wall)])
-        boundaries.append((wall, [f"Face{best[1]}"]))
+            normal = face.normalAt(0, 0)
+            box = face.BoundBox
+            if abs(normal.z) > 1e-6 or math.hypot(box.XLength, box.YLength) <= width * 1.01:
+                continue  # horizontal faces and end caps
+            probe = face.CenterOfMass + normal * (width / 2.0 + 1.0)
+            probe.z = outline.BoundBox.ZMin
+            if outline.isInside(probe, 1e-6, True):
+                found.append(f"Face{index + 1}")
+        if not found:
+            raise BridgeError("invalid_geometry", "A wall has no face towards the room", [_reference(wall)])
+        boundaries.append((wall, found))
     return boundaries
 
 
 def create_space(doc_name: str, name: str = "Space", walls: list = None, base: str = None, level: str = None) -> dict:
-    """Room from either `walls` (a closed ring of >= 3 walls; their inner faces bound the room) or a closed solid
+    """Room from either `walls` (a closed ring of >= 3 walls, convex or not; their inner faces bound the room) or a closed solid
     `base`. The room must be enclosed: a space reaching the outer extent of the walls is rejected as open."""
     document = _document(doc_name)
     _name(name)

@@ -251,7 +251,10 @@ async def check_ba1(mcp, results, base):
         close((await mcp.data("bim_inspect", doc_name=doc, obj_name=edit_target))[0]["quantities"]["volume_mm3"], before_edit)
         await mcp.ok("redo", doc_name=doc)
         assert (await mcp.failure("bim_edit_element", doc_name=doc, obj_name=edit_target, changes={"length": 100}))["code"] == "invalid_arguments"
-        assert (await mcp.failure("bim_edit_element", doc_name=doc, obj_name=level0["name"], changes={"height": 100}))["code"] == "unsupported_feature"
+        assert (await mcp.failure("bim_edit_element", doc_name=doc, obj_name=building["name"], changes={"height": 100}))["code"] == "unsupported_feature"
+        level_edit, _ = await mcp.data("bim_edit_element", doc_name=doc, obj_name=level1["name"], changes={"height": 3100})
+        assert level_edit["height_mm"] == 3100 and level_edit["changed"] == ["height"], level_edit
+        await mcp.data("bim_edit_element", doc_name=doc, obj_name=level1["name"], changes={"height": 3000})
         ifc, _ = await mcp.data("bim_set_ifc", doc_name=doc, obj_name=edit_target, ifc_type="Wall Standard Case",
                                 properties=[{"pset": "Pset_WallCommon", "name": "FireRating", "type": "IfcLabel", "value": "F30"}])
         assert ifc["ifc_type"] == "Wall Standard Case" and ifc["properties"][0]["value"] == "F30", ifc
