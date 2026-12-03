@@ -9,6 +9,13 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-03 - Stufe 14e: BIM-Gesamtabnahme (Kern 14a-14e)
+
+- **Geprueft auf Stand 406d80f (FreeCAD 1.1.4, IfcOpenShell 0.8.4, mcp 2.x):** Host-Tests 84/84; native Gesamtsuite 92/92 OK (187,8 s); `mcp_smoke --contracts-only` success, 194 Tools im Default; MCP-Gate `stage14a_bim.py` (217 Tools mit `all,bim`) Exit 0; `--stage12-only` 50/50 (siehe Eintrag davor).
+- **Abnahmekriterien BIM.md:** ohne `execute_python`/`raw_python=false` ueber echten MCP-Transport, Fehlerfaelle, Undo/Redo, Reopen, Fremddokument-Isolation, Batch-Rollback, Toolset-Gating, IFC4-Export/Inspektion/Import (Import nur geometrisch, Verlustliste dokumentiert), Default 194 unveraendert.
+- **Nicht im Umfang (14x, nicht abgenommen):** B16 Gelaender/Zaun, B17 Fassade/Panel/Frame, B18 Ausstattung, B19 Fachbauteile.
+- **Offen/bekannt:** A1-Redo-Ausfall (Gate 8) aus einem frueheren Gesamtlauf nicht reproduziert; auf diesem Rechner brauchen `mesh`/`core` die Timeout-Overrides (180 s).
+
 ## 2026-12-03 - Stage-12-Gesamtlauf auf Stand 14d (a6ba008): 50/50 bestanden
 
 - `--stage12-only` (FreeCAD 1.1.4, eigene GUI Port 9989, freie Python-Ausfuehrung aus, `FREECAD_MCP_TIMEOUT_SECONDS=180`, `FREECAD_MCP_GUI_TIMEOUT_SECONDS=180`): Report `success: true`, 50/50 Gates in 131,5 min, keine Fehler/Tracebacks im Log.

@@ -1,7 +1,7 @@
 # BIM/Arch: Abdeckungsmatrix und Abnahmevertrag (Stufe 14)
 
-Stand: 2026-12-02. **Status: Stufe 14 vom Benutzer aktiviert; nur Matrix und Abnahmekriterien,
-keine Implementierung. Jede Zeile unten ist `fehlt`, bis eine Teilstufe sie abnimmt.**
+Stand: 2026-12-03. **Status: Kern 14a-14e geprueft (Gesamtabnahme 2026-12-03, siehe CHANGELOG/memory.md).
+B16-B19 (14x) bleiben `fehlt` und sind nicht abgenommen. Die Zeilenstatus unten gelten je Teilstufe.**
 Entwurf: Umfang und die offenen Entscheidungen (Abschnitt "Zur Bestaetigung") muss der
 Benutzer bestaetigen, bevor 14a beginnt (analog Stufe 1).
 Grundlage: [AGENTS.md](../AGENTS.md), [COVERAGE.md](COVERAGE.md), [ACCEPTANCE.md](ACCEPTANCE.md)

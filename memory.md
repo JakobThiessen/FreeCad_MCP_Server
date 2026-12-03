@@ -5,6 +5,8 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 
 ## Aktuelle Uebergabe
 
+**2026-12-03 Stufe 14e (Kern 14a-14e) geprueft:** Host 84/84, nativ 92/92, contracts-only success (194 Default), stage14a_bim Exit 0 (217), stage12 50/50. 14x (B16-B19) offen/nicht umgesetzt. Naechster Schritt: FEM-Session (Konflikte schema.py TOOLSETS, Bridge-API-Version gemeinsam entscheiden); kein Push/Tag ohne Auftrag.
+
 **2026-12-03 Stage-12 Gesamtlauf Stand a6ba008: 50/50 PASS** (131,5 min, mit beiden Timeout-Overrides 180 s; A1-Ausfall aus Lauf 1 nicht wieder aufgetreten, Ursache ungeklaert). Offen fuer 14e: native Gesamtsuite auf Endstand, `mcp_smoke --contracts-only`, Abhaken der Matrix.
 
 **2026-12-03 Stage-12 Einzelgates 22-25 (Stand 14d):** mesh, legacy, techdraw, core je 2 Durchlaeufe PASS (mesh/core nur mit `FREECAD_MCP_TIMEOUT_SECONDS=180` bzw. neu `FREECAD_MCP_GUI_TIMEOUT_SECONDS=180`; ohne: 30-s-Timeouts auf diesem Rechner). Offen: durchgehender 50/50-Lauf, Gate-8-A1-Redo-Ausfall (nicht reproduziert). Details: CHANGELOG 2026-12-03.
