@@ -9,6 +9,12 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-03 - Stage-12-Gesamtlauf auf Stand 14d (a6ba008): 50/50 bestanden
+
+- `--stage12-only` (FreeCAD 1.1.4, eigene GUI Port 9989, freie Python-Ausfuehrung aus, `FREECAD_MCP_TIMEOUT_SECONDS=180`, `FREECAD_MCP_GUI_TIMEOUT_SECONDS=180`): Report `success: true`, 50/50 Gates in 131,5 min, keine Fehler/Tracebacks im Log.
+- Der Gate-8-Ausfall (A1, "Redo must restore the complete post-edit state") aus dem ersten Lauf trat nicht wieder auf; Ursache bleibt ungeklaert (vermutlich sporadisch/lastabhaengig), bei Wiederauftreten hier protokollieren.
+- Hinweis: Ohne die Timeout-Overrides scheitern auf diesem Rechner `mesh` und `core` an den festen 30 s (siehe Eintrag davor).
+
 ## 2026-12-03 - Stage-12-Einzelgates 22-25 auf Stand 14d bestanden; GUI-Timeout konfigurierbar
 
 - **Neu:** `FREECAD_MCP_GUI_TIMEOUT_SECONDS` (Umgebung des FreeCAD-GUI-Prozesses, 1..3600 s, Standard 30 s unveraendert, ungueltig = 30) fuer das Warte-Limit synchroner GUI-Aufrufe (`gui_executor.py`). Bridge-API-Version unveraendert (0.11.0).

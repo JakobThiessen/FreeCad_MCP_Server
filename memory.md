@@ -5,6 +5,8 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 
 ## Aktuelle Uebergabe
 
+**2026-12-03 Stage-12 Gesamtlauf Stand a6ba008: 50/50 PASS** (131,5 min, mit beiden Timeout-Overrides 180 s; A1-Ausfall aus Lauf 1 nicht wieder aufgetreten, Ursache ungeklaert). Offen fuer 14e: native Gesamtsuite auf Endstand, `mcp_smoke --contracts-only`, Abhaken der Matrix.
+
 **2026-12-03 Stage-12 Einzelgates 22-25 (Stand 14d):** mesh, legacy, techdraw, core je 2 Durchlaeufe PASS (mesh/core nur mit `FREECAD_MCP_TIMEOUT_SECONDS=180` bzw. neu `FREECAD_MCP_GUI_TIMEOUT_SECONDS=180`; ohne: 30-s-Timeouts auf diesem Rechner). Offen: durchgehender 50/50-Lauf, Gate-8-A1-Redo-Ausfall (nicht reproduziert). Details: CHANGELOG 2026-12-03.
 
 ### Stufe 14c-3 (Level-Edit, nicht-konvexe Raeume): umgesetzt und geprueft 2026-12-03 (nicht gepusht)
