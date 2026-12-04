@@ -91,7 +91,7 @@ Werkzeugnamen sind Vorschlaege. Art: R lesen, W Dokument aendern, J Job/externer
 
 ## Offene Entscheidungen
 
-- **F1 Toolzahl (entschieden 2026-12-03):** opt-in bleibt bis nach 15e (ca. 10-12 Tools); 15b liefert 5, 15c 2, 15d/15e 5 (12). Ob `fem` nach 15e Default wird, bleibt Entscheidung des Benutzers (bisher: nein).
+- **F1 Toolzahl (entschieden 2026-12-03):** opt-in bleibt bis nach 15e (ca. 10-12 Tools); 15b liefert 5, 15c 2, 15d/15e 5 (12). **Endgueltig entschieden 2026-12-04: `fem` bleibt dauerhaft opt-in (`FREECAD_MCP_TOOLSETS=all,fem`), keine Default-Aufnahme.**
 - **F2 Limits (entschieden 2026-12-03):** Netz hoechstens 500 000 Elemente (15c: Schaetzung `V / (0.1179 h^3)` vor dem Start, tatsaechliche Zahl danach), Gmsh-Timeout 600 s (15c); Solver-Job-Timeout 600 s ab 15d.
 - **F3 Arbeitsverzeichnis (entschieden 2026-12-03):** Ergebnisdateien (`.frd`/`.inp`) nur im Temp-Verzeichnis, nicht im
   Dokumentordner (wirksam ab 15d).
@@ -110,4 +110,4 @@ Stage-12-Gesamtlauf auf dem 15e-Stand (2026-12-04, FreeCAD 1.1.4, Port 9993, raw
 MCP-Live-Gate `tests/stage15a_fem_runtime.py` (eigene isolierte GUI, Default 194 Tools, `fem_runtime` usable,
 ccx 2.22, gmsh 4.15.0) bestanden. Nicht separat auf diesem Stand gelaufen: `--stage12-only` (50/50 auf dem BIM-Stand,
 der den 15a-Code enthaelt); 15a selbst registrierte keine `fem_`-Tools. F4 erledigt (Mechanik in `main`).
-Naechster Einstieg: Entscheidung ueber Default-Aufnahme von `fem` beim Benutzer.
+Naechster Einstieg: keiner offen; `fem` bleibt dauerhaft opt-in (F1, 2026-12-04). Weitere FEM-Arbeit nur auf Auftrag.

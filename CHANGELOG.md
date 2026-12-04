@@ -9,6 +9,10 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-04 - Entscheidung F1: `fem` bleibt dauerhaft opt-in
+
+- **Geaendert (Entscheidung, kein Code):** Das Toolset `fem` wird nicht Default; Aktivierung weiter nur ueber `FREECAD_MCP_TOOLSETS=all,fem`. Default bleibt 194 Tools. Doku: `docs/FEM.md` (F1), `memory.md`.
+
 ## 2026-12-04 - Stage-12-Gesamtlauf auf dem 15e-Stand bestanden (Nachweis, keine Codeaenderung)
 
 - **Tests:** `mcp_smoke.py --stage12-only` (eigene GUI Port 9993, Timeouts 180 s, `raw_python=false`, Default-Toolset 194 Tools): 50/50 Gates bestanden, Exit 0, Summe der Gate-Zeiten 6576 s.
