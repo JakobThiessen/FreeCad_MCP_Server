@@ -11,6 +11,8 @@ markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
 ## 2026-12-04 - Stufe 15d/15e: FEM-Check, Solver-Job, Ergebnisse (opt-in Toolset `fem`)
 
+- **Nachtrag:** FA3 (PartDesign-Flansch, Gate `stage15d_fem_solve.py`, Reaktionssumme 998.06 N axial) bestanden; `atexit`-Cleanup laufender ccx-Prozesse (nativ getestet; vorher blieb das Temp-Verzeichnis nach `kill` ohne `wait` unter Windows gesperrt). Gate und nativer 15d-Test erneut gruen. Nicht committet.
+
 - **Neu:** `fem_check`, `fem_solve` (nicht blockierender ccx-Job, 600 s Watchdog), `fem_solve_status`, `fem_cancel_solve`, `fem_get_results` (Spitzenverschiebung/von Mises mit Ort, Reaktionskraefte, `stale`). Toolzahl Default 194, `all,fem` 206, `all,bim,fem` 229. Gate `tests/stage15d_fem_solve.py`, nativ `test_stage15d_fem_solve_native`.
 - **Geaendert (keine Migration):** `get_capabilities.fem_runtime` Stage 15e; `bridge_api_version` bleibt 0.11.0; FEM-Jobs haben eigene Verwaltung (nicht `get_job`/`cancel_job`). M41 (Ergebnisfaerbung) nicht umgesetzt.
 - **Behoben (waehrend 15d):** Ergebnis-Signatur enthielt den Dokumentnamen -> nach Save As faelschlich `stale`.

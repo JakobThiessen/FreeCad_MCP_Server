@@ -11,6 +11,7 @@ string, never as a bare number (a bare Force value would be read as mN).
 """
 from __future__ import annotations
 
+import atexit
 import hashlib
 import json
 import math
@@ -608,6 +609,22 @@ def _signature(analysis):
     if mesh is not None:
         parts["mesh"] = [mesh.FemMesh.NodeCount, mesh.FemMesh.VolumeCount, round(float(mesh.FemMesh.Volume), 3)]
     return hashlib.sha1(json.dumps(parts, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def _cleanup_solves():
+    """At FreeCAD exit: stop ccx processes that are still running and remove their temp directories."""
+    for record in list(_SOLVES.values()):
+        if _running(record):
+            _kill(record)
+            record["timer"].cancel()
+            try:
+                record["proc"].wait(timeout=10)       # Windows keeps the files locked until the process is gone
+            except subprocess.TimeoutExpired:
+                pass
+            shutil.rmtree(record["dir"], ignore_errors=True)
+
+
+atexit.register(_cleanup_solves)
 
 
 def _kill(record, timed_out=False):

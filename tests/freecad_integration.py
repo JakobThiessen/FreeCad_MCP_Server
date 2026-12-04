@@ -1704,6 +1704,14 @@ class FreeCADIntegrationTests(unittest.TestCase):
         self.assertEqual(call("solve_status", job_id="nope")["status"], "unknown")
         self.assertEqual(scratch(), before_dirs)
 
+        # FreeCAD exit hook: running ccx processes are stopped and their directories removed
+        orphan = call("start_solve", analysis_name=name)["job_id"]
+        self.assertEqual(len(scratch() - before_dirs), 1)
+        fem_ops._cleanup_solves()
+        self.assertEqual(scratch(), before_dirs)
+        self.assertEqual(wait(orphan)["status"], "failed")                         # a later poll reports it instead of hanging
+        self.assertEqual(scratch(), before_dirs)
+
         # timeout: watchdog kills ccx; a stale mesh marks the older result as stale
         old_timeout = fem_ops.SOLVE_TIMEOUT_S
         fem_ops.SOLVE_TIMEOUT_S = 0.05

@@ -49,6 +49,11 @@ async def gate(base):
                 await check_solve(mcp, doc, base, results)
             finally:
                 await mcp.call("close_document_safe", doc_name=doc, discard_changes=True)
+            flange = json.loads(await mcp.text("create_document", name="FlangeGate"))["name"]
+            try:
+                await check_flange(mcp, flange, results)
+            finally:
+                await mcp.call("close_document_safe", doc_name=flange, discard_changes=True)
         results["success"] = True
     finally:
         gui.kill()
@@ -170,6 +175,45 @@ async def check_solve(mcp, doc, base, results):
         await mcp.call("close_document_safe", doc_name=reopened, discard_changes=True)
     results["fa1"] = {"steel_mm": base_value, "analytic_mm": ANALYTIC_MM, "deviation_fine": errors[25] / ANALYTIC_MM,
                       "deviation_coarse": errors[50] / ANALYTIC_MM}
+
+
+async def check_flange(mcp, doc, results):
+    """FA3: flange built with PartDesign (disc R50 x 10 with a bore R10), outer rim fixed, axial force on the bore.
+
+    Plausibility only (no strength claim): reactions balance the load along the axis, nothing sideways, the peak
+    displacement sits at the loaded bore, and the solid is meshed from the Body.
+    """
+    body = json.loads(await mcp.text("partdesign_body", doc_name=doc, name="Flange"))["name"]
+    disc = json.loads(await mcp.text("create_sketch", doc_name=doc, name="DiscProfile", body_name=body))["name"]
+    await mcp.text("sketch_add_circle", doc_name=doc, sketch_name=disc, cx=0, cy=0, radius=50)
+    await mcp.text("partdesign_pad", doc_name=doc, sketch_name=disc, length=10, name="DiscPad")
+    bore = json.loads(await mcp.text("create_sketch", doc_name=doc, name="BoreProfile", body_name=body, offset=10))["name"]
+    await mcp.text("sketch_add_circle", doc_name=doc, sketch_name=bore, cx=0, cy=0, radius=10)
+    await mcp.text("partdesign_hole", doc_name=doc, sketch_name=bore, diameter=20, depth=10, through_all=True, name="Bore")
+    name = (await mcp.data("fem_create_analysis", doc_name=doc, name="FlangeLoad"))[0]["reference"]["object"]
+    await mcp.ok("fem_set_material", doc_name=doc, analysis_name=name, preset="steel")
+    rim = await pick(mcp, doc, body, "face", geometry_type="cylinder", radius={"min": 49.9, "max": 50.1})
+    await mcp.ok("fem_add_constraint", doc_name=doc, analysis_name=name, kind="fixed", references=[rim])
+    seam = await pick(mcp, doc, body, "edge", geometry_type="line", axis=[0, 0, 1], position=[10, 0, 5])
+    load = (await mcp.data("fem_add_constraint", doc_name=doc, analysis_name=name, kind="force", force_n=1000, direction=seam,
+                           references=[await pick(mcp, doc, body, "face", geometry_type="cylinder", radius={"min": 9.9, "max": 10.1})]))[0]
+    axis_sign = load["direction_vector"][2]
+    assert abs(abs(axis_sign) - 1.0) < 1e-6, load
+    mesh, _ = await mcp.data("fem_create_mesh", doc_name=doc, analysis_name=name, shape_name=body, max_element_size_mm=5)
+    assert abs(mesh["volume_deviation"]) < 1e-3 and mesh["volume_elements"] > 500, mesh
+    check, _ = await mcp.data("fem_check", doc_name=doc, analysis_name=name)
+    assert check["ready"] is True, check
+    job, status = await solve(mcp, doc, name)
+    assert status["status"] == "succeeded", status
+    res = (await mcp.data("fem_get_results", doc_name=doc, analysis_name=name))[0]
+    reaction = res["reaction_sum_n"]
+    assert abs(reaction[2] + 1000.0 * axis_sign) < 2.0, (reaction, axis_sign)          # balances the applied axial force
+    assert abs(reaction[0]) < 2.0 and abs(reaction[1]) < 2.0, reaction                  # nothing sideways
+    location = res["max_displacement_mm"]["location_mm"]
+    assert math.hypot(location[0], location[1]) < 12.0, location                        # peak movement at the loaded bore
+    assert res["max_displacement_mm"]["value"] > 0 and res["stale"] is False and any(NOTE in w for w in res["warnings"]), res
+    results["fa3"] = {"reaction_sum_n": reaction, "max_displacement_mm": res["max_displacement_mm"]["value"],
+                      "elements": mesh["volume_elements"]}
 
 
 def main():
