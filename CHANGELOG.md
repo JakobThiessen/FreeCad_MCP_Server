@@ -9,6 +9,13 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-04 - Stage-12-Gesamtlauf auf dem 15e-Stand bestanden (Nachweis, keine Codeaenderung)
+
+- **Tests:** `mcp_smoke.py --stage12-only` (eigene GUI Port 9993, Timeouts 180 s, `raw_python=false`, Default-Toolset 194 Tools): 50/50 Gates bestanden, Exit 0, Summe der Gate-Zeiten 6576 s.
+- **Hinweis Laufzeit:** Eine gesperrte Windows-Sitzung (`LogonUI`) blockiert den GUI-Thread von FreeCAD wiederholt um ca. 5 s und verlaengert Laeufe um ein Vielfaches (A1 allein: 238 s gesperrt, 31 s entsperrt). Gesamtlaeufe nur bei entsperrtem Rechner starten.
+- **Vorlaeufe:** Lauf 1 fiel sporadisch bei Gate 23 `stage12b_legacy` aus (Bildseitenverhaeltnis 6.38 gegen 5.67, Toleranz 0.7; Einzelgate danach 2x bestanden), Lauf 2 wurde wegen der gesperrten Sitzung abgebrochen. Der frueher beobachtete A1-Redo-Flake trat nicht auf, ist aber weiter ungeklaert.
+- **Doku:** `memory.md`, `docs/FEM.md`, `AGENTS.md` auf "Stage-12-Lauf bestanden" aktualisiert. Commit: offen.
+
 ## 2026-12-04 - Stufe 15d/15e: FEM-Check, Solver-Job, Ergebnisse (opt-in Toolset `fem`)
 
 - **Nachtrag:** FA3 (PartDesign-Flansch, Gate `stage15d_fem_solve.py`, Reaktionssumme 998.06 N axial) bestanden; `atexit`-Cleanup laufender ccx-Prozesse (nativ getestet; vorher blieb das Temp-Verzeichnis nach `kill` ohne `wait` unter Windows gesperrt). Gate und nativer 15d-Test erneut gruen. Nicht committet.
