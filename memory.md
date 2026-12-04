@@ -65,6 +65,15 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 - Abhaengigkeit: opt-in-Toolset-Mechanik aus 14a (`OPT_IN_TOOLSETS` in `schema.py`) ist in `main`; 15b nutzt sie wieder. F4 (Merge-Reihenfolge) ist damit erledigt.
 - Naechster Einstieg: F1-F3 klaeren, dann 15b (`fem_create_analysis`, Material, Constraints) nur auf Auftrag.
 
+### Stufe 15c FEM: Gmsh-Netz (2026-12-03, umgesetzt und geprueft; kein Stage-12-Lauf auf diesem Stand)
+
+- Neu (opt-in `fem`, jetzt 7 Tools; `all,fem` 201, `all,bim,fem` 224, Default 194): `fem_create_mesh` (Gmsh-Tetraeder, `1st`/`2nd`, eine Netz je Analyse, erneuter Aufruf aktualisiert) und `fem_mesh_info` (Knoten, Elemente, Volumen gegen Formvolumen, Kantenverhaeltnis max/mittel, gesampelt ab 100 000 Elementen); `fem_inspect` meldet `mesh`.
+- Umsetzung: `GmshTools` wird nur zur Geo-Erzeugung genutzt (`update_mesh_data`, `get_tmp_file_paths(param_working_dir)`, `write_gmsh_input_files`); Gmsh selbst laeuft ueber `subprocess.run` mit Timeout 600 s in privatem `fcfem15c_*`-Temp-Verzeichnis (danach entfernt, F3), Binary aus `_find_gmsh()`. Vorab-Schaetzung `V/(0.1179 h^3)` > 500 000 -> `limit_exceeded` (Schaetzung ist ~1,7x konservativ), danach Pruefung der tatsaechlichen Zahl. Fehler: `timeout`, `operation_failed`, `mesh_missing`, `invalid_reference` (FEM-Objekt/ohne Solid), `geometry_not_ready`. Warnung, wenn Constraints andere Objekte referenzieren als die vernetzte Form.
+- Befunde: Netzobjekt hat TypeId `Fem::FemMeshShapeBaseObjectPython`, Erkennung ueber Proxy-Typ `Fem::FemMeshGmsh`; der Aufruf blockiert den GUI-Thread (Gmsh ist synchron) und kann bei feinen Netzen das GUI-Wartelimit (30 s, `FREECAD_MCP_GUI_TIMEOUT_SECONDS`) reissen; Netz ueberlebt Recompute, Undo/Redo und Speichern/Reopen.
+- Tests: Host 87/87; native Suite in eigener GUI 94/94 (`test_stage15c_fem_mesh_native`); `tests/stage15c_fem_mesh.py` Exit 0 (Port 9991, 25 mm 2nd: Volumenabweichung < 1e-4, Seitenverhaeltnis max 2,84; 15 mm 1st: 15 035 Elemente / 3 717 Knoten); `stage15a`/`stage15b`-Gates und `mcp_smoke --contracts-only` Exit 0.
+- Offen: Stage-12-Gesamtlauf gruen (A1-Redo-Flake, siehe 15b); 15d (`fem_check`, `fem_solve` als Job mit `get_job`/`cancel_job`, ccx-Fehlerauswertung), 15e (Ergebnisse, FA1-FA3) nicht begonnen. Nichts gepusht, 15c nicht committet.
+- Naechster Einstieg: 15d nur auf Auftrag.
+
 ### Stufe 15b FEM: Analyse, Material, Constraints (2026-12-03, umgesetzt und geprueft; Stage-12-Gesamtlauf siehe unten)
 
 - Benutzerentscheidungen: F1 opt-in bleibt bis nach 15e; F2 Netz <= 500 000 Elemente, Job-Timeout 600 s (wirksam ab 15c/15d); F3 Ergebnisdateien nur Temp. Lokales `main` auf `origin/main` (`ba6341d`, BIM gemergt) vorgespult; 15a lag schon darin.

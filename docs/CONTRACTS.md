@@ -1238,13 +1238,16 @@ IfcOpenShell zurueck (Hierarchie, Typen, Volumen gegen Modell, `verified`); `bim
 ein geometrisches IFC-Projektobjekt ohne editierbare Arch-Objekte, Materialien oder Properties (Verlustliste im Ergebnis).
 Nur IFC4 zugesagt. Matrix und Abnahme: [BIM.md](BIM.md).
 
-FEM (Stufe 15b, opt-in): Die `fem_*`-Tools (`fem_create_analysis`, `fem_set_material`, `fem_add_constraint`, `fem_edit_constraint`,
-`fem_inspect`) erscheinen nur mit `FREECAD_MCP_TOOLSETS=all,fem` (Default bleibt 194 Tools; `all,fem` 199, `all,bim,fem` 222).
+FEM (Stufe 15b/15c, opt-in): Die `fem_*`-Tools (`fem_create_analysis`, `fem_set_material`, `fem_add_constraint`, `fem_edit_constraint`,
+`fem_inspect`, `fem_create_mesh`, `fem_mesh_info`) erscheinen nur mit `FREECAD_MCP_TOOLSETS=all,fem` (Default bleibt 194 Tools; `all,fem` 201, `all,bim,fem` 224).
 Einheiten: mm, N, MPa, kg/m^3, m/s^2; Groessen tragen immer eine Einheit (eine nackte FreeCAD-`Force`-Zahl waere mN). Flaechen und
 Kraftrichtungen sind revisionsgepruefte Auswahlen (`stale_selection` nach jeder Dokumentaenderung); ohne Richtung wirkt eine Kraft
 entlang der Flaechennormalen (Warnung). Eine Analyse hat einen Solver (CalculiX, statisch), ein Material und beliebig viele
-Constraints (hoechstens 64, eine Eigengewichtslast); Loeschen eines Constraints ueber `preview_delete`/`delete_objects`. Noch kein
-Netz und kein Solverlauf (15c/15d). `bridge_api_version` bleibt 0.11.0: rein additiv, opt-in, Default-Vertrag unveraendert. Matrix: [FEM.md](FEM.md).
+Constraints (hoechstens 64, eine Eigengewichtslast); Loeschen eines Constraints ueber `preview_delete`/`delete_objects`. Netz (15c): `fem_create_mesh` laeuft Gmsh als externen Prozess in einem privaten Temp-Verzeichnis (danach entfernt), nur Tetraeder
+(1./2. Ordnung), eine Netz je Analyse (erneuter Aufruf aktualisiert), Ablehnung vor dem Start bei geschaetzt mehr als 500 000 Elementen
+(`limit_exceeded`), Abbruch nach 600 s (`timeout`), Gmsh-Fehler als `operation_failed`; der Aufruf blockiert den GUI-Thread und kann das
+GUI-Wartelimit (`FREECAD_MCP_GUI_TIMEOUT_SECONDS`, Standard 30 s) ueberschreiten. `fem_mesh_info` (`mesh_missing` ohne Netz) meldet Knoten,
+Elemente, Volumen gegen Formvolumen und Kantenverhaeltnis. Noch kein Solverlauf (15d). `bridge_api_version` bleibt 0.11.0: rein additiv, opt-in, Default-Vertrag unveraendert. Matrix: [FEM.md](FEM.md).
 
 Pruefkriterien: [ACCEPTANCE.md](ACCEPTANCE.md). Aktueller Abnahmestatus und
 reproduzierbare Testbefehle stehen in [memory.md](../memory.md).

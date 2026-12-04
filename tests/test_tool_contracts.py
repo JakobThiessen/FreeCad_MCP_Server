@@ -742,8 +742,8 @@ class ToolsetTests(unittest.TestCase):
         code = ("import asyncio; from freecad_mcp import server; "
                 "print(sorted(t.name for t in asyncio.run(server.mcp.list_tools()) if t.name.startswith('fem_')), "
                 "len(asyncio.run(server.mcp.list_tools())))")
-        fem = "['fem_add_constraint', 'fem_create_analysis', 'fem_edit_constraint', 'fem_inspect', 'fem_set_material']"
-        for toolsets, expected in (("all,fem", fem + " 199"), ("all,bim,fem", fem + " 222"), ("all", "[] 194"), ("all,bim", "[] 217")):
+        fem = "['fem_add_constraint', 'fem_create_analysis', 'fem_create_mesh', 'fem_edit_constraint', 'fem_inspect', 'fem_mesh_info', 'fem_set_material']"
+        for toolsets, expected in (("all,fem", fem + " 201"), ("all,bim,fem", fem + " 224"), ("all", "[] 194"), ("all,bim", "[] 217")):
             with self.subTest(toolsets=toolsets):
                 done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
                                       env={**os.environ, "FREECAD_MCP_TOOLSETS": toolsets, "PYTHONPATH": str(ROOT / "src")})

@@ -1,8 +1,9 @@
-"""FEM (stage 15): runtime probe (15a) and analysis setup (15b: analysis, material, constraints, inspection).
+"""FEM (stage 15): runtime probe (15a), analysis setup (15b: analysis, material, constraints, inspection), Gmsh mesh (15c).
 
 The probe reports whether the FEM workbench, CalculiX (ccx) and Gmsh are usable. Everything is imported lazily so
 FreeCAD without FEM keeps loading the bridge unchanged. Probe results are cached for the process lifetime.
-15b only builds and edits analysis objects: no mesh, no solver run, no external process (15c/15d).
+15b builds and edits analysis objects. 15c runs Gmsh as an external process in its own temp directory (removed afterwards,
+with timeout and an element limit); there is still no solver run (15d).
 Units: lengths mm, forces N, pressures/stiffness MPa, density kg/m^3. Quantities are always passed with a unit
 string, never as a bare number (a bare Force value would be read as mN).
 """
@@ -14,17 +15,23 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 
 import FreeCAD
 
 from freecad_ai_bridge.contracts import BridgeError
 from freecad_ai_bridge.document_ops import _document, _object, _reference
 
-OPERATIONS = ("fem_create_analysis", "fem_set_material", "fem_add_constraint", "fem_edit_constraint", "fem_inspect")
+OPERATIONS = ("fem_create_analysis", "fem_set_material", "fem_add_constraint", "fem_edit_constraint", "fem_inspect",
+              "fem_create_mesh", "fem_mesh_info")
 CONSTRAINT_KINDS = ("fixed", "force", "pressure", "gravity")
 MAX_ANALYSES = 16
 MAX_CONSTRAINTS = 64
 MAX_REFERENCES = 256
+MAX_MESH_ELEMENTS = 500_000      # F2: refused before the run (estimate) and after it (actual count)
+MESH_TIMEOUT_S = 600             # F2: Gmsh is killed after this
+MAX_QUALITY_SAMPLES = 100_000    # element-quality statistics are sampled beyond this
+_TET_VOLUME_FACTOR = 0.1179      # volume of a regular tetrahedron with edge 1 (1 / (6 sqrt 2)), for the element estimate
 _MATERIAL_PRESETS = {"steel": ("Steel", 210000.0, 0.3, 7850.0), "aluminium": ("Aluminium", 70000.0, 0.33, 2700.0)}
 _TYPE_KINDS = {"Fem::ConstraintFixed": "fixed", "Fem::ConstraintForce": "force", "Fem::ConstraintPressure": "pressure",
                "Fem::ConstraintSelfWeight": "gravity"}
@@ -102,8 +109,8 @@ def _probe_runtime(refresh: bool = False) -> dict:
     if not gmsh_path:
         problems.append("Gmsh not found")
     _CACHE = {
-        "stage": "15b",
-        "status": "analysis_setup",
+        "stage": "15c",
+        "status": "analysis_setup_and_mesh",
         "host_toolset": "fem (opt-in: FREECAD_MCP_TOOLSETS=all,fem)",
         "operations": list(OPERATIONS),
         "usable": fem_module and bool(ccx_path) and bool(gmsh_path),
@@ -153,6 +160,8 @@ def _kind(obj):
         return "analysis"
     if obj.TypeId == "Fem::FemSolverObjectPython":
         return "solver"
+    if getattr(getattr(obj, "Proxy", None), "Type", None) == "Fem::FemMeshGmsh":  # TypeId Fem::FemMeshShapeBaseObjectPython
+        return "mesh"
     if obj.TypeId == "App::MaterialObjectPython":
         return "material"
     if obj.TypeId == "Fem::ConstraintPython":  # self-weight is a Python feature; its identity is the proxy type
@@ -380,9 +389,10 @@ def inspect_analysis(doc_name: str, analysis_name: str) -> dict:
     analysis = _analysis(doc_name, analysis_name)
     solvers = _members(analysis, "solver")
     materials = _members(analysis, "material")
+    meshes = _members(analysis, "mesh")
     constraints = [_constraint_summary(member, _kind(member)) for member in analysis.Group if _kind(member) in CONSTRAINT_KINDS]
     other = [{"reference": _reference(member), "type": member.TypeId} for member in analysis.Group
-             if _kind(member) not in ("solver", "material", *CONSTRAINT_KINDS)][:MAX_CONSTRAINTS]
+             if _kind(member) not in ("solver", "material", "mesh", *CONSTRAINT_KINDS)][:MAX_CONSTRAINTS]
     warnings = [_DISCLAIMER]
     if not materials:
         warnings.append("No material set.")
@@ -393,4 +403,130 @@ def inspect_analysis(doc_name: str, analysis_name: str) -> dict:
     return {"reference": _reference(analysis), "label": analysis.Label,
             "solver": {"reference": _reference(solvers[0]), "analysis_type": str(solvers[0].AnalysisType)} if solvers else None,
             "material": _material_values(materials[0]) if materials else None,
+            "mesh": _mesh_summary(meshes[0], quality=False) if meshes else None,
             "constraints": constraints, "other_members": other, "warnings": warnings}
+
+
+# --- 15c: Gmsh mesh ------------------------------------------------------------------------------------------------
+
+
+def _mesh_object(analysis):
+    meshes = _members(analysis, "mesh")
+    return meshes[0] if meshes else None
+
+
+def _quality(femmesh):
+    """Edge-length aspect ratio (longest/shortest corner edge) of volume elements; sampled beyond MAX_QUALITY_SAMPLES."""
+    volumes = list(femmesh.Volumes)
+    if not volumes:
+        return None
+    step = max(1, math.ceil(len(volumes) / MAX_QUALITY_SAMPLES))
+    nodes = femmesh.Nodes
+    worst, total, count = 0.0, 0.0, 0
+    for volume in volumes[::step]:
+        corners = [nodes[node] for node in femmesh.getElementNodes(volume)[:4]]
+        edges = [corners[i].distanceToPoint(corners[j]) for i in range(4) for j in range(i + 1, 4)]
+        ratio = max(edges) / min(edges) if min(edges) > 0 else math.inf
+        worst = max(worst, ratio)
+        total += ratio
+        count += 1
+    return {"aspect_ratio_max": round(worst, 4), "aspect_ratio_mean": round(total / count, 4), "sampled_elements": count,
+            "sampled": step > 1}
+
+
+def _mesh_summary(mesh, quality=True):
+    femmesh = mesh.FemMesh
+    shape_obj = mesh.Shape
+    mesh_volume = float(femmesh.Volume) if femmesh.VolumeCount else 0.0
+    shape_volume = float(shape_obj.Shape.Volume) if shape_obj is not None and not shape_obj.Shape.isNull() else None
+    summary = {"reference": _reference(mesh), "label": mesh.Label, "shape": _reference(shape_obj) if shape_obj is not None else None,
+               "nodes": int(femmesh.NodeCount), "volume_elements": int(femmesh.VolumeCount), "face_elements": int(femmesh.FaceCount),
+               "element_order": str(mesh.ElementOrder),
+               "max_element_size_mm": float(mesh.CharacteristicLengthMax.getValueAs("mm")),
+               "min_element_size_mm": float(mesh.CharacteristicLengthMin.getValueAs("mm")),
+               "mesh_volume_mm3": mesh_volume, "shape_volume_mm3": shape_volume,
+               "volume_deviation": abs(mesh_volume - shape_volume) / shape_volume if shape_volume and mesh_volume else None}
+    if quality:
+        summary["quality"] = _quality(femmesh) if femmesh.VolumeCount else None
+    return summary
+
+
+def _run_gmsh(mesh):
+    """Run Gmsh for the mesh object in a private temp directory (removed afterwards); timeout kills the process."""
+    from femmesh import gmshtools
+
+    gmsh = _find_gmsh()
+    if gmsh is None:
+        raise BridgeError("unsupported_feature", "Gmsh is not available (see get_capabilities.fem_runtime)")
+    directory = tempfile.mkdtemp(prefix="fcfem15c_")
+    try:
+        tools = gmshtools.GmshTools(mesh)
+        tools.gmsh_bin = gmsh
+        tools.update_mesh_data()
+        tools.get_tmp_file_paths(param_working_dir=directory, create=False)
+        tools.write_gmsh_input_files()
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" else 0
+        try:
+            done = subprocess.run([gmsh, "-", tools.temp_file_geo], input="", capture_output=True, text=True,
+                                  timeout=MESH_TIMEOUT_S, creationflags=flags, check=False, cwd=directory)
+        except subprocess.TimeoutExpired as error:
+            raise BridgeError("timeout", f"Gmsh was stopped after {MESH_TIMEOUT_S} s; use a larger element size",
+                              [_reference(mesh)]) from error
+        if done.returncode != 0 or not os.path.isfile(tools.temp_file_mesh):
+            detail = "".join(line for line in (done.stderr or done.stdout or "").splitlines(True) if line.strip())[-600:]
+            raise BridgeError("operation_failed", f"Gmsh produced no mesh (exit {done.returncode}): {detail}", [_reference(mesh)])
+        tools.update_properties()
+    finally:
+        shutil.rmtree(directory, ignore_errors=True)
+
+
+def create_mesh(doc_name: str, analysis_name: str, shape_name: str, max_element_size_mm: float,
+                min_element_size_mm: float = None, element_order: str = "2nd") -> dict:
+    """Create or regenerate the Gmsh tetrahedral volume mesh of an analysis (one mesh per analysis)."""
+    objects_fem = _fem()
+    analysis = _analysis(doc_name, analysis_name)
+    shape_obj = _object(doc_name, shape_name)
+    if _kind(shape_obj) is not None or not hasattr(shape_obj, "Shape") or shape_obj.Shape.isNull() or not shape_obj.Shape.Solids:
+        raise BridgeError("invalid_reference", f"'{shape_name}' must be a Part solid, not a FEM object", [_reference(shape_obj)])
+    if "Touched" in shape_obj.State or "Invalid" in shape_obj.State or not shape_obj.Shape.isValid():
+        raise BridgeError("geometry_not_ready", "The shape is not recomputed or not valid", [_reference(shape_obj)])
+    largest = _positive(max_element_size_mm, "max_element_size_mm", 1e6)
+    smallest = 0.0 if min_element_size_mm is None else _positive(min_element_size_mm, "min_element_size_mm", 1e6)
+    if smallest > largest:
+        raise BridgeError("invalid_arguments", "min_element_size_mm must not exceed max_element_size_mm")
+    if element_order not in ("1st", "2nd"):
+        raise BridgeError("invalid_arguments", "element_order must be '1st' or '2nd'")
+    estimate = int(shape_obj.Shape.Volume / (_TET_VOLUME_FACTOR * largest ** 3))
+    if estimate > MAX_MESH_ELEMENTS:
+        raise BridgeError("limit_exceeded", f"About {estimate} elements estimated for this size; at most {MAX_MESH_ELEMENTS} are allowed. "
+                          "Use a larger max_element_size_mm.", [_reference(shape_obj)])
+    mesh = _mesh_object(analysis)
+    updated = mesh is not None
+    if mesh is None:
+        mesh = objects_fem.makeMeshGmsh(_document(doc_name), "Mesh")
+        analysis.addObject(mesh)
+    mesh.Shape = shape_obj
+    mesh.CharacteristicLengthMax = f"{largest!r} mm"
+    mesh.CharacteristicLengthMin = f"{smallest!r} mm"
+    mesh.ElementOrder = element_order
+    _run_gmsh(mesh)
+    if mesh.FemMesh.VolumeCount == 0:
+        raise BridgeError("operation_failed", "Gmsh returned no volume elements", [_reference(shape_obj)])
+    if mesh.FemMesh.VolumeCount > MAX_MESH_ELEMENTS:
+        raise BridgeError("limit_exceeded", f"The mesh has {mesh.FemMesh.VolumeCount} elements; at most {MAX_MESH_ELEMENTS} are allowed",
+                          [_reference(mesh)])
+    warnings = [_DISCLAIMER]
+    foreign = sorted({item[0].Name for member in analysis.Group if _kind(member) in ("fixed", "force", "pressure")
+                      for item in member.References if item[0] is not shape_obj})
+    if foreign:
+        warnings.append(f"Constraints reference other objects than the meshed shape: {foreign}")
+    return {**_mesh_summary(mesh), "updated": updated, "analysis": _reference(analysis), "warnings": warnings}
+
+
+def mesh_info(doc_name: str, analysis_name: str) -> dict:
+    """Bounded read of the analysis mesh: counts, sizes, volume check and element quality; no recompute."""
+    analysis = _analysis(doc_name, analysis_name)
+    mesh = _mesh_object(analysis)
+    if mesh is None or mesh.FemMesh.NodeCount == 0:
+        raise BridgeError("mesh_missing", "The analysis has no mesh yet; run fem_create_mesh", [_reference(analysis)])
+    return {**_mesh_summary(mesh), "analysis": _reference(analysis), "warnings": [_DISCLAIMER]}

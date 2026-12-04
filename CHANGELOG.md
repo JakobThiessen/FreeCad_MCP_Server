@@ -9,6 +9,13 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-03 - Stufe 15c: FEM-Gmsh-Netz (opt-in Toolset `fem`)
+
+- **Neu:** `fem_create_mesh` (Gmsh-Tetraeder 1./2. Ordnung, Schaetzlimit 500 000 Elemente, Timeout 600 s, privates Temp-Verzeichnis) und `fem_mesh_info` (Zaehlungen, Volumenabgleich, Kantenverhaeltnis); `fem_inspect` meldet das Netz. Toolzahl Default 194, `all,fem` 201, `all,bim,fem` 224. Gates `tests/stage15c_fem_mesh.py`, nativ `test_stage15c_fem_mesh_native`.
+- **Geaendert (keine Migration):** `get_capabilities.fem_runtime` Stage 15c; `bridge_api_version` bleibt 0.11.0. Der Netzlauf blockiert den GUI-Thread; feine Netze brauchen ggf. `FREECAD_MCP_GUI_TIMEOUT_SECONDS`.
+- **Behoben (waehrend 15c):** Netzobjekt wurde nicht erkannt (TypeId `Fem::FemMeshShapeBaseObjectPython`, Erkennung ueber Proxy-Typ), dadurch `mesh_missing` trotz vorhandenem Netz.
+- **Tests (FreeCAD 1.1.4, gmsh 4.15.0):** Host 87/87; native Suite in eigener GUI 94/94; `stage15c_fem_mesh.py`, `stage15a_fem_runtime.py`, `stage15b_fem_setup.py` je Exit 0; `mcp_smoke --contracts-only` Exit 0. **Offen:** `--stage12-only` auf dem 15c-Stand nicht gelaufen (letzter Lauf auf 15b nicht gruen, A1-Redo-Flake); 15d-15e nicht begonnen. Nicht committet.
+
 ## 2026-12-03 - Stufe 15b: FEM-Analyse, Material, Constraints (opt-in Toolset `fem`)
 
 - **Neu:** 5 Tools nur mit `FREECAD_MCP_TOOLSETS=all,fem`: `fem_create_analysis`, `fem_set_material` (Preset steel/aluminium oder E/nu/Dichte), `fem_add_constraint` (fixed, force, pressure, gravity; Flaechen/Richtung als revisionsgepruefte Auswahl), `fem_edit_constraint`, `fem_inspect` (mit Setup-Warnungen). Addon `fem_ops.py`; Gates `tests/stage15b_fem_setup.py`, nativ `test_stage15b_fem_analysis_setup_native`. Toolzahl Default 194 (unveraendert), `all,fem` 199, `all,bim,fem` 222.

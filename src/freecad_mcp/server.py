@@ -3250,6 +3250,34 @@ def fem_inspect(doc_name: DrawingName, analysis_name: FemAnalysisName) -> Contra
     return _fem_call("inspect_analysis", doc_name=doc_name, analysis_name=analysis_name)
 
 
+@mcp.tool()
+def fem_create_mesh(
+        doc_name: DrawingName, analysis_name: FemAnalysisName,
+        shape_name: Annotated[DrawingName, Field(description="Internal Name of the Part/PartDesign solid to mesh (not a FEM object); constraints should reference the same object.")],
+        max_element_size_mm: Annotated[float, Field(strict=True, allow_inf_nan=False, gt=0, le=1e6, description="Maximum element edge length in mm; refused when about 500000 elements or more would result.")],
+        min_element_size_mm: Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1e6, description="Optional minimum element size in mm, not above the maximum.")] = None,
+        element_order: Annotated[Literal["1st", "2nd"], Field(description="1st: linear tetrahedra (Tet4); 2nd: quadratic (Tet10, default, recommended for bending).")] = "2nd",
+) -> ContractResponse:
+    """Create or regenerate the Gmsh tetrahedral volume mesh of an analysis (one mesh per analysis).
+
+    Gmsh runs as an external process in a private temp directory that is removed afterwards; it is stopped after 600 s
+    (code timeout). The call blocks the FreeCAD GUI thread and the default 30 s GUI wait (FREECAD_MCP_GUI_TIMEOUT_SECONDS) may
+    be too short for fine meshes: raise it instead of repeating the call. Errors leave no mesh object behind.
+    Calling again updates the existing mesh (data.updated true).
+    """
+    return _fem_call("create_mesh", doc_name=doc_name, analysis_name=analysis_name, shape_name=shape_name,
+                     max_element_size_mm=max_element_size_mm, min_element_size_mm=min_element_size_mm, element_order=element_order)
+
+
+@mcp.tool()
+def fem_mesh_info(doc_name: DrawingName, analysis_name: FemAnalysisName) -> ContractResponse:
+    """Read the analysis mesh: node/element counts, element sizes, mesh volume against shape volume and element aspect ratio.
+
+    A missing or empty mesh fails with mesh_missing. Read-only, no recompute; the quality statistic is sampled for very large meshes.
+    """
+    return _fem_call("mesh_info", doc_name=doc_name, analysis_name=analysis_name)
+
+
 def main():
     """Run the MCP server."""
     mcp.run()

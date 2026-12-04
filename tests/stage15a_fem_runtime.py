@@ -39,7 +39,7 @@ async def gate(base):
             capabilities, _ = await mcp.data("get_capabilities")
             assert capabilities["features"]["raw_python_enabled"] is False
             fem = capabilities["fem_runtime"]
-            assert fem["stage"] in {"15a", "15b"} and fem["status"] in {"runtime_probe_only", "analysis_setup"}, fem
+            assert fem["stage"] in {"15a", "15b", "15c"} and fem["status"] in {"runtime_probe_only", "analysis_setup", "analysis_setup_and_mesh"}, fem
             assert fem["fem_module"] is True and fem["usable"] is True, fem
             assert fem["ccx"]["path"] and fem["ccx"]["version"], fem
             assert fem["gmsh"]["path"] and fem["gmsh"]["version"], fem

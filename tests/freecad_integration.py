@@ -1489,6 +1489,107 @@ class FreeCADIntegrationTests(unittest.TestCase):
         self.assertIsNone(self.doc.getObject(name))
         self.assertIsNotNone(self.doc.getObject(box))
 
+    def test_stage15c_fem_mesh_native(self):
+        """Stage 15c: Gmsh mesh of an analysis: counts, volume check, quality, regenerate, limits, timeout, undo/redo, reopen."""
+        import glob
+        import tempfile
+        from freecad_ai_bridge import fem_ops
+        from freecad_ai_bridge.gui_executor import GuiExecutor
+        executor = GuiExecutor()
+
+        def call(function, doc=None, module="fem_ops", **arguments):
+            return executor._execute_function(f"freecad_ai_bridge.{module}", function,
+                json.dumps(dict(doc_name=doc or self.doc.Name, **arguments)))
+
+        def failure(code, function, **arguments):
+            before = {obj.Name for obj in self.doc.Objects}
+            with self.assertRaises(ValueError) as caught:
+                call(function, **arguments)
+            self.assertEqual(caught.exception.code, code, str(caught.exception))
+            self.assertEqual(before, {obj.Name for obj in self.doc.Objects})  # no partial model
+            self.assertFalse(self.doc.HasPendingTransaction)
+
+        scratch = lambda: set(glob.glob(str(Path(tempfile.gettempdir()) / "fcfem15c_*")))  # noqa: E731
+        box = call("make_box", module="part_ops", length=1000, width=100, height=100)["name"]
+        name = call("create_analysis", name="Beam")["reference"]["object"]
+        failure("mesh_missing", "mesh_info", analysis_name=name)
+        before_dirs = scratch()
+        mesh = call("create_mesh", analysis_name=name, shape_name=box, max_element_size_mm=25)
+        self.assertEqual(scratch(), before_dirs)                       # private temp directory removed
+        self.assertEqual((mesh["updated"], mesh["element_order"], mesh["shape"]["object"]), (False, "2nd", box))
+        self.assertGreater(mesh["volume_elements"], 500)
+        self.assertGreater(mesh["nodes"], mesh["volume_elements"])      # quadratic tetrahedra: more nodes than elements
+        self.assertAlmostEqual(mesh["mesh_volume_mm3"], 1e7, delta=1e7 * 1e-4)
+        self.assertLess(mesh["volume_deviation"], 1e-4)
+        self.assertGreater(mesh["quality"]["aspect_ratio_max"], 1.0)
+        self.assertLess(mesh["quality"]["aspect_ratio_max"], 20.0)
+        self.assertEqual(mesh["max_element_size_mm"], 25.0)
+        self.assertEqual(self.doc.getObject(name).Group[-1].Name, mesh["reference"]["object"])
+        info = call("mesh_info", analysis_name=name)
+        self.assertEqual((info["nodes"], info["volume_elements"]), (mesh["nodes"], mesh["volume_elements"]))
+        self.assertEqual(call("inspect_analysis", analysis_name=name)["mesh"]["nodes"], mesh["nodes"])
+
+        # regenerate: same mesh object, finer, first order has fewer nodes than second order
+        finer = call("create_mesh", analysis_name=name, shape_name=box, max_element_size_mm=15, element_order="1st")
+        self.assertTrue(finer["updated"])
+        self.assertEqual(finer["reference"], mesh["reference"])
+        self.assertGreater(finer["volume_elements"], mesh["volume_elements"])
+        self.assertLess(finer["nodes"], finer["volume_elements"] * 4)
+        self.assertEqual(sum(1 for member in self.doc.getObject(name).Group if getattr(member.Proxy, "Type", None) == "Fem::FemMeshGmsh"), 1)
+        mesh = finer
+
+        # error cases leave no partial model and no scratch directory
+        for kwargs, code in [(dict(max_element_size_mm=0), "invalid_arguments"), (dict(max_element_size_mm=-5), "invalid_arguments"),
+                             (dict(max_element_size_mm=10, min_element_size_mm=20), "invalid_arguments"),
+                             (dict(max_element_size_mm=10, element_order="3rd"), "invalid_arguments"),
+                             (dict(max_element_size_mm=True), "invalid_arguments"),
+                             (dict(max_element_size_mm=1), "limit_exceeded")]:      # ~84 million estimated elements
+            with self.subTest(kwargs=kwargs):
+                second = call("create_analysis", name="Second")["reference"]["object"]
+                failure(code, "create_mesh", analysis_name=second, shape_name=box, **kwargs)
+                call("delete_objects", module="document_ops", obj_names=[second], confirmed_objects=sorted(
+                    [second] + [member.Name for member in self.doc.getObject(second).Group]))
+        failure("invalid_reference", "create_mesh", analysis_name=name, shape_name=name, max_element_size_mm=50)   # a FEM object
+        plane = self.doc.addObject("Part::Plane", "Plane")
+        self.doc.recompute()
+        failure("invalid_reference", "create_mesh", analysis_name=name, shape_name=plane.Name, max_element_size_mm=50)   # no solid
+        failure("object_not_found", "create_mesh", analysis_name=name, shape_name="Nope", max_element_size_mm=50)
+        failure("invalid_arguments", "create_mesh", analysis_name=box, shape_name=box, max_element_size_mm=50)             # not an analysis
+        old_timeout = fem_ops.MESH_TIMEOUT_S
+        fem_ops.MESH_TIMEOUT_S = 0.01
+        try:
+            timeout_analysis = call("create_analysis", name="Slow")["reference"]["object"]
+            failure("timeout", "create_mesh", analysis_name=timeout_analysis, shape_name=box, max_element_size_mm=8)
+        finally:
+            fem_ops.MESH_TIMEOUT_S = old_timeout
+        self.assertEqual(scratch(), before_dirs)
+        self.assertEqual(call("mesh_info", analysis_name=name)["nodes"], mesh["nodes"])   # the failed runs did not touch the mesh
+
+        # constraints on another object are reported when meshing
+        other_box = call("make_box", module="part_ops", length=50, width=50, height=50)["name"]
+        face = call("select_subelement", module="geometry_ops", obj_name=box, kind="face", filters={"normal": [-1, 0, 0]})["selection"]
+        call("add_constraint", analysis_name=name, kind="fixed", references=[face])
+        warned = call("create_mesh", analysis_name=name, shape_name=other_box, max_element_size_mm=20)
+        self.assertTrue(any("other objects than the meshed shape" in warning for warning in warned["warnings"]), warned["warnings"])
+        mesh = call("create_mesh", analysis_name=name, shape_name=box, max_element_size_mm=25)
+
+        # undo/redo of a mesh run
+        self.doc.undo()
+        self.doc.redo()
+        self.assertEqual(call("mesh_info", analysis_name=name)["nodes"], mesh["nodes"])
+
+        # save, reopen: the mesh is stored in the document
+        directory = tempfile.mkdtemp(prefix="fem15c-")
+        path = str(Path(directory) / "FemMeshReopen.FCStd")
+        self.doc.saveCopy(path)
+        reopened = FreeCAD.openDocument(path)
+        try:
+            again = call("mesh_info", doc=reopened.Name, analysis_name=name)
+            self.assertEqual((again["nodes"], again["volume_elements"]), (mesh["nodes"], mesh["volume_elements"]))
+            self.assertAlmostEqual(again["mesh_volume_mm3"], 1e7, delta=1e3)
+        finally:
+            FreeCAD.closeDocument(reopened.Name)
+
     def test_stage11a_draft_native(self):
         from freecad_ai_bridge.gui_executor import GuiExecutor
         executor = GuiExecutor()
