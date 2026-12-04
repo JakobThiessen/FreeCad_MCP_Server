@@ -742,8 +742,8 @@ class ToolsetTests(unittest.TestCase):
         code = ("import asyncio; from freecad_mcp import server; "
                 "print(sorted(t.name for t in asyncio.run(server.mcp.list_tools()) if t.name.startswith('fem_')), "
                 "len(asyncio.run(server.mcp.list_tools())))")
-        fem = "['fem_add_constraint', 'fem_create_analysis', 'fem_create_mesh', 'fem_edit_constraint', 'fem_inspect', 'fem_mesh_info', 'fem_set_material']"
-        for toolsets, expected in (("all,fem", fem + " 201"), ("all,bim,fem", fem + " 224"), ("all", "[] 194"), ("all,bim", "[] 217")):
+        fem = "['fem_add_constraint', 'fem_cancel_solve', 'fem_check', 'fem_create_analysis', 'fem_create_mesh', 'fem_edit_constraint', 'fem_get_results', 'fem_inspect', 'fem_mesh_info', 'fem_set_material', 'fem_solve', 'fem_solve_status']"
+        for toolsets, expected in (("all,fem", fem + " 206"), ("all,bim,fem", fem + " 229"), ("all", "[] 194"), ("all,bim", "[] 217")):
             with self.subTest(toolsets=toolsets):
                 done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
                                       env={**os.environ, "FREECAD_MCP_TOOLSETS": toolsets, "PYTHONPATH": str(ROOT / "src")})
@@ -764,6 +764,12 @@ class ToolsetTests(unittest.TestCase):
             self.assertEqual(call.call_args.args[:2], ("freecad_ai_bridge.fem_ops", "edit_constraint"))
             server.fem_inspect("D", "A")
             call.assert_called_with("freecad_ai_bridge.fem_ops", "inspect_analysis", doc_name="D", analysis_name="A")
+            for tool, function in ((server.fem_check, "check_analysis"), (server.fem_solve, "start_solve"), (server.fem_get_results, "get_results")):
+                tool("D", "A")
+                call.assert_called_with("freecad_ai_bridge.fem_ops", function, doc_name="D", analysis_name="A")
+            for tool, function in ((server.fem_solve_status, "solve_status"), (server.fem_cancel_solve, "cancel_solve")):
+                tool("D", "job-1")
+                call.assert_called_with("freecad_ai_bridge.fem_ops", function, doc_name="D", job_id="job-1")
 
     def test_fem_invalid_arguments_rejected_by_schema(self):
         code = (

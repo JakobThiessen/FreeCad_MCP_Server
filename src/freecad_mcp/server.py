@@ -3278,6 +3278,54 @@ def fem_mesh_info(doc_name: DrawingName, analysis_name: FemAnalysisName) -> Cont
     return _fem_call("mesh_info", doc_name=doc_name, analysis_name=analysis_name)
 
 
+@mcp.tool()
+def fem_check(doc_name: DrawingName, analysis_name: FemAnalysisName) -> ContractResponse:
+    """Check whether an analysis can be solved: structured problem list (mesh_missing, material_missing, no_fixed_constraint, no_load, ...).
+
+    Read-only: writes no files and changes nothing. ready=true means fem_solve will start; it does not predict success.
+    """
+    return _fem_call("check_analysis", doc_name=doc_name, analysis_name=analysis_name)
+
+
+@mcp.tool()
+def fem_solve(doc_name: DrawingName, analysis_name: FemAnalysisName) -> ContractResponse:
+    """Start the CalculiX linear static solve as a background job and return its job_id (does not wait).
+
+    Poll with fem_solve_status; the result is loaded into the analysis when a poll sees the job finished. Files live only in a
+    private temp directory that is removed afterwards. Errors: precondition_failed (same causes as fem_check), job_running (an
+    unfinished job for this analysis exists: poll it, do not start another), job_capacity. The job is stopped after 600 s.
+    Results are solver observations, not a strength approval.
+    """
+    return _fem_call("start_solve", doc_name=doc_name, analysis_name=analysis_name)
+
+
+@mcp.tool()
+def fem_solve_status(doc_name: DrawingName, job_id: JobId) -> ContractResponse:
+    """Poll a fem_solve job: running, succeeded (result reference), failed (error code) or cancelled; unknown after a FreeCAD restart.
+
+    Failures: solver_failed (ccx *ERROR or no result, with a hint for singular models), timeout, object_not_found. A failed job
+    leaves previous results untouched. A succeeded poll creates the result object (Undo removes it); repeated polls are harmless.
+    """
+    return _fem_call("solve_status", doc_name=doc_name, job_id=job_id)
+
+
+@mcp.tool()
+def fem_cancel_solve(doc_name: DrawingName, job_id: JobId) -> ContractResponse:
+    """Stop a running fem_solve job (kills ccx, removes its temp directory); finished or unknown jobs are reported unchanged."""
+    return _fem_call("cancel_solve", doc_name=doc_name, job_id=job_id)
+
+
+@mcp.tool()
+def fem_get_results(doc_name: DrawingName, analysis_name: FemAnalysisName) -> ContractResponse:
+    """Read the latest solve result: peak displacement (mm) and von Mises stress (MPa) with node location, reaction forces (N).
+
+    Reaction forces are summed per fixed set; compare reaction_sum_n with the applied loads. stale=true means material,
+    constraints or mesh changed since the solve. Without a result: results_missing. Peak stress near a constraint is a
+    mesh-dependent singularity. Solver observation, not a strength approval.
+    """
+    return _fem_call("get_results", doc_name=doc_name, analysis_name=analysis_name)
+
+
 def main():
     """Run the MCP server."""
     mcp.run()

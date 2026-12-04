@@ -41,7 +41,7 @@ An MCP server that connects Claude (and other AI assistants) directly to a runni
 - Collision and contact checks are static; there is no continuous collision or safety guarantee. Valid CAD geometry is no statement about strength or manufacturability.
 - Free Python execution is disabled in normal mode.
 
-**Status:** Version 1.1.2 (Bridge API 0.11.0), reference runtime FreeCAD 1.1.4. CAM is not activated; BIM/Arch (core 14a-14e) and FEM (15b analysis/material/constraints, 15c Gmsh mesh; no solver yet) are available as opt-in toolsets. Update the addon and the MCP package together and restart MCP; the user installation is not changed automatically.
+**Status:** Version 1.1.2 (Bridge API 0.11.0), reference runtime FreeCAD 1.1.4. CAM is not activated; BIM/Arch (core 14a-14e) and FEM (15b-15e: analysis, Gmsh mesh, CalculiX solve job, results; linear static only) are available as opt-in toolsets. Update the addon and the MCP package together and restart MCP; the user installation is not changed automatically.
 Details: [CHANGELOG.md](CHANGELOG.md), [docs/CONTRACTS.md](docs/CONTRACTS.md), [docs/COVERAGE.md](docs/COVERAGE.md), [memory.md](memory.md); remaining limits: [Open items](#open-items-and-roadmap).
 
 ## FreeCAD versions
@@ -124,8 +124,8 @@ Opt-in toolsets are never part of the default or of `all`; name them explicitly:
 quantities, schedule, section plane/view, IFC type/properties, materials, IFC4 export/inspect/import; most creators also available as `execute_batch` steps;
 IFC import is geometry only, B16-B19 railings/curtain walls/equipment/specialist parts are not implemented). The same
 mechanism carries further optional domains as separate sets. Details and acceptance: [docs/BIM.md](docs/BIM.md).
-`FREECAD_MCP_TOOLSETS=all,fem` adds 7 FEM tools (201 in total; `all,bim,fem` = 224): analysis setup and Gmsh meshing for linear static CalculiX analyses (stages 15b/15c, FreeCAD FEM, units mm/N/MPa);
-there is no solver run yet (15d). Details and acceptance: [docs/FEM.md](docs/FEM.md).
+`FREECAD_MCP_TOOLSETS=all,fem` adds 12 FEM tools (206 in total; `all,bim,fem` = 229): analysis setup, Gmsh meshing, CalculiX solve job and result reading for linear static analyses (stages 15b-15e, FreeCAD FEM, units mm/N/MPa).
+Results are solver observations, not a strength approval. Details and acceptance: [docs/FEM.md](docs/FEM.md).
 `FREECAD_MCP_TIMEOUT_SECONDS` (0.1..3600, default 30) sets the transport timeout of the MCP process; after a timeout the
 outcome is unknown (no automatic retry); after GUI loss old job IDs are `unknown`.
 `FREECAD_MCP_GUI_TIMEOUT_SECONDS` (1..3600, default 30; set in the FreeCAD GUI process) raises the addon's wait limit for a synchronous GUI call, e.g. large `execute_batch` calls on slow machines; invalid values fall back to 30.
@@ -280,7 +280,7 @@ Claude calls:
 8. screenshot(view="isometric")
 ```
 
-## Available tools (194 by default; +23 BIM tools with `FREECAD_MCP_TOOLSETS=all,bim`; +7 FEM tools with `all,fem`)
+## Available tools (194 by default; +23 BIM tools with `FREECAD_MCP_TOOLSETS=all,bim`; +12 FEM tools with `all,fem`)
 
 ### TechDraw (15)
 
@@ -301,10 +301,12 @@ Claude calls:
 - Exchange (2): `exchange_export`, `exchange_import` (STEP AP214/AP242, STL ASCII/binary,
   OBJ, planar DXF/SVG; information losses are reported)
 
-### FEM (7, opt-in toolset `fem`, not part of the 194; setup and mesh, no solver yet)
+### FEM (12, opt-in toolset `fem`, not part of the 194; linear static, CalculiX + Gmsh)
 
 - `fem_create_analysis`, `fem_set_material`, `fem_add_constraint` (fixed, force, pressure, gravity), `fem_edit_constraint`, `fem_inspect`
 - Mesh: `fem_create_mesh` (Gmsh tetrahedra, 1st/2nd order, refused above about 500000 elements, stopped after 600 s; may need a larger `FREECAD_MCP_GUI_TIMEOUT_SECONDS`), `fem_mesh_info`
+- Solve: `fem_check` (read-only precondition list), `fem_solve` (background job, returns a job_id; ccx stopped after 600 s), `fem_solve_status` (poll; loads the result when ccx has ended), `fem_cancel_solve`
+- Results: `fem_get_results` (peak displacement and von Mises stress with node location, reaction forces, `stale` flag)
 - Faces and directions are revision-checked selections; quantities carry units (N, MPa, m/s^2). Results are never a strength approval.
 
 ### BIM/Arch (23, opt-in toolset `bim`, not part of the 194)
@@ -585,4 +587,4 @@ Changes per step: [CHANGELOG.md](CHANGELOG.md).
 
 - [ ] Stage 13: CAM (fixtures, tools, operations, toolpaths, postprocessors)
 - [x] Stage 14: BIM/Arch core 14a-14e (2026-12-03: opt-in toolset `bim`, IFC4 export/inspect/import; railings, curtain walls, equipment and specialist parts remain open as 14x)
-- [ ] Stage 15: FEM (opt-in toolset `fem`, linear static only, CalculiX + Gmsh): 15a runtime probe done (2026-12-03), 15b analysis setup and 15c Gmsh mesh done (2026-12-03; full stage 12 rerun not green, see memory.md), 15d solver job, 15e results not started
+- [ ] Stage 15: FEM (opt-in toolset `fem`, linear static only, CalculiX + Gmsh): 15a runtime probe done (2026-12-03), 15b analysis setup, 15c Gmsh mesh, 15d solver job and 15e results done (2026-12-03/04; full stage 12 rerun not green on the 15b state, see memory.md)

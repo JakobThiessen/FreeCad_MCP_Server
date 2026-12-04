@@ -1,6 +1,6 @@
 # FEM: Abdeckungsmatrix und Abnahmevertrag (Stufe 15)
 
-Stand: 2026-12-03. **Status: Stufe 15a (Vertrag + Laufzeitprobe) abgenommen; 15b (Analyse, Material, Constraints) und 15c (Gmsh-Netz) umgesetzt und geprueft; Stage-12-Gesamtlauf nicht gruen (A1-Flake); 15d-15e nicht begonnen.
+Stand: 2026-12-03. **Status: Stufe 15a (Vertrag + Laufzeitprobe) abgenommen; 15b-15e umgesetzt und geprueft (15d/15e am 2026-12-04); Stage-12-Gesamtlauf nicht gruen (A1-Flake).
 Jede Matrixzeile ist `fehlt`, bis eine Teilstufe sie abnimmt.**
 Benutzerentscheidungen (2026-12-02): FEM als **opt-in Toolset `fem`**, **nur Gmsh** (kein Netgen).
 Grundlage: [AGENTS.md](../AGENTS.md), [BIM.md](BIM.md) (Toolset-Muster), [CONTRACTS.md](CONTRACTS.md), [memory.md](../memory.md).
@@ -40,7 +40,7 @@ Grundlage: [AGENTS.md](../AGENTS.md), [BIM.md](BIM.md) (Toolset-Muster), [CONTRA
   (in `get_capabilities` als `fem_runtime`: `usable`, `fem_module`, `ccx`/`gmsh` Pfad und Version, `problems`).
 - Server: Werkzeuge mit Praefix `fem_`, Toolset `fem` **opt-in** (nicht im Default der 194 Tools), aktivierbar ueber
   `FREECAD_MCP_TOOLSETS=all,fem`. Der generische Mechanismus (`OPT_IN_TOOLSETS` in `schema.py`) stammt aus 14a; 15b fuegt nur
-  `fem` hinzu. 15b: 5 Tools, 15c: 2 weitere (`all,fem` = 201, `all,bim,fem` = 224), keine Batch-Schritte. `bridge_api_version` bleibt 0.11.0
+  `fem` hinzu. 15b: 5 Tools, 15c: 2, 15d/15e: 5 weitere (12 Tools; `all,fem` = 206, `all,bim,fem` = 229), keine Batch-Schritte. `bridge_api_version` bleibt 0.11.0
   (rein additiv, opt-in).
 - 15b-Eigenheiten (FreeCAD 1.1.4): Selbstgewicht ist ein Python-Feature (`TypeId Fem::ConstraintPython`, Proxy-Typ
   `Fem::ConstraintSelfWeight`, Beschleunigung `GravityAcceleration`, Richtung -Z); Kraftrichtung nur ueber gerade Kante oder
@@ -65,11 +65,11 @@ Werkzeugnamen sind Vorschlaege. Art: R lesen, W Dokument aendern, J Job/externer
 | M14 | Constraints/Material lesen, aendern, loeschen | Properties | `fem_inspect`, `fem_edit_constraint` | R/W | getestet (nativ, MCP) | 15b | begrenzte Antwort; Aenderung wirkt im naechsten Lauf; Referenz auf nicht vorhandene Geometrie -> Fehler |
 | M20 | Gmsh-Netz erzeugen (max/min Elementgroesse, Ordnung 1/2) | makeMeshGmsh/GmshTools | `fem_create_mesh` | W/J | getestet (nativ, MCP) | 15c | Netz auf Quader/Zylinder; Elementzahl plausibel; Limit (z. B. 500 000 Elemente) -> Ablehnung vor Start |
 | M21 | Netzinfo und Qualitaet (Knoten, Elemente, Seitenverhaeltnis) | FemMesh | `fem_mesh_info` | R | getestet (nativ, MCP) | 15c | Zahlen gegen Einzelzaehlung; leeres Netz -> Fehler |
-| M30 | Lauf vorbereiten und pruefen (fehlende Einspannung, Material, Netz, Last) | `check_prerequisites` | `fem_check` | R | fehlt | 15d | Negativfaelle liefern verwertbare Liste; keine Dateien geschrieben |
-| M31 | Solver als Job (Start, Status, Abbruch) | ccxtools/Jobs | `fem_solve` + `get_job`/`cancel_job` | J | fehlt | 15d | ccx-`*ERROR`/singulaer/Timeout als strukturierter Fehler; kein Teilzustand; Wiederholung nach Timeout nicht blind dupliziert |
-| M40 | Ergebnisse (max. Verschiebung/von-Mises + Ort, Reaktionskraefte) | FemResultObject | `fem_get_results` | R | fehlt | 15e | Kragbalken gegen FL^3/(3EI) <= 3 %; Summe Reaktionskraefte = Last; Warnhinweis je Antwort |
-| M41 | Ergebnisansicht (Verformung/Spannung einfaerben) und Screenshot | Result view | vorhandenes `capture_view` + Option | R | fehlt | 15e | optional (GUI); nur wenn headless-sicher |
-| M42 | Konvergenz: zwei Netzgroessen vergleichen | -- | zwei `fem_solve`-Laeufe | R | fehlt | 15e | feineres Netz naeher an Analytik; Hinweis bei grosser Abweichung |
+| M30 | Lauf vorbereiten und pruefen (fehlende Einspannung, Material, Netz, Last) | `check_prerequisites` | `fem_check` | R | getestet (nativ, MCP) | 15d | Negativfaelle liefern verwertbare Liste; keine Dateien geschrieben |
+| M31 | Solver als Job (Start, Status, Abbruch) | ccxtools/Jobs | `fem_solve`, `fem_solve_status`, `fem_cancel_solve` (eigene Job-Verwaltung statt `get_job`/`cancel_job`: ccx ist ein externer Prozess, kein Batch-Auftrag) | J | getestet (nativ, MCP) | 15d | ccx-`*ERROR`/singulaer/Timeout als strukturierter Fehler; kein Teilzustand; Wiederholung nach Timeout nicht blind dupliziert |
+| M40 | Ergebnisse (max. Verschiebung/von-Mises + Ort, Reaktionskraefte) | FemResultObject | `fem_get_results` | R | getestet (nativ, MCP) | 15e | Kragbalken gegen FL^3/(3EI) <= 3 %; Summe Reaktionskraefte = Last; Warnhinweis je Antwort |
+| M41 | Ergebnisansicht (Verformung/Spannung einfaerben) und Screenshot | Result view | vorhandenes `capture_view` + Option | R | nicht umgesetzt | 15e | optional (GUI); bewusst weggelassen: Ergebniszahlen und Ort kommen aus `fem_get_results`, die vorhandenen Ansichts-Tools genuegen nicht fuer Ergebnisfaerbung |
+| M42 | Konvergenz: zwei Netzgroessen vergleichen | -- | zwei `fem_solve`-Laeufe | R | getestet (MCP) | 15e | beide Netze (50/25 mm) innerhalb 3 % der Analytik und untereinander < 1 %; Monotonie wird nicht zugesagt (grobes Netz lag zufaellig naeher: 0.09 % gegen 0.26 %) |
 
 ## Referenzaufgaben
 
@@ -91,7 +91,7 @@ Werkzeugnamen sind Vorschlaege. Art: R lesen, W Dokument aendern, J Job/externer
 
 ## Offene Entscheidungen
 
-- **F1 Toolzahl (entschieden 2026-12-03):** opt-in bleibt bis nach 15e (ca. 10-12 Tools); 15b liefert 5.
+- **F1 Toolzahl (entschieden 2026-12-03):** opt-in bleibt bis nach 15e (ca. 10-12 Tools); 15b liefert 5, 15c 2, 15d/15e 5 (12). Ob `fem` nach 15e Default wird, bleibt Entscheidung des Benutzers (bisher: nein).
 - **F2 Limits (entschieden 2026-12-03):** Netz hoechstens 500 000 Elemente (15c: Schaetzung `V / (0.1179 h^3)` vor dem Start, tatsaechliche Zahl danach), Gmsh-Timeout 600 s (15c); Solver-Job-Timeout 600 s ab 15d.
 - **F3 Arbeitsverzeichnis (entschieden 2026-12-03):** Ergebnisdateien (`.frd`/`.inp`) nur im Temp-Verzeichnis, nicht im
   Dokumentordner (wirksam ab 15d).
@@ -104,9 +104,10 @@ Werkzeugnamen sind Vorschlaege. Art: R lesen, W Dokument aendern, J Job/externer
 Speichern/Reopen, Fremddokument-Isolation); MCP-Gate `tests/stage15b_fem_setup.py` auf eigener GUI Exit 0 (194 / 199 / 222
 Tools, `raw_python=false`, Gating, Fehlercodes, Undo/Redo, Loeschen, Reopen); `mcp_smoke --contracts-only` Exit 0 (194).
 15c (2026-12-03, FreeCAD 1.1.4, gmsh 4.15.0): Host 87/87; native Suite in eigener GUI 94/94 inkl. `test_stage15c_fem_mesh_native` (Zaehlungen, Volumen gegen Formvolumen < 1e-4, Seitenverhaeltnis, Neuerzeugen, Limits, Timeout, Temp-Aufraeumen, Undo/Redo, Reopen); MCP-Gate `tests/stage15c_fem_mesh.py` Exit 0 (201 Tools); `stage15a`/`stage15b`-Gates und `mcp_smoke --contracts-only` Exit 0. Kein `--stage12-only` auf dem 15c-Stand.
+15d/15e (2026-12-04, FreeCAD 1.1.4, ccx 2.22, gmsh 4.15.0): Host 87/87; native Suite in eigener GUI 95/95 inkl. `test_stage15d_fem_solve_native` (Check, Job, FA1 Kragbalken, Bearbeiten/stale, solver_failed, Abbruch, Timeout, Reopen); MCP-Gate `tests/stage15d_fem_solve.py` (Port 9993, `raw_python=false`, 206 Tools) Exit 0: FA1 0.19097 mm gegen 0.19048 mm (0.26 %), Kraft x2 -> Verschiebung x2 (<1 %), Aluminium x3 (<1 %), Reaktionssumme = Last (<1 N), `job_running`, Abbruch, `stale_selection`, Reopen; Gates 15a/15b/15c und `mcp_smoke --contracts-only` erneut Exit 0. FA3 (Flansch) nicht gelaufen. Kein `--stage12-only` auf dem 15e-Stand.
 Stage-12-Gesamtlauf auf dem 15b-Stand: **nicht bestanden** (A1-Redo-Flake in Durchlauf 2, Gate 33; A1 allein ok; siehe memory.md).
 15a abgenommen (2026-12-03): Laufzeitprobe (`_probe_runtime`), natives Gate `tests/fem_native_feasibility.py` und
 MCP-Live-Gate `tests/stage15a_fem_runtime.py` (eigene isolierte GUI, Default 194 Tools, `fem_runtime` usable,
 ccx 2.22, gmsh 4.15.0) bestanden. Nicht separat auf diesem Stand gelaufen: `--stage12-only` (50/50 auf dem BIM-Stand,
 der den 15a-Code enthaelt); 15a selbst registrierte keine `fem_`-Tools. F4 erledigt (Mechanik in `main`).
-Naechster Einstieg: 15d (`fem_check`, `fem_solve` als Job) nur auf Auftrag.
+Naechster Einstieg: Stage-12-Gesamtlauf auf dem 15e-Stand (A1-Flake), optional FA3; Entscheidung ueber Default-Aufnahme von `fem` beim Benutzer.

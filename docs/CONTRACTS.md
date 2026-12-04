@@ -1238,8 +1238,8 @@ IfcOpenShell zurueck (Hierarchie, Typen, Volumen gegen Modell, `verified`); `bim
 ein geometrisches IFC-Projektobjekt ohne editierbare Arch-Objekte, Materialien oder Properties (Verlustliste im Ergebnis).
 Nur IFC4 zugesagt. Matrix und Abnahme: [BIM.md](BIM.md).
 
-FEM (Stufe 15b/15c, opt-in): Die `fem_*`-Tools (`fem_create_analysis`, `fem_set_material`, `fem_add_constraint`, `fem_edit_constraint`,
-`fem_inspect`, `fem_create_mesh`, `fem_mesh_info`) erscheinen nur mit `FREECAD_MCP_TOOLSETS=all,fem` (Default bleibt 194 Tools; `all,fem` 201, `all,bim,fem` 224).
+FEM (Stufe 15b-15e, opt-in): Die `fem_*`-Tools (`fem_create_analysis`, `fem_set_material`, `fem_add_constraint`, `fem_edit_constraint`,
+`fem_inspect`, `fem_create_mesh`, `fem_mesh_info`, `fem_check`, `fem_solve`, `fem_solve_status`, `fem_cancel_solve`, `fem_get_results`) erscheinen nur mit `FREECAD_MCP_TOOLSETS=all,fem` (Default bleibt 194 Tools; `all,fem` 206, `all,bim,fem` 229).
 Einheiten: mm, N, MPa, kg/m^3, m/s^2; Groessen tragen immer eine Einheit (eine nackte FreeCAD-`Force`-Zahl waere mN). Flaechen und
 Kraftrichtungen sind revisionsgepruefte Auswahlen (`stale_selection` nach jeder Dokumentaenderung); ohne Richtung wirkt eine Kraft
 entlang der Flaechennormalen (Warnung). Eine Analyse hat einen Solver (CalculiX, statisch), ein Material und beliebig viele
@@ -1247,7 +1247,15 @@ Constraints (hoechstens 64, eine Eigengewichtslast); Loeschen eines Constraints 
 (1./2. Ordnung), eine Netz je Analyse (erneuter Aufruf aktualisiert), Ablehnung vor dem Start bei geschaetzt mehr als 500 000 Elementen
 (`limit_exceeded`), Abbruch nach 600 s (`timeout`), Gmsh-Fehler als `operation_failed`; der Aufruf blockiert den GUI-Thread und kann das
 GUI-Wartelimit (`FREECAD_MCP_GUI_TIMEOUT_SECONDS`, Standard 30 s) ueberschreiten. `fem_mesh_info` (`mesh_missing` ohne Netz) meldet Knoten,
-Elemente, Volumen gegen Formvolumen und Kantenverhaeltnis. Noch kein Solverlauf (15d). `bridge_api_version` bleibt 0.11.0: rein additiv, opt-in, Default-Vertrag unveraendert. Matrix: [FEM.md](FEM.md).
+Elemente, Volumen gegen Formvolumen und Kantenverhaeltnis. Solver (15d): `fem_check` ist rein lesend und liefert eine Problemliste (`mesh_missing`, `material_missing`, `no_fixed_constraint`, `no_load`, `empty_reference`, ...).
+`fem_solve` schreibt das ccx-Deck in ein privates Temp-Verzeichnis und startet ccx **ohne zu blockieren** (Job-ID, Prozess-lokal; geht beim FreeCAD-Neustart verloren: `unknown`).
+Fehler vor dem Start: `precondition_failed` (gleiche Ursachen wie `fem_check`), `job_running` (fuer diese Analyse laeuft schon ein Job; abfragen statt neu starten),
+`job_capacity` (hoechstens 2 gleichzeitig). `fem_solve_status` wertet das Ende einmalig aus (ccx-`*ERROR`, Exit-Code, fehlendes `.frd` -> `solver_failed` mit Hinweis auf Singularitaet,
+Watchdog 600 s -> `timeout`) und laedt bei Erfolg das Ergebnisobjekt in die Analyse (eigene Transaktion, Undo entfernt es; vorherige Ergebnisse werden erst dann ersetzt;
+ein fehlgeschlagener Lauf laesst sie unveraendert). `fem_cancel_solve` beendet ccx und entfernt das Temp-Verzeichnis; bei beendeten oder unbekannten Jobs nur Meldung.
+`fem_get_results`: groesste Verschiebung (mm) und von-Mises-Spannung (MPa) mit Knoten und Ort, Reaktionskraefte je fester Menge, Summe und angesetzte Kraft; `stale=true`, wenn
+Material, Constraints oder Netz seit dem Lauf geaendert wurden; ohne Ergebnis `results_missing`. Jede Antwort traegt den Hinweis "Solver observation, not a strength approval".
+`bridge_api_version` bleibt 0.11.0: rein additiv, opt-in, Default-Vertrag unveraendert. Matrix: [FEM.md](FEM.md).
 
 Pruefkriterien: [ACCEPTANCE.md](ACCEPTANCE.md). Aktueller Abnahmestatus und
 reproduzierbare Testbefehle stehen in [memory.md](../memory.md).

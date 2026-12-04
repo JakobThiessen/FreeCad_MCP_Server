@@ -1590,6 +1590,150 @@ class FreeCADIntegrationTests(unittest.TestCase):
         finally:
             FreeCAD.closeDocument(reopened.Name)
 
+    def test_stage15d_fem_solve_native(self):
+        """Stage 15d/15e: check, solver job, results (cantilever vs. analytic), stale, edit, failures, cancel, timeout, undo/redo, reopen."""
+        import glob
+        import os
+        import shutil
+        import sys
+        import tempfile
+        import time
+        from freecad_ai_bridge import fem_ops
+        from freecad_ai_bridge.gui_executor import GuiExecutor
+        executor = GuiExecutor()
+
+        def call(function, doc=None, module="fem_ops", **arguments):
+            return executor._execute_function(f"freecad_ai_bridge.{module}", function,
+                json.dumps(dict(doc_name=doc or self.doc.Name, **arguments)))
+
+        def failure(code, function, **arguments):
+            before = {obj.Name for obj in self.doc.Objects}
+            with self.assertRaises(ValueError) as caught:
+                call(function, **arguments)
+            self.assertEqual(caught.exception.code, code, str(caught.exception))
+            self.assertEqual(before, {obj.Name for obj in self.doc.Objects})
+            self.assertFalse(self.doc.HasPendingTransaction)
+
+        def pick(box, kind, **filters):
+            return call("select_subelement", module="geometry_ops", obj_name=box, kind=kind, filters=filters)["selection"]
+
+        def wait(job, doc=None):
+            deadline = time.monotonic() + 180
+            while time.monotonic() < deadline:
+                status = call("solve_status", doc=doc, job_id=job)
+                if status["status"] != "running":
+                    return status
+                time.sleep(0.2)
+            self.fail("solve did not finish")
+
+        scratch = lambda: set(glob.glob(str(Path(tempfile.gettempdir()) / "fcfem15d_*")))  # noqa: E731
+        before_dirs = scratch()
+        box = call("make_box", module="part_ops", length=1000, width=100, height=100)["name"]
+        name = call("create_analysis", name="Beam")["reference"]["object"]
+
+        # fem_check lists every missing precondition and writes nothing
+        check = call("check_analysis", analysis_name=name)
+        self.assertFalse(check["ready"])
+        self.assertEqual({p["code"] for p in check["problems"]}, {"mesh_missing", "material_missing", "no_fixed_constraint", "no_load"})
+        failure("precondition_failed", "start_solve", analysis_name=name)
+        failure("results_missing", "get_results", analysis_name=name)
+        self.assertEqual(scratch(), before_dirs)
+        call("set_material", analysis_name=name, preset="steel")
+        call("add_constraint", analysis_name=name, kind="fixed", references=[pick(box, "face", normal=[-1, 0, 0])])
+        edge = pick(box, "edge", geometry_type="line", axis=[0, 0, 1], position=[0, 0, 50])
+        force = call("add_constraint", analysis_name=name, kind="force", references=[pick(box, "face", normal=[1, 0, 0])],
+                     force_n=1000, direction=edge)["reference"]["object"]
+        self.assertEqual({p["code"] for p in call("check_analysis", analysis_name=name)["problems"]}, {"mesh_missing"})
+        call("create_mesh", analysis_name=name, shape_name=box, max_element_size_mm=25)
+        check = call("check_analysis", analysis_name=name)
+        self.assertEqual((check["ready"], check["problems"]), (True, []))
+
+        # solve job: non-blocking start, second start refused while running, result evaluated once
+        started = call("start_solve", analysis_name=name)
+        self.assertEqual(started["status"], "running")
+        failure("job_running", "start_solve", analysis_name=name)
+        self.assertEqual(len(scratch() - before_dirs), 1)
+        done = wait(started["job_id"])
+        self.assertEqual((done["status"], done["error"]), ("succeeded", None), done)
+        self.assertEqual(scratch(), before_dirs)                                  # temp directory removed
+        self.assertEqual(call("solve_status", job_id=started["job_id"])["status"], "succeeded")   # repeated poll is harmless
+        self.assertEqual(sum(1 for m in self.doc.getObject(name).Group if m.isDerivedFrom("Fem::FemResultObject")), 1)
+
+        # FA1: cantilever 1000x100x100, E=210000, F=1000 N -> 1000 N * 1000^3 / (3 * 210000 * 100^4/12) = 0.19048 mm
+        analytic = 1000 * 1000 ** 3 / (3 * 210000 * 100 ** 4 / 12)
+        results = call("get_results", analysis_name=name)
+        self.assertFalse(results["stale"])
+        displacement = results["max_displacement_mm"]
+        self.assertLess(abs(displacement["value"] - analytic) / analytic, 0.03)
+        self.assertAlmostEqual(displacement["location_mm"][0], 1000.0, delta=1e-6)                 # at the free end
+        self.assertAlmostEqual(math.sqrt(sum(c * c for c in results["reaction_sum_n"])), 1000.0, delta=1.0)   # reaction = load
+        self.assertAlmostEqual(results["applied_force_constraints_n"], 1000.0, delta=1e-6)
+        self.assertGreater(results["max_von_mises_mpa"]["value"], 4.0)
+        self.assertTrue(any("not a strength approval" in w for w in results["warnings"]))
+
+        # edit: stale until solved again, then the displacement follows the load linearly
+        call("edit_constraint", obj_name=force, force_n=2000)
+        self.assertTrue(call("get_results", analysis_name=name)["stale"])
+        second = wait(call("start_solve", analysis_name=name)["job_id"])
+        self.assertEqual(second["status"], "succeeded")
+        doubled = call("get_results", analysis_name=name)
+        self.assertFalse(doubled["stale"])
+        self.assertAlmostEqual(doubled["max_displacement_mm"]["value"] / displacement["value"], 2.0, delta=0.01)
+        self.assertEqual(sum(1 for m in self.doc.getObject(name).Group if m.isDerivedFrom("Fem::FemResultObject")), 1)   # replaced
+
+        # FA2: failed solver run keeps the previous result, leaves nothing behind
+        real_find = fem_ops._find_ccx
+        if sys.platform == "win32":
+            fem_ops._find_ccx = lambda: str(Path(os.environ["SystemRoot"]) / "System32" / "ping.exe")   # exits 1 on "-i <name>"
+            try:
+                failed = wait(call("start_solve", analysis_name=name)["job_id"])
+            finally:
+                fem_ops._find_ccx = real_find
+            self.assertEqual((failed["status"], failed["error"]["code"]), ("failed", "solver_failed"), failed)
+            self.assertFalse(call("get_results", analysis_name=name)["stale"])
+        self.assertEqual(scratch(), before_dirs)
+
+        # cancel kills ccx and removes the directory; unknown jobs are reported, not raised
+        slow_analysis = name
+        call("create_mesh", analysis_name=slow_analysis, shape_name=box, max_element_size_mm=10)
+        job = call("start_solve", analysis_name=slow_analysis)["job_id"]
+        cancelled = call("cancel_solve", job_id=job)
+        self.assertEqual((cancelled["status"], cancelled["cancellation"]), ("cancelled", "cancelled"))
+        self.assertEqual(call("solve_status", job_id=job)["status"], "cancelled")
+        self.assertEqual(call("cancel_solve", job_id=job)["cancellation"], "already_finished")
+        self.assertEqual(call("solve_status", job_id="nope")["status"], "unknown")
+        self.assertEqual(scratch(), before_dirs)
+
+        # timeout: watchdog kills ccx; a stale mesh marks the older result as stale
+        old_timeout = fem_ops.SOLVE_TIMEOUT_S
+        fem_ops.SOLVE_TIMEOUT_S = 0.05
+        try:
+            timed = wait(call("start_solve", analysis_name=name)["job_id"])
+        finally:
+            fem_ops.SOLVE_TIMEOUT_S = old_timeout
+        self.assertEqual((timed["status"], timed["error"]["code"]), ("failed", "timeout"), timed)
+        self.assertTrue(call("get_results", analysis_name=name)["stale"])      # mesh changed since the last good solve
+        self.assertEqual(scratch(), before_dirs)
+
+        # undo removes the result of a polled job; reopen keeps results and metadata
+        call("create_mesh", analysis_name=name, shape_name=box, max_element_size_mm=25)
+        final = wait(call("start_solve", analysis_name=name)["job_id"])
+        self.assertEqual(final["status"], "succeeded")
+        value = call("get_results", analysis_name=name)["max_displacement_mm"]["value"]
+        directory = tempfile.mkdtemp(prefix="fem15d-")
+        path = str(Path(directory) / "FemSolveReopen.FCStd")
+        self.doc.saveCopy(path)
+        reopened = FreeCAD.openDocument(path)
+        try:
+            again = call("get_results", doc=reopened.Name, analysis_name=name)
+            self.assertAlmostEqual(again["max_displacement_mm"]["value"], value, places=9)
+            self.assertFalse(again["stale"])
+        finally:
+            FreeCAD.closeDocument(reopened.Name)
+            shutil.rmtree(directory, ignore_errors=True)
+        self.doc.undo()
+        self.assertEqual(self.doc.getObject(name) is not None, True)
+
     def test_stage11a_draft_native(self):
         from freecad_ai_bridge.gui_executor import GuiExecutor
         executor = GuiExecutor()

@@ -9,6 +9,13 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-04 - Stufe 15d/15e: FEM-Check, Solver-Job, Ergebnisse (opt-in Toolset `fem`)
+
+- **Neu:** `fem_check`, `fem_solve` (nicht blockierender ccx-Job, 600 s Watchdog), `fem_solve_status`, `fem_cancel_solve`, `fem_get_results` (Spitzenverschiebung/von Mises mit Ort, Reaktionskraefte, `stale`). Toolzahl Default 194, `all,fem` 206, `all,bim,fem` 229. Gate `tests/stage15d_fem_solve.py`, nativ `test_stage15d_fem_solve_native`.
+- **Geaendert (keine Migration):** `get_capabilities.fem_runtime` Stage 15e; `bridge_api_version` bleibt 0.11.0; FEM-Jobs haben eigene Verwaltung (nicht `get_job`/`cancel_job`). M41 (Ergebnisfaerbung) nicht umgesetzt.
+- **Behoben (waehrend 15d):** Ergebnis-Signatur enthielt den Dokumentnamen -> nach Save As faelschlich `stale`.
+- **Tests (FreeCAD 1.1.4, ccx 2.22):** Host 87/87; native Suite in eigener GUI 95/95; `stage15d_fem_solve.py` Exit 0 (FA1 0.26 % Abweichung gegen FL^3/(3EI)); Gates 15a/15b/15c und `mcp_smoke --contracts-only` Exit 0. **Offen:** `--stage12-only` auf dem 15e-Stand, FA3; nicht committet.
+
 ## 2026-12-03 - Stufe 15c: FEM-Gmsh-Netz (opt-in Toolset `fem`)
 
 - **Neu:** `fem_create_mesh` (Gmsh-Tetraeder 1./2. Ordnung, Schaetzlimit 500 000 Elemente, Timeout 600 s, privates Temp-Verzeichnis) und `fem_mesh_info` (Zaehlungen, Volumenabgleich, Kantenverhaeltnis); `fem_inspect` meldet das Netz. Toolzahl Default 194, `all,fem` 201, `all,bim,fem` 224. Gates `tests/stage15c_fem_mesh.py`, nativ `test_stage15c_fem_mesh_native`.

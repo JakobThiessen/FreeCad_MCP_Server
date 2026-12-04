@@ -1,0 +1,183 @@
+"""Stage 15d/15e MCP gate: FEM check, solver job and results (FA1 cantilever, FA2 negative cases, M42 convergence) over real MCP stdio.
+
+Starts its own isolated FreeCAD GUI (private config, working-tree addon via -M, raw Python disabled) and an MCP host with
+FREECAD_MCP_TOOLSETS=all,fem. The user's FreeCAD session is never touched; only the GUI started here is terminated, by its own PID.
+ccx and Gmsh run in private temp directories that are removed afterwards.
+
+Usage (host venv):  .venv\\Scripts\\python.exe -B tests\\stage15d_fem_solve.py [--port 9993]
+"""
+
+import asyncio
+import glob
+import json
+import math
+import os
+import sys
+import tempfile
+import time
+from pathlib import Path
+from types import SimpleNamespace
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
+
+import stage12c_operations as ops  # noqa: E402  (shared isolated-GUI and MCP client helpers)
+
+PORT = int(sys.argv[sys.argv.index("--port") + 1]) if "--port" in sys.argv else 9993
+SCRATCH = str(Path(tempfile.gettempdir()) / "fcfem1[5]*")
+ANALYTIC_MM = 1000 * 1000 ** 3 / (3 * 210000 * 100 ** 4 / 12)      # F L^3 / (3 E I) = 0.19048 mm
+NOTE = "not a strength approval"
+UNKNOWN_JOB = "11111111-1111-4111-8111-111111111111"
+
+
+async def gate(base):
+    gui = ops.Gui("fem15d", SimpleNamespace(addon=ROOT / "freecad_addon"), PORT, base)
+    gui.start()
+    gui.wait_ready()
+    results = {}
+    try:
+        async with ops.mcp_session(ROOT / "src", FREECAD_MCP_TOOLSETS="all,fem") as mcp:
+            names = [tool.name for tool in (await mcp.session.list_tools()).tools]
+            assert len(names) == 206, len(names)
+            assert {"fem_check", "fem_solve", "fem_solve_status", "fem_cancel_solve", "fem_get_results"} <= set(names)
+            await mcp.ok("connect", port=PORT)
+            capabilities, _ = await mcp.data("get_capabilities")
+            assert capabilities["features"]["raw_python_enabled"] is False
+            doc = json.loads(await mcp.text("create_document", name="SolveGate"))["name"]
+            try:
+                await check_solve(mcp, doc, base, results)
+            finally:
+                await mcp.call("close_document_safe", doc_name=doc, discard_changes=True)
+        results["success"] = True
+    finally:
+        gui.kill()
+    return results
+
+
+async def pick(mcp, doc, box, kind, **filters):
+    data, _ = await mcp.data("select_subelement", doc_name=doc, obj_name=box, kind=kind, filters=filters)
+    return data["selection"]
+
+
+async def wait(mcp, doc, job):
+    deadline = time.monotonic() + 240
+    while time.monotonic() < deadline:
+        status, _ = await mcp.data("fem_solve_status", doc_name=doc, job_id=job)
+        if status["status"] != "running":
+            return status
+        await asyncio.sleep(0.3)
+    raise AssertionError("solve did not finish")
+
+
+async def solve(mcp, doc, analysis):
+    started, _ = await mcp.data("fem_solve", doc_name=doc, analysis_name=analysis)
+    assert started["status"] == "running" and started["job_id"], started
+    return started["job_id"], await wait(mcp, doc, started["job_id"])
+
+
+async def check_solve(mcp, doc, base, results):
+    box = json.loads(await mcp.text("part_box", doc_name=doc, name="Beam", length=1000, width=100, height=100))["name"]
+    name = (await mcp.data("fem_create_analysis", doc_name=doc, name="Cantilever"))[0]["reference"]["object"]
+    dirs = set(glob.glob(SCRATCH))
+
+    # fem_check lists every precondition; fem_solve and fem_get_results refuse without writing anything
+    check, _ = await mcp.data("fem_check", doc_name=doc, analysis_name=name)
+    assert check["ready"] is False and {p["code"] for p in check["problems"]} == {
+        "mesh_missing", "material_missing", "no_fixed_constraint", "no_load"}, check
+    assert (await mcp.failure("fem_solve", doc_name=doc, analysis_name=name))["code"] == "precondition_failed"
+    assert (await mcp.failure("fem_get_results", doc_name=doc, analysis_name=name))["code"] == "results_missing"
+    assert (await mcp.data("fem_solve_status", doc_name=doc, job_id=UNKNOWN_JOB))[0]["status"] == "unknown"
+    assert set(glob.glob(SCRATCH)) == dirs
+    await mcp.ok("fem_set_material", doc_name=doc, analysis_name=name, preset="steel")
+    await mcp.ok("fem_add_constraint", doc_name=doc, analysis_name=name, kind="fixed",
+                 references=[await pick(mcp, doc, box, "face", normal=[-1, 0, 0])])
+    edge = await pick(mcp, doc, box, "edge", geometry_type="line", axis=[0, 0, 1], position=[0, 0, 50])
+    force = (await mcp.data("fem_add_constraint", doc_name=doc, analysis_name=name, kind="force", force_n=1000, direction=edge,
+                            references=[await pick(mcp, doc, box, "face", normal=[1, 0, 0])]))[0]["reference"]["object"]
+
+    # FA1 + M42: coarse then fine mesh (convergence check)
+    errors, values = {}, {}
+    for size in (50, 25):
+        await mcp.ok("fem_create_mesh", doc_name=doc, analysis_name=name, shape_name=box, max_element_size_mm=size)
+        check, _ = await mcp.data("fem_check", doc_name=doc, analysis_name=name)
+        assert check["ready"] is True and check["problems"] == [], check
+        job, status = await solve(mcp, doc, name)
+        assert status["status"] == "succeeded" and status["error"] is None, status
+        res = (await mcp.data("fem_get_results", doc_name=doc, analysis_name=name))[0]
+        assert res["stale"] is False, res
+        value = res["max_displacement_mm"]["value"]
+        errors[size], values[size] = abs(value - ANALYTIC_MM), value
+        assert abs(res["max_displacement_mm"]["location_mm"][0] - 1000.0) < 1e-6, res
+        assert abs(math.sqrt(sum(c * c for c in res["reaction_sum_n"])) - 1000.0) < 1.0, res
+        assert any(NOTE in warning for warning in res["warnings"]), res
+    # M42: both meshes are within 3 % of the analytic value and agree with each other within 1 %. Monotonic approach to the
+    # analytic value is not claimed: quadratic tetrahedra on a bending beam may be closer on the coarser mesh by chance.
+    assert max(errors.values()) / ANALYTIC_MM < 0.03 and abs(values[25] - values[50]) / ANALYTIC_MM < 0.01, (errors, values)
+    assert set(glob.glob(SCRATCH)) == dirs, "ccx/Gmsh temp directories must be removed"
+    base_value = value
+
+    # edit: stale until re-solved, then linear in the load
+    await mcp.ok("fem_edit_constraint", doc_name=doc, obj_name=force, force_n=2000)
+    assert (await mcp.data("fem_get_results", doc_name=doc, analysis_name=name))[0]["stale"] is True
+    job, status = await solve(mcp, doc, name)
+    assert status["status"] == "succeeded", status
+    doubled = (await mcp.data("fem_get_results", doc_name=doc, analysis_name=name))[0]
+    assert doubled["stale"] is False and abs(doubled["max_displacement_mm"]["value"] / base_value - 2.0) < 0.01, doubled
+
+    # aluminium: displacement scales with the modulus ratio 210000 / 70000 = 3
+    await mcp.ok("fem_set_material", doc_name=doc, analysis_name=name, preset="aluminium")
+    await mcp.ok("fem_edit_constraint", doc_name=doc, obj_name=force, force_n=1000)
+    job, status = await solve(mcp, doc, name)
+    alu = (await mcp.data("fem_get_results", doc_name=doc, analysis_name=name))[0]
+    assert abs(alu["max_displacement_mm"]["value"] / base_value - 3.0) < 0.03, alu
+
+    # FA2: running job blocks a second start; cancel stops ccx and cleans up; unknown cancel is reported
+    await mcp.ok("fem_create_mesh", doc_name=doc, analysis_name=name, shape_name=box, max_element_size_mm=10)
+    started, _ = await mcp.data("fem_solve", doc_name=doc, analysis_name=name)
+    error = await mcp.failure("fem_solve", doc_name=doc, analysis_name=name)
+    assert error["code"] == "job_running" and started["job_id"] in error["message"], error
+    cancelled, _ = await mcp.data("fem_cancel_solve", doc_name=doc, job_id=started["job_id"])
+    assert cancelled["status"] == "cancelled" and cancelled["cancellation"] == "cancelled", cancelled
+    assert (await mcp.data("fem_cancel_solve", doc_name=doc, job_id=UNKNOWN_JOB))[0]["cancellation"] == "unknown_job"
+    assert set(glob.glob(SCRATCH)) == dirs
+    # missing fixed constraint -> structured precondition error, no partial state
+    second = (await mcp.data("fem_create_analysis", doc_name=doc, name="Loose"))[0]["reference"]["object"]
+    await mcp.ok("fem_set_material", doc_name=doc, analysis_name=second, preset="steel")
+    error = await mcp.failure("fem_solve", doc_name=doc, analysis_name=second)
+    assert error["code"] == "precondition_failed" and "no_fixed_constraint" in error["message"], error
+    # stale face reference
+    stale_face = await pick(mcp, doc, box, "face", normal=[0, 1, 0])
+    await mcp.ok("fem_edit_constraint", doc_name=doc, obj_name=force, force_n=1500)      # any change bumps the revision
+    error = await mcp.failure("fem_add_constraint", doc_name=doc, analysis_name=second, kind="fixed", references=[stale_face])
+    assert error["code"] == "stale_selection", error
+    assert set(glob.glob(SCRATCH)) == dirs
+
+    # reopen keeps result and metadata
+    await mcp.ok("fem_create_mesh", doc_name=doc, analysis_name=name, shape_name=box, max_element_size_mm=25)
+    await mcp.ok("fem_edit_constraint", doc_name=doc, obj_name=force, force_n=1000)
+    job, status = await solve(mcp, doc, name)
+    assert status["status"] == "succeeded", status
+    value = (await mcp.data("fem_get_results", doc_name=doc, analysis_name=name))[0]["max_displacement_mm"]["value"]
+    path = str(base / "SolveGate.FCStd")
+    await mcp.ok("save_document_safe", doc_name=doc, path=path)
+    await mcp.ok("close_document_safe", doc_name=doc, discard_changes=True)
+    reopened = json.loads(await mcp.text("open_document", path=path))["name"]
+    try:
+        again = (await mcp.data("fem_get_results", doc_name=reopened, analysis_name=name))[0]
+        assert abs(again["max_displacement_mm"]["value"] - value) < 1e-9 and again["stale"] is False, again
+    finally:
+        await mcp.call("close_document_safe", doc_name=reopened, discard_changes=True)
+    results["fa1"] = {"steel_mm": base_value, "analytic_mm": ANALYTIC_MM, "deviation_fine": errors[25] / ANALYTIC_MM,
+                      "deviation_coarse": errors[50] / ANALYTIC_MM}
+
+
+def main():
+    with tempfile.TemporaryDirectory(prefix="freecad-stage15d-") as directory:
+        results = asyncio.run(gate(Path(directory)))
+    print(json.dumps(results, indent=2))
+    assert results.get("success"), results
+
+
+if __name__ == "__main__":
+    main()

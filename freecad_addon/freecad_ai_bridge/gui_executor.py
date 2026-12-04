@@ -162,7 +162,7 @@ class GuiExecutor:
             if doc_name is None and function != "inspect_ifc":
                 raise BridgeError("invalid_arguments", "An explicit document Name is required")
         if module == "freecad_ai_bridge.fem_ops":
-            mutates = function != "inspect_analysis"
+            mutates = function not in {"inspect_analysis", "check_analysis", "start_solve", "solve_status", "cancel_solve", "get_results"}
             if doc_name is None:
                 raise BridgeError("invalid_arguments", "An explicit document Name is required")
         if module == "freecad_ai_bridge.mesh_ops":

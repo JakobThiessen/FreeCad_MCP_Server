@@ -1,14 +1,18 @@
-"""FEM (stage 15): runtime probe (15a), analysis setup (15b: analysis, material, constraints, inspection), Gmsh mesh (15c).
+"""FEM (stage 15): runtime probe (15a), analysis setup (15b), Gmsh mesh (15c), CalculiX solve job and results (15d/15e).
 
 The probe reports whether the FEM workbench, CalculiX (ccx) and Gmsh are usable. Everything is imported lazily so
 FreeCAD without FEM keeps loading the bridge unchanged. Probe results are cached for the process lifetime.
 15b builds and edits analysis objects. 15c runs Gmsh as an external process in its own temp directory (removed afterwards,
-with timeout and an element limit); there is still no solver run (15d).
+with timeout and an element limit). 15d starts ccx as a non-blocking external process (own temp directory, 600 s watchdog,
+cancellable) and loads the results into the analysis when the job is polled; 15e reads results. Results are solver
+observations, never a strength approval.
 Units: lengths mm, forces N, pressures/stiffness MPa, density kg/m^3. Quantities are always passed with a unit
 string, never as a bare number (a bare Force value would be read as mN).
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 import os
 import re
@@ -16,6 +20,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
+import uuid
 
 import FreeCAD
 
@@ -23,7 +30,8 @@ from freecad_ai_bridge.contracts import BridgeError
 from freecad_ai_bridge.document_ops import _document, _object, _reference
 
 OPERATIONS = ("fem_create_analysis", "fem_set_material", "fem_add_constraint", "fem_edit_constraint", "fem_inspect",
-              "fem_create_mesh", "fem_mesh_info")
+              "fem_create_mesh", "fem_mesh_info", "fem_check", "fem_solve", "fem_solve_status", "fem_cancel_solve",
+              "fem_get_results")
 CONSTRAINT_KINDS = ("fixed", "force", "pressure", "gravity")
 MAX_ANALYSES = 16
 MAX_CONSTRAINTS = 64
@@ -109,8 +117,8 @@ def _probe_runtime(refresh: bool = False) -> dict:
     if not gmsh_path:
         problems.append("Gmsh not found")
     _CACHE = {
-        "stage": "15c",
-        "status": "analysis_setup_and_mesh",
+        "stage": "15e",
+        "status": "analysis_mesh_solve_results",
         "host_toolset": "fem (opt-in: FREECAD_MCP_TOOLSETS=all,fem)",
         "operations": list(OPERATIONS),
         "usable": fem_module and bool(ccx_path) and bool(gmsh_path),
@@ -530,3 +538,265 @@ def mesh_info(doc_name: str, analysis_name: str) -> dict:
     if mesh is None or mesh.FemMesh.NodeCount == 0:
         raise BridgeError("mesh_missing", "The analysis has no mesh yet; run fem_create_mesh", [_reference(analysis)])
     return {**_mesh_summary(mesh), "analysis": _reference(analysis), "warnings": [_DISCLAIMER]}
+
+
+# --- 15d: check and solver job; 15e: results ----------------------------------------------------------------------
+
+SOLVE_TIMEOUT_S = 600            # F2: ccx is killed after this
+MAX_RUNNING_SOLVES = 2
+MAX_SOLVE_RECORDS = 64
+_SOLVES: dict = {}               # job id -> record; process-local, lost when FreeCAD restarts
+_SOLVE_NOTE = "Solver observation, not a strength approval."
+_RESULT_NOTE = ("Peak von Mises stress at a constraint or load face is a mesh-dependent singularity; "
+                "do not read it as a strength value.")
+_DAT_FORCE = re.compile(r"total force \(fx,fy,fz\) for set (\S+) and time\s+\S+\s*\n\s*(\S+)\s+(\S+)\s+(\S+)")
+
+
+def _problems(analysis):
+    problems = []
+
+    def add(code, message):
+        problems.append({"code": code, "message": message})
+
+    if _find_ccx() is None:
+        add("unsupported_feature", "CalculiX (ccx) not found; see get_capabilities.fem_runtime")
+    if not _members(analysis, "solver"):
+        add("solver_missing", "The analysis has no solver object")
+    mesh = _mesh_object(analysis)
+    if mesh is None or mesh.FemMesh.VolumeCount == 0:
+        add("mesh_missing", "No volume mesh; run fem_create_mesh")
+    if not _members(analysis, "material"):
+        add("material_missing", "No material; run fem_set_material")
+    constraints = [(member, _kind(member)) for member in analysis.Group if _kind(member) in CONSTRAINT_KINDS]
+    if not any(kind == "fixed" for _, kind in constraints):
+        add("no_fixed_constraint", "No fixed constraint: the static problem is singular; add one with fem_add_constraint")
+    if not any(kind in ("force", "pressure", "gravity") for _, kind in constraints):
+        add("no_load", "No load (force, pressure or self-weight)")
+    for member, kind in constraints:
+        if kind != "gravity" and not member.References:
+            add("empty_reference", f"Constraint '{member.Name}' has no face references")
+    return problems
+
+
+def check_analysis(doc_name: str, analysis_name: str) -> dict:
+    """Read-only precondition check of a solve: structured list of problems; writes no files and changes nothing."""
+    analysis = _analysis(doc_name, analysis_name)
+    problems = _problems(analysis)
+    warnings = [_SOLVE_NOTE]
+    mesh = _mesh_object(analysis)
+    if mesh is not None and mesh.FemMesh.VolumeCount:
+        deviation = _mesh_summary(mesh, quality=False)["volume_deviation"]
+        if deviation is not None and deviation > 1e-3:
+            warnings.append(f"The mesh volume deviates {deviation:.2%} from its shape; regenerate the mesh after geometry changes.")
+    return {"reference": _reference(analysis), "ready": not problems, "problems": problems, "warnings": warnings}
+
+
+def _running(record):
+    return record["state"] == "running"
+
+
+def _signature(analysis):
+    """Digest of everything a result depends on (material, constraints, mesh); results with another digest are stale."""
+    def plain(values):  # the document name inside references changes with Save As; compare content only
+        return {key: value for key, value in values.items() if key != "reference"}
+
+    material = _members(analysis, "material")
+    parts = {"material": plain(_material_values(material[0])) if material else None,
+             "constraints": sorted(json.dumps(plain(_constraint_summary(m, _kind(m))), sort_keys=True, default=str)
+                                   for m in analysis.Group if _kind(m) in CONSTRAINT_KINDS)}
+    mesh = _mesh_object(analysis)
+    if mesh is not None:
+        parts["mesh"] = [mesh.FemMesh.NodeCount, mesh.FemMesh.VolumeCount, round(float(mesh.FemMesh.Volume), 3)]
+    return hashlib.sha1(json.dumps(parts, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def _kill(record, timed_out=False):
+    record["timed_out"] = record["timed_out"] or timed_out
+    try:
+        record["proc"].kill()
+    except OSError:
+        pass
+
+
+def start_solve(doc_name: str, analysis_name: str) -> dict:
+    """Write the CalculiX input into a private temp directory and start ccx without blocking; poll with solve_status."""
+    from femtools import ccxtools
+
+    analysis = _analysis(doc_name, analysis_name)
+    problems = _problems(analysis)
+    if problems:
+        raise BridgeError("precondition_failed", "; ".join(f"{p['code']}: {p['message']}" for p in problems), [_reference(analysis)])
+    for record in _SOLVES.values():
+        if _running(record) and (record["doc"], record["analysis"]) == (doc_name, analysis.Name):
+            raise BridgeError("job_running", f"A solve is already running for this analysis (job {record['id']}); poll it instead of starting another",
+                              [_reference(analysis)])
+    if sum(1 for record in _SOLVES.values() if _running(record)) >= MAX_RUNNING_SOLVES:
+        raise BridgeError("job_capacity", f"At most {MAX_RUNNING_SOLVES} solves can run at the same time")
+    finished = [key for key, record in _SOLVES.items() if not _running(record)]
+    for key in finished[:max(0, len(_SOLVES) - MAX_SOLVE_RECORDS + 1)]:
+        del _SOLVES[key]
+    directory = tempfile.mkdtemp(prefix="fcfem15d_")
+    try:
+        fea = ccxtools.FemToolsCcx(analysis, _members(analysis, "solver")[0])
+        fea.update_objects()
+        fea.setup_working_dir(directory, create=False)
+        message = fea.check_prerequisites()
+        if message:
+            raise BridgeError("precondition_failed", message.strip()[:600], [_reference(analysis)])
+        fea.write_inp_file()
+        if not fea.inp_file_name or not os.path.isfile(fea.inp_file_name):
+            raise BridgeError("operation_failed", "The CalculiX input file could not be written", [_reference(analysis)])
+        base = os.path.splitext(os.path.basename(fea.inp_file_name))[0]
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" else 0
+        with open(os.path.join(directory, "ccx.log"), "wb") as log:
+            proc = subprocess.Popen([_find_ccx(), "-i", base], cwd=directory, stdout=log, stderr=subprocess.STDOUT,
+                                    env={**os.environ, "OMP_NUM_THREADS": str(os.cpu_count() or 1)}, creationflags=flags)
+    except BaseException:
+        shutil.rmtree(directory, ignore_errors=True)
+        raise
+    job_id = str(uuid.uuid4())
+    record = {"id": job_id, "doc": doc_name, "analysis": analysis.Name, "dir": directory, "base": base, "proc": proc,
+              "started": time.monotonic(), "state": "running", "timed_out": False, "error": None, "signature": _signature(analysis)}
+    record["timer"] = threading.Timer(SOLVE_TIMEOUT_S, _kill, [record, True])
+    record["timer"].daemon = True
+    record["timer"].start()
+    _SOLVES[job_id] = record
+    return {"job_id": job_id, "status": "running", "analysis": _reference(analysis), "timeout_s": SOLVE_TIMEOUT_S,
+            "warnings": [_SOLVE_NOTE]}
+
+
+def _finish(record, state, error=None):
+    record["timer"].cancel()
+    record["state"], record["error"] = state, error
+    shutil.rmtree(record["dir"], ignore_errors=True)
+
+
+def _reactions(dat_path):
+    if not os.path.isfile(dat_path):
+        return []
+    with open(dat_path, errors="replace") as handle:
+        text = handle.read()
+    return [{"set": name, "force_n": [float(x), float(y), float(z)]} for name, x, y, z in _DAT_FORCE.findall(text)]
+
+
+def _load_results(record, analysis):
+    from femtools import ccxtools
+
+    document = analysis.Document
+    if FreeCAD.getActiveTransaction():
+        raise BridgeError("transaction_conflict", "Cannot load results during another caller's transaction", [{"document": document.Name}])
+    frd = os.path.join(record["dir"], record["base"] + ".frd")
+    reactions = _reactions(os.path.join(record["dir"], record["base"] + ".dat"))
+    document.openTransaction("FEM solve results")
+    try:
+        fea = ccxtools.FemToolsCcx(analysis, _members(analysis, "solver")[0])
+        fea.inp_file_name = os.path.join(record["dir"], record["base"] + ".inp")
+        fea.purge_results()
+        fea.load_results_ccxfrd()
+        results = [m for m in analysis.Group if m.isDerivedFrom("Fem::FemResultObject")]
+        if not results or not os.path.isfile(frd):
+            raise BridgeError("solver_failed", "ccx finished but no result object could be read", [_reference(analysis)])
+        info = {"signature": record["signature"], "reactions": reactions, "solve_seconds": round(time.monotonic() - record["started"], 2),
+                "ccx_version": _probe_runtime()["ccx"]["version"]}
+        results[0].addProperty("App::PropertyString", "McpSolveInfo", "FEM", "Solve metadata written by the MCP server")
+        results[0].McpSolveInfo = json.dumps(info)
+        document.recompute()
+    except BaseException:
+        document.abortTransaction()
+        raise
+    document.commitTransaction()
+    return results[0]
+
+
+def _solver_error(log):
+    errors = [line.strip() for line in log.splitlines() if "*ERROR" in line][:3]
+    singular = any(word in log.lower() for word in ("zero pivot", "singular", "negative pivot"))
+    detail = "; ".join(errors) if errors else "no *ERROR line, see exit code"
+    hint = " Likely cause: missing or insufficient fixed constraints (rigid body motion)." if singular else ""
+    return detail[:500] + hint
+
+
+def solve_status(doc_name: str, job_id: str) -> dict:
+    """Poll a solve job; when ccx has ended the result is evaluated once and loaded into the analysis."""
+    record = _SOLVES.get(job_id)
+    if record is None or record["doc"] != doc_name:
+        return {"job_id": job_id, "status": "unknown", "warnings": ["The job is not known to this FreeCAD process; inspect the analysis before retrying."]}
+    if _running(record):
+        code = record["proc"].poll()
+        if code is None:
+            return {"job_id": job_id, "status": "running", "elapsed_s": round(time.monotonic() - record["started"], 1),
+                    "warnings": [_SOLVE_NOTE]}
+        log_path = os.path.join(record["dir"], "ccx.log")
+        log = open(log_path, errors="replace").read() if os.path.isfile(log_path) else ""
+        analysis = _document(doc_name).getObject(record["analysis"])
+        if record["timed_out"]:
+            _finish(record, "failed", {"code": "timeout", "message": f"ccx was stopped after {SOLVE_TIMEOUT_S} s; use a coarser mesh"})
+        elif analysis is None:
+            _finish(record, "failed", {"code": "object_not_found", "message": "The analysis was deleted while the solve was running"})
+        elif code != 0 or "*ERROR" in log or not os.path.isfile(os.path.join(record["dir"], record["base"] + ".frd")):
+            _finish(record, "failed", {"code": "solver_failed", "message": f"ccx exit {code}: {_solver_error(log)}"})
+        else:
+            try:
+                result = _load_results(record, analysis)
+            except BridgeError as error:
+                _finish(record, "failed", {"code": error.code, "message": str(error)})
+            except Exception as error:  # noqa: BLE001 - surfaced as a structured failure, document rolled back
+                _finish(record, "failed", {"code": "operation_failed", "message": f"Result import failed: {error}"})
+            else:
+                record["result"] = _reference(result)
+                _finish(record, "succeeded")
+    status = {"job_id": job_id, "status": record["state"], "elapsed_s": round(time.monotonic() - record["started"], 1),
+              "analysis": {"document": doc_name, "object": record["analysis"]}, "error": record["error"], "warnings": [_SOLVE_NOTE]}
+    if record["state"] == "succeeded":
+        status["result"] = record["result"]
+    return status
+
+
+def cancel_solve(doc_name: str, job_id: str) -> dict:
+    """Stop a running ccx process and remove its temp directory; a finished job is reported unchanged."""
+    record = _SOLVES.get(job_id)
+    if record is None or record["doc"] != doc_name:
+        return {"job_id": job_id, "status": "unknown", "cancellation": "unknown_job",
+                "warnings": ["The job is not known to this FreeCAD process; inspect the analysis before retrying."]}
+    if not _running(record):
+        return {**solve_status(doc_name, job_id), "cancellation": "already_finished"}
+    _kill(record)
+    try:
+        record["proc"].wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        pass
+    _finish(record, "cancelled")
+    return {"job_id": job_id, "status": "cancelled", "cancellation": "cancelled", "warnings": [_SOLVE_NOTE]}
+
+
+def _peak(values, numbers, nodes):
+    index = max(range(len(values)), key=values.__getitem__)
+    point = nodes[numbers[index]]
+    return {"value": float(values[index]), "node": int(numbers[index]), "location_mm": [float(point.x), float(point.y), float(point.z)]}
+
+
+def get_results(doc_name: str, analysis_name: str) -> dict:
+    """Bounded read of the latest solve result: peak displacement and von Mises stress with location, reaction forces."""
+    analysis = _analysis(doc_name, analysis_name)
+    results = [m for m in analysis.Group if m.isDerivedFrom("Fem::FemResultObject")]
+    if not results or not results[-1].NodeNumbers:
+        raise BridgeError("results_missing", "The analysis has no result; run fem_solve and poll fem_solve_status", [_reference(analysis)])
+    result = results[-1]
+    info = json.loads(result.McpSolveInfo) if "McpSolveInfo" in result.PropertiesList and result.McpSolveInfo else {}
+    nodes = result.Mesh.FemMesh.Nodes
+    numbers = list(result.NodeNumbers)
+    displacement = _peak(list(result.DisplacementLengths), numbers, nodes)
+    vectors = list(result.DisplacementVectors)
+    displacement["vector_mm"] = [float(vectors[numbers.index(displacement["node"])][i]) for i in range(3)]
+    reactions = [{**item, "magnitude_n": math.sqrt(sum(c * c for c in item["force_n"]))} for item in info.get("reactions", [])]
+    total = [sum(item["force_n"][i] for item in reactions) for i in range(3)]
+    applied = sum(float(m.Force.getValueAs("N")) for m in _members(analysis, "force"))
+    stale = info.get("signature") != _signature(analysis)
+    warnings = [_SOLVE_NOTE, _RESULT_NOTE]
+    if stale:
+        warnings.append("The analysis changed after this result was computed; solve again before relying on it.")
+    return {"reference": _reference(result), "analysis": _reference(analysis), "stale": stale,
+            "max_displacement_mm": displacement,
+            "max_von_mises_mpa": _peak(list(result.vonMises), numbers, nodes) if result.vonMises else None,
+            "reaction_forces": reactions, "reaction_sum_n": total, "applied_force_constraints_n": applied,
+            "solve_seconds": info.get("solve_seconds"), "ccx_version": info.get("ccx_version"), "warnings": warnings}
