@@ -337,6 +337,86 @@ def set_properties(doc_name: str, obj_name: str, values: dict) -> dict:
     return get_properties(doc_name, obj_name, list(values))
 
 
+_ADDABLE_PROPERTY_TYPES = {
+    "string": "App::PropertyString",
+    "bool": "App::PropertyBool",
+    "integer": "App::PropertyInteger",
+    "float": "App::PropertyFloat",
+    "enumeration": "App::PropertyEnumeration",
+}
+_PROPERTY_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
+
+
+def add_properties(doc_name: str, obj_name: str, properties: list) -> dict:
+    """Create typed custom properties; does not assign values (use set_properties).
+
+    Each entry needs name and type (string|bool|integer|float|enumeration). Optional group
+    (default Custom), doc (tooltip), and choices (required nonempty unique strings for enumeration).
+    """
+    obj = _object(doc_name, obj_name)
+    if not isinstance(properties, list) or not 1 <= len(properties) <= 32:
+        raise BridgeError("invalid_arguments", "properties must contain 1..32 property definitions")
+    names = []
+    prepared = []
+    for entry in properties:
+        if not isinstance(entry, dict):
+            raise BridgeError("invalid_arguments", "Each property definition must be an object")
+        allowed_keys = {"name", "type", "group", "doc", "choices"}
+        if set(entry) - allowed_keys:
+            raise BridgeError("invalid_arguments", "Unsupported property definition field")
+        name = entry.get("name")
+        kind = entry.get("type")
+        group = entry.get("group", "Custom")
+        doc = entry.get("doc", "")
+        choices = entry.get("choices")
+        if not isinstance(name, str) or not _PROPERTY_NAME.fullmatch(name):
+            raise BridgeError("invalid_arguments", "Property name must match [A-Za-z_][A-Za-z0-9_]*")
+        if name in _MANAGED:
+            raise BridgeError("invalid_arguments", f"Property '{name}' is managed and cannot be added",
+                              [_reference(obj)])
+        if name in obj.PropertiesList:
+            raise BridgeError("property_exists", f"Property '{name}' already exists", [_reference(obj)])
+        if name in names:
+            raise BridgeError("invalid_arguments", f"Duplicate property name '{name}' in request")
+        if kind not in _ADDABLE_PROPERTY_TYPES:
+            raise BridgeError("invalid_arguments",
+                              "type must be one of: string, bool, integer, float, enumeration")
+        if not isinstance(group, str) or not group.strip() or len(group) > 128:
+            raise BridgeError("invalid_arguments", "group must be a nonempty string up to 128 characters")
+        if not isinstance(doc, str) or len(doc) > 1024:
+            raise BridgeError("invalid_arguments", "doc must be a string up to 1024 characters")
+        if kind == "enumeration":
+            if (not isinstance(choices, list) or not 1 <= len(choices) <= 64 or
+                    any(not isinstance(choice, str) or not choice or len(choice) > 256 for choice in choices) or
+                    len(set(choices)) != len(choices)):
+                raise BridgeError("invalid_arguments",
+                                  "enumeration requires 1..64 unique nonempty choice strings")
+        elif choices is not None:
+            raise BridgeError("invalid_arguments", "choices are only valid for enumeration properties")
+        names.append(name)
+        prepared.append((name, _ADDABLE_PROPERTY_TYPES[kind], group, doc, choices))
+    created = []
+    try:
+        for name, typeid, group, doc, choices in prepared:
+            obj.addProperty(typeid, name, group, doc)
+            if choices is not None:
+                setattr(obj, name, list(choices))
+            created.append(name)
+        obj.Document.recompute()
+        _validate_document(obj.Document)
+    except Exception as error:
+        for name in created:
+            if name in obj.PropertiesList:
+                try:
+                    obj.removeProperty(name)
+                except Exception:
+                    pass
+        if isinstance(error, BridgeError):
+            raise
+        raise BridgeError("operation_failed", f"Failed to add properties: {error}", [_reference(obj)]) from error
+    return get_properties(doc_name, obj_name, created)
+
+
 def _expression(expression):
     if not isinstance(expression, str) or not expression.strip() or len(expression) > 4096:
         raise BridgeError("invalid_expression", "Expected 1..4096 characters of arithmetic expression")
