@@ -131,7 +131,7 @@ def _package_version(package: str) -> str:
         return "unknown"
 
 # Bridge API version this host package was released with (must equal contracts.BRIDGE_API_VERSION)
-EXPECTED_BRIDGE_API_VERSION = "0.11.0"
+EXPECTED_BRIDGE_API_VERSION = "0.12.0"
 
 # Initialize MCP server
 mcp = SchemaMCP("FreeCAD AI Server", version=_package_version("freecad-mcp-server"))
@@ -626,6 +626,24 @@ def set_properties(doc_name: InternalName, obj_name: InternalName,
                        "Errors: property_read_only, invalid_enum, invalid_unit, invalid_reference, dependency_cycle, recompute_failed."))]) -> ContractResponse:
     """Atomically edit typed properties and recompute with one Undo entry; no generic methods or string coercion."""
     return _document_call("set_properties", doc_name=doc_name, obj_name=obj_name, values=values)
+
+
+@mcp.tool()
+def add_properties(
+    doc_name: InternalName,
+    obj_name: InternalName,
+    properties: Annotated[list[dict[str, Any]], Field(
+        min_length=1, max_length=32,
+        description=(
+            "Property definitions: each needs name ([A-Za-z_][A-Za-z0-9_]*) and type "
+            "(string|bool|integer|float|enumeration). Optional group (default Custom), doc tooltip, "
+            "and choices (required unique nonempty strings for enumeration). Does not set values; "
+            "call set_properties afterwards. Errors: property_exists, invalid_arguments."
+        ),
+    )],
+) -> ContractResponse:
+    """Create typed custom properties on an object without assigning values."""
+    return _document_call("add_properties", doc_name=doc_name, obj_name=obj_name, properties=properties)
 
 
 @mcp.tool()
@@ -2946,6 +2964,44 @@ def assembly_check_collisions(
     """Check every component pair for static contact and positive intersection volume."""
     return _assembly_call("check_collisions", doc_name=doc_name, assembly_name=assembly_name,
                           contact_tolerance=contact_tolerance, volume_tolerance=volume_tolerance)
+
+
+@mcp.tool()
+def assembly_create_bom(
+    doc_name: Annotated[str, Field(strict=True, min_length=1, pattern=r"\S", description="Owner document Name.")],
+    name: Annotated[str, Field(strict=True, min_length=1, max_length=128,
+                               description="Requested BomObject Name.")] = "BillOfMaterials",
+    columns: Annotated[list[str] | None, Field(
+        description=("BOM column Names; null uses Index/Name/Quantity plus '.'-prefixed procurement "
+                     "auto-fill columns (.PartNumber, .Manufacturer, …). Column names must be unique."),
+    )] = None,
+    assembly_name: Annotated[str | None, Field(
+        strict=True, min_length=1, pattern=r"\S",
+        description="Optional native Assembly Name; when set, BOM is created under its BomGroup.",
+    )] = None,
+    detail_parts: Annotated[bool, Field(strict=True, description="Include children of parts.")] = True,
+    detail_sub_assemblies: Annotated[bool, Field(strict=True,
+                                                 description="Include children of sub-assemblies.")] = True,
+    only_parts: Annotated[bool, Field(strict=True, description="Restrict rows to parts when True.")] = False,
+) -> ContractResponse:
+    """Create a native Assembly::BomObject with CreateBom-style auto-fill columns."""
+    return _assembly_call(
+        "create_bom", doc_name=doc_name, name=name, columns=columns, assembly_name=assembly_name,
+        detail_parts=detail_parts, detail_sub_assemblies=detail_sub_assemblies, only_parts=only_parts,
+    )
+
+
+@mcp.tool()
+def assembly_export_bom(
+    doc_name: Annotated[str, Field(strict=True, min_length=1, pattern=r"\S", description="Owner document Name.")],
+    bom_name: Annotated[str, Field(strict=True, min_length=1, pattern=r"\S",
+                                   description="Assembly::BomObject Name.")],
+    path: Annotated[str, Field(description="Absolute .csv destination; parent directory must exist.")],
+    overwrite: Annotated[bool, Field(strict=True,
+                                     description="Explicit permission to replace an existing file.")] = False,
+) -> ContractResponse:
+    """Recompute a BomObject and write a comma-separated CSV (file I/O is not undoable)."""
+    return _assembly_call("export_bom", doc_name=doc_name, bom_name=bom_name, path=path, overwrite=overwrite)
 
 
 # =============================================================================

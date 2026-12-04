@@ -9,6 +9,12 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-04 - Custom properties and Assembly BOM export tools
+
+- **Neu:** `add_properties` (create typed custom properties: string/bool/integer/float/enumeration; values via existing `set_properties`); `assembly_create_bom` (native `Assembly::BomObject`, optional assembly BomGroup, `.Property` auto-fill columns); `assembly_export_bom` (recompute + comma CSV to an absolute path). Default tool count 197 (`all,bim` 220, `all,fem` 209, `all,bim,fem` 232).
+- **Geaendert (Migration):** `bridge_api_version` / host `EXPECTED_BRIDGE_API_VERSION` **0.11.0 → 0.12.0**; package **1.1.2 → 1.1.3**. Update host and addon together, then restart FreeCAD and the MCP client.
+- **Tests:** Host contract tests updated for tool counts and new forwarding; live FreeCAD probe of add/set/create_bom/export_bom on 1.1.4 (see PR).
+
 ## 2026-12-04 - Stufe 15d/15e: FEM-Check, Solver-Job, Ergebnisse (opt-in Toolset `fem`)
 
 - **Nachtrag:** FA3 (PartDesign-Flansch, Gate `stage15d_fem_solve.py`, Reaktionssumme 998.06 N axial) bestanden; `atexit`-Cleanup laufender ccx-Prozesse (nativ getestet; vorher blieb das Temp-Verzeichnis nach `kill` ohne `wait` unter Windows gesperrt). Gate und nativer 15d-Test erneut gruen. Nicht committet.

@@ -1,7 +1,7 @@
 """Stage 14a MCP gate: BIM structure, wall and inspect over the real MCP stdio transport.
 
 Starts its own isolated FreeCAD GUI (private config, working-tree addon via -M, raw Python disabled) and
-two MCP host processes: default toolsets (no bim tools, 194 tools) and FREECAD_MCP_TOOLSETS=all,bim (204).
+two MCP host processes: default toolsets (no bim tools, 197 tools) and FREECAD_MCP_TOOLSETS=all,bim (220).
 The user's FreeCAD session is never touched; only the GUI started here is terminated, by its own PID.
 
 Usage (host venv):  .venv\\Scripts\\python.exe -B tests\\stage14a_bim.py [--port 9987]
@@ -50,13 +50,13 @@ async def gate(base):
         # 1. default toolsets: BIM is opt-in and absent; the tool count is unchanged
         async with ops.mcp_session(ROOT / "src") as host:
             names = await tool_names(host)
-            assert len(names) == 194 and not BIM_TOOLS & set(names), (len(names), BIM_TOOLS & set(names))
+            assert len(names) == 197 and not BIM_TOOLS & set(names), (len(names), BIM_TOOLS & set(names))
             results["default_tools"] = len(names)
         async with ops.mcp_session(ROOT / "src", FREECAD_MCP_TOOLSETS="all") as host:
             assert not BIM_TOOLS & set(await tool_names(host))
         async with ops.mcp_session(ROOT / "src", FREECAD_MCP_TOOLSETS="all,bim") as mcp:
             names = await tool_names(mcp)
-            assert len(names) == 217 and BIM_TOOLS <= set(names), len(names)
+            assert len(names) == 220 and BIM_TOOLS <= set(names), len(names)
             results["bim_tools"] = len(names)
             await mcp.ok("connect", port=PORT)
             capabilities, _ = await mcp.data("get_capabilities")

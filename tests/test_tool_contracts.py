@@ -203,6 +203,25 @@ class ToolContractTests(unittest.TestCase):
             self.assertEqual(call.call_args.args, ("freecad_ai_bridge.assembly_ops", "create_joint"))
             self.assertEqual(call.call_args.kwargs["joint_type"], "revolute")
             self.assertEqual(call.call_args.kwargs["angle_min"], -90)
+        with patch.object(server._conn, "call_function", return_value={
+                "reference": {"document": "AsmDoc", "object": "BillOfMaterials"}, "name": "BillOfMaterials",
+                "columns": ["Index", "Name", "Quantity", ".PartNumber"]}) as call:
+            response = server.assembly_create_bom("AsmDoc", assembly_name="Assembly",
+                                                  columns=["Index", "Name", "Quantity", ".PartNumber"])
+            self.assertEqual(response.status, "success")
+            call.assert_called_once_with(
+                "freecad_ai_bridge.assembly_ops", "create_bom",
+                doc_name="AsmDoc", name="BillOfMaterials",
+                columns=["Index", "Name", "Quantity", ".PartNumber"], assembly_name="Assembly",
+                detail_parts=True, detail_sub_assemblies=True, only_parts=False)
+        with patch.object(server._conn, "call_function", return_value={
+                "reference": {"document": "AsmDoc", "object": "BillOfMaterials"},
+                "path": "/tmp/bom.csv", "bytes": 12, "rows": 2}) as call:
+            response = server.assembly_export_bom("AsmDoc", "BillOfMaterials", "/tmp/bom.csv", overwrite=True)
+            self.assertEqual(response.status, "success")
+            call.assert_called_once_with(
+                "freecad_ai_bridge.assembly_ops", "export_bom",
+                doc_name="AsmDoc", bom_name="BillOfMaterials", path="/tmp/bom.csv", overwrite=True)
         for tool, arguments in [
             ("assembly_create", {"doc_name": ""}),
             ("assembly_add_component", {"doc_name": "Doc", "assembly_name": "Assembly",
@@ -214,10 +233,33 @@ class ToolContractTests(unittest.TestCase):
                                              "rotation": [0, 0, 0], "solve": "yes"}),
             ("assembly_check_collisions", {"doc_name": "Doc", "assembly_name": "Assembly",
                                            "volume_tolerance": -1}),
+            ("assembly_export_bom", {"doc_name": "Doc", "bom_name": "BOM", "path": "/tmp/bom.csv",
+                                     "overwrite": "yes"}),
         ]:
             with self.subTest(tool=tool), patch.object(server, "_call") as call:
                 with self.assertRaises(Exception):
                     asyncio.run(server.mcp.call_tool(tool, arguments))
+                call.assert_not_called()
+
+    def test_add_properties_schema_and_forwarding(self):
+        with patch.object(server._conn, "call_function", return_value={
+                "reference": {"document": "Doc", "object": "Box"},
+                "properties": [{"name": "PartNumber", "type": "App::PropertyString"}]}) as call:
+            response = server.add_properties(
+                "Doc", "Box",
+                [{"name": "PartNumber", "type": "string", "group": "Procurement"}])
+            self.assertEqual(response.status, "success")
+            call.assert_called_once_with(
+                "freecad_ai_bridge.document_ops", "add_properties",
+                doc_name="Doc", obj_name="Box",
+                properties=[{"name": "PartNumber", "type": "string", "group": "Procurement"}])
+        for arguments in (
+            {"doc_name": "Doc", "obj_name": "Box", "properties": []},
+            {"doc_name": "", "obj_name": "Box", "properties": [{"name": "PartNumber", "type": "string"}]},
+        ):
+            with self.subTest(arguments=arguments), patch.object(server, "_call") as call:
+                with self.assertRaises(Exception):
+                    asyncio.run(server.mcp.call_tool("add_properties", arguments))
                 call.assert_not_called()
 
     def test_stage8_job_schemas_and_forwarding(self):
@@ -716,7 +758,7 @@ class ToolsetTests(unittest.TestCase):
         self.assertEqual(schema.enabled_toolsets("all,bim"), everything | {"bim"})
         self.assertEqual(schema.enabled_toolsets("bim"), frozenset({"core", "bim"}))
         names = [tool.name for tool in asyncio.run(server.mcp.list_tools())]
-        self.assertEqual(len(names), 194)  # default exposes every tool
+        self.assertEqual(len(names), 197)  # default exposes every tool
         for name in names:
             self.assertIn(schema.toolset_of(name), schema.TOOLSETS)
         self.assertEqual(schema.toolset_of("boolean_cut"), "part")
@@ -729,9 +771,9 @@ class ToolsetTests(unittest.TestCase):
         code = ("import asyncio; from freecad_mcp import server; "
                 "print(sorted(t.name for t in asyncio.run(server.mcp.list_tools()) if t.name.startswith('bim_')), "
                 "len(asyncio.run(server.mcp.list_tools())))")
-        for toolsets, expected in (("all,bim", "['bim_create_axes', 'bim_create_axis_system', 'bim_create_grid', 'bim_create_opening', 'bim_create_roof', 'bim_create_schedule', 'bim_create_section_plane', 'bim_create_section_view', 'bim_create_space', 'bim_create_stairs', 'bim_create_structure', 'bim_create_structure_element', 'bim_create_wall', 'bim_edit_element', 'bim_export_ifc', 'bim_import_ifc', 'bim_inspect', 'bim_inspect_ifc', 'bim_quantities', 'bim_set_containment', 'bim_set_hosting', 'bim_set_ifc', 'bim_set_material'] 217"),
-                                   ("bim", "'bim_set_material'] 92"),
-                                   ("all", "[] 194")):
+        for toolsets, expected in (("all,bim", "['bim_create_axes', 'bim_create_axis_system', 'bim_create_grid', 'bim_create_opening', 'bim_create_roof', 'bim_create_schedule', 'bim_create_section_plane', 'bim_create_section_view', 'bim_create_space', 'bim_create_stairs', 'bim_create_structure', 'bim_create_structure_element', 'bim_create_wall', 'bim_edit_element', 'bim_export_ifc', 'bim_import_ifc', 'bim_inspect', 'bim_inspect_ifc', 'bim_quantities', 'bim_set_containment', 'bim_set_hosting', 'bim_set_ifc', 'bim_set_material'] 220"),
+                                   ("bim", "'bim_set_material'] 93"),
+                                   ("all", "[] 197")):
             with self.subTest(toolsets=toolsets):
                 done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
                                       env={**os.environ, "FREECAD_MCP_TOOLSETS": toolsets, "PYTHONPATH": str(ROOT / "src")})
@@ -743,7 +785,7 @@ class ToolsetTests(unittest.TestCase):
                 "print(sorted(t.name for t in asyncio.run(server.mcp.list_tools()) if t.name.startswith('fem_')), "
                 "len(asyncio.run(server.mcp.list_tools())))")
         fem = "['fem_add_constraint', 'fem_cancel_solve', 'fem_check', 'fem_create_analysis', 'fem_create_mesh', 'fem_edit_constraint', 'fem_get_results', 'fem_inspect', 'fem_mesh_info', 'fem_set_material', 'fem_solve', 'fem_solve_status']"
-        for toolsets, expected in (("all,fem", fem + " 206"), ("all,bim,fem", fem + " 229"), ("all", "[] 194"), ("all,bim", "[] 217")):
+        for toolsets, expected in (("all,fem", fem + " 209"), ("all,bim,fem", fem + " 232"), ("all", "[] 197"), ("all,bim", "[] 220")):
             with self.subTest(toolsets=toolsets):
                 done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
                                       env={**os.environ, "FREECAD_MCP_TOOLSETS": toolsets, "PYTHONPATH": str(ROOT / "src")})

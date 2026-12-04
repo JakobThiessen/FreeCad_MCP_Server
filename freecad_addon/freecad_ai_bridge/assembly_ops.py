@@ -1,8 +1,11 @@
 """Structured native FreeCAD Assembly operations."""
 
+import csv
 import math
 import re
 import sys
+import tempfile
+from pathlib import Path
 
 import FreeCAD
 
@@ -465,3 +468,126 @@ def check_collisions(doc_name: str, assembly_name: str, contact_tolerance: float
             "interferences": [pair for pair in pairs if pair["interference"]],
             "contact_tolerance": contact_tolerance, "volume_tolerance": volume_tolerance,
             "warnings": ["Static discrete collision check only; no continuous motion or safety guarantee."]}
+
+
+DEFAULT_BOM_COLUMNS = [
+    "Index", "Name", "Quantity",
+    ".PartNumber", ".Manufacturer", ".Description", ".Material",
+    ".Supplier", ".SupplierURL", ".UnitCost", ".Currency",
+    ".DatasheetURL", ".ProcurementStatus", ".VerificationStatus",
+]
+
+
+def _load_utils_assembly():
+    assembly_path = FreeCAD.getResourceDir() + "Mod/Assembly"
+    if assembly_path not in sys.path:
+        sys.path.insert(0, assembly_path)
+    try:
+        import UtilsAssembly
+    except Exception as error:
+        raise BridgeError("assembly_unavailable", f"Native Assembly utilities are unavailable: {error}") from error
+    return UtilsAssembly
+
+
+def _bom_object(document, name):
+    bom = _object(document, name)
+    if not bom.isDerivedFrom("Assembly::BomObject"):
+        raise BridgeError("invalid_arguments", f"Object '{name}' is not an Assembly::BomObject")
+    return bom
+
+
+def _normalize_bom_columns(columns):
+    if columns is None:
+        columns = list(DEFAULT_BOM_COLUMNS)
+    if not isinstance(columns, list) or not 1 <= len(columns) <= 64:
+        raise BridgeError("invalid_arguments", "columns must contain 1..64 nonempty unique strings")
+    if any(not isinstance(column, str) or not column.strip() or len(column) > 128 for column in columns):
+        raise BridgeError("invalid_arguments", "Each BOM column must be a nonempty string up to 128 characters")
+    if len(set(columns)) != len(columns):
+        raise BridgeError("invalid_arguments", "BOM column names must be unique")
+    return list(columns)
+
+
+def create_bom(doc_name: str, name: str = "BillOfMaterials", columns: list = None,
+               assembly_name: str = None, detail_parts: bool = True,
+               detail_sub_assemblies: bool = True, only_parts: bool = False) -> dict:
+    """Create a native Assembly::BomObject with auto-fill columns (names starting with '.').
+
+    When assembly_name is set, the BOM is created under that assembly's BomGroup (same as the GUI).
+    Otherwise it is added to the document root and covers the whole document.
+    """
+    document = _document(doc_name)
+    if not isinstance(name, str) or not name.strip() or len(name) > 128:
+        raise BridgeError("invalid_arguments", "BOM name must be a nonempty string up to 128 characters")
+    for flag, label in ((detail_parts, "detail_parts"), (detail_sub_assemblies, "detail_sub_assemblies"),
+                        (only_parts, "only_parts")):
+        if type(flag) is not bool:
+            raise BridgeError("invalid_arguments", f"{label} must be boolean")
+    column_names = _normalize_bom_columns(columns)
+    if assembly_name is not None:
+        if not isinstance(assembly_name, str) or not assembly_name.strip():
+            raise BridgeError("invalid_arguments", "assembly_name must be a nonempty string when provided")
+        assembly = _assembly(document, assembly_name)
+        utils = _load_utils_assembly()
+        bom = utils.getBomGroup(assembly).newObject("Assembly::BomObject", name)
+    else:
+        bom = document.addObject("Assembly::BomObject", name)
+    bom.columnsNames = column_names
+    bom.detailParts = detail_parts
+    bom.detailSubAssemblies = detail_sub_assemblies
+    bom.onlyParts = only_parts
+    document.recompute()
+    return {"reference": {"document": document.Name, "object": bom.Name}, "name": bom.Name,
+            "columns": list(bom.columnsNames),
+            "assembly": assembly_name,
+            "detail_parts": bool(bom.detailParts),
+            "detail_sub_assemblies": bool(bom.detailSubAssemblies),
+            "only_parts": bool(bom.onlyParts),
+            "warnings": ["BOM CSV export uses assembly_export_bom; CreateBom GUI remains available."]}
+
+
+def export_bom(doc_name: str, bom_name: str, path: str, overwrite: bool = False) -> dict:
+    """Recompute a BomObject and write a comma-separated CSV to an absolute path."""
+    document = _document(doc_name)
+    bom = _bom_object(document, bom_name)
+    if type(overwrite) is not bool:
+        raise BridgeError("invalid_arguments", "overwrite must be boolean")
+    if not isinstance(path, str):
+        raise BridgeError("invalid_arguments", "An absolute .csv path is required")
+    target = Path(path)
+    if not target.is_absolute() or target.suffix.lower() != ".csv":
+        raise BridgeError("invalid_arguments", "An absolute .csv path is required")
+    target = target.resolve()
+    if not target.parent.is_dir() or (target.exists() and not target.is_file()):
+        raise BridgeError("invalid_arguments", "Existing parent and regular output file required")
+    if target.exists() and not overwrite:
+        raise BridgeError("file_exists", "Existing output requires overwrite=true")
+    document.recompute()
+    with tempfile.TemporaryDirectory(prefix="freecad-bom-", dir=target.parent) as directory:
+        staged_tsv = Path(directory) / "bom.tsv"
+        staged_csv = Path(directory) / "bom.csv"
+        try:
+            if not bom.exportFile(str(staged_tsv)):
+                raise OSError("Native BomObject.exportFile returned false")
+            with staged_tsv.open(newline="", encoding="utf-8") as source:
+                rows = list(csv.reader(source, delimiter="\t"))
+            if not rows:
+                raise OSError("BOM export produced no rows")
+            with staged_csv.open("w", newline="", encoding="utf-8") as sink:
+                writer = csv.writer(sink, lineterminator="\n")
+                writer.writerows(rows)
+            if not staged_csv.is_file() or staged_csv.stat().st_size == 0:
+                raise OSError("No complete CSV was produced")
+            staged_csv.replace(target)
+        except BridgeError:
+            raise
+        except Exception as error:
+            if target.exists() and not overwrite:
+                raise BridgeError("file_exists", "Output appeared during export; not overwritten") from error
+            failure = BridgeError("file_write_failed", f"BOM export failed; inspect possible partial artifact at {target}: {error}",
+                                  [{"document": document.Name, "object": bom.Name}])
+            failure.bridge_state = "unknown"
+            raise failure from error
+    return {"reference": {"document": document.Name, "object": bom.Name},
+            "path": str(target), "bytes": target.stat().st_size, "rows": len(rows),
+            "columns": list(bom.columnsNames)}
