@@ -6253,7 +6253,7 @@ async def check_stage12b_part(session, call, directory):
         face_object = await face(squares[0], name="LoftFace")
         loft_open = await profile("LoftOpenLine", "line", closed=False, offset=10, x1=0, y1=0, x2=5, y2=0)
         for tool, expected, arguments in [
-                ("part_loft", "Segments of a Loft/Pad do not have sufficient separation", dict(section_names=[circles[0], circles[0]])),
+                ("part_loft", "do not have sufficient separation", dict(section_names=[circles[0], circles[0]])),
                 ("part_loft", "Solid loft section", dict(section_names=[circles[0], loft_open])),
                 ("part_loft", "closed loft requires at least three", dict(section_names=circles, closed=True)),
                 ("part_loft", "at least 2 items", dict(section_names=[circles[0]])),

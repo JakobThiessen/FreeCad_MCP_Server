@@ -1199,8 +1199,11 @@ def _configure_pipe(feature, spine, edges, orientation, transition):
 
 def _configure_rotation_sides(feature, symmetric, second_angle):
     if "Type" in feature.PropertiesList:
-        feature.Type = "TwoAngles" if second_angle is not None else "Angle"
-    if "Midplane" in feature.PropertiesList:
+        # FreeCAD 26.3 marks "TwoAngles" as obsolete ("?TwoAngles"); the two-sided mode is SideType there.
+        two_angles = second_angle is not None and "TwoAngles" in feature.getEnumerationsOfProperty("Type")
+        feature.Type = "TwoAngles" if two_angles else "Angle"
+    # FreeCAD 26.3 keeps Midplane only as a legacy flag that is not saved; SideType is authoritative there.
+    if "Midplane" in feature.PropertiesList and "SideType" not in feature.PropertiesList:
         feature.Midplane = symmetric
     if "Angle2" in feature.PropertiesList and second_angle is not None:
         feature.Angle2 = second_angle

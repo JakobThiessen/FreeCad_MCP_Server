@@ -817,8 +817,20 @@ def edit_element(doc_name: str, obj_name: str, changes: dict) -> dict:
             setattr(obj, key.capitalize(), values[key])
     if "elevation" in values:  # a level's Elevation follows its Placement z
         placement = obj.Placement
+        members = {}
+        for member in getattr(obj, "Group", []):
+            base = getattr(member, "Base", None)
+            if base is not None and hasattr(base, "Placement") and hasattr(member, "Placement"):
+                members[member] = (member.Placement, base.Placement)
         obj.Placement = FreeCAD.Placement(FreeCAD.Vector(placement.Base.x, placement.Base.y, values["elevation"]),
                                           placement.Rotation)
+        shift = FreeCAD.Vector(0, 0, values["elevation"] - placement.Base.z)
+        for member, (own, base_placement) in members.items():
+            if not member.Placement.isSame(own, 1e-9):
+                # FreeCAD 26.3 moves both the member's own Placement and its base when the level moves, which
+                # lifts it twice. Keep the 1.1 result: own Placement unchanged, base shifted by the level change.
+                member.Placement = own
+                member.Base.Placement = FreeCAD.Placement(base_placement.Base + shift, base_placement.Rotation)
     document.recompute()
     if "Invalid" in obj.State:
         raise BridgeError("invalid_geometry", "The edit produced an invalid object", [_reference(obj)])

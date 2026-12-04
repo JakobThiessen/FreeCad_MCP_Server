@@ -5,6 +5,7 @@ import base64
 import os
 import tempfile
 import uuid
+from contextlib import contextmanager
 
 import FreeCAD
 import FreeCADGui
@@ -15,6 +16,7 @@ from freecad_ai_bridge.contracts import BridgeError
 class _Revisions:
     def __init__(self):
         self.documents = {}
+        self.solving = 0
 
     def token(self, doc):
         if doc.Name not in self.documents:
@@ -43,7 +45,19 @@ class _Revisions:
         # Sketch.solve() rewrites this derived solver flag on every read; it is not a geometry change.
         if property_name == "FullyConstrained" and obj.TypeId == "Sketcher::SketchObject":
             return
+        # FreeCAD 26.3 also reports Constraints/Geometry while the solver writes back derived values.
+        if self.solving and obj.TypeId == "Sketcher::SketchObject" and property_name in {"Constraints", "Geometry"}:
+            return
         self.changed(obj.Document)
+
+    @contextmanager
+    def solve_quietly(self):
+        """Mark solver write-backs of a read as no geometry change."""
+        self.solving += 1
+        try:
+            yield
+        finally:
+            self.solving -= 1
 
     def slotRecomputedDocument(self, doc):
         self.changed(doc)

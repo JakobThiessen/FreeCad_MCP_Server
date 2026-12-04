@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import atexit
 import hashlib
+import inspect
 import json
 import math
 import os
@@ -468,15 +469,22 @@ def _run_gmsh(mesh):
     if gmsh is None:
         raise BridgeError("unsupported_feature", "Gmsh is not available (see get_capabilities.fem_runtime)")
     directory = tempfile.mkdtemp(prefix="fcfem15c_")
+    previous_directory = None
     try:
         tools = gmshtools.GmshTools(mesh)
         tools.gmsh_bin = gmsh
         tools.update_mesh_data()
-        tools.get_tmp_file_paths(param_working_dir=directory, create=False)
+        if "param_working_dir" in inspect.signature(tools.get_tmp_file_paths).parameters:
+            tools.get_tmp_file_paths(param_working_dir=directory, create=False)  # FreeCAD 1.1
+        else:  # FreeCAD 26.3: the working directory is a property of the mesh object
+            previous_directory = mesh.WorkingDirectory
+            mesh.WorkingDirectory = directory
+            tools.get_tmp_file_paths()
         tools.write_gmsh_input_files()
+        geo_file = getattr(tools, "temp_file_geo", None) or tools.model_file
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" else 0
         try:
-            done = subprocess.run([gmsh, "-", tools.temp_file_geo], input="", capture_output=True, text=True,
+            done = subprocess.run([gmsh, "-", geo_file], input="", capture_output=True, text=True,
                                   timeout=MESH_TIMEOUT_S, creationflags=flags, check=False, cwd=directory)
         except subprocess.TimeoutExpired as error:
             raise BridgeError("timeout", f"Gmsh was stopped after {MESH_TIMEOUT_S} s; use a larger element size",
@@ -486,6 +494,8 @@ def _run_gmsh(mesh):
             raise BridgeError("operation_failed", f"Gmsh produced no mesh (exit {done.returncode}): {detail}", [_reference(mesh)])
         tools.update_properties()
     finally:
+        if previous_directory is not None:
+            mesh.WorkingDirectory = previous_directory
         shutil.rmtree(directory, ignore_errors=True)
 
 

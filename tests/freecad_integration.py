@@ -1780,11 +1780,18 @@ class FreeCADIntegrationTests(unittest.TestCase):
             transaction = FreeCAD.getActiveTransaction()
             self.assertTrue(transaction)
             snapshot = {obj.Name for obj in self.doc.Objects}
-            with self.assertRaises(ValueError) as caught:
+            try:
                 call("create_element", spec={"kind": "circle", "radius": 5})
-            self.assertEqual(caught.exception.code, "transaction_conflict")
-            self.assertEqual(FreeCAD.getActiveTransaction(), transaction)
-            self.assertEqual(snapshot, {obj.Name for obj in self.doc.Objects})
+            except ValueError as caught:
+                self.assertEqual(caught.code, "transaction_conflict")
+                self.assertEqual(FreeCAD.getActiveTransaction(), transaction)
+                self.assertEqual(snapshot, {obj.Name for obj in self.doc.Objects})
+            else:
+                # FreeCAD 26.3 keeps one transaction per document: a pending transaction in another document
+                # no longer conflicts and must stay untouched by the call.
+                self.assertGreaterEqual(int(FreeCAD.Version()[0]), 26)
+                self.assertTrue(other.HasPendingTransaction)
+                self.assertEqual(len({obj.Name for obj in self.doc.Objects} - snapshot), 1)
             other.abortTransaction()
             if FreeCAD.getActiveTransaction() == transaction:
                 FreeCAD.closeActiveTransaction(True, transaction[1])
@@ -1952,15 +1959,15 @@ class FreeCADIntegrationTests(unittest.TestCase):
         self.assertIn("BaseView", probe["DrawViewDetail"]["properties"])
         from freecad_ai_bridge.operations import get_capabilities
         capabilities = get_capabilities()
-        self.assertEqual(capabilities["options"]["techdraw_pages"]["tested_versions"], ["1.1.1", "1.1.4"])
+        self.assertEqual(capabilities["options"]["techdraw_pages"]["tested_versions"], ["1.1.1", "1.1.4", "26.3.0"])
         self.assertEqual(capabilities["features"]["techdraw_drawings"],
-                 bool(FreeCAD.GuiUp) and ".".join(FreeCAD.Version()[:3]) in {"1.1.1", "1.1.4"})
-        tested = bool(FreeCAD.GuiUp) and ".".join(FreeCAD.Version()[:3]) in {"1.1.1", "1.1.4"}
+                 bool(FreeCAD.GuiUp) and ".".join(FreeCAD.Version()[:3]) in {"1.1.1", "1.1.4", "26.3.0"})
+        tested = bool(FreeCAD.GuiUp) and ".".join(FreeCAD.Version()[:3]) in {"1.1.1", "1.1.4", "26.3.0"}
         for feature in ("draft_modeling", "mesh_editing", "structured_exchange"):
             self.assertEqual(capabilities["features"][feature], tested, feature)
         self.assertEqual(capabilities["options"]["step"]["schema_selection"], tested)
         for option in ("draft", "mesh", "exchange"):
-            self.assertEqual(capabilities["options"][option]["tested_versions"], ["1.1.1", "1.1.4"], option)
+            self.assertEqual(capabilities["options"][option]["tested_versions"], ["1.1.1", "1.1.4", "26.3.0"], option)
 
     def test_stage10a_native_pages_views_layout_exports(self):
         from freecad_ai_bridge.gui_executor import GuiExecutor
@@ -3211,7 +3218,11 @@ class FreeCADIntegrationTests(unittest.TestCase):
         sketcher.add_rectangle("RevolutionProfile", 5, -5, 10, 5)
         result = design.revolution("RevolutionProfile", 90, second_angle=90)
         self.assertTrue(result["shape_valid"])
-        self.assertEqual(self.body.Tip.Type, "TwoAngles")
+        tip = self.body.Tip
+        if "SideType" in tip.PropertiesList:  # FreeCAD 26.3: "TwoAngles" is obsolete, SideType carries the mode
+            self.assertEqual(tip.SideType, "Two sides")
+        else:
+            self.assertEqual(tip.Type, "TwoAngles")
         self.assertAlmostEqual(self.body.Tip.Angle2.Value, 90)
         self.assertAlmostEqual(result["volume"], 375 * math.pi, places=5)
 
@@ -3399,7 +3410,11 @@ class FreeCADIntegrationTests(unittest.TestCase):
         sketcher.add_line("FilletSketch", 0, 0, 10, 0)
         sketcher.add_line("FilletSketch", 10, 0, 10, 10)
         result = sketcher.fillet_geometry("FilletSketch", 0, 1, 9, 0, 10, 1, 2)
-        self.assertEqual(result["geometry_indices"], [2])
+        # FreeCAD 1.1: the arc is the only new geometry; 26.3 also keeps the untrimmed lines as construction copies.
+        self.assertEqual(result["geometry_indices"][0], 2)
+        self.assertEqual(self.doc.FilletSketch.Geometry[2].TypeId, "Part::GeomArcOfCircle")
+        if int(FreeCAD.Version()[0]) < 26:
+            self.assertEqual(result["geometry_indices"], [2])
         sketcher.create_sketch("TrimSketch")
         sketcher.add_line("TrimSketch", 0, 0, 10, 0)
         sketcher.add_line("TrimSketch", 5, -5, 5, 5)

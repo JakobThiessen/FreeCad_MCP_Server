@@ -12,7 +12,7 @@ import FreeCADGui
 from freecad_ai_bridge.contracts import BRIDGE_API_VERSION, CONTRACT_VERSION, BridgeError
 
 # Patch versions whose Draft/Mesh/exchange/TechDraw drawing gates passed (1.1.4 since W2).
-TESTED_PATCH_VERSIONS = ("1.1.1", "1.1.4")
+TESTED_PATCH_VERSIONS = ("1.1.1", "1.1.4", "26.3.0")
 
 
 def execute_batch(steps: list, atomic: bool = True, preview: bool = False) -> dict:

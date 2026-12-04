@@ -38,7 +38,14 @@ def _get_sketch(sketch_name: str, doc_name: str = None):
 
 def _get_constraint_status(sketch, raise_on_failure: bool = True) -> dict:
     """Get the constraint status of a sketch."""
-    solver_status = sketch.solve()
+    from freecad_ai_bridge.geometry_ops import _revisions
+
+    was_touched = "Touched" in sketch.State
+    with _revisions.solve_quietly():
+        solver_status = sketch.solve()
+    if not was_touched and "Touched" in sketch.State:
+        # FreeCAD 26.3 marks the sketch touched by solve(); a read-only status query must not leave it stale.
+        sketch.purgeTouched()
     # FreeCAD reports solver diagnostics 1-based; the MCP contract uses 0-based constraint indices.
     conflicting = [index - 1 for index in sketch.ConflictingConstraints]
     redundant = [index - 1 for index in sketch.RedundantConstraints]
@@ -560,6 +567,20 @@ def extend_geometry(sketch_name: str, geo_idx: int, increment: float, point_idx:
             "increment": increment, **_get_constraint_status(sketch)}
 
 
+def _join_shared_endpoint(sketch, geo_idx1, geo_idx2, tolerance=1e-6):
+    """Add a Coincident constraint for the end points of two curves that touch; False if they do not."""
+    first, second = sketch.Geometry[geo_idx1], sketch.Geometry[geo_idx2]
+    if not all(hasattr(geometry, "StartPoint") for geometry in (first, second)):
+        return False
+    ends = {1: "StartPoint", 2: "EndPoint"}
+    for position1, attribute1 in ends.items():
+        for position2, attribute2 in ends.items():
+            if getattr(first, attribute1).distanceToPoint(getattr(second, attribute2)) <= tolerance:
+                sketch.addConstraint(Sketcher.Constraint("Coincident", geo_idx1, position1, geo_idx2, position2))
+                return True
+    return False
+
+
 def fillet_geometry(sketch_name: str, geo_idx1: int, geo_idx2: int,
                     near1_x: float, near1_y: float, near2_x: float, near2_y: float,
                     radius: float, trim: bool = True, create_corner: bool = True,
@@ -574,8 +595,28 @@ def fillet_geometry(sketch_name: str, geo_idx1: int, geo_idx2: int,
         raise ValueError("Fillet requires two different geometries")
     before = sketch.GeometryCount
     _record_geometry(sketch)
-    sketch.fillet(geo_idx1, geo_idx2, Vector(near1_x, near1_y, 0),
-                  Vector(near2_x, near2_y, 0), radius, trim, create_corner, False)
+    # FreeCAD 26 replaced the 1.1 corner point by construction copies of the untrimmed curves; to keep the
+    # tool contract the corner point is created here after a plain fillet.
+    native_corner = create_corner and int(FreeCAD.Version()[0]) < 26
+    corner = None
+    if create_corner and not native_corner and trim:
+        distance, points, _ = sketch.Geometry[geo_idx1].toShape().distToShape(sketch.Geometry[geo_idx2].toShape())
+        if distance < 1e-6:
+            corner = points[0][0]
+    arguments = (geo_idx1, geo_idx2, Vector(near1_x, near1_y, 0), Vector(near2_x, near2_y, 0),
+                 radius, trim, native_corner, False)
+    try:
+        sketch.fillet(*arguments)
+    except ValueError as error:
+        # FreeCAD 26.3 only fillets curves that are joined by a coincident constraint; curves that merely
+        # touch (as in 1.1) get the constraint for the corner they share.
+        if "Not able to fillet" not in str(error) or not _join_shared_endpoint(sketch, geo_idx1, geo_idx2):
+            raise
+        sketch.fillet(*arguments)
+    if corner is not None:
+        point = sketch.addGeometry(Part.Point(Vector(corner.x, corner.y, 0)), True)
+        sketch.addConstraint(Sketcher.Constraint("PointOnObject", point, 1, geo_idx1))
+        sketch.addConstraint(Sketcher.Constraint("PointOnObject", point, 1, geo_idx2))
     return {"geometry_indices": list(range(before, sketch.GeometryCount)),
             **_get_constraint_status(sketch)}
 
@@ -588,7 +629,13 @@ def copy_geometry(sketch_name: str, geometry_indices: list, offset_x: float, off
         raise ValueError("geometry_indices must be a nonempty list without duplicates")
     for index in geometry_indices:
         _require_index(index, sketch.GeometryCount, "Geometry")
-    indices = list(sketch.addCopy(geometry_indices, Vector(offset_x, offset_y, 0), clone))
+    before = sketch.GeometryCount
+    sketch.addCopy(geometry_indices, Vector(offset_x, offset_y, 0), clone)
+    indices = list(range(before, before + len(geometry_indices)))
+    if sketch.GeometryCount > before + len(geometry_indices):
+        # FreeCAD 26.3 also adds a construction line with distance/angle constraints for the displacement;
+        # this tool contract only creates the copies, so drop the helper (its constraints go with it).
+        sketch.delGeometries(list(range(before + len(geometry_indices), sketch.GeometryCount)))
     return {"geometry_indices": indices, "clone": clone, **_get_constraint_status(sketch)}
 
 

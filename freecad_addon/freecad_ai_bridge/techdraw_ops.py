@@ -1,5 +1,6 @@
 """Structured native drawing operations, executed only by the GUI executor."""
 
+from contextlib import contextmanager
 from pathlib import Path
 import json
 import math
@@ -215,8 +216,24 @@ def _page_view(page, name):
     return view
 
 
+def _section_center_offset(view):
+    """Offset of a section view's geometry center from its origin (paper mm); zero in FreeCAD 1.1.
+
+    FreeCAD 26.3 no longer centers section geometry on the view origin, so position_mm would not describe
+    where the drawing sits. Rotated views keep the raw origin because their offset frame is not verified."""
+    if view.TypeId != "TechDraw::DrawViewSection" or abs(float(view.Rotation)) > 1e-9:
+        return 0.0, 0.0
+    edges = view.getVisibleEdges()
+    if not edges:
+        return 0.0, 0.0
+    center = Part.makeCompound(edges).BoundBox.Center
+    return float(center.x), -float(center.y)  # edge coordinates have a downward Y axis, the page an upward one
+
+
 def _paper_position(view):
     x, y = float(view.X), float(view.Y)
+    offset_x, offset_y = _section_center_offset(view)
+    x, y = x + offset_x, y + offset_y
     if view.TypeId == "TechDraw::DrawProjGroupItem":
         group = next(parent for parent in view.InList if parent.TypeId == "TechDraw::DrawProjGroup")
         x, y = x + float(group.X), y + float(group.Y)
@@ -293,6 +310,9 @@ def create_section(doc_name: str, page_name: str, base_view: str, origin: list, 
     section.setEditorMode("MCPBaseViewName", 1)
     page.addView(section)
     section.X, section.Y = x, y
+    page.Document.recompute()
+    _finish_projection()
+    _set_paper_position(section, x, y)  # FreeCAD 26.3 does not center the section geometry on X/Y
     page.Document.recompute()
     _finish_projection()
     _validate_page(page)
@@ -607,6 +627,35 @@ def set_layout(doc_name: str, page_name: str, view_name: str = None, x: float = 
     return inspect_page(doc_name, page_name)
 
 
+@contextmanager
+def _page_view_open(page, needed):
+    """Keep the page's view open while it is exported as PDF.
+
+    FreeCAD 26.3 crashes the PDF exporter (access violation) for a page without an open view, and 1.1 exports
+    a nearly empty PDF then. A view opened here is closed again so the user's windows stay as they were."""
+    area = None
+    opened = []
+    if needed and page.ViewObject is not None:
+        import FreeCADGui
+        from PySide import QtWidgets
+
+        area = FreeCADGui.getMainWindow().findChild(QtWidgets.QMdiArea)
+        if area is not None:
+            before = set(area.subWindowList())
+            page.ViewObject.doubleClicked()
+            FreeCADGui.updateGui()
+            opened = [window for window in area.subWindowList() if window not in before]
+    try:
+        yield
+    finally:
+        for window in opened:
+            window.close()
+        if opened:
+            import FreeCADGui
+
+            FreeCADGui.updateGui()
+
+
 def export_page(doc_name: str, page_name: str, path: str, format: str, overwrite: bool = False) -> dict:
     import TechDrawGui
 
@@ -628,7 +677,8 @@ def export_page(doc_name: str, page_name: str, path: str, format: str, overwrite
     if not callable(exporter):
         raise BridgeError("unsupported_feature", "Native TechDraw GUI exporter is unavailable")
     try:
-        with tempfile.TemporaryDirectory(prefix="freecad-drawing-", dir=target.parent) as directory:
+        with tempfile.TemporaryDirectory(prefix="freecad-drawing-", dir=target.parent) as directory, \
+                _page_view_open(page, format == "pdf"):
             staged = Path(directory) / ("page." + format)
             exporter(page, str(staged))
             content = staged.read_bytes()
