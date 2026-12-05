@@ -79,6 +79,7 @@ state and may jump back after the main window was briefly inactive. Details in
 | `--stage10a-render` (PDF/SVG render checks) | passed |
 | Headless on a virtual display (Xvfb): contracts, 4a, 6, 9, 10a-render, 11a, 11bc | passed |
 | `freecad-mcp doctor`, `install-addon` (default path found), host tests | passed (78/78) |
+| BIM gate (14a) and FEM gates (15a-15d), FreeCAD 26.3.0 and 1.1.4 (2026-12-05) | passed |
 
 ```bash
 # AppImage without FUSE: extract once, then start the GUI (the addon starts the bridge on port 9875)
@@ -443,7 +444,7 @@ The addon can be configured via FreeCAD preferences:
 - FreeCAD must be running (no headless mode for GUI updates)
 - Topological naming problem: edge/face names may change after a recompute
 - Thread safety is ensured by the queue pattern (no direct access)
-- No FEM support in v1 (extensible)
+- FEM is limited to linear static analyses (opt-in toolset `fem`); no nonlinear, thermal, modal or contact analysis and no result colouring
 - Assembly requires FreeCAD 1.1. Exact DoF are only reported for a fully
   connected, acyclic joint tree with exactly one grounding.
   Motion is discrete, collision is static; no dynamics or safety guarantee.
@@ -589,4 +590,4 @@ Changes per step: [CHANGELOG.md](CHANGELOG.md).
 
 - [ ] Stage 13: CAM (fixtures, tools, operations, toolpaths, postprocessors)
 - [x] Stage 14: BIM/Arch core 14a-14e (2026-12-03: opt-in toolset `bim`, IFC4 export/inspect/import; railings, curtain walls, equipment and specialist parts remain open as 14x)
-- [ ] Stage 15: FEM (opt-in toolset `fem`, linear static only, CalculiX + Gmsh): 15a runtime probe done (2026-12-03), 15b analysis setup, 15c Gmsh mesh, 15d solver job and 15e results done (2026-12-03/04; full stage 12 rerun not green on the 15b state, see memory.md)
+- [x] Stage 15: FEM (opt-in toolset `fem`, linear static only, CalculiX + Gmsh): 15a runtime probe, 15b analysis setup, 15c Gmsh mesh, 15d solver job and 15e results done (2026-12-03/04; full stage 12 rerun 50/50 on the 15e state on 2026-12-04, FA1-FA3 passed; result colouring M41 not implemented)

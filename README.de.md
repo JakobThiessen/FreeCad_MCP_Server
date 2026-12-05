@@ -41,7 +41,7 @@ Ein MCP Server der Claude (und andere AI-Assistenten) direkt mit einer laufenden
 - Kollisions- und Kontaktpruefungen sind statisch; es gibt keine kontinuierliche Kollisions- oder Sicherheitszusage. Gueltige CAD-Geometrie sagt nichts ueber Festigkeit oder Fertigbarkeit aus.
 - Freie Python-Ausfuehrung ist im Normalmodus deaktiviert.
 
-**Stand:** Version 1.2.1 (Bridge-API 0.11.0), Referenzlaufzeit FreeCAD 1.1.4; FreeCAD 26.3.0 ist ebenfalls geprueft (Windows und Linux/WSL2). FEM ist ausgeschlossen; CAM und BIM sind nicht aktiviert. Addon und MCP-Paket gemeinsam aktualisieren und MCP neu starten; die Benutzerinstallation wird nicht automatisch geaendert.
+**Stand:** Version 1.2.1 (Bridge-API 0.11.0), Referenzlaufzeit FreeCAD 1.1.4; FreeCAD 26.3.0 ist ebenfalls geprueft (Windows und Linux/WSL2). CAM ist nicht aktiviert; BIM/Arch (Kern 14a-14e) und FEM (15b-15e: Analyse, Gmsh-Netz, CalculiX-Job, Ergebnisse; nur linear-statisch) sind als opt-in Toolsets verfuegbar. Addon und MCP-Paket gemeinsam aktualisieren und MCP neu starten; die Benutzerinstallation wird nicht automatisch geaendert.
 Details: [CHANGELOG.md](CHANGELOG.md), [docs/CONTRACTS.md](docs/CONTRACTS.md), [docs/COVERAGE.md](docs/COVERAGE.md), [memory.md](memory.md); verbleibende Grenzen: [Offene Punkte](#offene-punkte-und-roadmap).
 
 ## FreeCAD-Versionen
@@ -119,6 +119,13 @@ eigene GUI-Prozesse). Keine automatische Installation. Update: FreeCAD schliesse
 `FREECAD_MCP_TOOLSETS` (optional, Umgebung des MCP-Prozesses) begrenzt die angebotene Toolliste, z.B. `core,sketch,partdesign`
 (Toolsets: `core` immer, `sketch`, `part`, `partdesign`, `assembly`, `techdraw`, `draft`, `mesh`; unbekannter Name -> Startfehler; Standard
 leer/`all` = alle 194 Tools). Die vollstaendige Toolliste ist ca. 0,5 MB Schema; `core` allein sind 69 Tools.
+Opt-in-Toolsets gehoeren nie zum Standard oder zu `all`; sie werden ausdruecklich genannt: `FREECAD_MCP_TOOLSETS=all,bim` fuegt die
+23 BIM/Arch-Tools zu den 194 hinzu (217 insgesamt; Praefix `bim_`: Struktur, Waende, Oeffnungen, Dach, Treppen, Achsen/Raster, Raeume, Mengen, Liste,
+Schnittebene/-ansicht, IFC-Typ/Eigenschaften, Materialien, IFC4-Export/-Inspektion/-Import; IFC-Import nur Geometrie, B16-B19 Gelaender/Vorhangfassaden/
+Ausstattung/Spezialteile sind nicht umgesetzt). Details und Abnahme: [docs/BIM.md](docs/BIM.md).
+`FREECAD_MCP_TOOLSETS=all,fem` fuegt 12 FEM-Tools hinzu (206 insgesamt; `all,bim,fem` = 229): Analyseaufbau, Gmsh-Vernetzung, CalculiX-Solver-Job und
+Ergebnisauswertung fuer linear-statische Analysen (FreeCAD FEM, Einheiten mm/N/MPa). Ergebnisse sind Solver-Beobachtungen, keine Festigkeitsfreigabe.
+Details und Abnahme: [docs/FEM.md](docs/FEM.md).
 `FREECAD_MCP_TIMEOUT_SECONDS` (0,1..3600, Standard 30) setzt das Transport-Timeout des MCP-Prozesses; nach einem Timeout ist der
 Ausgang unbekannt (kein automatischer Retry), nach GUI-Verlust sind alte Job-IDs `unknown`.
 
@@ -405,7 +412,7 @@ Das Addon kann über FreeCAD-Preferences konfiguriert werden:
 - FreeCAD muss laufen (kein headless Mode für GUI-Updates)
 - Topology Naming Problem: Edge/Face-Namen können sich nach Recompute ändern
 - Thread-Safety wird durch Queue-Pattern sichergestellt (kein direkter Zugriff)
-- Kein FEM-Support in v1 (erweiterbar)
+- FEM nur linear-statisch (opt-in Toolset `fem`); keine nichtlinearen, thermischen, modalen oder Kontaktanalysen und keine Ergebnisfaerbung
 - Assembly setzt FreeCAD 1.1 voraus. Exakte DoF werden nur fuer einen vollstaendig
   verbundenen, azyklischen Gelenkbaum mit genau einer Fixierung ausgegeben.
   Bewegung ist diskret, Kollision statisch; keine Dynamik- oder Sicherheitszusage.
@@ -549,5 +556,5 @@ Aenderungen je Schritt: [CHANGELOG.md](CHANGELOG.md).
 ### Optionale spaetere Stufen (nur auf eigenen Auftrag)
 
 - [ ] Stufe 13: CAM (Aufspannungen, Werkzeuge, Operationen, Werkzeugwege, Postprozessoren)
-- [ ] Stufe 14: BIM/Arch (Bauelemente, Gebaeudestruktur, IFC)
-- FEM bleibt ausgeschlossen.
+- [x] Stufe 14: BIM/Arch-Kern 14a-14e (2026-12-03: opt-in Toolset `bim`, IFC4-Export/-Inspektion/-Import; Gelaender, Vorhangfassaden, Ausstattung und Spezialteile bleiben als 14x offen)
+- [x] Stufe 15: FEM (opt-in Toolset `fem`, nur linear-statisch, CalculiX + Gmsh): 15a-15e umgesetzt (2026-12-03/04), Stage-12-Gesamtlauf auf dem 15e-Stand 50/50 (2026-12-04), FA1-FA3 bestanden; Ergebnisfaerbung M41 nicht umgesetzt

@@ -9,6 +9,15 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-05 - Nachweis BIM/FEM-Gates, README-Stand (Doku, kein Code)
+
+- **Tests:** `stage14a_bim` und `stage15a`-`15d` Exit 0 auf **Windows/FreeCAD 1.1.4**, **Linux (WSL2)/26.3.0** und **Linux/1.1.4** (zuvor bereits Windows/26.3.0). Damit sind die opt-in Toolsets `bim` und `fem` auf beiden Laufzeiten und beiden Plattformen geprueft; Stand `4982459`.
+- **Doku:** README (EN/DE): Stufe 15 abgehakt (Stage-12-Gesamtlauf 50/50 auf dem 15e-Stand am 2026-12-04, FA1-FA3), deutsche README um BIM/FEM-Toolsets und Roadmap korrigiert, veraltete Aussagen "FEM ausgeschlossen" ersetzt; Linux-Tabelle und Release-Text 1.2.1 ergaenzt. Nicht auf Linux wiederholt: Stufe 12c und native Suite.
+
+## 2026-12-05 - Vorschlag BOM/Properties (nur Doku, nicht aktiviert)
+
+- **Doku:** `docs/BOM.md` (Matrix M01-M12, Abnahmekriterien M1/M2, Toolset-Entscheidung, offene Entscheidungen E1-E5) als Grundlage fuer die moegliche Uebernahme von PR 3 (calebcsimmons). Kein Code, keine Tests; Umsetzung nur auf Auftrag, Ziel 1.3.0.
+
 ## 2026-12-05 - Release 1.2.1: Linux fuer FreeCAD 26.3.0 und 1.1.4 geprueft (Nachweis, kein Code-Unterschied zu 1.2.0)
 
 - **Geaendert:** Nur Paketversion 1.2.1 (Server- und Addon-Code identisch zu 1.2.0, Bridge-API 0.11.0). Der Tag `v1.2.0` blieb unveraendert bestehen; 1.2.1 weist zusaetzlich die Linux-Laeufe aus.
