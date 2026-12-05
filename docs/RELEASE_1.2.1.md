@@ -43,6 +43,28 @@ freecad-mcp doctor
 
 Host and addon must be updated together. Verify the downloads with `SHA256SUMS.txt`.
 
+## Linux
+
+The same wheel/sdist runs on Linux (`py3-none-any`); there is no separate Linux download. Verified under WSL2
+(Ubuntu 24.04, Python 3.12, `mcp` 2.3.0) with the FreeCAD **1.1.4** and **26.3.0** AppImages: `--stage12-only` passes 50/50 on both.
+
+```bash
+# AppImage without FUSE: extract once, then start the GUI once so that ~/.local/share/FreeCAD/v1-1 exists
+./FreeCAD_<version>-Linux-x86_64.AppImage --appimage-extract
+./squashfs-root/AppRun &
+
+pipx install ./freecad_mcp_server-1.2.1-py3-none-any.whl
+freecad-mcp install-addon          # finds ~/.local/share/FreeCAD/v1-1/Mod; otherwise pass --target
+freecad-mcp doctor
+```
+
+- No display (server, CI): run FreeCAD on a virtual display, e.g. `Xvfb :99 -screen 0 1280x1024x24 +extension GLX &` and
+  `DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 ./squashfs-root/AppRun`. Qt `offscreen` does not work (no OpenGL, no screenshots).
+- Start every acceptance run on a fresh FreeCAD GUI and do not touch its window while it runs. The very first start of the
+  26.3 AppImage can take longer than a minute.
+- Not tested on Linux for 1.2.x: native Linux machine, Flatpak, macOS; stage 12c, BIM/FEM gates and the native suite.
+  Details: [README, section Linux](https://github.com/JakobThiessen/FreeCad_MCP_Server#linux).
+
 ## Assets
 
 - `freecad_mcp_server-1.2.1-py3-none-any.whl`
