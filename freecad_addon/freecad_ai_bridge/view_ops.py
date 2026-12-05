@@ -4,6 +4,7 @@ import base64
 import math
 import os
 import tempfile
+from contextlib import contextmanager
 
 import FreeCAD
 import FreeCADGui
@@ -66,6 +67,23 @@ def _apply_direction(active_view, method):
             active_view.setAnimationEnabled(True)
 
 
+@contextmanager
+def _navigation_cube_hidden():
+    """FreeCAD 26 renders the navigation cube into saved images; hide it so screenshots show only the model."""
+    if int(FreeCAD.Version()[0]) < 26:
+        yield
+        return
+    group = FreeCAD.ParamGet("User parameter:BaseApp/Preferences/View")
+    original = group.GetBool("ShowNaviCube", True)
+    group.SetBool("ShowNaviCube", False)
+    FreeCADGui.updateGui()
+    try:
+        yield
+    finally:
+        group.SetBool("ShowNaviCube", original)
+        FreeCADGui.updateGui()
+
+
 def get_screenshot(width: int = 800, height: int = 600,
                    view: str = None, doc_name: str = None) -> dict:
     """Capture a screenshot of the current 3D view.
@@ -92,7 +110,8 @@ def get_screenshot(width: int = 800, height: int = 600,
     with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as image_file:
         tmp_file = image_file.name
     try:
-        active_view.saveImage(tmp_file, width, height, "Current")
+        with _navigation_cube_hidden():
+            active_view.saveImage(tmp_file, width, height, "Current")
         with open(tmp_file, "rb") as image_file:
             img_data = base64.b64encode(image_file.read()).decode("utf-8")
     finally:

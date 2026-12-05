@@ -253,6 +253,10 @@ def create_joint(doc_name: str, assembly_name: str, joint_type: str, component1:
                               f"{label} must be empty or FaceN/EdgeN/VertexN with N >= 1, got '{value}'")
     if not isinstance(name, str) or not name.strip():
         raise BridgeError("invalid_arguments", "Joint name must be nonempty")
+    for component, values in ((first, (subelement1, vertex1)), (second, (subelement2, vertex2))):
+        for value in values:
+            if value:
+                _require_subelement(component, value)
     _validate_limits(joint_type, length_min, length_max, angle_min, angle_max)
     document.recompute()
     joint_module = _load_joint_module()
@@ -279,6 +283,16 @@ def create_joint(doc_name: str, assembly_name: str, joint_type: str, component1:
             "joint_type": joint.JointType, "relative_dof": JOINT_DOF[joint.JointType],
             "reference1": _reference_data(joint.Reference1), "reference2": _reference_data(joint.Reference2),
             "solver_code": solver_code}
+
+
+def _require_subelement(component, subelement):
+    # FreeCAD 26.3 no longer rejects unknown subelements when connecting a joint, so check them here.
+    try:
+        found = component.getSubObject(subelement)
+    except Exception:
+        found = None
+    if found is None or (hasattr(found, "isNull") and found.isNull()):
+        raise BridgeError("invalid_joint_reference", f"Component '{component.Name}' has no subelement '{subelement}'")
 
 
 def _validate_limit(value, label):

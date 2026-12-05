@@ -284,6 +284,9 @@ def create_section(doc_name: str, page_name: str, base_view: str, origin: list, 
     page = _typed(doc_name, page_name, "TechDraw::DrawPage")
     _validate_page(page)
     base = _page_view(page, base_view)
+    if base.TypeId == "TechDraw::DrawViewSection":
+        # FreeCAD 1.1 yields no projection for such a view; FreeCAD 26.3 would build one, so reject it explicitly.
+        raise BridgeError("drawing_not_ready", "A section view cannot be the base of another section", [_reference(base)])
     normal = _vector(normal)
     if abs(normal.normalize().dot(base.Direction.normalize())) > 1e-7:
         raise BridgeError("invalid_arguments", "Orthogonal section normal must be perpendicular to the base viewing direction")

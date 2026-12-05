@@ -8954,7 +8954,7 @@ async def check_stage12b_core(session, call, directory):
         # --- N01: capabilities, schemas and structured errors -------------------------------------------------------
         capabilities = (await call("get_capabilities")).structured_content["data"]
         assert capabilities["contract_version"] == "1.0" and capabilities["bridge_api_version"] == "0.11.0", capabilities["contract_version"]
-        assert capabilities["freecad_version"][:3] == ["1", "1", "4"] and capabilities["gui_available"] is True
+        assert capabilities["freecad_version"][:3] in (["1", "1", "4"], ["26", "3", "0"]) and capabilities["gui_available"] is True
         assert capabilities["features"]["raw_python_enabled"] is False
         for flag in ("structured_errors", "atomic_batch", "typed_properties", "spreadsheet_expressions", "geometry_selection", "revision_checked_subelements",
                      "dependency_deletion_preview", "static_interference"):
