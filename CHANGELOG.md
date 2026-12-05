@@ -9,6 +9,13 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-05 - Release 1.2.1: Linux fuer FreeCAD 26.3.0 und 1.1.4 geprueft (Nachweis, kein Code-Unterschied zu 1.2.0)
+
+- **Geaendert:** Nur Paketversion 1.2.1 (Server- und Addon-Code identisch zu 1.2.0, Bridge-API 0.11.0). Der Tag `v1.2.0` blieb unveraendert bestehen; 1.2.1 weist zusaetzlich die Linux-Laeufe aus.
+- **Tests (Ubuntu 24.04 unter WSL2, Python 3.12, mcp 2.3.0, eigene GUI per WSLg, `raw_python=false`):** `mcp_smoke --stage12-only` **50/50 auf FreeCAD 1.1.4** und **50/50 auf FreeCAD 26.3.0** (Stand `4982459`). Ein erster 26.3-Lauf fiel bei Gate 8 (A1: `Redo must restore the complete post-edit state`) aus; A1 allein (`--stage8-a1-only`) bestand, der Wiederholungs-Gesamtlauf bestand 50/50. Das ist der bekannte sporadische A1-Redo-Ausfall (Ursache weiter ungeklaert). Ein allererster 26.3-Start meldete die Bridge nicht (Startkontrolle abgelaufen), der Neustart lief problemlos.
+- **Nicht geprueft:** native Linux-Maschine, Flatpak, macOS; die 14a/15x-Gates, 12c und die native Suite wurden auf Linux fuer 1.2.x nicht erneut ausgefuehrt.
+- **Doku:** README (EN/DE), `docs/RELEASE_1.2.1.md`, `memory.md`, `AGENTS.md` (neue Regel: vor Aenderungen/Commit/Tag/Release offene Pull Requests und Issues pruefen, Anlass PR 3).
+
 ## 2026-12-05 - Release 1.2.0: FreeCAD 26.3.0 geprueft (W4, Windows), 1.1.4 bleibt Referenzlaufzeit
 
 - **Neu/Geaendert:** FreeCAD 26.3.0 (Py 3.13, OCCT 8) ist zusaetzlich zu 1.1.4 geprueft; `TESTED_PATCH_VERSIONS` und bim-`tested_versions` um `26.3.0` erweitert. Paketversion 1.2.0 (Bridge-API unveraendert 0.11.0, keine Vertragsaenderung, keine Migration). Linux fuer 26.3/1.2.0 noch offen (Linux wurde nur fuer 1.1.2 unter WSL2 geprueft).

@@ -5,6 +5,8 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 
 ## Aktuelle Uebergabe
 
+**2026-12-05 Release 1.2.1 (Linux nachgewiesen):** Linux/WSL2 `--stage12-only` 50/50 auf FreeCAD 1.1.4 und 26.3.0 (Stand `4982459`; erster 26.3-Lauf A1-Redo-Flake, A1 allein und Wiederholung gruen). Tag `v1.2.1`, Text `docs/RELEASE_1.2.1.md`. Neue Regel in AGENTS.md: offene PRs vor Aenderungen pruefen; PR 3 (calebcsimmons, `add_properties`/BOM, bridge 0.12.0) offen, vorgesehen fuer 1.3.0 nach Ueberarbeitung (kein API-Bump, Tests, Doku). Linux-Startskript `~/run_linux_smoke.sh <squashfs-root> <label> <flag> [port]`, Repo-Kopie `~/repo120`. Offen: GitHub-Release anlegen (`gh auth login`), PyPI (Benutzer), 12c/14a/15x auf Linux.
+
 **2026-12-05 Release 1.2.0 (Windows) / W4:** FreeCAD 26.3.0 geprueft, 1.1.4 bleibt Referenz. Nachweise: Host 87/87; `--stage12-only` 50/50 auf 26.3.0 und 1.1.4; native Suite 95/95 auf beiden; auf 26.3.0 `--contracts-only`, `--stage10b-only`, `stage14a_bim`, `stage15a-d` Exit 0. Paket 1.2.0, Tag `v1.2.0`, Text `docs/RELEASE_1.2.0.md`. Offen: Linux-Lauf (WSL, 26.3 und 1.1.4) mit dem 1.2.0-Stand, GitHub-Release-Assets, PyPI (Benutzer). Naechster Einstieg: `~/repo263` synchronisieren, `--stage12-only` auf WSL.
 
 **2026-12-03 Stufe 14e (Kern 14a-14e) geprueft:** Host 84/84, nativ 92/92, contracts-only success (194 Default), stage14a_bim Exit 0 (217), stage12 50/50. 14x (B16-B19) offen/nicht umgesetzt. Naechster Schritt: FEM-Session (Konflikte schema.py TOOLSETS, Bridge-API-Version gemeinsam entscheiden); kein Push/Tag ohne Auftrag.

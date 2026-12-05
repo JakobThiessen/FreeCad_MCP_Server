@@ -3,6 +3,11 @@
 - Before planning or implementing a roadmap stage, read this file and [memory.md](memory.md).
 - This file defines scope, stage order, and acceptance criteria. `memory.md` records verified progress and the next handoff.
 - Work on the stage requested by the user. Do not automatically start another stage or expand scope.
+- Before changing code, versions or docs, and before every commit, tag, push or release, check for open pull requests and
+  open issues (GitHub: `https://api.github.com/repos/JakobThiessen/FreeCad_MCP_Server/pulls?state=open`, or `gh pr list`).
+  Read each open PR, note which files and versions it touches, and tell the user before starting, so external
+  contributions are not overlooked or overwritten by version bumps (PR 3 was missed before release 1.2.0). Do not
+  merge, close or comment on a PR without the user's order.
 - Target structured MCP workflows without user-authored Python or `execute_python` fallbacks. Internal Python implementation and test harnesses remain allowed.
 - FEM is out of scope. CAM and BIM are separate, explicitly activated expansion stages.
 - Preserve existing workspace changes and user FreeCAD documents. Do not restart the user's FreeCAD session without approval.
@@ -19,7 +24,7 @@ Fortschritt und Testergebnisse: [memory.md](memory.md).
 Stufen 1-11 geprueft (Stufe 11 nur auf FreeCAD 1.1.1). Stufe 12 ist in 12a-12d
 geteilt: 12a bestanden, 12b (Einzelvarianten-Audit) bestanden, 12c (Addon-Installation/Update/
 Prozessverlust) und 12d (Gesamtfreigabe) bestanden; Stufe 12 am 2026-11-19 freigegeben. Stufe 13/14 nicht aktiviert.
-Wartungsplan W1-W5 (2026-11-10) siehe unten; W1 und W2 erledigt (2026-11-11), W3 und W5 erledigt (2026-11-19), W4 (FreeCAD 26.3.0) am 2026-12-05 unter Windows geprueft (Release 1.2.0), Linux-Lauf offen.
+Wartungsplan W1-W5 (2026-11-10) siehe unten; W1 und W2 erledigt (2026-11-11), W3 und W5 erledigt (2026-11-19), W4 (FreeCAD 26.3.0) am 2026-12-05 unter Windows und Linux/WSL2 geprueft (Release 1.2.1).
 12b in Teilstufen 12b-1..12b-5 (Plan in `memory.md`); 12b-1 Sketcher, 12b-2a PartDesign
 (Datum/Extrusion/Rotation/Loft/Pipe), 12b-2b PartDesign (Hole/Dress-ups/Muster/Edit) und
 12b-3 Part (Primitive/Booleans/Transform/N14/N15) bestanden (2026-11-11..13), naechster
@@ -83,6 +88,7 @@ Drittanbieter-Workbenches oder jede zukuenftige FreeCAD-Version abgedeckt sind.
 
 1. `AGENTS.md` und `memory.md` lesen. Aktuellen Arbeitsstand und
    die vom Benutzer angeforderte Stufe feststellen.
+   Offene Pull Requests/Issues pruefen (siehe Regel oben) und dem Benutzer melden.
 2. Nur die naechste lokale Implementierungsstelle und ihre Tests untersuchen.
    Historische Testberichte nicht als aktuellen Lauf ausgeben.
 3. Aufgaben und Abnahmekriterien der Stufe konkretisieren. Bei zu grossem

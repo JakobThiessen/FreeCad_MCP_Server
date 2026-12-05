@@ -41,12 +41,12 @@ An MCP server that connects Claude (and other AI assistants) directly to a runni
 - Collision and contact checks are static; there is no continuous collision or safety guarantee. Valid CAD geometry is no statement about strength or manufacturability.
 - Free Python execution is disabled in normal mode.
 
-**Status:** Version 1.2.0 (Bridge API 0.11.0), reference runtime FreeCAD 1.1.4; FreeCAD 26.3.0 is also verified (Windows). CAM is not activated; BIM/Arch (core 14a-14e) and FEM (15b-15e: analysis, Gmsh mesh, CalculiX solve job, results; linear static only) are available as opt-in toolsets. Update the addon and the MCP package together and restart MCP; the user installation is not changed automatically.
+**Status:** Version 1.2.1 (Bridge API 0.11.0), reference runtime FreeCAD 1.1.4; FreeCAD 26.3.0 is also verified (Windows and Linux/WSL2). CAM is not activated; BIM/Arch (core 14a-14e) and FEM (15b-15e: analysis, Gmsh mesh, CalculiX solve job, results; linear static only) are available as opt-in toolsets. Update the addon and the MCP package together and restart MCP; the user installation is not changed automatically.
 Details: [CHANGELOG.md](CHANGELOG.md), [docs/CONTRACTS.md](docs/CONTRACTS.md), [docs/COVERAGE.md](docs/COVERAGE.md), [memory.md](memory.md); remaining limits: [Open items](#open-items-and-roadmap).
 
 ## FreeCAD versions
 
-**Since 1.2.0 FreeCAD 26.3.0 is verified as well (Windows):** `--stage12-only` 50/50, native suite 95/95, BIM/FEM gates and contracts pass on both 26.3.0 and 1.1.4. 1.1.4 stays the reference runtime. Linux was verified for 1.1.2 only (see [Linux](#linux)); the 26.3 and 1.2.0 Linux runs are still open.
+**Since 1.2.0 FreeCAD 26.3.0 is verified as well:** on Windows `--stage12-only` 50/50, native suite 95/95, BIM/FEM gates and contracts pass on both 26.3.0 and 1.1.4; on Linux (WSL2) `--stage12-only` passes 50/50 on both. 1.1.4 stays the reference runtime (see [Linux](#linux)).
 
 Reference and target runtime is **FreeCAD 1.1.4** (security fixes for
 FCStd files); since maintenance step W2 (2026-11-11) this is the only
@@ -70,7 +70,7 @@ state and may jump back after the main window was briefly inactive. Details in
 
 ## Linux
 
-**Status:** tested on Ubuntu 24.04 under WSL2 with the FreeCAD 1.1.4 AppImage (Python 3.12, `mcp` 2.3.0). Windows stays the reference platform; a native Linux machine, Flatpak, distribution packages and macOS were **not** tested.
+**Status:** tested on Ubuntu 24.04 under WSL2 with the FreeCAD 1.1.4 and 26.3.0 AppImages (Python 3.12, `mcp` 2.3.0); `--stage12-only` 50/50 on both with version 1.2.0/1.2.1 (2026-12-05). Windows stays the reference platform; a native Linux machine, Flatpak, distribution packages and macOS were **not** tested.
 
 | Check on Linux | Result |
 |---|---|
@@ -170,7 +170,7 @@ freecad-mcp print-config             # prints the claude_desktop_config.json ent
 ```
 
 > **PyPI status:** the package is not published yet. Until it is, install from a clone or a built wheel:
-> `pipx install .` (repository root) or `pipx install <path to freecad_mcp_server-1.2.0-py3-none-any.whl>`.
+> `pipx install .` (repository root) or `pipx install <path to freecad_mcp_server-1.2.1-py3-none-any.whl>`.
 
 - `install-addon` writes to `%APPDATA%\FreeCAD\v1-1\Mod\FreecadAIBridge` (Windows, FreeCAD 1.1); on Linux it uses `~/.local/share/FreeCAD/v1-1/Mod/FreecadAIBridge` if exactly one existing FreeCAD `v1-1` folder is found (verified with the AppImage, see [Linux](#linux); macOS paths are unverified), otherwise pass `--target`. Use `--target <Mod folder>` for another location, `--dry-run` to preview, `--force` to reinstall an identical copy or replace a foreign folder. An existing copy is replaced; the SHA-256 of the old and new addon is reported and the copy is verified. It warns if FreeCAD is running; restart FreeCAD afterwards.
 - `doctor` compares the packaged addon, the installed copy and (if FreeCAD is running) the loaded bridge (`get_capabilities.bridge_install`), and reports Bridge API 0.11.0, the `mcp` SDK and the FreeCAD version. Options: `--target`, `--host`, `--port`, `--json`. Exit code 1 on mismatch or missing addon; a missing bridge connection is only a warning.
