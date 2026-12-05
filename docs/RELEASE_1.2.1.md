@@ -24,13 +24,14 @@ MCP SDK `mcp[cli]>=2.3.0,<3`.
 | Linux (WSL2), FreeCAD 1.1.4 AppImage | `--stage12-only` | **50/50** |
 | Linux (WSL2), FreeCAD 26.3.0 and 1.1.4 | BIM gate (14a), FEM gates (15a-15d) | all passed |
 | Linux (WSL2), FreeCAD 26.3.0 and 1.1.4 | `stage12c_operations.py` (install/update, process loss, timeout) | 3/3 phases each |
+| Linux (WSL2), FreeCAD 26.3.0 and 1.1.4 | native suite | **95/95** each |
 | Windows, FreeCAD 1.1.4 | BIM gate (14a), FEM gates (15a-15d) | all passed |
 
 ## Known limits
 
 - Linux was tested only under WSL2 with the AppImages (1.1.4 and 26.3.0), `--stage12-only` 50/50 each. On the first 26.3 Linux run one
   gate (A1, redo state) failed; the gate alone and a full rerun passed (known sporadic issue, cause still unexplained).
-  A native Linux machine, Flatpak and macOS are not tested; the native suite was not rerun on Linux.
+  A native Linux machine, Flatpak and macOS are not tested; all Linux checks listed above were rerun for 1.2.x.
 - Version 1.2.1 has the same code as 1.2.0 (tag v1.2.0 stays); it adds the Linux verification.
 - FEM (linear static only) and BIM are opt-in toolsets (`FREECAD_MCP_TOOLSETS=all,bim,fem`); CAM is not activated.
   Valid CAD geometry is no statement about strength or manufacturability.
@@ -66,7 +67,7 @@ freecad-mcp doctor
 - Start every acceptance run on a fresh FreeCAD GUI and do not touch its window while it runs. The very first start of the
   26.3 AppImage can take longer than a minute.
 - BIM and FEM (opt-in toolsets) pass their gates on Linux with both runtimes (CalculiX and Gmsh come with the AppImage).
-- Not tested on Linux for 1.2.x: native Linux machine, Flatpak, macOS; the native suite.
+- Not tested on Linux for 1.2.x: native Linux machine, Flatpak, macOS.
   Details: [README, section Linux](https://github.com/JakobThiessen/FreeCad_MCP_Server#linux).
 
 ## Assets

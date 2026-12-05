@@ -9,6 +9,11 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-05 - Nachweis native Suite auf Linux (Doku, kein Code)
+
+- **Tests:** native Suite (`freecad_integration.py` in eigener GUI via `start_bridge.FCMacro`, Linux/WSL2, Stand `addf268`): **95/95 auf FreeCAD 26.3.0** und **95/95 auf 1.1.4**. Damit sind auf Linux alle fuer Windows gefuehrten Pruefungen (Stage 12, 12c, BIM/FEM-Gates, native Suite) fuer 26.3.0 und 1.1.4 nachgewiesen.
+- **Offen:** native Linux-Maschine, Flatpak, macOS.
+
 ## 2026-12-05 - Nachweis Stufe 12c auf Linux (Doku, kein Code)
 
 - **Tests:** `tests/stage12c_operations.py` (Installation/Update, Prozessverlust, Timeout) auf Linux (WSL2) mit FreeCAD **26.3.0** und **1.1.4**: je 3/3 Phasen bestanden (Stand `addf268`, Klon mit Git-Verlauf, alter Referenz-Host `mcp 1.30.0` in eigenem venv). Ein erster Versuch scheiterte am Testaufbau (Archiv ohne `.git`, Referenzstand `730aa0f` nicht exportierbar), nicht am Code.
