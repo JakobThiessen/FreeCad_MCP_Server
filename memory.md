@@ -5,6 +5,8 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 
 ## Aktuelle Uebergabe
 
+**2026-12-05 Release 1.2.0 (Windows) / W4:** FreeCAD 26.3.0 geprueft, 1.1.4 bleibt Referenz. Nachweise: Host 87/87; `--stage12-only` 50/50 auf 26.3.0 und 1.1.4; native Suite 95/95 auf beiden; auf 26.3.0 `--contracts-only`, `--stage10b-only`, `stage14a_bim`, `stage15a-d` Exit 0. Paket 1.2.0, Tag `v1.2.0`, Text `docs/RELEASE_1.2.0.md`. Offen: Linux-Lauf (WSL, 26.3 und 1.1.4) mit dem 1.2.0-Stand, GitHub-Release-Assets, PyPI (Benutzer). Naechster Einstieg: `~/repo263` synchronisieren, `--stage12-only` auf WSL.
+
 **2026-12-03 Stufe 14e (Kern 14a-14e) geprueft:** Host 84/84, nativ 92/92, contracts-only success (194 Default), stage14a_bim Exit 0 (217), stage12 50/50. 14x (B16-B19) offen/nicht umgesetzt. Naechster Schritt: FEM-Session (Konflikte schema.py TOOLSETS, Bridge-API-Version gemeinsam entscheiden); kein Push/Tag ohne Auftrag.
 
 **2026-12-03 Stage-12 Gesamtlauf Stand a6ba008: 50/50 PASS** (131,5 min, mit beiden Timeout-Overrides 180 s; A1-Ausfall aus Lauf 1 nicht wieder aufgetreten, Ursache ungeklaert). Offen fuer 14e: native Gesamtsuite auf Endstand, `mcp_smoke --contracts-only`, Abhaken der Matrix.

@@ -40,7 +40,7 @@ def _bim_capabilities() -> dict:
     from freecad_ai_bridge.bim_ops import _arch_runtime
 
     return {"stage": "14d", "host_toolset": "bim (opt-in: FREECAD_MCP_TOOLSETS=all,bim)",
-            "tested_versions": ["1.1.4"], **_arch_runtime(),
+            "tested_versions": ["1.1.4", "26.3.0"], **_arch_runtime(),
             "operations": ["bim_create_structure", "bim_create_wall", "bim_inspect", "bim_set_containment",
                            "bim_create_structure_element", "bim_create_opening", "bim_set_hosting", "bim_create_roof", "bim_create_stairs",
                            "bim_create_axes", "bim_edit_element", "bim_set_ifc", "bim_set_material", "bim_quantities",

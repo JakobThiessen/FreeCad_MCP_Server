@@ -9,6 +9,13 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-05 - Release 1.2.0: FreeCAD 26.3.0 geprueft (W4, Windows), 1.1.4 bleibt Referenzlaufzeit
+
+- **Neu/Geaendert:** FreeCAD 26.3.0 (Py 3.13, OCCT 8) ist zusaetzlich zu 1.1.4 geprueft; `TESTED_PATCH_VERSIONS` und bim-`tested_versions` um `26.3.0` erweitert. Paketversion 1.2.0 (Bridge-API unveraendert 0.11.0, keine Vertragsaenderung, keine Migration). Linux fuer 26.3/1.2.0 noch offen (Linux wurde nur fuer 1.1.2 unter WSL2 geprueft).
+- **Behoben (nur 26.3-Verhalten, Verhalten unter 1.1.4 unveraendert):** Revolution `SideType` statt `Midplane`/`Type`; Sketch `solve()` markiert Objekt als geaendert (`purgeTouched`, Revisionszaehler ignoriert Solver-Schreibzugriffe); Verrunden mit Eckpunkt (`fillet`/`create_corner`) und `copy_geometry` ohne Hilfsgeometrie; Gmsh-Aufruf ohne `param_working_dir` (Signaturpruefung); Arch-Ebenenhoehe verschiebt Mitglied und Base nicht doppelt; TechDraw PDF-Export nur mit geoeffneter Seitenansicht, Schnittansicht-Zentrierung/Ablauf und Schnitt-von-Schnitt weiterhin abgelehnt; unbekannte Gelenk-Subelemente werden explizit abgelehnt (26.3 prueft nicht mehr); NaviCube wird im Screenshot ausgeblendet (nur FreeCAD >= 26).
+- **Tests:** Host 87/87; `mcp_smoke --stage12-only` 50/50 auf 26.3.0 und auf 1.1.4; native Suite 95/95 auf beiden; auf 26.3.0 zusaetzlich `--contracts-only`, `--stage10b-only`, `stage14a_bim`, `stage15a`-`15d` je Exit 0. Test-Aenderungen: Versionspruefung akzeptiert 1.1.4 und 26.3.0, Fillet-/Draft-/Loft-Assertions fuer 26.x angepasst.
+- **Doku:** README (EN/DE), `docs/RELEASE_1.2.0.md`, `memory.md`. Commit/Tag: `v1.2.0` (siehe Git).
+
 ## 2026-12-04 - Entscheidung F1: `fem` bleibt dauerhaft opt-in
 
 - **Geaendert (Entscheidung, kein Code):** Das Toolset `fem` wird nicht Default; Aktivierung weiter nur ueber `FREECAD_MCP_TOOLSETS=all,fem`. Default bleibt 194 Tools. Doku: `docs/FEM.md` (F1), `memory.md`.
