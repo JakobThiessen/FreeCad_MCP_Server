@@ -9,7 +9,7 @@
   contributions are not overlooked or overwritten by version bumps (PR 3 was missed before release 1.2.0). Do not
   merge, close or comment on a PR without the user's order.
 - Target structured MCP workflows without user-authored Python or `execute_python` fallbacks. Internal Python implementation and test harnesses remain allowed.
-- FEM is out of scope. CAM and BIM are separate, explicitly activated expansion stages.
+- CAM is out of scope until the user activates it. BIM (stage 14) and FEM (stage 15, linear static only) were explicitly activated by the user on 2026-12-02 and ship as opt-in toolsets (`bim`, `fem`).
 - Preserve existing workspace changes and user FreeCAD documents. Do not restart the user's FreeCAD session without approval.
 - At the end of each stage or partial stage, update `memory.md` with implemented changes, exact verification results, remaining gaps, and the next entry point. Never label untested work as complete.
 - At the end of each stage, partial stage, or maintenance step, add a dated entry at the top of [CHANGELOG.md](CHANGELOG.md) (newest first): new tools/options, changed contracts (mark migrations), fixed bugs with cause, tests with short results, and commit/tag once known. Only record verified work; keep untested items out or mark them as open.
@@ -23,7 +23,7 @@ Fortschritt und Testergebnisse: [memory.md](memory.md).
 
 Stufen 1-11 geprueft (Stufe 11 nur auf FreeCAD 1.1.1). Stufe 12 ist in 12a-12d
 geteilt: 12a bestanden, 12b (Einzelvarianten-Audit) bestanden, 12c (Addon-Installation/Update/
-Prozessverlust) und 12d (Gesamtfreigabe) bestanden; Stufe 12 am 2026-11-19 freigegeben. Stufe 13/14 nicht aktiviert.
+Prozessverlust) und 12d (Gesamtfreigabe) bestanden; Stufe 12 am 2026-11-19 freigegeben. Stufe 13 (CAM) nicht aktiviert; Stufe 14 (BIM) und 15 (FEM) vom Benutzer aktiviert (siehe unten).
 Wartungsplan W1-W5 (2026-11-10) siehe unten; W1 und W2 erledigt (2026-11-11), W3 und W5 erledigt (2026-11-19), W4 (FreeCAD 26.3.0) am 2026-12-05 unter Windows und Linux/WSL2 geprueft (Release 1.2.1).
 12b in Teilstufen 12b-1..12b-5 (Plan in `memory.md`); 12b-1 Sketcher, 12b-2a PartDesign
 (Datum/Extrusion/Rotation/Loft/Pipe), 12b-2b PartDesign (Hole/Dress-ups/Muster/Edit) und
@@ -78,8 +78,8 @@ Drittanbieter-Workbenches oder jede zukuenftige FreeCAD-Version abgedeckt sind.
 
 - Kernumfang: Dokumente, Eigenschaften, Spreadsheet, Sketcher, PartDesign,
   Part, Geometrieauswahl, Analyse, Assembly, TechDraw, Draft, Mesh und Austausch.
-- FEM bleibt ausgeschlossen.
-- CAM und BIM sind separate Erweiterungen, die der Benutzer eigens startet.
+- CAM ist ausgeschlossen, bis der Benutzer es eigens startet. BIM (Stufe 14) und FEM (Stufe 15, nur linear-statisch)
+  hat der Benutzer am 2026-12-02 ausdruecklich aktiviert; sie sind opt-in Toolsets (`bim`, `fem`) und nicht Teil des Default-Umfangs.
 - Keine fertigungstechnischen Sicherheits- oder Festigkeitszusagen allein
   aufgrund gueltiger CAD-Geometrie.
 - Bestehende 82 Werkzeuge sind Ausgangsbasis, kein Nachweis voller Abdeckung.
@@ -281,6 +281,13 @@ maschinensicher bezeichnen; Abnahmekriterien vor Implementierung festlegen.
 
 Nur nach eigenem Auftrag: Bauelemente, Gebaeudestruktur, Parameter, IFC und
 vereinbarte Auswertungen. Abnahmekriterien und IFC-Roundtrips vorher festlegen.
+Status: am 2026-12-02 aktiviert, Kern 14a-14e geprueft (siehe `docs/BIM.md`).
+
+## Optionale Stufe 15: FEM
+
+Nur nach eigenem Auftrag, linear-statisch mit CalculiX und Gmsh (opt-in Toolset `fem`).
+Status: am 2026-12-02 aktiviert, 15a-15e geprueft (siehe `docs/FEM.md`). Ergebnisse sind Solver-Beobachtungen,
+keine Festigkeitsfreigabe.
 
 ## Pruef- und Uebergaberegeln
 
