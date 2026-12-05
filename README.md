@@ -80,6 +80,7 @@ state and may jump back after the main window was briefly inactive. Details in
 | Headless on a virtual display (Xvfb): contracts, 4a, 6, 9, 10a-render, 11a, 11bc | passed |
 | `freecad-mcp doctor`, `install-addon` (default path found), host tests | passed (78/78) |
 | BIM gate (14a) and FEM gates (15a-15d), FreeCAD 26.3.0 and 1.1.4 (2026-12-05) | passed |
+| `stage12c_operations.py`, FreeCAD 26.3.0 and 1.1.4 (2026-12-05) | passed (3 phases each) |
 
 ```bash
 # AppImage without FUSE: extract once, then start the GUI (the addon starts the bridge on port 9875)

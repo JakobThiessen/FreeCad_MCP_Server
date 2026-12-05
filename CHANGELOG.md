@@ -9,6 +9,11 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-05 - Nachweis Stufe 12c auf Linux (Doku, kein Code)
+
+- **Tests:** `tests/stage12c_operations.py` (Installation/Update, Prozessverlust, Timeout) auf Linux (WSL2) mit FreeCAD **26.3.0** und **1.1.4**: je 3/3 Phasen bestanden (Stand `addf268`, Klon mit Git-Verlauf, alter Referenz-Host `mcp 1.30.0` in eigenem venv). Ein erster Versuch scheiterte am Testaufbau (Archiv ohne `.git`, Referenzstand `730aa0f` nicht exportierbar), nicht am Code.
+- **Offen auf Linux:** native Suite, native Linux-Maschine, Flatpak, macOS.
+
 ## 2026-12-05 - Nachweis BIM/FEM-Gates, README-Stand (Doku, kein Code)
 
 - **Tests:** `stage14a_bim` und `stage15a`-`15d` Exit 0 auf **Windows/FreeCAD 1.1.4**, **Linux (WSL2)/26.3.0** und **Linux/1.1.4** (zuvor bereits Windows/26.3.0). Damit sind die opt-in Toolsets `bim` und `fem` auf beiden Laufzeiten und beiden Plattformen geprueft; Stand `4982459`.

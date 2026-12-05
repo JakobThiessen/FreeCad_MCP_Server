@@ -5,7 +5,7 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 
 ## Aktuelle Uebergabe
 
-**2026-12-05 BIM/FEM-Gates nachgewiesen:** `stage14a_bim`, `stage15a-d` Exit 0 auf Windows/1.1.4, Linux(WSL2)/26.3.0 und Linux/1.1.4 (Windows/26.3.0 zuvor). README korrigiert (Stufe 15 abgehakt, DE-README BIM/FEM). Linux-Skripte: `~/run_linux_gates.sh <squashfs-root> <label>`, `~/run_linux_smoke.sh`. Offen auf Linux: 12c, native Suite. Nicht committet/gepusht (Stand: Arbeitsbaum mit README, CHANGELOG, memory, docs/BOM.md, RELEASE_1.2.1).
+**2026-12-05 BIM/FEM-Gates nachgewiesen:** `stage14a_bim`, `stage15a-d` Exit 0 auf Windows/1.1.4, Linux(WSL2)/26.3.0 und Linux/1.1.4 (Windows/26.3.0 zuvor). README korrigiert (Stufe 15 abgehakt, DE-README BIM/FEM). Linux-Skripte: `~/run_linux_gates.sh <squashfs-root> <label>`, `~/run_linux_smoke.sh`. 12c auf Linux (26.3.0 und 1.1.4) je 3/3 Phasen bestanden (Klon `~/repo121` mit Verlauf, `~/run_linux_12c.sh`). Offen auf Linux: native Suite. Nicht committet/gepusht (Stand: Arbeitsbaum mit README, CHANGELOG, memory, docs/BOM.md, RELEASE_1.2.1).
 
 **2026-12-05 Vorschlag BOM/Properties (nur Doku):** [docs/BOM.md](docs/BOM.md) haelt Matrix M01-M12, Abnahmekriterien M1/M2, Toolset-Entscheidung und offene Entscheidungen E1-E5 fest (Anlass PR 3 von calebcsimmons; Benutzer hat geantwortet, wartet auf Rueckmeldung; sonst Uebernahme mit Erwaehnung des Autors). Nicht aktiviert, kein Code, keine Gates. Ziel 1.3.0 nur auf Auftrag.
 
