@@ -243,5 +243,32 @@
       "referrer": "DuckDuckGo",
       "uniques": 1
     }
+  ],
+  "2026-12-06": [
+    {
+      "count": 19,
+      "referrer": "github.com",
+      "uniques": 4
+    },
+    {
+      "count": 8,
+      "referrer": "Google",
+      "uniques": 5
+    },
+    {
+      "count": 2,
+      "referrer": "perplexity.ai",
+      "uniques": 2
+    },
+    {
+      "count": 2,
+      "referrer": "search.brave.com",
+      "uniques": 1
+    },
+    {
+      "count": 1,
+      "referrer": "DuckDuckGo",
+      "uniques": 1
+    }
   ]
 }
