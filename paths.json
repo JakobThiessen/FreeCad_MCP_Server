@@ -1052,5 +1052,67 @@
       "title": "/releases",
       "uniques": 2
     }
+  ],
+  "2026-12-08": [
+    {
+      "count": 112,
+      "path": "/JakobThiessen/FreeCad_MCP_Server",
+      "title": "Overview",
+      "uniques": 30
+    },
+    {
+      "count": 32,
+      "path": "/JakobThiessen/FreeCad_MCP_Server/graphs/traffic",
+      "title": "/graphs/traffic",
+      "uniques": 1
+    },
+    {
+      "count": 25,
+      "path": "/JakobThiessen/FreeCad_MCP_Server/pulse",
+      "title": "/pulse",
+      "uniques": 2
+    },
+    {
+      "count": 17,
+      "path": "/JakobThiessen/FreeCad_MCP_Server/pulls",
+      "title": "/pulls",
+      "uniques": 3
+    },
+    {
+      "count": 10,
+      "path": "/JakobThiessen/FreeCad_MCP_Server/pull/3",
+      "title": "/pull/3",
+      "uniques": 4
+    },
+    {
+      "count": 7,
+      "path": "/JakobThiessen/FreeCad_MCP_Server/actions",
+      "title": "/actions",
+      "uniques": 1
+    },
+    {
+      "count": 7,
+      "path": "/JakobThiessen/FreeCad_MCP_Server/blob/traffic-data/TRAFFIC.md",
+      "title": "/blob/traffic-data/TRAFFIC.md",
+      "uniques": 1
+    },
+    {
+      "count": 6,
+      "path": "/JakobThiessen/FreeCad_MCP_Server/tree/traffic-data",
+      "title": "/tree/traffic-data",
+      "uniques": 1
+    },
+    {
+      "count": 4,
+      "path": "/JakobThiessen/FreeCad_MCP_Server/issues",
+      "title": "/issues",
+      "uniques": 2
+    },
+    {
+      "count": 4,
+      "path": "/JakobThiessen/FreeCad_MCP_Server/actions/runs/45997282341",
+      "title": "/actions/runs/45997282341",
+      "uniques": 1
+    }
   ]
 }

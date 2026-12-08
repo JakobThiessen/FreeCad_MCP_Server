@@ -297,5 +297,27 @@
       "referrer": "perplexity.ai",
       "uniques": 1
     }
+  ],
+  "2026-12-08": [
+    {
+      "count": 21,
+      "referrer": "github.com",
+      "uniques": 4
+    },
+    {
+      "count": 7,
+      "referrer": "Google",
+      "uniques": 6
+    },
+    {
+      "count": 2,
+      "referrer": "search.brave.com",
+      "uniques": 1
+    },
+    {
+      "count": 1,
+      "referrer": "DuckDuckGo",
+      "uniques": 1
+    }
   ]
 }
