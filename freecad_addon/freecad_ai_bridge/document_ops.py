@@ -316,8 +316,8 @@ def _decode(obj, name, kind, value):
     raise BridgeError("unsupported_property", f"Unsupported property type {kind}")
 
 
-def set_properties(doc_name: str, obj_name: str, values: dict) -> dict:
-    obj = _object(doc_name, obj_name)
+def _decode_values(obj, values):
+    """Validate and decode one property/value map without changing the object."""
     if not isinstance(values, dict) or not 1 <= len(values) <= 100:
         raise BridgeError("invalid_arguments", "values must contain 1..100 property/value pairs")
     decoded = {}
@@ -328,13 +328,204 @@ def set_properties(doc_name: str, obj_name: str, values: dict) -> dict:
         if any(path == name or path.startswith(name + ".") for path, expression in obj.ExpressionEngine):
             raise BridgeError("expression_driven", f"Remove expression on '{name}' before assigning a value")
         decoded[name] = _decode(obj, name, kind, value)
+    return decoded
+
+
+def _assign_values(obj, decoded):
     for name, value in decoded.items():
         setattr(obj, name, value)
         if _property(obj, name) in _SCALARS and getattr(obj, name) != value:
             raise BridgeError("invalid_arguments", f"Native property constraints rejected the requested value for '{name}'")
+
+
+def set_properties(doc_name: str, obj_name: str, values: dict) -> dict:
+    obj = _object(doc_name, obj_name)
+    decoded = _decode_values(obj, values)
+    _assign_values(obj, decoded)
     obj.Document.recompute()
     _validate_document(obj.Document)
     return get_properties(doc_name, obj_name, list(values))
+
+
+def set_properties_bulk(doc_name: str, items: list) -> dict:
+    """Set typed properties on several objects of one document in one atomic, undoable step.
+
+    items: 1..100 entries {obj_name, values} with unique obj_name and at most 500 values in total; every entry is validated
+    like set_properties before anything is assigned; any failure leaves all objects unchanged.
+    """
+    document = _document(doc_name)
+    if not isinstance(items, list) or not 1 <= len(items) <= 100:
+        raise BridgeError("invalid_arguments", "items must contain 1..100 entries")
+    prepared, seen, total = [], set(), 0
+    for item in items:
+        if not isinstance(item, dict) or set(item) != {"obj_name", "values"}:
+            raise BridgeError("invalid_arguments", "Each item needs exactly obj_name and values")
+        name = item["obj_name"]
+        if not isinstance(name, str) or not name.strip() or name in seen:
+            raise BridgeError("invalid_arguments", "obj_name must be a nonempty Name, unique within the request")
+        seen.add(name)
+        obj = _object(doc_name, name)
+        decoded = _decode_values(obj, item["values"])
+        total += len(decoded)
+        if total > 500:
+            raise BridgeError("invalid_arguments", "At most 500 values per call")
+        prepared.append((obj, decoded))
+    for obj, decoded in prepared:
+        _assign_values(obj, decoded)
+    document.recompute()
+    _validate_document(document)
+    objects = [get_properties(doc_name, obj.Name, list(decoded)) for obj, decoded in prepared]
+    return {"reference": {"document": document.Name}, "objects": objects,
+            "references": [_reference(obj) for obj, _ in prepared]}
+
+
+_ADDABLE_PROPERTY_TYPES = {
+    "string": "App::PropertyString",
+    "bool": "App::PropertyBool",
+    "integer": "App::PropertyInteger",
+    "float": "App::PropertyFloat",
+    "enumeration": "App::PropertyEnumeration",
+}
+_PROPERTY_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
+_PROP_DYNAMIC = 21  # FreeCAD PropertyStatus::PropDynamic, reported as an integer by getPropertyStatus
+PRESETS = {
+    "procurement": {
+        "group": "Procurement",
+        "properties": [
+            {"name": "PartNumber", "type": "string", "doc": "Part number / article number"},
+            {"name": "Manufacturer", "type": "string", "doc": "Manufacturer"},
+            {"name": "Description", "type": "string", "doc": "Short description"},
+            {"name": "Material", "type": "string", "doc": "Material designation"},
+            {"name": "Supplier", "type": "string", "doc": "Supplier"},
+            {"name": "SupplierURL", "type": "string", "doc": "Supplier product page"},
+            {"name": "UnitCost", "type": "float", "doc": "Cost per unit in Currency (no unit conversion)"},
+            {"name": "Currency", "type": "string", "doc": "Currency code, e.g. EUR"},
+            {"name": "DatasheetURL", "type": "string", "doc": "Datasheet link"},
+            {"name": "ProcurementStatus", "type": "enumeration", "doc": "Procurement status",
+             "choices": ["Draft", "Proposed", "Approved", "Ordered", "Received"]},
+        ],
+    },
+}
+
+
+def _property_definition(obj, entry, names, default_group):
+    """Validate one property definition; returns (name, TypeId, group, doc, choices)."""
+    if not isinstance(entry, dict):
+        raise BridgeError("invalid_arguments", "Each property definition must be an object")
+    if set(entry) - {"name", "type", "group", "doc", "choices"}:
+        raise BridgeError("invalid_arguments", "Unsupported property definition field")
+    name = entry.get("name")
+    kind = entry.get("type")
+    group = entry.get("group", default_group)
+    doc = entry.get("doc", "")
+    choices = entry.get("choices")
+    if not isinstance(name, str) or not _PROPERTY_NAME.fullmatch(name):
+        raise BridgeError("invalid_arguments", "Property name must match [A-Za-z_][A-Za-z0-9_]*")
+    if name in _MANAGED:
+        raise BridgeError("invalid_arguments", f"Property '{name}' is managed and cannot be added", [_reference(obj)])
+    if name in obj.PropertiesList:
+        raise BridgeError("property_exists", f"Property '{name}' already exists", [_reference(obj)])
+    if name in names:
+        raise BridgeError("invalid_arguments", f"Duplicate property name '{name}' in request")
+    if kind not in _ADDABLE_PROPERTY_TYPES:
+        raise BridgeError("invalid_arguments", "type must be one of: string, bool, integer, float, enumeration")
+    if not isinstance(group, str) or not group.strip() or len(group) > 128:
+        raise BridgeError("invalid_arguments", "group must be a nonempty string up to 128 characters")
+    if not isinstance(doc, str) or len(doc) > 1024:
+        raise BridgeError("invalid_arguments", "doc must be a string up to 1024 characters")
+    if kind == "enumeration":
+        if (not isinstance(choices, list) or not 1 <= len(choices) <= 64 or
+                any(not isinstance(choice, str) or not choice or len(choice) > 256 for choice in choices) or
+                len(set(choices)) != len(choices)):
+            raise BridgeError("invalid_arguments", "enumeration requires 1..64 unique nonempty choice strings")
+    elif choices is not None:
+        raise BridgeError("invalid_arguments", "choices are only valid for enumeration properties")
+    return name, _ADDABLE_PROPERTY_TYPES[kind], group, doc, choices
+
+
+def add_properties(doc_name: str, obj_name: str, properties: list = None, preset: str = None) -> dict:
+    """Create typed dynamic properties (no values; use set_properties) and optionally a named preset.
+
+    Based on the proposal in pull request 3 by calebcsimmons. properties: 1..32 definitions with name and type
+    (string|bool|integer|float|enumeration), optional group (default Custom), doc, choices. preset
+    "procurement" adds a standard procurement property set; preset names that already exist are skipped and reported.
+    """
+    obj = _object(doc_name, obj_name)
+    if properties is None and preset is None:
+        raise BridgeError("invalid_arguments", "Give properties and/or a preset")
+    if properties is not None and (not isinstance(properties, list) or not 1 <= len(properties) <= 32):
+        raise BridgeError("invalid_arguments", "properties must contain 1..32 property definitions")
+    if preset is not None and preset not in PRESETS:
+        raise BridgeError("invalid_arguments", f"preset must be one of: {', '.join(sorted(PRESETS))}")
+    names, prepared, skipped = [], [], []
+    for entry in properties or []:
+        definition = _property_definition(obj, entry, names, "Custom")
+        names.append(definition[0])
+        prepared.append(definition)
+    if preset is not None:
+        spec = PRESETS[preset]
+        for entry in spec["properties"]:
+            if entry["name"] in obj.PropertiesList or entry["name"] in names:
+                skipped.append(entry["name"])
+                continue
+            definition = _property_definition(obj, {**entry, "group": spec["group"]}, names, spec["group"])
+            names.append(definition[0])
+            prepared.append(definition)
+    if len(prepared) > 64:
+        raise BridgeError("invalid_arguments", "At most 64 properties per call")
+    created = []
+    try:
+        for name, typeid, group, doc, choices in prepared:
+            obj.addProperty(typeid, name, group, doc)
+            created.append(name)
+            if choices is not None:
+                setattr(obj, name, list(choices))
+        obj.Document.recompute()
+        _validate_document(obj.Document)
+    except Exception as error:
+        for name in created:
+            if name in obj.PropertiesList:
+                try:
+                    obj.removeProperty(name)
+                except Exception:
+                    pass
+        if isinstance(error, BridgeError):
+            raise
+        raise BridgeError("operation_failed", f"Failed to add properties: {error}", [_reference(obj)]) from error
+    result = get_properties(doc_name, obj_name, created)
+    result["skipped"] = skipped
+    if skipped:
+        result["warnings"] = [f"Preset properties already present and left unchanged: {', '.join(skipped)}"]
+    return result
+
+
+def remove_properties(doc_name: str, obj_name: str, names: list) -> dict:
+    """Remove dynamic properties of the addable types (string, bool, integer, float, enumeration).
+
+    Built-in, managed, read-only, expression-bound and other dynamic types (e.g. links) are rejected; removal is
+    all-or-nothing and Undo restores the properties with their values. Dynamic properties that a workbench created with
+    one of these five types cannot be told apart from user-created ones and are removable.
+    """
+    obj = _object(doc_name, obj_name)
+    if (not isinstance(names, list) or not 1 <= len(names) <= 32 or
+            any(not isinstance(name, str) or not name for name in names) or len(set(names)) != len(names)):
+        raise BridgeError("invalid_arguments", "names must contain 1..32 unique property Names")
+    addable = set(_ADDABLE_PROPERTY_TYPES.values())
+    for name in names:
+        kind = _property(obj, name)
+        status = obj.getPropertyStatus(name)
+        if name in _MANAGED or _PROP_DYNAMIC not in status:
+            raise BridgeError("property_not_removable", f"Property '{name}' is built in or managed", [_reference(obj)])
+        if kind not in addable or "ReadOnly" in status or "Immutable" in status:
+            raise BridgeError("property_not_removable",
+                              f"Property '{name}' ({kind}) is not a removable custom property", [_reference(obj)])
+        if any(path == name or path.startswith(name + ".") for path, _expression in obj.ExpressionEngine):
+            raise BridgeError("expression_driven", f"Remove the expression on '{name}' first", [_reference(obj)])
+    for name in names:
+        obj.removeProperty(name)
+    obj.Document.recompute()
+    _validate_document(obj.Document)
+    return {"reference": _reference(obj), "removed": list(names)}
 
 
 def _expression(expression):

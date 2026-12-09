@@ -4206,6 +4206,464 @@ class FreeCADIntegrationTests(unittest.TestCase):
         self.assertAlmostEqual(result["volume"], math.pi * 9 * 20, places=5)
 
 
+    def _property_bom_caller(self, document):
+        from freecad_ai_bridge.gui_executor import GuiExecutor
+
+        executor = GuiExecutor()
+
+        def call(function, module="document_ops", **arguments):
+            return executor._execute_function("freecad_ai_bridge." + module, function,
+                                              json.dumps(dict(arguments, doc_name=document.Name)))
+
+        return call
+
+    def test_m1_custom_properties_native(self):
+        call = self._property_bom_caller(self.doc)
+        box = self.doc.addObject("Part::Box", "PropBox")
+        self.doc.recompute()
+        if self.doc.HasPendingTransaction:
+            self.doc.commitTransaction()
+        definitions = [dict(name="PN", type="string", group="Procurement", doc="part number"),
+                       dict(name="Qty", type="integer"), dict(name="Cost", type="float"), dict(name="Flag", type="bool"),
+                       dict(name="State", type="enumeration", choices=["Draft", "Approved"])]
+        created = call("add_properties", obj_name=box.Name, properties=definitions)
+        self.assertEqual({item["name"]: item["type"] for item in created["properties"]},
+                         {"PN": "App::PropertyString", "Qty": "App::PropertyInteger", "Cost": "App::PropertyFloat",
+                          "Flag": "App::PropertyBool", "State": "App::PropertyEnumeration"})
+        self.assertEqual((box.getGroupOfProperty("PN"), box.getGroupOfProperty("Qty")), ("Procurement", "Custom"))
+        self.assertEqual(box.getDocumentationOfProperty("PN"), "part number")
+        self.assertEqual(box.getEnumerationsOfProperty("State"), ["Draft", "Approved"])
+        self.assertTrue(all(item["writable"] for item in created["properties"]))
+        values = {"PN": "A-1", "Qty": 3, "Cost": 1.25, "Flag": True, "State": "Approved"}
+        call("set_properties", obj_name=box.Name, values=values)
+        read = call("get_properties", obj_name=box.Name, properties=list(values))["properties"]
+        self.assertEqual({item["name"]: item["value"] for item in read}, values)
+
+        snapshot = list(box.PropertiesList)
+        bad = {"existing": ([dict(name="PN", type="string")], "property_exists"),
+               "builtin": ([dict(name="Length", type="string")], "property_exists"),
+               "managed": ([dict(name="Label", type="string")], "invalid_arguments"),
+               "digit": ([dict(name="1bad", type="string")], "invalid_arguments"),
+               "dash": ([dict(name="a-b", type="string")], "invalid_arguments"),
+               "duplicate": ([dict(name="Dup", type="string"), dict(name="Dup", type="bool")], "invalid_arguments"),
+               "type": ([dict(name="Vec", type="vector")], "invalid_arguments"),
+               "field": ([dict(name="Fld", type="string", code="x")], "invalid_arguments"),
+               "no_choices": ([dict(name="En", type="enumeration")], "invalid_arguments"),
+               "empty_choices": ([dict(name="En", type="enumeration", choices=[])], "invalid_arguments"),
+               "dup_choices": ([dict(name="En", type="enumeration", choices=["a", "a"])], "invalid_arguments"),
+               "stray_choices": ([dict(name="St", type="string", choices=["a"])], "invalid_arguments"),
+               "group": ([dict(name="Grp", type="string", group="")], "invalid_arguments"),
+               "doc": ([dict(name="Dc", type="string", doc="x" * 1025)], "invalid_arguments"),
+               "empty": ([], "invalid_arguments"),
+               "too_many": ([dict(name=f"P{i}", type="string") for i in range(33)], "invalid_arguments"),
+               "atomic": ([dict(name="Fresh", type="string"), dict(name="PN", type="string")], "property_exists")}
+        for label, (properties, code) in bad.items():
+            with self.subTest(label=label):
+                with self.assertRaises(ValueError) as caught:
+                    call("add_properties", obj_name=box.Name, properties=properties)
+                self.assertEqual(caught.exception.code, code)
+                self.assertEqual(list(box.PropertiesList), snapshot)
+                self.assertFalse(self.doc.HasPendingTransaction)
+        for arguments in (dict(), dict(preset="unknown")):
+            with self.assertRaises(ValueError) as caught:
+                call("add_properties", obj_name=box.Name, **arguments)
+            self.assertEqual(caught.exception.code, "invalid_arguments")
+
+        # Undo/Redo: one transaction per call
+        call("add_properties", obj_name=box.Name, properties=[dict(name="Tmp", type="string")])
+        call("set_properties", obj_name=box.Name, values={"Tmp": "kept"})
+        self.doc.undo()
+        self.assertEqual(box.Tmp, "")
+        self.doc.undo()
+        self.assertNotIn("Tmp", box.PropertiesList)
+        self.doc.redo()
+        self.doc.redo()
+        self.assertEqual(box.Tmp, "kept")
+
+        # remove: dynamic custom properties only, all-or-nothing, undoable with value
+        for names, code in ((["Length"], "property_not_removable"), (["Missing"], "property_not_found"),
+                            (["Qty", "Length"], "property_not_removable"), (["Qty", "Qty"], "invalid_arguments"), ([], "invalid_arguments")):
+            with self.assertRaises(ValueError) as caught:
+                call("remove_properties", obj_name=box.Name, names=names)
+            self.assertEqual(caught.exception.code, code)
+            self.assertIn("Qty", box.PropertiesList)
+        box.addProperty("App::PropertyLink", "Lnk", "G", "d")
+        with self.assertRaises(ValueError) as caught:
+            call("remove_properties", obj_name=box.Name, names=["Lnk"])
+        self.assertEqual(caught.exception.code, "property_not_removable")
+        box.setExpression("Cost", "2*3")
+        with self.assertRaises(ValueError) as caught:
+            call("remove_properties", obj_name=box.Name, names=["Cost"])
+        self.assertEqual(caught.exception.code, "expression_driven")
+        box.setExpression("Cost", None)
+        box.Cost = 1.25
+        box.setPropertyStatus("Flag", "ReadOnly")
+        with self.assertRaises(ValueError) as caught:
+            call("remove_properties", obj_name=box.Name, names=["Flag"])
+        self.assertEqual(caught.exception.code, "property_not_removable")
+        box.setPropertyStatus("Flag", "-ReadOnly")
+        self.assertEqual(call("remove_properties", obj_name=box.Name, names=["Tmp", "Cost"])["removed"], ["Tmp", "Cost"])
+        self.assertNotIn("Tmp", box.PropertiesList)
+        self.doc.undo()
+        self.assertEqual((box.Tmp, box.Cost), ("kept", 1.25))
+        self.doc.redo()
+        self.assertNotIn("Cost", box.PropertiesList)
+        self.assertFalse(self.doc.HasPendingTransaction)
+
+        # preset: Part already owns "Material" -> skipped and reported; second application is a no-op
+        part_object = self.doc.addObject("App::Part", "PresetPart")
+        first = call("add_properties", obj_name=part_object.Name, preset="procurement")
+        self.assertIn("Material", first["skipped"])
+        self.assertEqual(len(first["properties"]), 9)
+        self.assertTrue(first["warnings"])
+        self.assertEqual(part_object.getEnumerationsOfProperty("ProcurementStatus")[0], "Draft")
+        self.assertEqual(part_object.getGroupOfProperty("PartNumber"), "Procurement")
+        fresh = call("add_properties", obj_name=box.Name, properties=[dict(name="PartNumber", type="string", group="Mine")],
+                     preset="procurement")
+        self.assertEqual(len(fresh["properties"]), 10)
+        self.assertEqual(fresh["skipped"], ["PartNumber"])
+        self.assertEqual(box.getGroupOfProperty("PartNumber"), "Mine")
+        again = call("add_properties", obj_name=box.Name, preset="procurement")
+        self.assertEqual(again["properties"], [])
+        self.assertEqual(len(again["skipped"]), 10)
+
+        # save, close, reopen: type, group, choices and value survive
+        with tempfile.TemporaryDirectory(prefix="mcp-m1-") as directory:
+            path = str(Path(directory) / "props.FCStd")
+            holder = FreeCAD.newDocument("PropRoundtrip")
+            try:
+                held = holder.addObject("Part::Box", "Held")
+                holder.recompute()
+                holder_call = self._property_bom_caller(holder)
+                holder_call("add_properties", obj_name=held.Name, properties=definitions)
+                holder_call("set_properties", obj_name=held.Name, values=values)
+                holder.saveAs(path)
+            finally:
+                FreeCAD.closeDocument(holder.Name)
+            reopened = FreeCAD.openDocument(path)
+            try:
+                held = reopened.getObject("Held")
+                self.assertEqual(held.getTypeIdOfProperty("State"), "App::PropertyEnumeration")
+                self.assertEqual(held.getEnumerationsOfProperty("State"), ["Draft", "Approved"])
+                self.assertEqual(held.getGroupOfProperty("PN"), "Procurement")
+                self.assertEqual((held.PN, held.Qty, held.Cost, held.Flag, held.State), ("A-1", 3, 1.25, True, "Approved"))
+            finally:
+                FreeCAD.closeDocument(reopened.Name)
+
+    def test_m2_assembly_bom_native(self):
+        import csv
+
+        with tempfile.TemporaryDirectory(prefix="mcp-m2-") as directory:
+            directory = Path(directory)
+            doc = FreeCAD.newDocument("BomNative")
+            reopened = None
+            try:
+                call = self._property_bom_caller(doc)
+
+                def asm(function, **arguments):
+                    return call(function, module="assembly_ops", **arguments)
+
+                for name, number in (("PartA", "PN-A"), ("PartB", "PN-B"), ("PartC", "PN-C")):
+                    box = doc.addObject("Part::Box", name)
+                    box.Length = box.Width = box.Height = 10
+                    doc.recompute()
+                    call("add_properties", obj_name=name, properties=[dict(name="PartNumber", type="string", group="Procurement")])
+                    call("set_properties", obj_name=name, values={"PartNumber": number})
+                main = asm("create_assembly", name="MainAsm")["name"]
+                sub = asm("create_assembly", name="SubAsm")["name"]
+                asm("add_component", assembly_name=sub, source_document=doc.Name, source_object="PartC", name="SubC")
+                asm("add_component", assembly_name=main, source_document=doc.Name, source_object="PartA", name="CA1")
+                asm("add_component", assembly_name=main, source_document=doc.Name, source_object="PartA", name="CA2",
+                    position=[30, 0, 0])
+                asm("add_component", assembly_name=main, source_document=doc.Name, source_object="PartB", name="CB",
+                    position=[60, 0, 0])
+                # sub-assembly as component (fixed: AssemblyLink has no LinkTransform on 1.1.4)
+                added = asm("add_component", assembly_name=main, source_document=doc.Name, source_object=sub, name="CSub",
+                            position=[90, 0, 0])
+                self.assertEqual(doc.getObject(added["name"]).TypeId, "Assembly::AssemblyLink")
+                self.assertIn("CSub", [item["name"] for item in asm("inspect_assembly", assembly_name=main)["components"]])
+
+                for arguments, code in ((dict(name=""), "invalid_arguments"), (dict(columns=[]), "invalid_arguments"),
+                                        (dict(columns=["A", "A"]), "invalid_arguments"), (dict(columns=["A", " "]), "invalid_arguments"),
+                                        (dict(detail_parts="yes"), "invalid_arguments"), (dict(assembly_name="PartA"), "invalid_arguments")):
+                    before = len(doc.Objects)
+                    with self.assertRaises(ValueError) as caught:
+                        asm("create_bom", **arguments)
+                    self.assertEqual(caught.exception.code, code)
+                    self.assertEqual(len(doc.Objects), before)
+                created = asm("create_bom", name="MainBOM", assembly_name=main,
+                              columns=["Index", "Name", "Quantity", ".PartNumber"])
+                bom = created["name"]
+                self.assertEqual(doc.getObject(bom).TypeId, "Assembly::BomObject")
+                data = asm("get_bom", bom_name=bom)
+                self.assertEqual(data["columns"], ["Index", "Name", "Quantity", ".PartNumber"])
+                rows = {row[1]: row for row in data["rows"]}
+                self.assertEqual((rows["PartA"][2], rows["PartA"][3]), (2, "PN-A"))
+                self.assertEqual((rows["PartB"][2], rows["PartB"][3]), (1, "PN-B"))
+                self.assertEqual((rows["PartC"][2], rows["PartC"][3]), (1, "PN-C"))
+                self.assertEqual(data["total_rows"], len(data["rows"]))
+                self.assertEqual([row[0] for row in data["rows"]][:1], ["1"])
+                page = asm("get_bom", bom_name=bom, offset=1, limit=1)
+                self.assertEqual((page["rows"], page["has_more"], page["total_rows"]), (data["rows"][1:2], len(data["rows"]) > 2, data["total_rows"]))
+                print("BOM rows", data["rows"])
+
+                # snapshot semantics: a property edit shows only after refresh; refresh is derived data outside the undo history
+                call("set_properties", obj_name="PartA", values={"PartNumber": "PN-A2"})
+                stale = asm("get_bom", bom_name=bom, refresh=False)
+                self.assertEqual({row[1]: row[3] for row in stale["rows"]}["PartA"], "PN-A")
+                self.assertTrue(stale["warnings"])
+                undo_count = doc.UndoCount
+                fresh = asm("get_bom", bom_name=bom)
+                self.assertEqual({row[1]: row[3] for row in fresh["rows"]}["PartA"], "PN-A2")
+                self.assertEqual(doc.UndoCount, undo_count)
+                self.assertFalse(doc.HasPendingTransaction)
+                doc.undo()  # reverts the model edit (the last recorded transaction), not the derived BOM
+                self.assertEqual(doc.getObject("PartA").PartNumber, "PN-A")
+                self.assertEqual({row[1]: row[3] for row in asm("get_bom", bom_name=bom, refresh=False)["rows"]}["PartA"], "PN-A2")
+                self.assertEqual({row[1]: row[3] for row in asm("get_bom", bom_name=bom)["rows"]}["PartA"], "PN-A")
+                doc.redo()
+                self.assertEqual({row[1]: row[3] for row in asm("get_bom", bom_name=bom)["rows"]}["PartA"], "PN-A2")
+                # create_bom is one undoable step; Undo removes the object, Redo restores it
+                second = asm("create_bom", name="UndoBOM", columns=["Index", "Name"])["name"]
+                doc.undo()
+                self.assertIsNone(doc.getObject(second))
+                doc.redo()
+                self.assertEqual(doc.getObject(second).TypeId, "Assembly::BomObject")
+                self.assertTrue(asm("get_bom", bom_name=second)["rows"])
+
+                # CSV: exact cell text incl. umlaut, comma, quote and newline
+                special = 'Ä,"x"\nz'
+                call("set_properties", obj_name="PartB", values={"PartNumber": special})
+                target = directory / "bom.csv"
+                undo_count = doc.UndoCount
+                result = asm("export_bom", bom_name=bom, path=str(target))
+                self.assertEqual((result["delimiter"], result["encoding"], result["rows"]), ("comma", "utf-8", data["total_rows"]))
+                self.assertEqual(doc.UndoCount, undo_count)
+                with target.open(newline="", encoding="utf-8") as source:
+                    written = list(csv.reader(source))
+                reread = asm("get_bom", bom_name=bom, refresh=False)
+                self.assertEqual(written[0], reread["columns"])
+                self.assertEqual(written[1:], [[str(cell) for cell in row] for row in reread["rows"]])
+                self.assertEqual({row[1]: row[3] for row in written[1:]}["PartB"], special)
+                self.assertEqual([item.name for item in directory.iterdir()], ["bom.csv"])
+                original = target.read_bytes()
+                with self.assertRaises(ValueError) as caught:
+                    asm("export_bom", bom_name=bom, path=str(target))
+                self.assertEqual(caught.exception.code, "file_exists")
+                self.assertEqual(target.read_bytes(), original)
+                undo_count = doc.UndoCount
+                semicolon = directory / "semi.csv"
+                result = asm("export_bom", bom_name=bom, path=str(semicolon), delimiter="semicolon", encoding="utf-8-sig", refresh=False)
+                self.assertEqual(doc.UndoCount, undo_count)
+                self.assertTrue(semicolon.read_bytes().startswith(b"\xef\xbb\xbf"))
+                with semicolon.open(newline="", encoding="utf-8-sig") as source:
+                    self.assertEqual(list(csv.reader(source, delimiter=";")), written)
+                asm("export_bom", bom_name=bom, path=str(target), overwrite=True, delimiter="tab", refresh=False)
+                self.assertNotEqual(target.read_bytes(), original)
+                self.assertEqual(sorted(item.name for item in directory.iterdir()), ["bom.csv", "semi.csv"])
+                for path, code in (("relative.csv", "invalid_arguments"), (str(directory / "bom.txt"), "invalid_arguments"),
+                                   (str(directory / "missing" / "bom.csv"), "invalid_arguments"), (str(directory), "invalid_arguments")):
+                    with self.assertRaises(ValueError) as caught:
+                        asm("export_bom", bom_name=bom, path=path, overwrite=True)
+                    self.assertEqual(caught.exception.code, code)
+                for arguments in (dict(delimiter="pipe"), dict(encoding="latin-1"), dict(overwrite="yes"), dict(refresh=1)):
+                    with self.assertRaises(ValueError) as caught:
+                        asm("export_bom", bom_name=bom, path=str(directory / "x.csv"), **arguments)
+                    self.assertEqual(caught.exception.code, "invalid_arguments")
+                with self.assertRaises(ValueError) as caught:
+                    asm("export_bom", bom_name="PartA", path=str(directory / "x.csv"))
+                self.assertEqual(caught.exception.code, "invalid_arguments")
+                doc.openTransaction("foreign")
+                try:
+                    for refresh in (True, False):
+                        with self.assertRaises(ValueError) as caught:
+                            asm("export_bom", bom_name=bom, path=str(directory / "busy.csv"), refresh=refresh)
+                        self.assertEqual(caught.exception.code, "transaction_conflict")
+                    with self.assertRaises(ValueError) as caught:
+                        asm("get_bom", bom_name=bom)
+                    self.assertEqual(caught.exception.code, "transaction_conflict")
+                finally:
+                    foreign = FreeCAD.getActiveTransaction()
+                    doc.abortTransaction()
+                    if foreign and FreeCAD.getActiveTransaction() == foreign:
+                        FreeCAD.closeActiveTransaction(True, foreign[1])
+                self.assertFalse(FreeCAD.getActiveTransaction())
+                self.assertFalse((directory / "busy.csv").exists())
+
+                # save, close, reopen: BOM, columns and rows survive; a later edit appears after refresh
+                before = asm("get_bom", bom_name=bom, refresh=False)
+                path = str(directory / "bom_model.FCStd")
+                doc.saveAs(path)
+                FreeCAD.closeDocument(doc.Name)
+                doc = None
+                reopened = FreeCAD.openDocument(path)
+                call = self._property_bom_caller(reopened)
+                after = asm("get_bom", bom_name=bom, refresh=False)
+                self.assertEqual((after["columns"], after["rows"]), (before["columns"], before["rows"]))
+                call("set_properties", obj_name="PartC", values={"PartNumber": "PN-C2"})
+                self.assertEqual({row[1]: row[3] for row in asm("get_bom", bom_name=bom)["rows"]}["PartC"], "PN-C2")
+            finally:
+                for document in (doc, reopened):
+                    if document is not None:
+                        FreeCAD.closeDocument(document.Name)
+
+
+    def test_m3_bom_procurement_bulk_json_native(self):
+        import json as json_module
+
+        with tempfile.TemporaryDirectory(prefix="mcp-m3-") as directory:
+            directory = Path(directory)
+            doc = FreeCAD.newDocument("BomProcurement")
+            try:
+                call = self._property_bom_caller(doc)
+
+                def asm(function, **arguments):
+                    return call(function, module="assembly_ops", **arguments)
+
+                spec = {"PartA": ("PN-A", "EUR", 2.5, "Steel"), "PartB": ("PN-B", "EUR", 4.0, ""),
+                        "PartC": ("PN-A", "USD", 10.0, "Alu")}
+                for index, (name, (number, currency, cost, material)) in enumerate(spec.items()):
+                    box = doc.addObject("Part::Box", name)
+                    box.Length = 10 + index
+                    doc.recompute()
+                    call("add_properties", obj_name=name, preset="procurement")
+                # bulk: several objects, one atomic undoable step; a rejected entry changes nothing
+                self.assertFalse(doc.HasPendingTransaction)
+                items = [{"obj_name": name, "values": {"PartNumber": number, "Currency": currency, "UnitCost": cost, "Material": material}}
+                         for name, (number, currency, cost, material) in spec.items()]
+                for bad, code in (([items[0], dict(items[1], obj_name="PartA")], "invalid_arguments"),
+                                  ([items[0], {"obj_name": "PartB", "values": {"Nope": 1}}], "property_not_found"),
+                                  ([items[0], {"obj_name": "PartB", "values": {"ProcurementStatus": "Bogus"}}], "invalid_enum"),
+                                  ([items[0], {"obj_name": "Missing", "values": {"PartNumber": "x"}}], "object_not_found"),
+                                  ([], "invalid_arguments"), ([{"obj_name": "PartA", "values": {}}], "invalid_arguments")):
+                    with self.assertRaises(ValueError) as caught:
+                        call("set_properties_bulk", items=bad)
+                    self.assertEqual(caught.exception.code, code)
+                    self.assertEqual(doc.getObject("PartA").PartNumber, "")
+                undo_count = doc.UndoCount
+                result = call("set_properties_bulk", items=items)
+                self.assertEqual(len(result["objects"]), 3)
+                self.assertEqual(doc.UndoCount, undo_count + 1)
+                self.assertEqual((doc.getObject("PartC").PartNumber, doc.getObject("PartC").UnitCost), ("PN-A", 10.0))
+                doc.undo()
+                self.assertEqual((doc.getObject("PartA").PartNumber, doc.getObject("PartC").UnitCost), ("", 0.0))
+                doc.redo()
+                self.assertEqual(doc.getObject("PartB").UnitCost, 4.0)
+
+                main = asm("create_assembly", name="MainAsm")["name"]
+                for label, source, offset in (("A1", "PartA", 0), ("A2", "PartA", 30), ("B1", "PartB", 60), ("C1", "PartC", 90)):
+                    asm("add_component", assembly_name=main, source_document=doc.Name, source_object=source, name=label,
+                        position=[offset, 0, 0])
+                bom = asm("create_bom", name="ProcBOM", assembly_name=main,
+                          columns=["Index", "Name", "Quantity", ".PartNumber", ".Material", ".UnitCost", ".Currency"])["name"]
+
+                # check: PartB has no material, PN-A is used by two parts
+                report = asm("check_bom", bom_name=bom)
+                counts = report["issue_counts"]
+                self.assertFalse(report["ok"])
+                self.assertEqual(counts, {"missing_value": 1, "duplicate_part_number": 2})
+                self.assertEqual({issue["name"] for issue in report["issues"] if issue["code"] == "missing_value"}, {"PartB"})
+                self.assertEqual({issue["name"] for issue in report["issues"] if issue["code"] == "duplicate_part_number"},
+                                 {"PartA", "PartC"})
+                self.assertEqual(asm("check_bom", bom_name=bom, required=["Supplier"])["issue_counts"].get("column_missing"), 1)
+                clean = asm("check_bom", bom_name=bom, required=["Currency"])
+                self.assertEqual(clean["issue_counts"], {"duplicate_part_number": 2})
+                call("set_properties_bulk", items=[{"obj_name": "PartC", "values": {"PartNumber": "PN-C"}},
+                                                    {"obj_name": "PartB", "values": {"Material": "Brass"}}])
+                self.assertTrue(asm("check_bom", bom_name=bom)["ok"])
+                self.assertEqual(asm("check_bom", bom_name=bom, refresh=False)["rows_checked"], 3)
+                for arguments in (dict(required=[]), dict(required=["A", "A"]), dict(refresh="yes")):
+                    with self.assertRaises(ValueError) as caught:
+                        asm("check_bom", bom_name=bom, **arguments)
+                    self.assertEqual(caught.exception.code, "invalid_arguments")
+
+                # summary: Quantity x UnitCost per currency (A twice), no conversion
+                summary = asm("summarize_bom", bom_name=bom, group_by=".Currency")
+                self.assertEqual(summary["totals"][".UnitCost"], {"EUR": 2 * 2.5 + 4.0, "USD": 10.0})
+                self.assertEqual((summary["total_quantity"], summary["rows"]), (4, 3))
+                plain = asm("summarize_bom", bom_name=bom)
+                self.assertEqual(plain["totals"][".UnitCost"], {"all": 19.0})
+                text_column = asm("summarize_bom", bom_name=bom, value_columns=[".PartNumber"])
+                self.assertEqual(text_column["totals"][".PartNumber"], {})
+                self.assertEqual(len(text_column["skipped"][".PartNumber"]), 3)
+                for arguments, code in ((dict(value_columns=[".Mass"]), "column_missing"), (dict(group_by=".Nope"), "column_missing"),
+                                        (dict(value_columns=[]), "invalid_arguments")):
+                    with self.assertRaises(ValueError) as caught:
+                        asm("summarize_bom", bom_name=bom, **arguments)
+                    self.assertEqual(caught.exception.code, code)
+
+                # spreadsheet copy: text stays text (even "=1+1"), numbers stay numbers, one undo step, no clobber
+                call("set_properties", obj_name="PartA", values={"Material": "=1+1"})
+                undo_count = doc.UndoCount
+                sheet = asm("bom_to_spreadsheet", bom_name=bom, sheet_name="BomSheet")
+                self.assertEqual(doc.UndoCount, undo_count + 1)
+                data = asm("get_bom", bom_name=bom, refresh=False)
+                cells = doc.getObject("BomSheet")
+                self.assertEqual([cells.get(f"{letter}1") for letter in "ABCDEFG"], data["columns"])
+                rows = {row[1]: row for row in data["rows"]}
+                partA_row = 2 + [row[1] for row in data["rows"]].index("PartA")
+                # the native BOM evaluates a property text starting with "=" as a formula (here 2); the copy mirrors the BOM
+                self.assertEqual(data["rows"][partA_row - 2][4], 2)
+                self.assertEqual(cells.get(f"E{partA_row}"), 2)
+                self.assertEqual(cells.get(f"F{partA_row}"), 2.5)
+                for row_number, row in enumerate(data["rows"], start=2):
+                    for column, value in enumerate(row):
+                        self.assertEqual(cells.get(_cell_name(column, row_number)), value)
+                self.assertEqual(sheet["rows"], 3)
+                with self.assertRaises(ValueError) as caught:
+                    asm("bom_to_spreadsheet", bom_name=bom, sheet_name="BomSheet")
+                self.assertEqual(caught.exception.code, "object_exists")
+                with self.assertRaises(ValueError) as caught:
+                    asm("bom_to_spreadsheet", bom_name=bom, sheet_name="PartA", overwrite=True)
+                self.assertEqual(caught.exception.code, "invalid_arguments")
+                call("set_properties", obj_name="PartB", values={"Material": "Zinc"})
+                asm("bom_to_spreadsheet", bom_name=bom, sheet_name="BomSheet", overwrite=True)
+                partB_row = 2 + [row[1] for row in asm("get_bom", bom_name=bom, refresh=False)["rows"]].index("PartB")
+                self.assertEqual(doc.getObject("BomSheet").get(f"E{partB_row}"), "Zinc")
+                doc.undo()
+                self.assertEqual(doc.getObject("BomSheet").get(f"E{partB_row}"), "Brass")
+                doc.undo()  # the Zinc edit of PartB
+                self.assertEqual(doc.getObject("PartB").Material, "Brass")
+                doc.undo()  # creation of the sheet
+                self.assertIsNone(doc.getObject("BomSheet"))
+                self.assertFalse(doc.HasPendingTransaction)
+
+                # JSON export: same data as get_bom, suffix must match the format
+                target = directory / "bom.json"
+                exported = asm("export_bom", bom_name=bom, path=str(target), format="json")
+                self.assertEqual((exported["format"], exported["delimiter"], exported["rows"]), ("json", None, 3))
+                document = json_module.loads(target.read_text(encoding="utf-8"))
+                fresh = asm("get_bom", bom_name=bom, refresh=False)
+                self.assertEqual(document["columns"], fresh["columns"])
+                self.assertEqual(document["rows"], [dict(zip(fresh["columns"], row)) for row in fresh["rows"]])
+                self.assertEqual([item.name for item in directory.iterdir()], ["bom.json"])
+                # a part that lacks the properties altogether shows FreeCAD's localized marker, not an empty cell
+                doc.addObject("Part::Box", "PartD")
+                doc.recompute()
+                asm("add_component", assembly_name=main, source_document=doc.Name, source_object="PartD", name="D1", position=[120, 0, 0])
+                lacking = asm("check_bom", bom_name=bom)
+                lacking_names = {(issue["code"], issue["name"]) for issue in lacking["issues"]}
+                self.assertIn(("missing_value", "PartD"), lacking_names)
+                self.assertIn(("empty_entry", "PartD"), lacking_names)
+                self.assertFalse(lacking["ok"])
+                marker = asm("get_bom", bom_name=bom, refresh=False)
+                self.assertEqual({row[1]: row[3] for row in marker["rows"]}["PartD"].strip().lower() in lacking["missing_markers"], True)
+                for path, kwargs in ((str(directory / "x.csv"), dict(format="json")), (str(directory / "x.json"), dict()),
+                                     (str(directory / "x.json"), dict(format="xlsx"))):
+                    with self.assertRaises(ValueError) as caught:
+                        asm("export_bom", bom_name=bom, path=path, **kwargs)
+                    self.assertEqual(caught.exception.code, "invalid_arguments")
+                with self.assertRaises(ValueError) as caught:
+                    asm("export_bom", bom_name=bom, path=str(target), format="json")
+                self.assertEqual(caught.exception.code, "file_exists")
+            finally:
+                FreeCAD.closeDocument(doc.Name)
+
+
+def _cell_name(column, row):
+    return "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[column] + str(row)
+
+
 def run_tests(pattern="test_*"):
     stream = io.StringIO()
     names = unittest.defaultTestLoader.getTestCaseNames(FreeCADIntegrationTests)

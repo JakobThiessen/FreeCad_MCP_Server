@@ -628,6 +628,78 @@ def set_properties(doc_name: InternalName, obj_name: InternalName,
     return _document_call("set_properties", doc_name=doc_name, obj_name=obj_name, values=values)
 
 
+class PropertyAssignment(BaseModel):
+    """Values for one object in set_properties_bulk."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    obj_name: InternalName
+    values: Annotated[dict[str, Any], Field(min_length=1, max_length=100, description="Property/value map as in set_properties.")]
+
+
+@mcp.tool()
+def set_properties_bulk(
+    doc_name: InternalName,
+    items: Annotated[list[PropertyAssignment], Field(min_length=1, max_length=100, description=(
+        "1..100 entries {obj_name, values}; obj_name unique; at most 500 values in total. Values follow set_properties "
+        "(Quantity={value,unit}, Vector, Placement, Link, ...)."))],
+) -> ContractResponse:
+    """Set properties on several objects of one document atomically with one recompute and one Undo entry.
+
+    Every entry is validated first; any rejection (property_read_only, invalid_enum, invalid_unit, expression_driven, ...) leaves all objects unchanged.
+    """
+    return _document_call("set_properties_bulk", doc_name=doc_name, items=[item.model_dump() for item in items])
+
+
+PropertyType = Literal["string", "bool", "integer", "float", "enumeration"]
+
+
+class PropertyDefinition(BaseModel):
+    """One custom property to create; values are assigned afterwards with set_properties."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    name: Annotated[str, Field(pattern=r"^[A-Za-z_][A-Za-z0-9_]*$", max_length=128,
+                               description="Property Name: letters, digits, underscore; must not start with a digit.")]
+    type: Annotated[PropertyType, Field(description="Value type; float has no unit (use plain numbers).")]
+    group: Annotated[str, Field(min_length=1, max_length=128, pattern=r"\S",
+                                description="Property group shown in the editor.")] = "Custom"
+    doc: Annotated[str, Field(max_length=1024, description="Tooltip text.")] = ""
+    choices: Annotated[list[Annotated[str, Field(min_length=1, max_length=256)]] | None, Field(
+        min_length=1, max_length=64, description="Required unique choices for enumeration; invalid for other types.")] = None
+
+
+@mcp.tool()
+def add_properties(
+    doc_name: InternalName, obj_name: InternalName,
+    properties: Annotated[list[PropertyDefinition] | None, Field(
+        min_length=1, max_length=32,
+        description="Custom property definitions (name, type string|bool|integer|float|enumeration, optional group, doc, choices).")] = None,
+    preset: Annotated[Literal["procurement"] | None, Field(
+        description=("Standard property set 'procurement' in group Procurement: PartNumber, Manufacturer, Description, Material, "
+                     "Supplier, SupplierURL, UnitCost (float), Currency, DatasheetURL, ProcurementStatus (enumeration). "
+                     "Names the object already has are skipped and reported. Give properties and/or preset."))] = None,
+) -> ContractResponse:
+    """Create typed custom properties (no values yet; assign them with set_properties) in one atomic, undoable step.
+
+    Errors: property_exists, invalid_arguments, recompute_failed. Used for BOM columns such as .PartNumber.
+    """
+    return _document_call("add_properties", doc_name=doc_name, obj_name=obj_name,
+                          properties=[item.model_dump(exclude_none=True) for item in properties] if properties is not None else None,
+                          preset=preset)
+
+
+@mcp.tool()
+def remove_properties(
+    doc_name: InternalName, obj_name: InternalName,
+    names: Annotated[list[InternalName], Field(min_length=1, max_length=32,
+        description="Names of custom properties (string|bool|integer|float|enumeration) to remove; all-or-nothing.")],
+) -> ContractResponse:
+    """Remove custom properties; built-in, managed, read-only, expression-bound and other types are rejected (property_not_removable).
+
+    Undo restores them with their values.
+    """
+    return _document_call("remove_properties", doc_name=doc_name, obj_name=obj_name, names=names)
+
+
 @mcp.tool()
 def get_expressions(doc_name: InternalName, obj_name: InternalName) -> ContractResponse:
     """Read native property paths and Expressions without evaluating Python or mutating the document."""
@@ -2946,6 +3018,112 @@ def assembly_check_collisions(
     """Check every component pair for static contact and positive intersection volume."""
     return _assembly_call("check_collisions", doc_name=doc_name, assembly_name=assembly_name,
                           contact_tolerance=contact_tolerance, volume_tolerance=volume_tolerance)
+
+
+BomDoc = Annotated[str, Field(strict=True, min_length=1, pattern=r"\S", description="Owner document Name.")]
+BomName = Annotated[str, Field(strict=True, min_length=1, pattern=r"\S", description="Assembly::BomObject Name.")]
+
+
+@mcp.tool()
+def assembly_create_bom(
+    doc_name: BomDoc,
+    name: Annotated[str, Field(strict=True, min_length=1, max_length=128, description="Requested BomObject Name.")] = "BillOfMaterials",
+    columns: Annotated[list[str] | None, Field(min_length=1, max_length=64, description=(
+        "Unique column names; null = Index, Name, Quantity plus .PartNumber, .Manufacturer, .Description, .Material, .Supplier, "
+        ".SupplierURL, .UnitCost, .Currency, .DatasheetURL, .ProcurementStatus. A name starting with '.' reads that property "
+        "of each part (create them with add_properties)."))] = None,
+    assembly_name: Annotated[str | None, Field(strict=True, min_length=1, pattern=r"\S",
+        description="Native Assembly Name; the BOM is created under its BomGroup. Omit for the document root.")] = None,
+    detail_parts: Annotated[bool, Field(strict=True, description="Also list children of parts.")] = True,
+    detail_sub_assemblies: Annotated[bool, Field(strict=True, description="Also list children of sub-assemblies.")] = True,
+    only_parts: Annotated[bool, Field(strict=True, description="Restrict rows to parts.")] = False,
+) -> ContractResponse:
+    """Create a native Assembly::BomObject (undoable). The BOM is a snapshot; get_bom/export_bom refresh it."""
+    return _assembly_call("create_bom", doc_name=doc_name, name=name, columns=columns, assembly_name=assembly_name,
+                          detail_parts=detail_parts, detail_sub_assemblies=detail_sub_assemblies, only_parts=only_parts)
+
+
+@mcp.tool()
+def assembly_get_bom(
+    doc_name: BomDoc, bom_name: BomName,
+    refresh: Annotated[bool, Field(strict=True, description=(
+        "true: update this BOM from the current model first (derived data, outside the undo history; transaction_conflict "
+        "during a foreign transaction). false: read the stored snapshot without changing the document."))] = True,
+    offset: Annotated[int, Field(strict=True, ge=0, description="First data row (0-based).")] = 0,
+    limit: Annotated[int, Field(strict=True, ge=1, le=1000, description="Rows per page.")] = 200,
+) -> ContractResponse:
+    """Read BOM header and data rows as structured values (strings, integers, floats) with paging."""
+    return _assembly_call("get_bom", doc_name=doc_name, bom_name=bom_name, refresh=refresh, offset=offset, limit=limit)
+
+
+@mcp.tool()
+def assembly_export_bom(
+    doc_name: BomDoc, bom_name: BomName,
+    path: Annotated[str, Field(min_length=1, description="Absolute .csv destination; the parent directory must exist.")],
+    overwrite: Annotated[bool, Field(strict=True, description="Explicit permission to replace an existing file.")] = False,
+    refresh: Annotated[bool, Field(strict=True, description=(
+        "true: update this BOM from the current model first (derived data, outside the undo history). false: pure file "
+        "output of the stored snapshot, document untouched."))] = True,
+    delimiter: Annotated[Literal["comma", "semicolon", "tab"], Field(description="Use semicolon for German Excel.")] = "comma",
+    encoding: Annotated[Literal["utf-8", "utf-8-sig"], Field(description="utf-8-sig adds a BOM for Excel.")] = "utf-8",
+    format: Annotated[Literal["csv", "json"], Field(description=(
+        "csv: RFC 4180 text (delimiter applies). json: {columns, rows:[{column: value}]}, delimiter ignored; path must end in .json."))] = "csv",
+) -> ContractResponse:
+    """Write the BOM as CSV (quoted per RFC 4180) or JSON, atomic, no clobber without overwrite. File output is not undoable.
+
+    Errors: file_exists, empty_bom, transaction_conflict (foreign open transaction), file_write_failed.
+    """
+    return _assembly_call("export_bom", doc_name=doc_name, bom_name=bom_name, path=path, overwrite=overwrite,
+                          refresh=refresh, delimiter=delimiter, encoding=encoding, format=format)
+
+
+@mcp.tool()
+def procurement_check_bom(
+    doc_name: BomDoc, bom_name: BomName,
+    required: Annotated[list[str] | None, Field(min_length=1, max_length=32, description=(
+        "Property Names that must exist as BOM columns '.<Name>' and be nonempty in every row; default PartNumber and Material."))] = None,
+    refresh: Annotated[bool, Field(strict=True, description="Update the stored BOM from the model first (outside the undo history).")] = True,
+    missing_markers: Annotated[list[str] | None, Field(min_length=1, max_length=32, description=(
+        "Extra texts that count as 'property missing' besides empty, 'N/A' and 'Keine Angaben' (FreeCAD fills them in for a "
+        "property a part lacks, localized)."))] = None,
+) -> ContractResponse:
+    """Check a BOM: missing columns/values, duplicate part numbers, quantity <= 0 or not a number, rows without any property value.
+
+    Findings only (codes column_missing, missing_value, duplicate_part_number, invalid_quantity, empty_entry); nothing is repaired.
+    """
+    return _assembly_call("check_bom", doc_name=doc_name, bom_name=bom_name, required=required, refresh=refresh,
+                          missing_markers=missing_markers)
+
+
+@mcp.tool()
+def procurement_summarize_bom(
+    doc_name: BomDoc, bom_name: BomName,
+    value_columns: Annotated[list[str] | None, Field(min_length=1, max_length=8, description=(
+        "Numeric BOM columns whose Quantity-weighted sum is formed, e.g. ['.UnitCost', '.Mass']; default ['.UnitCost']."))] = None,
+    group_by: Annotated[str | None, Field(min_length=1, description="Optional column to group totals by, e.g. '.Currency'.")] = None,
+    refresh: Annotated[bool, Field(strict=True, description="Update the stored BOM from the model first (outside the undo history).")] = True,
+) -> ContractResponse:
+    """Sum Quantity x value per column (and per group). No unit/currency conversion; mass needs a numeric mass column, it is not derived from volume.
+
+    Rows with an empty or non-numeric value are skipped and listed. Errors: column_missing, empty_bom.
+    """
+    return _assembly_call("summarize_bom", doc_name=doc_name, bom_name=bom_name, value_columns=value_columns,
+                          group_by=group_by, refresh=refresh)
+
+
+@mcp.tool()
+def procurement_bom_to_spreadsheet(
+    doc_name: BomDoc, bom_name: BomName,
+    sheet_name: Annotated[str, Field(strict=True, min_length=1, max_length=128, description="Spreadsheet object Name to create.")] = "BOMSheet",
+    overwrite: Annotated[bool, Field(strict=True, description="Replace an existing Spreadsheet of that Name (the object is recreated); refused with dependency_conflict if something references it.")] = False,
+    refresh: Annotated[bool, Field(strict=True, description="Update the stored BOM from the model first (outside the undo history).")] = True,
+) -> ContractResponse:
+    """Copy the BOM into a Spreadsheet (header in row 1, at most 20000 cells); a static copy, one undoable step.
+
+    Errors: object_exists, dependency_conflict, invalid_arguments (name is not a Spreadsheet), limit_exceeded, transaction_conflict.
+    """
+    return _assembly_call("bom_to_spreadsheet", doc_name=doc_name, bom_name=bom_name, sheet_name=sheet_name,
+                          overwrite=overwrite, refresh=refresh)
 
 
 # =============================================================================

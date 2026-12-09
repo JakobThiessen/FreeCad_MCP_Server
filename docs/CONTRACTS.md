@@ -440,7 +440,7 @@ Bridge-API bleibt **0.11.0**, Paket 0.1.0, 194 Tools; alle Aenderungen sind addi
 - Ein neuer Host gegen ein altes Addon (0.10.0) zeigt `mismatch`; ein nur im neuen Paar vorhandenes Tool liefert einen strukturierten
   Fehler des alten Addons (`rpc_not_allowed`, "Command blocked by security filter"), der **nicht** als Versionsfehler beschriftet ist.
   Massgeblich ist die Warnung in `get_capabilities`. Ein alter Host gegen ein neues Addon prueft nichts (kein `compatibility`).
-- `FREECAD_MCP_TOOLSETS` (Umgebung des MCP-Prozesses, W5): leer/`all` = alle 194 Tools (Standard, kein Vertragsbruch); sonst
+- `FREECAD_MCP_TOOLSETS` (Umgebung des MCP-Prozesses, W5): leer/`all` = alle Default-Tools (194 zur Zeit von W5, seit BOM M1/M2 am 2026-12-08 200; Standard, kein Vertragsbruch); sonst
   kommagetrennte Liste aus `core, sketch, part, partdesign, assembly, techdraw, draft, mesh` (`core` stets enthalten; `boolean_*` zaehlt
   zu `part`, `create_sketch` zu `sketch`); unbekannte Namen brechen den Start mit `ValueError` ab. Nicht angebotene Tools fehlen in der
   Toolliste (Aufruf = unbekanntes Tool); Schemas der angebotenen Tools unveraendert.
@@ -1229,7 +1229,7 @@ keine pauschale native API-Garantie fuer andere FreeCAD-Versionen.
 Normalmodusumstellung bleibt Stufe 12. CAM wird nicht aktiviert; BIM und FEM nur als opt-in Toolset.
 
 BIM (Stufe 14, opt-in): Die `bim_*`-Tools erscheinen nur mit `FREECAD_MCP_TOOLSETS=all,bim`
-(Default bleibt 194 Tools). Koordinaten sind dokumentglobal in mm; Level gruppieren und tragen
+(Default damals 194 Tools, seit BOM 200). Koordinaten sind dokumentglobal in mm; Level gruppieren und tragen
 die Elevation. Grenzen: nicht-konvexe Raeume sind Solid-Snapshots (mit Warnung), Eck-/Wendeltreppen
 fehlen nativ, Schedules haben keine IFC-Eigenschaftsspalten, `bim_create_section_view` rendert nur in
 der GUI-Sitzung. IFC (14d): `bim_export_ifc` schreibt IFC4 (staged, atomar, no-clobber) und liest die Datei mit
@@ -1239,7 +1239,7 @@ ein geometrisches IFC-Projektobjekt ohne editierbare Arch-Objekte, Materialien o
 Nur IFC4 zugesagt. Matrix und Abnahme: [BIM.md](BIM.md).
 
 FEM (Stufe 15b-15e, opt-in): Die `fem_*`-Tools (`fem_create_analysis`, `fem_set_material`, `fem_add_constraint`, `fem_edit_constraint`,
-`fem_inspect`, `fem_create_mesh`, `fem_mesh_info`, `fem_check`, `fem_solve`, `fem_solve_status`, `fem_cancel_solve`, `fem_get_results`) erscheinen nur mit `FREECAD_MCP_TOOLSETS=all,fem` (Default bleibt 194 Tools; `all,fem` 206, `all,bim,fem` 229).
+`fem_inspect`, `fem_create_mesh`, `fem_mesh_info`, `fem_check`, `fem_solve`, `fem_solve_status`, `fem_cancel_solve`, `fem_get_results`) erscheinen nur mit `FREECAD_MCP_TOOLSETS=all,fem` (Default damals 194 Tools; `all,fem` 206, `all,bim,fem` 229; seit BOM 200/212/235).
 Einheiten: mm, N, MPa, kg/m^3, m/s^2; Groessen tragen immer eine Einheit (eine nackte FreeCAD-`Force`-Zahl waere mN). Flaechen und
 Kraftrichtungen sind revisionsgepruefte Auswahlen (`stale_selection` nach jeder Dokumentaenderung); ohne Richtung wirkt eine Kraft
 entlang der Flaechennormalen (Warnung). Eine Analyse hat einen Solver (CalculiX, statisch), ein Material und beliebig viele
@@ -1256,6 +1256,59 @@ ein fehlgeschlagener Lauf laesst sie unveraendert). `fem_cancel_solve` beendet c
 `fem_get_results`: groesste Verschiebung (mm) und von-Mises-Spannung (MPa) mit Knoten und Ort, Reaktionskraefte je fester Menge, Summe und angesetzte Kraft; `stale=true`, wenn
 Material, Constraints oder Netz seit dem Lauf geaendert wurden; ohne Ergebnis `results_missing`. Jede Antwort traegt den Hinweis "Solver observation, not a strength approval".
 `bridge_api_version` bleibt 0.11.0: rein additiv, opt-in, Default-Vertrag unveraendert. Matrix: [FEM.md](FEM.md).
+
+## Eigenschaften und Stueckliste (M1/M2, 2026-12-08)
+
+Sechs additive Default-Tools (194 -> 200): `add_properties`, `remove_properties`, `set_properties_bulk` (Toolset `core`), `assembly_create_bom`,
+`assembly_get_bom`, `assembly_export_bom` (Toolset `assembly`); dazu drei opt-in Tools im Toolset `procurement` (siehe unten). `bridge_api_version` bleibt **0.11.0** (kein Bump, Praezedenz BIM/FEM),
+keine bisher akzeptierte Eingabe wird abgelehnt. Idee, Eingabepruefung und Grundcode von `add_properties`/`create_bom`/`export_bom`
+stammen aus PR 3 von calebcsimmons; die Umsetzung hier ist ein Nachbau (Matrix, Kriterien und Entscheidungen: [BOM.md](BOM.md)).
+
+- `add_properties(doc_name, obj_name, properties?, preset?)`: 1..32 Definitionen `{name, type, group="Custom", doc, choices}` mit `type` in
+  `string|bool|integer|float|enumeration` (float ohne Einheit). Werte setzt man danach mit `set_properties` (Enumeration beginnt mit der ersten
+  Auswahl). `preset="procurement"` legt in der Gruppe `Procurement` PartNumber, Manufacturer, Description, Material, Supplier, SupplierURL,
+  UnitCost (float), Currency, DatasheetURL und ProcurementStatus (Draft/Proposed/Approved/Ordered/Received) an; vorhandene Namen werden
+  uebersprungen und in `skipped`/`warnings` gemeldet (z. B. besitzt `App::Part` bereits `Material`). Eigene Definition gewinnt gegen das Preset.
+  Atomar (Validierung vor jeder Aenderung, bei Fehler Rueckbau, eine Undo-Einheit). Fehler: `property_exists` (auch fuer eingebaute Namen),
+  `invalid_arguments` (Name, Typ, verwaltete Namen, Duplikate, Auswahlwerte, Gruppe/Doku-Laenge, unbekannte Felder), `recompute_failed`.
+- `remove_properties(doc_name, obj_name, names)`: 1..32 eindeutige Namen; nur dynamische Properties der fuenf Typen, nicht schreibgeschuetzt,
+  nicht an eine Expression gebunden. Eingebaute, verwaltete und andere dynamische Typen (z. B. Links): `property_not_removable`; unbekannt:
+  `property_not_found`; Expression: `expression_driven`. Alles oder nichts; Undo stellt Property und Wert wieder her. Grenze: Eine von einer
+  Workbench dynamisch angelegte Property eines dieser fuenf Typen ist von einer eigenen nicht unterscheidbar und damit entfernbar.
+- `assembly_create_bom(doc_name, name="BillOfMaterials", columns?, assembly_name?, detail_parts, detail_sub_assemblies, only_parts)`:
+  natives `Assembly::BomObject` (unter der `BomGroup` der Baugruppe, sonst Dokumentwurzel). `columns` 1..64 eindeutige Namen;
+  Standard Index, Name, Quantity plus `.PartNumber`, `.Manufacturer`, `.Description`, `.Material`, `.Supplier`, `.SupplierURL`, `.UnitCost`, `.Currency`,
+  `.DatasheetURL`, `.ProcurementStatus`; ein Name mit `.` liest diese Property des Teils. Eine Undo-Einheit.
+- **Snapshot-Regel (Befund FreeCAD 1.1.4):** Die BOM aktualisiert sich nach Modelländerungen nicht selbst (auch nicht nach `recompute_document`);
+  erst `touch` plus Recompute des BOM-Objekts schreibt die Zellen neu. `assembly_get_bom` und `assembly_export_bom` haben deshalb `refresh`
+  (Standard `true`): aktualisiert nur dieses Objekt (`touch`, `recompute([bom])`; andere beruehrte Objekte werden nicht neu berechnet) als **abgeleitete Daten ausserhalb
+  des Undo-Verlaufs** (ein Undo der Refresh-Transaktion liess die BOM leer zurueck, daher keine Transaktion); ein Undo einer Modelländerung stellt die BOM
+  nicht zurueck, erneut aktualisieren. `refresh=false` liest den gespeicherten Stand (Warnung) ohne das Dokument zu veraendern. Bei fremder offener
+  Transaktion: `transaction_conflict` (beide Modi bei `export`, bei `get` nur mit `refresh=true`).
+- `assembly_get_bom(doc_name, bom_name, refresh=true, offset=0, limit=200)`: `columns` (Kopfzeile), `rows` seitenweise (Texte, ganze Zahlen,
+  Gleitkommazahlen; Index ist Text), `total_rows`, `has_more`. Gelesen werden die nativen Zellen (kein TSV-Umweg, der Anfuehrungszeichen/Zeilenumbrueche
+  veraendert); hoechstens 5000 Zeilen (`limit_exceeded`). Kein `Assembly::BomObject`: `invalid_arguments`.
+- `assembly_export_bom(doc_name, bom_name, path, overwrite=false, refresh=true, delimiter=comma|semicolon|tab, encoding=utf-8|utf-8-sig)`: CSV nach RFC 4180
+  (Anfuehrungszeichen bei Trenner, Anfuehrungszeichen und Zeilenumbruch), absoluter Pfad `.csv`, vorhandener Zielordner, no-clobber ohne `overwrite`
+  (`file_exists`), gestufte atomare Veroeffentlichung (`os.link`/`os.replace`, keine Teildatei), `empty_bom`, `file_write_failed` (Zustand `unknown`).
+  Warnung bei Zellen, die mit `=`, `+` oder `@` beginnen (Tabellenkalkulationen koennten sie als Formel lesen). Dateiausgabe ist nicht undo-faehig.
+- `set_properties_bulk(doc_name, items)`: 1..100 Eintraege `{obj_name, values}` (obj_name eindeutig, hoechstens 500 Werte insgesamt), jeder Eintrag wird wie bei
+  `set_properties` vollstaendig validiert, bevor etwas gesetzt wird; ein Fehler laesst alle Objekte unveraendert; ein Recompute, eine Undo-Einheit; Ergebnis `objects` (je Objekt wie
+  `get_properties`) und `references`.
+- `assembly_export_bom(..., format=csv|json)`: `json` schreibt `{columns, rows:[{Spalte: Wert}]}` (Endung `.json`, `delimiter` ignoriert); Endung und Format muessen zusammenpassen.
+- Toolset `procurement` (opt-in, `FREECAD_MCP_TOOLSETS=all,procurement` = 203 Tools): wertet die Zeilen einer BOM aus (Funktionen in `assembly_ops`), keine Preis-, Beschaffungs- oder Festigkeitszusage.
+  `procurement_check_bom(doc_name, bom_name, required=[PartNumber, Material], refresh, missing_markers)`: Befunde `column_missing`, `missing_value`, `duplicate_part_number`, `invalid_quantity`,
+  `empty_entry`; nichts wird repariert. Fehlt einem Teil die Property ganz, traegt FreeCAD einen lokalisierten Platzhalter ein ("N/A", deutsch "Keine Angaben"); beide zaehlen als fehlend,
+  weitere Texte ueber `missing_markers`. `procurement_summarize_bom(..., value_columns=[.UnitCost], group_by?)`: Summe Menge x Wert je Spalte und Gruppe (z. B. `.Currency`), ohne Waehrungs-
+  oder Einheitenumrechnung; leere/nichtnumerische Werte werden uebersprungen und gelistet; `column_missing`. **Abweichung vom Vorschlag M09:** keine Masse aus Dichte x Volumen (die BOM kennt nur Namen,
+  keine Objekte); eine Masse ergibt sich aus einer numerischen Spalte (eigene Float-Property `Mass`, Spalte `.Mass`). `procurement_bom_to_spreadsheet(..., sheet_name="BOMSheet", overwrite, refresh)`: statische
+  Kopie in ein `Spreadsheet::Sheet` (Kopfzeile, hoechstens 20000 Zellen), Text bleibt Text; ein Undo-Schritt; `object_exists`; `overwrite` ersetzt das Objekt (Undo stellt es wieder her; ein an Ort und Stelle geleertes
+  Blatt wuerde nach Undo leer bleiben), abgelehnt bei Referenzen auf das Blatt (`dependency_conflict`). Die native BOM wertet Property-Text, der mit `=` beginnt, als Formel aus (Wert 2 fuer `=1+1`); die Kopie spiegelt die BOM.
+- **Unterbaugruppen:** `assembly_add_component` mit einer Baugruppe als Quelle funktioniert jetzt (Fix: `LinkTransform` nur setzen, wenn vorhanden); `Assembly::AssemblyLink` zaehlt als Komponente in `inspect_assembly`,
+  `check_collisions` (meldet ohne aufgeloeste Form `invalid_geometry`) und den Komponentenpruefungen. In der BOM erscheint die Unterbaugruppe als eigene Zeile (Index 4) mit ihren Teilen darunter (4.1, ...).
+- Executor: `get_bom`/`export_bom`/`check_bom`/`summarize_bom`/`bom_to_spreadsheet` laufen ohne aeussere Dokumenttransaktion (`bom_to_spreadsheet` oeffnet seine eigene); `create_bom`, `add/remove_properties` und `set_properties_bulk` mutierend mit Rollback.
+- Grenzen: Die BOM ist ein Snapshot; Masse, Kosten und Pruefungen (M07-M10) gibt es nicht (opt-in `procurement`, nur auf Auftrag); die Mengen zaehlt das native Assembly-Modul.
+  Nicht umgesetzt: M11 (TechDraw-Stueckliste), XLSX (neue Abhaengigkeit); Details in [BOM.md](BOM.md).
 
 Pruefkriterien: [ACCEPTANCE.md](ACCEPTANCE.md). Aktueller Abnahmestatus und
 reproduzierbare Testbefehle stehen in [memory.md](../memory.md).

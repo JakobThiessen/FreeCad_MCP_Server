@@ -9,6 +9,33 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-09 - Release 1.3.0 vorbereitet (Version, README, Release-Text; nicht getaggt)
+
+- **Geaendert:** Paketversion 1.3.0 (`pyproject.toml`), README-Statuszeilen und Wheel-Hinweise (EN/DE), neuer Text `docs/RELEASE_1.3.0.md`. Bridge-API unveraendert 0.11.0. Commit/Tag/Push erst auf Benutzerauftrag.
+
+## 2026-12-08 - BOM M1/M2 + Erweiterungen: Properties, Assembly-Stueckliste, Pruefung/Summen/Tabelle/JSON (nicht committet)
+
+Nachbau der Idee aus PR 3 von **calebcsimmons** ("Add custom property creation and Assembly BOM CSV tools"); Idee, Eingabepruefung und Struktur von
+`add_properties`, `create_bom` und `export_bom` stammen von ihm und sind angepasst uebernommen (Co-Autor im Commit/Release-Text vorgesehen).
+
+- **Neu (6 Default-Tools, 194 -> 200, `core` 69 -> 72):** `add_properties` (typisierte Properties string/bool/integer/float/enumeration, Preset `procurement`), `remove_properties`,
+  `set_properties_bulk` (1..100 Objekte, validate-all-then-assign), `assembly_create_bom`, `assembly_get_bom` (strukturierte Zeilen, Paging),
+  `assembly_export_bom` (CSV: Komma/Semikolon/Tab, utf-8/utf-8-sig, oder JSON; no-clobber, atomar).
+- **Neu (opt-in Toolset `procurement`, 3 Tools):** `procurement_check_bom` (fehlende Pflichtwerte, M07), `procurement_summarize_bom` (Summen/Gruppierung ueber numerische Spalte, M09 teilweise),
+  `procurement_bom_to_spreadsheet` (BOM als Spreadsheet, M08).
+- **Geaendert:** Toolzahlen 200 (Default), 223 (`all,bim`), 212 (`all,fem`), 235 (`all,bim,fem`), 203 (`all,procurement`), 238 (alle). **Keine Migration:** `bridge_api_version` bleibt 0.11.0, rein additiv.
+  Executor: BOM-Lesepfade nicht-mutierend, `bom_name` in der Objektpruefung; `set_properties` intern auf gemeinsame Dekodierung umgestellt (Verhalten unveraendert).
+- **Behoben:** `assembly_add_component` mit einer Baugruppe als Quelle schlug auf 1.1.4 fehl (`AssemblyLink` hat kein `LinkTransform`); `LinkTransform` wird nur gesetzt, wenn vorhanden,
+  und `AssemblyLink` zaehlt in `inspect_assembly`/`check_collisions` als Komponente.
+- **Abweichung vom PR (Befund FreeCAD 1.1.4):** Eine BOM aktualisiert sich nicht selbst, auch nicht nach `recompute_document`; das PR-`export_bom` haette veraltete Werte exportiert.
+  `get_bom`/`export_bom` haben `refresh` (Standard `true`: `touch` + `recompute([bom])`, abgeleitete Daten ausserhalb des Undo-Verlaufs, weil ein Undo der Refresh-Transaktion die BOM leer liess).
+  `get_bom` liest die nativen Zellen statt der TSV-Ausgabe (die quotet nicht). Fehlende Properties erscheinen als lokalisierter Platzhalter ("N/A"/"Keine Angaben"), Texte mit `=` werden als Formel ausgewertet.
+  Spreadsheet-Ueberschreiben ersetzt das Objekt (geleertes Sheet blieb nach Undo leer); mit Referenzen `dependency_conflict`. Bridge-API-Bump und Paketversion des PR verworfen.
+- **Nicht umgesetzt:** M11 (BOM in TechDraw), XLSX-Export, Masse aus Dichte x Volumen (Summen nur ueber vorhandene numerische Spalte wie `.Mass`); M12 ausgeschlossen.
+- **Tests (FreeCAD 1.1.4, Windows, eigene GUIs):** Host 90/90; native Suite **98/98** (+M1/M2/M3-Tests); `tests/bom_m1_m2_gate.py` Exit 0 (echter Transport, Raw-Python aus, inkl. Unterbaugruppe und Toolset-Gating);
+  `stage14a_bim`, `stage15a`-`15d` je Exit 0; `mcp_smoke --contracts-only` Exit 0. `mcp_smoke --stage12-only` auf dem Endstand **50/50, Exit 0** (2026-12-09, ca. 2 h 50 min, `raw_python=false`; ein erster Lauf in der Nacht wurde durch Standby des Rechners bei Gate 43 abgebrochen und komplett wiederholt). **FreeCAD 26.3.0 (Windows, `C:\FreeCAD_26.3`, eigene GUIs):** native Suite **98/98**; `bom_m1_m2_gate`, `stage14a_bim`, `stage15a`-`15d` und `mcp_smoke --contracts-only` je Exit 0 (kein `--stage12-only` auf 26.3.0 auf diesem Stand). **Linux (Ubuntu 24.04/WSL2, FreeCAD 1.1.4 AppImage, eigene GUI, Stand = Arbeitsbaum vom 2026-12-09):** native Suite **98/98**; `bom_m1_m2_gate`, `stage14a_bim`, `stage15a`-`15d` je Exit 0 (kein `--stage12-only`, kein 26.3.0 auf Linux, nach Benutzerentscheidung). Offen: native Linux-Maschine, Flatpak, macOS.
+- **Doku:** `docs/BOM.md`, `docs/CONTRACTS.md`, `docs/COVERAGE.md` (I03b-I03e), README (EN/DE), AGENTS.md.
+
 ## 2026-12-05 - Nachweis native Suite auf Linux (Doku, kein Code)
 
 - **Tests:** native Suite (`freecad_integration.py` in eigener GUI via `start_bridge.FCMacro`, Linux/WSL2, Stand `addf268`): **95/95 auf FreeCAD 26.3.0** und **95/95 auf 1.1.4**. Damit sind auf Linux alle fuer Windows gefuehrten Pruefungen (Stage 12, 12c, BIM/FEM-Gates, native Suite) fuer 26.3.0 und 1.1.4 nachgewiesen.

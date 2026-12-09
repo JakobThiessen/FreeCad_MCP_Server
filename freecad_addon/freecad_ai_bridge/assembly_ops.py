@@ -1,8 +1,13 @@
 """Structured native FreeCAD Assembly operations."""
 
+import csv
+import json
 import math
+import os
 import re
 import sys
+import tempfile
+from pathlib import Path
 
 import FreeCAD
 
@@ -83,9 +88,14 @@ def _joint_group(assembly):
     raise BridgeError("invalid_assembly", f"Assembly '{assembly.Name}' has no JointGroup")
 
 
+def _is_component(item):
+    """Component links of an Assembly: part links and sub-assembly links (Assembly::AssemblyLink is not an App::Link)."""
+    return item.isDerivedFrom("App::Link") or item.isDerivedFrom("Assembly::AssemblyLink")
+
+
 def _component(assembly, name):
     component = _object(assembly.Document, name)
-    if component not in assembly.Group or not component.isDerivedFrom("App::Link"):
+    if component not in assembly.Group or not _is_component(component):
         raise BridgeError("invalid_reference", f"Object '{name}' is not a component of '{assembly.Name}'")
     if component.LinkedObject is None:
         raise BridgeError("unresolved_component", f"Component '{name}' has no resolved source",
@@ -171,7 +181,8 @@ def add_component(doc_name: str, assembly_name: str, source_document: str, sourc
     link_type = "Assembly::AssemblyLink" if source.isDerivedFrom("Assembly::AssemblyObject") else "App::Link"
     component = assembly.newObject(link_type, name)
     component.LinkedObject = source
-    component.LinkTransform = True
+    if hasattr(component, "LinkTransform"):  # Assembly::AssemblyLink (sub-assembly) has none on FreeCAD 1.1.4
+        component.LinkTransform = True
     component.Label = source.Label
     component.Placement = _placement(position or [0, 0, 0], rotation or [0, 0, 0])
     component.recompute()
@@ -396,7 +407,7 @@ def inspect_assembly(doc_name: str, assembly_name: str) -> dict:
     document = _document(doc_name)
     assembly = _assembly(document, assembly_name)
     group = _joint_group(assembly)
-    components = [item for item in assembly.Group if item.isDerivedFrom("App::Link")]
+    components = [item for item in assembly.Group if _is_component(item)]
     grounded = {item.ObjectToGround.Name for item in group.Group
                 if hasattr(item, "ObjectToGround") and item.ObjectToGround is not None}
     joints = [item for item in group.Group if hasattr(item, "JointType")]
@@ -461,7 +472,7 @@ def check_collisions(doc_name: str, assembly_name: str, contact_tolerance: float
             isinstance(volume_tolerance, bool) or not isinstance(volume_tolerance, (int, float)) or
             not math.isfinite(volume_tolerance) or volume_tolerance < 0):
         raise BridgeError("invalid_arguments", "Collision tolerances must be finite and nonnegative")
-    components = [_component(assembly, item.Name) for item in assembly.Group if item.isDerivedFrom("App::Link")]
+    components = [_component(assembly, item.Name) for item in assembly.Group if _is_component(item)]
     pairs = []
     for index, first in enumerate(components):
         if not hasattr(first, "Shape") or first.Shape.isNull():
@@ -479,3 +490,390 @@ def check_collisions(doc_name: str, assembly_name: str, contact_tolerance: float
             "interferences": [pair for pair in pairs if pair["interference"]],
             "contact_tolerance": contact_tolerance, "volume_tolerance": volume_tolerance,
             "warnings": ["Static discrete collision check only; no continuous motion or safety guarantee."]}
+
+
+# --- Bill of materials (native Assembly::BomObject; M2, design after pull request 3 by calebcsimmons) ---
+
+DEFAULT_BOM_COLUMNS = ["Index", "Name", "Quantity", ".PartNumber", ".Manufacturer", ".Description", ".Material",
+                       ".Supplier", ".SupplierURL", ".UnitCost", ".Currency", ".DatasheetURL", ".ProcurementStatus"]
+CSV_DELIMITERS = {"comma": ",", "semicolon": ";", "tab": "\t"}
+CSV_ENCODINGS = {"utf-8": "utf-8", "utf-8-sig": "utf-8-sig"}
+MAX_BOM_ROWS = 5000
+_CELL_RANGE = re.compile(r"([A-Z]{1,2})([1-9][0-9]*)\Z")
+
+
+def _bom_object(document, name):
+    bom = _object(document, name)
+    if not bom.isDerivedFrom("Assembly::BomObject"):
+        raise BridgeError("invalid_arguments", f"Object '{name}' is not an Assembly::BomObject")
+    return bom
+
+
+def _normalize_bom_columns(columns):
+    if columns is None:
+        return list(DEFAULT_BOM_COLUMNS)
+    if not isinstance(columns, list) or not 1 <= len(columns) <= 64:
+        raise BridgeError("invalid_arguments", "columns must contain 1..64 nonempty unique strings")
+    if any(not isinstance(column, str) or not column.strip() or len(column) > 128 for column in columns):
+        raise BridgeError("invalid_arguments", "Each BOM column must be a nonempty string up to 128 characters")
+    if len(set(columns)) != len(columns):
+        raise BridgeError("invalid_arguments", "BOM column names must be unique")
+    return list(columns)
+
+
+def create_bom(doc_name: str, name: str = "BillOfMaterials", columns: list = None, assembly_name: str = None,
+               detail_parts: bool = True, detail_sub_assemblies: bool = True, only_parts: bool = False) -> dict:
+    """Create a native Assembly::BomObject (columns starting with '.' read that property of each part).
+
+    With assembly_name the BOM is created under the assembly's BomGroup like the GUI does, otherwise at the document root.
+    The BOM is a snapshot: it is filled now and updated by refresh (get_bom/export_bom), not by later model edits.
+    """
+    document = _document(doc_name)
+    if not isinstance(name, str) or not name.strip() or len(name) > 128:
+        raise BridgeError("invalid_arguments", "BOM name must be a nonempty string up to 128 characters")
+    for flag, label in ((detail_parts, "detail_parts"), (detail_sub_assemblies, "detail_sub_assemblies"),
+                        (only_parts, "only_parts")):
+        if type(flag) is not bool:
+            raise BridgeError("invalid_arguments", f"{label} must be boolean")
+    column_names = _normalize_bom_columns(columns)
+    if assembly_name is not None:
+        if not isinstance(assembly_name, str) or not assembly_name.strip():
+            raise BridgeError("invalid_arguments", "assembly_name must be a nonempty string when provided")
+        assembly = _assembly(document, assembly_name)
+        assembly_path = FreeCAD.getResourceDir() + "Mod/Assembly"
+        if assembly_path not in sys.path:
+            sys.path.insert(0, assembly_path)
+        try:
+            import UtilsAssembly
+        except Exception as error:
+            raise BridgeError("assembly_unavailable", f"Native Assembly utilities are unavailable: {error}") from error
+        bom = UtilsAssembly.getBomGroup(assembly).newObject("Assembly::BomObject", name)
+    else:
+        bom = document.addObject("Assembly::BomObject", name)
+    bom.columnsNames = column_names
+    bom.detailParts = detail_parts
+    bom.detailSubAssemblies = detail_sub_assemblies
+    bom.onlyParts = only_parts
+    bom.touch()
+    document.recompute()
+    return {"reference": {"document": document.Name, "object": bom.Name}, "name": bom.Name,
+            "columns": list(bom.columnsNames), "assembly": assembly_name, "detail_parts": bool(bom.detailParts),
+            "detail_sub_assemblies": bool(bom.detailSubAssemblies), "only_parts": bool(bom.onlyParts),
+            "warnings": ["The BOM is a snapshot of the model at creation; later edits appear after get_bom/export_bom with refresh=true."]}
+
+
+def _refresh_bom(document, bom):
+    """Update only this BOM from the current model (it never updates itself after edits).
+
+    Derived data: the update runs outside the undo history, so Undo of a model edit does not revert the BOM (refresh again;
+    probed on 1.1.4: undoing a refresh transaction leaves an empty BOM). Other touched objects are not recomputed.
+    """
+    if document.HasPendingTransaction or FreeCAD.getActiveTransaction():
+        raise BridgeError("transaction_conflict", "Cannot refresh the BOM during another caller's transaction",
+                          [{"document": document.Name}])
+    bom.touch()
+    document.recompute([bom])
+    if "Invalid" in bom.State:
+        raise BridgeError("recompute_failed", f"BOM '{bom.Name}' is invalid: {bom.getStatusString()}",
+                          [{"document": document.Name, "object": bom.Name}])
+
+
+def _cell_address(column, row):
+    letters = ""
+    column += 1
+    while column:
+        column, remainder = divmod(column - 1, 26)
+        letters = chr(65 + remainder) + letters
+    return f"{letters}{row}"
+
+
+def _column_index(letters):
+    value = 0
+    for letter in letters:
+        value = value * 26 + ord(letter) - 64
+    return value - 1
+
+
+def _cell_value(bom, address):
+    try:
+        value = bom.get(address)
+    except Exception:
+        return ""
+    if isinstance(value, FreeCAD.Units.Quantity):
+        return value.UserString
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, float) and math.isfinite(value) and value == int(value):
+        return int(value)
+    return value if isinstance(value, (str, int, float)) else str(value)
+
+
+def _bom_rows(bom):
+    """All cell rows of the BOM, header first; read from the native cells (exact text, no TSV quoting loss)."""
+    extent = bom.getNonEmptyRange()
+    if not extent:
+        return []
+    first, last = (_CELL_RANGE.fullmatch(part) for part in extent)
+    if not first or not last:
+        raise BridgeError("operation_failed", f"Unexpected BOM cell range {extent}")
+    columns = _column_index(last.group(1)) + 1
+    rows = int(last.group(2))
+    if rows > MAX_BOM_ROWS:
+        raise BridgeError("limit_exceeded", f"BOM has {rows} rows; at most {MAX_BOM_ROWS} are supported")
+    return [[_cell_value(bom, _cell_address(column, row)) for column in range(columns)] for row in range(1, rows + 1)]
+
+
+def get_bom(doc_name: str, bom_name: str, refresh: bool = True, offset: int = 0, limit: int = 200) -> dict:
+    """Read BOM rows (header + data) as structured values; refresh=true updates the stored snapshot first (not undoable)."""
+    document = _document(doc_name)
+    bom = _bom_object(document, bom_name)
+    if type(refresh) is not bool:
+        raise BridgeError("invalid_arguments", "refresh must be boolean")
+    if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 1000:
+        raise BridgeError("invalid_arguments", "offset must be >= 0 and limit 1..1000")
+    if refresh:
+        _refresh_bom(document, bom)
+    rows = _bom_rows(bom)
+    header, data = (rows[0], rows[1:]) if rows else ([], [])
+    page = data[offset:offset + limit]
+    return {"reference": {"document": document.Name, "object": bom.Name}, "columns": header, "rows": page,
+            "total_rows": len(data), "offset": offset, "limit": limit, "has_more": offset + len(page) < len(data),
+            "refreshed": refresh,
+            "warnings": [] if refresh else ["refresh=false: rows are the stored snapshot and may not reflect later model edits."]}
+
+
+def export_bom(doc_name: str, bom_name: str, path: str, overwrite: bool = False, refresh: bool = True,
+               delimiter: str = "comma", encoding: str = "utf-8", format: str = "csv") -> dict:
+    """Write the BOM as CSV or JSON (atomic, no clobber unless overwrite); refresh=true first updates the stored snapshot.
+
+    format json writes {"columns": [...], "rows": [{column: value}]} (delimiter is ignored); csv honours delimiter.
+    """
+    document = _document(doc_name)
+    bom = _bom_object(document, bom_name)
+    for flag, label in ((overwrite, "overwrite"), (refresh, "refresh")):
+        if type(flag) is not bool:
+            raise BridgeError("invalid_arguments", f"{label} must be boolean")
+    if delimiter not in CSV_DELIMITERS or encoding not in CSV_ENCODINGS or format not in ("csv", "json"):
+        raise BridgeError("invalid_arguments", "delimiter must be comma|semicolon|tab, encoding utf-8|utf-8-sig, format csv|json")
+    if not isinstance(path, str) or not path:
+        raise BridgeError("invalid_arguments", f"An absolute .{format} path is required")
+    target = Path(path)
+    if not target.is_absolute() or target.suffix.lower() != "." + format:
+        raise BridgeError("invalid_arguments", f"An absolute .{format} path matching format={format} is required")
+    target = target.resolve()
+    if not target.parent.is_dir() or (target.exists() and not target.is_file()):
+        raise BridgeError("invalid_arguments", "Existing parent directory and regular output file required")
+    if target.exists() and not overwrite:
+        raise BridgeError("file_exists", "Existing output requires overwrite=true")
+    if document.HasPendingTransaction or FreeCAD.getActiveTransaction():
+        raise BridgeError("transaction_conflict", "Cannot export during another caller's transaction",
+                          [{"document": document.Name}])
+    if refresh:
+        _refresh_bom(document, bom)
+    rows = _bom_rows(bom)
+    if not rows:
+        raise BridgeError("empty_bom", "The BOM has no cells; create or refresh it first",
+                          [{"document": document.Name, "object": bom.Name}])
+    formula_like = (sum(1 for row in rows[1:] for cell in row if isinstance(cell, str) and cell[:1] in ("=", "+", "@"))
+                    if format == "csv" else 0)
+    try:
+        with tempfile.TemporaryDirectory(prefix="freecad-bom-", dir=target.parent) as directory:
+            staged = Path(directory) / ("bom." + format)
+            with staged.open("w", newline="", encoding=CSV_ENCODINGS[encoding]) as sink:
+                if format == "json":
+                    json.dump({"columns": rows[0], "rows": [dict(zip(rows[0], row)) for row in rows[1:]]}, sink,
+                              ensure_ascii=False, indent=2, allow_nan=False)
+                    sink.write("\n")
+                else:
+                    csv.writer(sink, delimiter=CSV_DELIMITERS[delimiter], lineterminator="\n").writerows(rows)
+            if not staged.is_file() or not staged.stat().st_size:
+                raise OSError("No complete output was produced")
+            try:
+                if overwrite:
+                    os.replace(staged, target)
+                else:
+                    os.link(staged, target)
+            except FileExistsError as error:
+                raise BridgeError("file_exists", "Output appeared during export; not overwritten") from error
+    except BridgeError:
+        raise
+    except Exception as error:
+        failure = BridgeError("file_write_failed", f"BOM export failed at {target}: {error}",
+                              [{"document": document.Name, "object": bom.Name}])
+        failure.bridge_state = "unknown"
+        raise failure from error
+    warnings = ["File export is not undoable."]
+    if formula_like:
+        warnings.append(f"{formula_like} cell(s) start with '=', '+' or '@'; spreadsheet programs may read them as formulas.")
+    return {"reference": {"document": document.Name, "object": bom.Name}, "path": str(target),
+            "bytes": target.stat().st_size, "rows": len(rows) - 1, "columns": rows[0], "format": format,
+            "delimiter": delimiter if format == "csv" else None, "encoding": encoding, "refreshed": refresh,
+            "warnings": warnings}
+
+
+# --- Procurement evaluation of a BOM (M07-M09, toolset "procurement"): rows of the BOM, no unit or currency conversion ---
+
+def _bom_table(document, bom_name, refresh):
+    bom = _bom_object(document, bom_name)
+    if type(refresh) is not bool:
+        raise BridgeError("invalid_arguments", "refresh must be boolean")
+    if refresh:
+        _refresh_bom(document, bom)
+    rows = _bom_rows(bom)
+    if not rows:
+        raise BridgeError("empty_bom", "The BOM has no cells; create or refresh it first",
+                          [{"document": document.Name, "object": bom.Name}])
+    return bom, rows[0], rows[1:]
+
+
+def _number(value):
+    return value if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) else None
+
+
+def _column_names(values, label, maximum=32):
+    if (not isinstance(values, list) or not 1 <= len(values) <= maximum or len(set(values)) != len(values) or
+            any(not isinstance(item, str) or not item.strip() or len(item) > 128 for item in values)):
+        raise BridgeError("invalid_arguments", f"{label} must contain 1..{maximum} unique nonempty strings")
+    return values
+
+
+MISSING_MARKERS = ("n/a", "keine angaben")  # what the native BOM writes for a property the part does not have (localized)
+
+
+def _is_missing(value, markers):
+    text = str(value).strip().lower()
+    return text == "" or text in markers
+
+
+def check_bom(doc_name: str, bom_name: str, required: list = None, refresh: bool = True, missing_markers: list = None) -> dict:
+    """Check BOM rows: required properties present and nonempty, duplicate part numbers, quantities, empty entries.
+
+    required: property Names (default PartNumber, Material) that must exist as BOM columns '.<Name>' and be nonempty in every row.
+    Read-only on the model; refresh=true updates the stored BOM first. Findings are reported, never repaired.
+    A value counts as missing when it is empty or the marker FreeCAD writes for a property the part does not have
+    ("N/A", German "Keine Angaben"); other locales: pass their text in missing_markers.
+    """
+    document = _document(doc_name)
+    if missing_markers is not None:
+        _column_names(missing_markers, "missing_markers")
+    markers = set(MISSING_MARKERS) | {item.strip().lower() for item in missing_markers or []}
+    required = _column_names(["PartNumber", "Material"] if required is None else required, "required")
+    bom, header, data = _bom_table(document, bom_name, refresh)
+    index = {name: position for position, name in enumerate(header)}
+    name_at, quantity_at = index.get("Name"), index.get("Quantity")
+    issues = []
+
+    def add(code, row, message, column=None):
+        issues.append({"code": code, "row": row, "name": data[row - 1][name_at] if row and name_at is not None else None,
+                       "column": column, "message": message})
+
+    for item in required:
+        if "." + item not in index:
+            add("column_missing", None, f"The BOM has no column '.{item}'; add it with assembly_create_bom columns", "." + item)
+    property_columns = [position for name, position in index.items() if name.startswith(".")]
+    seen_numbers = {}
+    for number, row in enumerate(data, start=1):
+        for item in required:
+            position = index.get("." + item)
+            if position is not None and _is_missing(row[position], markers):
+                add("missing_value", number, f"Property '{item}' is empty", "." + item)
+        if quantity_at is not None:
+            quantity = _number(row[quantity_at])
+            if quantity is None or quantity <= 0:
+                add("invalid_quantity", number, f"Quantity {row[quantity_at]!r} is not a positive number", "Quantity")
+        if property_columns and all(_is_missing(row[position], markers) for position in property_columns):
+            add("empty_entry", number, "No property value is set for this part")
+        part_number_at = index.get(".PartNumber")
+        if part_number_at is not None and not _is_missing(row[part_number_at], markers):
+            seen_numbers.setdefault(str(row[part_number_at]).strip(), []).append(number)
+    for part_number, numbers in seen_numbers.items():
+        if len(numbers) > 1:
+            for number in numbers:
+                add("duplicate_part_number", number, f"Part number '{part_number}' is used by rows {numbers}", ".PartNumber")
+    counts = {}
+    for issue in issues:
+        counts[issue["code"]] = counts.get(issue["code"], 0) + 1
+    return {"reference": {"document": document.Name, "object": bom.Name}, "ok": not issues, "rows_checked": len(data),
+            "required": required, "missing_markers": sorted(markers), "issue_counts": counts, "issues": issues[:500], "truncated": len(issues) > 500,
+            "refreshed": refresh, "warnings": ["Findings are reported only; nothing is changed."]}
+
+
+def summarize_bom(doc_name: str, bom_name: str, value_columns: list = None, group_by: str = None, refresh: bool = True) -> dict:
+    """Sum Quantity x value per column (default '.UnitCost'), optionally grouped by another column such as '.Currency'.
+
+    No unit or currency conversion: values are summed as stored. Rows whose value is empty or not a number are skipped and listed.
+    A mass total needs a numeric mass column (e.g. a custom float property Mass in kg, column '.Mass'); it is not derived from volume.
+    """
+    document = _document(doc_name)
+    value_columns = _column_names([".UnitCost"] if value_columns is None else value_columns, "value_columns", 8)
+    if group_by is not None and (not isinstance(group_by, str) or not group_by.strip()):
+        raise BridgeError("invalid_arguments", "group_by must be a column name")
+    bom, header, data = _bom_table(document, bom_name, refresh)
+    index = {name: position for position, name in enumerate(header)}
+    for name in ["Quantity"] + value_columns + ([group_by] if group_by else []):
+        if name not in index:
+            raise BridgeError("column_missing", f"The BOM has no column '{name}'", [{"document": document.Name, "object": bom.Name}])
+    totals = {name: {} for name in value_columns}
+    skipped = {name: [] for name in value_columns}
+    total_quantity = 0
+    for number, row in enumerate(data, start=1):
+        quantity = _number(row[index["Quantity"]])
+        if quantity is None or quantity <= 0:
+            for name in value_columns:
+                skipped[name].append({"row": number, "reason": "invalid_quantity"})
+            continue
+        total_quantity += quantity
+        group = (str(row[index[group_by]]).strip() or "(none)") if group_by else "all"
+        for name in value_columns:
+            value = _number(row[index[name]])
+            if value is None:
+                skipped[name].append({"row": number, "reason": "no_numeric_value"})
+            else:
+                totals[name][group] = totals[name].get(group, 0) + quantity * value
+    return {"reference": {"document": document.Name, "object": bom.Name}, "rows": len(data), "total_quantity": total_quantity,
+            "group_by": group_by, "totals": {name: {group: round(value, 10) for group, value in groups.items()}
+                                              for name, groups in totals.items()},
+            "skipped": {name: items[:100] for name, items in skipped.items()}, "refreshed": refresh,
+            "warnings": ["Values are summed as stored; there is no unit or currency conversion and no price or strength guarantee."]}
+
+
+def bom_to_spreadsheet(doc_name: str, bom_name: str, sheet_name: str = "BOMSheet", overwrite: bool = False,
+                       refresh: bool = True) -> dict:
+    """Copy the BOM into a Spreadsheet::Sheet (header in row 1; text cells forced to text, numbers as numbers).
+
+    The sheet is a static copy (not linked to the BOM); overwrite=true replaces an existing, unreferenced Spreadsheet of that Name.
+    The refresh is outside the undo history, the sheet itself is one undoable transaction.
+    """
+    from freecad_ai_bridge.transactions import document_transaction
+
+    document = _document(doc_name)
+    if not isinstance(sheet_name, str) or not sheet_name.strip() or len(sheet_name) > 128 or type(overwrite) is not bool:
+        raise BridgeError("invalid_arguments", "sheet_name must be a nonempty string and overwrite boolean")
+    bom, header, data = _bom_table(document, bom_name, refresh)
+    cells = len(header) * (len(data) + 1)
+    if cells > 20000:
+        raise BridgeError("limit_exceeded", f"{cells} cells exceed the limit of 20000")
+    existing = document.getObject(sheet_name)
+    if existing is not None and not existing.isDerivedFrom("Spreadsheet::Sheet"):
+        raise BridgeError("invalid_arguments", f"Object '{sheet_name}' exists and is not a Spreadsheet",
+                          [{"document": document.Name, "object": sheet_name}])
+    if existing is not None and not overwrite:
+        raise BridgeError("object_exists", f"Spreadsheet '{sheet_name}' exists; pass overwrite=true to replace its content",
+                          [{"document": document.Name, "object": sheet_name}])
+    if existing is not None and existing.InList:
+        raise BridgeError("dependency_conflict", f"Spreadsheet '{sheet_name}' is referenced by {[item.Name for item in existing.InList]}",
+                          [{"document": document.Name, "object": sheet_name}])
+    with document_transaction(document, "MCP: bom_to_spreadsheet"):
+        if existing is not None:  # replace the object: Undo restores an object, but not cells cleared in place (empty sheet)
+            document.removeObject(existing.Name)
+        sheet = document.addObject("Spreadsheet::Sheet", sheet_name)
+        for row_number, row in enumerate([header] + data, start=1):
+            for column, value in enumerate(row):
+                address = _cell_address(column, row_number)
+                if isinstance(value, str):
+                    sheet.set(address, "'" + value)
+                else:
+                    sheet.set(address, repr(value))
+    return {"reference": {"document": document.Name, "object": sheet.Name}, "name": sheet.Name, "bom": bom.Name,
+            "rows": len(data), "columns": header, "cells": cells, "refreshed": refresh,
+            "warnings": ["Static copy; refresh it by calling again with overwrite=true."]}

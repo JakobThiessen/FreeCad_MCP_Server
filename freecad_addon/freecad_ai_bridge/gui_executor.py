@@ -150,7 +150,8 @@ class GuiExecutor:
             and function not in {"get_sketch_info", "validate_shape"}
         ) or function in {"delete_object", "set_visibility", "set_color", "set_transparency", "import_step", "import_stl"}
         if module == "freecad_ai_bridge.assembly_ops":
-            mutates = function not in {"inspect_assembly", "check_collisions"}
+            mutates = function not in {"inspect_assembly", "check_collisions", "get_bom", "export_bom", "check_bom", "summarize_bom",
+                                      "bom_to_spreadsheet"}  # these refresh the BOM themselves; bom_to_spreadsheet opens its own transaction
         if module == "freecad_ai_bridge.draft_ops":
             mutates = function != "inspect_element"
             if doc_name is None:
@@ -198,7 +199,7 @@ class GuiExecutor:
             raise BridgeError("document_not_found", "No active or explicit document")
         if doc:
             for key in ("obj_name", "base_name", "tool_name", "sketch_name", "feature_name", "spine_name", "body_name",
-                        "assembly_name", "component_name", "joint_name", "analysis_name"):
+                        "assembly_name", "component_name", "joint_name", "analysis_name", "bom_name"):
                 name = bound.arguments.get(key)
                 if name is not None and doc.getObject(name) is None:
                     raise BridgeError("object_not_found", f"Object '{name}' is not in '{doc.Name}'",

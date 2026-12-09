@@ -39,7 +39,7 @@ async def gate(base):
     try:
         async with ops.mcp_session(ROOT / "src", FREECAD_MCP_TOOLSETS="all,fem") as mcp:
             names = [tool.name for tool in (await mcp.session.list_tools()).tools]
-            assert len(names) == 206, len(names)
+            assert len(names) == 212, len(names)
             assert {"fem_check", "fem_solve", "fem_solve_status", "fem_cancel_solve", "fem_get_results"} <= set(names)
             await mcp.ok("connect", port=PORT)
             capabilities, _ = await mcp.data("get_capabilities")

@@ -41,6 +41,9 @@ Stufe 15 (FEM, nur linear-statisch, CalculiX + Gmsh, opt-in Toolset `fem`) am 20
 aktiviert und damit eine ausdrueckliche Ausnahme von "FEM ausgeschlossen": Vertrag in [docs/FEM.md](docs/FEM.md);
 15a (Vertrag/Laufzeitprobe) am 2026-12-03 abgenommen (Live-Gate `tests/stage15a_fem_runtime.py`); 15b (Analyse, Material, Constraints; Gate `tests/stage15b_fem_setup.py`) am 2026-12-03 umgesetzt und geprueft, voller `--stage12-only`-Lauf nicht gruen (sporadischer A1-Redo-Fehler, siehe memory.md); 15c (Gmsh-Netz, Gate `tests/stage15c_fem_mesh.py`) am 2026-12-03 umgesetzt und geprueft; 15d (Check, Solver-Job) und 15e (Ergebnisse, Gate `tests/stage15d_fem_solve.py`) am 2026-12-04 umgesetzt und geprueft; FA3 (PartDesign-Flansch) am 2026-12-04 bestanden; Stage-12-Gesamtlauf auf dem 15e-Stand am 2026-12-04 bestanden (50/50).
 
+BOM/Properties (docs/BOM.md, M1/M2: `add_properties`, `remove_properties`, `set_properties_bulk`, `assembly_*_bom`, opt-in `procurement`, Default 200 Tools) am 2026-12-08 auf Benutzerauftrag als Nachbau von PR 3 (calebcsimmons) umgesetzt
+und auf FreeCAD 1.1.4 geprueft; 26.3.0/Linux/Gesamtlauf siehe `memory.md`. M3/M4 nicht aktiviert.
+
 ## Wartungsplan W (2026-11-10)
 
 Anlass: Update-Pruefung am 2026-11-10. Reihenfolge W1 -> W2 -> 12b -> 12c -> 12d,

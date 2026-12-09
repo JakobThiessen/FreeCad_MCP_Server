@@ -14,7 +14,7 @@
 
 [English](README.md) | **Deutsch**
 
-Ein MCP Server der Claude (und andere AI-Assistenten) direkt mit einer laufenden FreeCAD-Instanz verbindet: 194 Werkzeuge fuer Dokumente, Parameter, Geometrieauswahl, Messung, Sketcher, Part, PartDesign, native Assembly, TechDraw, Draft, Mesh und Austausch. Die vereinbarten CAD-Aufgaben lassen sich ueber strukturierte Werkzeuge erledigen, ohne Python zu schreiben. Er deckt den vereinbarten Kernumfang ab, nicht saemtliche Workbenches oder Funktionen.
+Ein MCP Server der Claude (und andere AI-Assistenten) direkt mit einer laufenden FreeCAD-Instanz verbindet: 200 Werkzeuge fuer Dokumente, Parameter, Geometrieauswahl, Messung, Sketcher, Part, PartDesign, native Assembly, TechDraw, Draft, Mesh und Austausch. Die vereinbarten CAD-Aufgaben lassen sich ueber strukturierte Werkzeuge erledigen, ohne Python zu schreiben. Er deckt den vereinbarten Kernumfang ab, nicht saemtliche Workbenches oder Funktionen.
 
 <p align="center"><img src="docs/media/flange-shaft.gif" alt="Flanschwelle Schritt fuer Schritt per MCP-Aufruf aufgebaut: Profil, Revolution, Verrundungen, Fasen, Sicherungsringnut, Passfedernut, Senkbohrungen, Polarmuster" width="640"></p>
 <p align="center"><sub>**Flanschwelle** (118 mm, Flansch Ø60), ausschliesslich mit MCP-Werkzeugen gebaut: Profilskizze, Revolution, Verrundungen/Fasen, Nut, Passfedernut, Senkbohrungen und Polarmuster.</sub></p>
@@ -41,7 +41,7 @@ Ein MCP Server der Claude (und andere AI-Assistenten) direkt mit einer laufenden
 - Kollisions- und Kontaktpruefungen sind statisch; es gibt keine kontinuierliche Kollisions- oder Sicherheitszusage. Gueltige CAD-Geometrie sagt nichts ueber Festigkeit oder Fertigbarkeit aus.
 - Freie Python-Ausfuehrung ist im Normalmodus deaktiviert.
 
-**Stand:** Version 1.2.1 (Bridge-API 0.11.0), Referenzlaufzeit FreeCAD 1.1.4; FreeCAD 26.3.0 ist ebenfalls geprueft (Windows und Linux/WSL2). CAM ist nicht aktiviert; BIM/Arch (Kern 14a-14e) und FEM (15b-15e: Analyse, Gmsh-Netz, CalculiX-Job, Ergebnisse; nur linear-statisch) sind als opt-in Toolsets verfuegbar. Addon und MCP-Paket gemeinsam aktualisieren und MCP neu starten; die Benutzerinstallation wird nicht automatisch geaendert.
+**Stand:** Version 1.3.0 (Bridge-API 0.11.0), Referenzlaufzeit FreeCAD 1.1.4; FreeCAD 26.3.0 ist ebenfalls geprueft (Windows; Linux/WSL2 fuer dieses Release mit 1.1.4). Neu in 1.3.0: benutzerdefinierte Properties und Stueckliste (`add_properties`, `assembly_*_bom`, ...; 200 Standard-Tools; opt-in Toolset `procurement`). CAM ist nicht aktiviert; BIM/Arch (Kern 14a-14e) und FEM (15b-15e: Analyse, Gmsh-Netz, CalculiX-Job, Ergebnisse; nur linear-statisch) sind als opt-in Toolsets verfuegbar. Addon und MCP-Paket gemeinsam aktualisieren und MCP neu starten; die Benutzerinstallation wird nicht automatisch geaendert.
 Details: [CHANGELOG.md](CHANGELOG.md), [docs/CONTRACTS.md](docs/CONTRACTS.md), [docs/COVERAGE.md](docs/COVERAGE.md), [memory.md](memory.md); verbleibende Grenzen: [Offene Punkte](#offene-punkte-und-roadmap).
 
 ## FreeCAD-Versionen
@@ -118,14 +118,16 @@ eigene GUI-Prozesse). Keine automatische Installation. Update: FreeCAD schliesse
 (alte Kopie loeschen, neue kopieren), Host mit `pip install --upgrade` aktualisieren, FreeCAD und MCP-Client neu starten.
 `FREECAD_MCP_TOOLSETS` (optional, Umgebung des MCP-Prozesses) begrenzt die angebotene Toolliste, z.B. `core,sketch,partdesign`
 (Toolsets: `core` immer, `sketch`, `part`, `partdesign`, `assembly`, `techdraw`, `draft`, `mesh`; unbekannter Name -> Startfehler; Standard
-leer/`all` = alle 194 Tools). Die vollstaendige Toolliste ist ca. 0,5 MB Schema; `core` allein sind 69 Tools.
+leer/`all` = alle 200 Tools). Die vollstaendige Toolliste ist ca. 0,5 MB Schema; `core` allein sind 72 Tools.
 Opt-in-Toolsets gehoeren nie zum Standard oder zu `all`; sie werden ausdruecklich genannt: `FREECAD_MCP_TOOLSETS=all,bim` fuegt die
-23 BIM/Arch-Tools zu den 194 hinzu (217 insgesamt; Praefix `bim_`: Struktur, Waende, Oeffnungen, Dach, Treppen, Achsen/Raster, Raeume, Mengen, Liste,
+23 BIM/Arch-Tools zu den 200 hinzu (223 insgesamt; Praefix `bim_`: Struktur, Waende, Oeffnungen, Dach, Treppen, Achsen/Raster, Raeume, Mengen, Liste,
 Schnittebene/-ansicht, IFC-Typ/Eigenschaften, Materialien, IFC4-Export/-Inspektion/-Import; IFC-Import nur Geometrie, B16-B19 Gelaender/Vorhangfassaden/
 Ausstattung/Spezialteile sind nicht umgesetzt). Details und Abnahme: [docs/BIM.md](docs/BIM.md).
-`FREECAD_MCP_TOOLSETS=all,fem` fuegt 12 FEM-Tools hinzu (206 insgesamt; `all,bim,fem` = 229): Analyseaufbau, Gmsh-Vernetzung, CalculiX-Solver-Job und
+`FREECAD_MCP_TOOLSETS=all,fem` fuegt 12 FEM-Tools hinzu (212 insgesamt; `all,bim,fem` = 235): Analyseaufbau, Gmsh-Vernetzung, CalculiX-Solver-Job und
 Ergebnisauswertung fuer linear-statische Analysen (FreeCAD FEM, Einheiten mm/N/MPa). Ergebnisse sind Solver-Beobachtungen, keine Festigkeitsfreigabe.
 Details und Abnahme: [docs/FEM.md](docs/FEM.md).
+`FREECAD_MCP_TOOLSETS=all,procurement` fuegt 3 Beschaffungs-Tools zu den 200 hinzu (203 insgesamt; `procurement` allein = 75 Tools: `core` plus 3; alle Opt-in-Sets zusammen `all,bim,fem,procurement` = 238):
+Stuecklistenpruefung, Summen und Kopie in ein Spreadsheet (siehe "Eigenschaften und Stueckliste" unten, [docs/BOM.md](docs/BOM.md)).
 `FREECAD_MCP_TIMEOUT_SECONDS` (0,1..3600, Standard 30) setzt das Transport-Timeout des MCP-Prozesses; nach einem Timeout ist der
 Ausgang unbekannt (kein automatischer Retry), nach GUI-Verlust sind alte Job-IDs `unknown`.
 
@@ -167,7 +169,7 @@ freecad-mcp print-config             # gibt den Eintrag für claude_desktop_conf
 ```
 
 > **PyPI-Stand:** Das Paket ist noch nicht veröffentlicht. Bis dahin aus einem Klon oder gebauten Wheel installieren:
-> `pipx install .` (Repo-Root) oder `pipx install <Pfad zu freecad_mcp_server-1.2.1-py3-none-any.whl>`.
+> `pipx install .` (Repo-Root) oder `pipx install <Pfad zu freecad_mcp_server-1.3.0-py3-none-any.whl>`.
 
 - `install-addon` schreibt nach `%APPDATA%\FreeCAD\v1-1\Mod\FreecadAIBridge` (Windows, FreeCAD 1.1); unter Linux nach `~/.local/share/FreeCAD/v1-1/Mod/FreecadAIBridge`, wenn genau ein Ordner `FreeCAD/v1-1` existiert (mit dem AppImage geprüft, siehe [Linux](#linux); macOS-Pfade ungeprüft), sonst `--target` angeben. Mit `--target <Mod-Ordner>` anderer Ort, `--dry-run` zeigt nur an, `--force` installiert eine identische Kopie neu oder ersetzt einen fremden Ordner. Eine vorhandene Kopie wird ersetzt; SHA-256 von alter und neuer Kopie werden gemeldet und die Kopie geprüft. Läuft FreeCAD, erscheint eine Warnung; danach FreeCAD neu starten.
 - `doctor` vergleicht das mitgelieferte Addon, die installierte Kopie und (bei laufendem FreeCAD) die geladene Bridge (`get_capabilities.bridge_install`) und meldet Bridge-API 0.11.0, `mcp`-SDK und FreeCAD-Version. Optionen: `--target`, `--host`, `--port`, `--json`. Exit-Code 1 bei Abweichung oder fehlendem Addon; fehlende Bridge-Verbindung ist nur eine Warnung.
@@ -267,7 +269,19 @@ Claude ruft auf:
 8. screenshot(view="isometric")
 ```
 
-## Verfügbare Tools (194)
+## Verfügbare Tools (200; +23 BIM mit `FREECAD_MCP_TOOLSETS=all,bim`; +12 FEM mit `all,fem`; +3 Beschaffung mit `all,procurement`)
+
+### Eigenschaften und Stueckliste (6 + 3 opt-in)
+
+- `add_properties` (typisierte benutzerdefinierte Properties string/bool/integer/float/enumeration, optional Preset `procurement` mit
+  PartNumber, Manufacturer, Material, Supplier, UnitCost, ...), `remove_properties`; Werte setzt `set_properties`, bei vielen Objekten atomar
+  `set_properties_bulk`
+- `assembly_create_bom`, `assembly_get_bom`, `assembly_export_bom`: natives `Assembly::BomObject`; Spalten mit fuehrendem `.` lesen diese
+  Property jedes Teils; Zeilen kommen strukturiert mit Seitenbegrenzung; CSV mit Komma/Semikolon/Tab und utf-8/utf-8-sig, ohne Ueberschreiben,
+  atomar; `format=json` schreibt JSON. Die BOM ist ein Snapshot: `get_bom`/`export_bom` aktualisieren sie aus dem aktuellen Modell (`refresh=true`, Standard).
+- Opt-in-Toolset `procurement` (`FREECAD_MCP_TOOLSETS=all,procurement`, +3 Tools): `procurement_check_bom` (fehlende Werte, doppelte Teilenummern,
+  Mengen), `procurement_summarize_bom` (Menge x Wert, z. B. Kosten je Waehrung; ohne Umrechnung), `procurement_bom_to_spreadsheet`.
+  Idee und Grundcode aus Pull Request 3 von calebcsimmons; Details in [docs/BOM.md](docs/BOM.md) und [docs/CONTRACTS.md](docs/CONTRACTS.md).
 
 ### TechDraw (15)
 
@@ -558,3 +572,4 @@ Aenderungen je Schritt: [CHANGELOG.md](CHANGELOG.md).
 - [ ] Stufe 13: CAM (Aufspannungen, Werkzeuge, Operationen, Werkzeugwege, Postprozessoren)
 - [x] Stufe 14: BIM/Arch-Kern 14a-14e (2026-12-03: opt-in Toolset `bim`, IFC4-Export/-Inspektion/-Import; Gelaender, Vorhangfassaden, Ausstattung und Spezialteile bleiben als 14x offen)
 - [x] Stufe 15: FEM (opt-in Toolset `fem`, nur linear-statisch, CalculiX + Gmsh): 15a-15e umgesetzt (2026-12-03/04), Stage-12-Gesamtlauf auf dem 15e-Stand 50/50 (2026-12-04), FA1-FA3 bestanden; Ergebnisfaerbung M41 nicht umgesetzt
+- [x] BOM/Properties M1/M2 plus Pruefung, Summen, Spreadsheet-Kopie, JSON-Export und Massen-Setzen (2026-12-08, opt-in Toolset `procurement`; geprueft auf FreeCAD 1.1.4/Windows: Host, native Suite, BOM-Gate, 14a/15a-15d; als 1.3.0 vorbereitet (Stage 12 50/50 auf 1.1.4; 26.3.0 Windows und Linux 1.1.4 Gates bestanden); M11 TechDraw-Stueckliste und XLSX nicht umgesetzt, siehe [docs/BOM.md](docs/BOM.md))
