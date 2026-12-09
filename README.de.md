@@ -494,6 +494,10 @@ Das Projekt lässt sich auch direkt mit **GitHub Copilot** (VS Code) nutzen. Die
 
 > **Hinweis:** `mcp.json` setzt `PYTHONPATH` automatisch auf `${workspaceFolder}/src`, es ist kein manueller Eintrag nötig.
 
+## Mitwirkende
+
+- **Caleb C Simmons** ([@calebcsimmons](https://github.com/calebcsimmons)): Idee, Eingabepruefung und Grundstruktur von `add_properties`, `create_bom` und `export_bom` (Pull Request 3, in Release 1.3.0 neu umgesetzt und erweitert).
+
 ## Lizenz
 
 MIT License — Copyright (c) 2026 JakobThiessen

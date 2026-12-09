@@ -528,6 +528,10 @@ The project can also be used directly with **GitHub Copilot** (VS Code). `.vscod
 
 > **Note:** `mcp.json` sets `PYTHONPATH` automatically to `${workspaceFolder}/src`; no manual entry is needed.
 
+## Contributors
+
+- **Caleb C Simmons** ([@calebcsimmons](https://github.com/calebcsimmons)): idea, input validation and starting structure of `add_properties`, `create_bom` and `export_bom` (pull request 3, re-implemented and extended in release 1.3.0).
+
 ## License
 
 MIT License — Copyright (c) 2026 JakobThiessen
