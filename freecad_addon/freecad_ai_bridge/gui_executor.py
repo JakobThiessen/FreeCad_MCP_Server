@@ -166,6 +166,10 @@ class GuiExecutor:
             mutates = function not in {"inspect_analysis", "check_analysis", "start_solve", "solve_status", "cancel_solve", "get_results"}
             if doc_name is None:
                 raise BridgeError("invalid_arguments", "An explicit document Name is required")
+        if module == "freecad_ai_bridge.cam_ops":
+            mutates = function not in {"inspect_job", "preview_delete"}
+            if doc_name is None:
+                raise BridgeError("invalid_arguments", "An explicit document Name is required")
         if module == "freecad_ai_bridge.mesh_ops":
             mutates = function != "inspect_mesh"
             if doc_name is None:
@@ -210,7 +214,8 @@ class GuiExecutor:
         context = document_transaction(doc, f"MCP: {function}", self._transaction_owner is doc,
                                        recompute=not defer_recompute) if mutates else nullcontext()
         activation = nullcontext()
-        if doc is not None and module in {"freecad_ai_bridge.draft_ops", "freecad_ai_bridge.exchange_ops", "freecad_ai_bridge.bim_ops"}:
+        if doc is not None and module in {"freecad_ai_bridge.draft_ops", "freecad_ai_bridge.exchange_ops", "freecad_ai_bridge.bim_ops",
+                                                 "freecad_ai_bridge.cam_ops"}:
             from freecad_ai_bridge.draft_ops import _active
 
             activation = _active(doc)

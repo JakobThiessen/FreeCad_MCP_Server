@@ -66,10 +66,10 @@ Art: R lesen, W Dokument aendern, J Job/Prozess. Werkzeugnamen sind Vorschlaege.
 |---|---|---|---|---|---|---|---|
 | C01 | Laufzeit melden (Modul, Operationsmodule, Postprozessoren, ToolBit-Formen, Probleme; `FreeCAD`-Version steht in `get_capabilities`) | `_probe_runtime` | `get_capabilities.cam_runtime` | R | getestet (Gate, 1.1.4 und 26.3.0) | 13a | fehlende Teile strukturiert gemeldet, kein Absturz; 17 Operationsmodule/33 Posts (1.1.4), 21/41 (26.3.0) |
 | C02 | Native Machbarkeit: Job + Profil-Operation + GRBL-G-Code headless | CAM-API | `tests/cam_native_feasibility.py` | J | getestet (nativ, 1.1.4 und 26.3.0) | 13a | G-Code-Bounding-Box X/Y = Block +/- Werkzeugradius (Toleranz 0.05 mm), Z-Min 0 |
-| C10 | Job anlegen (Modell, Stock, Ursprung, Sicherheitshoehen) | `Path.Job` | `cam_create_job` | W | fehlt | 13b | Job lesbar, Undo/Redo, Reopen; zweiter Job isoliert |
-| C11 | Job/Stock lesen und aendern | Properties | `cam_inspect`, `cam_edit_job` | R/W | fehlt | 13b | begrenzte Antwort; Aenderung wirkt im naechsten Lauf |
-| C12 | Werkzeug anlegen/lesen/aendern/loeschen (Endmill, Bohrer, Durchmesser, Laenge, Schneiden) | ToolBit | `cam_tool` (Aktion) | W | fehlt | 13b | Werte gegen Eingabe; Quantity-Pflicht; Version-API aus 13a |
-| C13 | ToolController (Werkzeug, Drehzahl, Vorschub, Plunge) | ToolController | `cam_tool_controller` (Aktion) | W | fehlt | 13b | Werte gegen Eingabe; Drehzahl/Vorschub <= 0 abgelehnt |
+| C10 | Job anlegen (Modell, Stock, Ursprung, Sicherheitshoehen) | `Path.Job` | `cam_create_job` | W | getestet | 13b | Job lesbar, Undo/Redo, Reopen; zweiter Job isoliert |
+| C11 | Job/Stock lesen und aendern | Properties | `cam_inspect`, `cam_edit_job` | R/W | getestet | 13b | begrenzte Antwort; Aenderung wirkt im naechsten Lauf |
+| C12 | Werkzeug anlegen/lesen/aendern/loeschen (Endmill, Bohrer, Durchmesser, Laenge, Schneiden) | ToolBit | `cam_create_tool_controller` (Bit im Dokument; Bit nach Anlage nicht editierbar, kein Bibliotheksdatei-Zugriff) | W | teilweise | 13b | Werte gegen Eingabe; Quantity-Pflicht; Version-API aus 13a |
+| C13 | ToolController (Werkzeug, Drehzahl, Vorschub, Plunge) | ToolController | `cam_create_tool_controller`, `cam_edit_tool_controller`, `cam_delete` | W | getestet | 13b | Werte gegen Eingabe; Drehzahl/Vorschub <= 0 abgelehnt |
 | C20 | Operation anlegen: Profile, Pocket, Face, Drilling, Engrave (Tiefen, Step-down, Step-over, Seite/Richtung) | CAM-Operationen | `cam_create_operation` (`kind`) | W | fehlt | 13c | Toolpath gueltig; Referenz per revisionsgeprueftem Flaechen-/Kantenverweis; veraltete Referenz -> Fehler |
 | C21 | Operation bearbeiten, listen, loeschen, Reihenfolge | Properties | `cam_edit_operation`, Loeschen ueber vorhandene Tools | R/W | fehlt | 13c | Wirkung im naechsten Lauf; Loeschvorschau |
 | C22 | Dressups (Tags, Ramp-Entry, Lead-in/out, Dogbone, Boundary) | CAM-Dressups | `cam_add_dressup` (`kind`) | W | fehlt | 13c | je Dressup Bahnveraenderung messbar (Laenge/Punkte) |
@@ -134,4 +134,20 @@ Art: R lesen, W Dokument aendern, J Job/Prozess. Werkzeugnamen sind Vorschlaege.
    `Machine '' not found in factory` (Warnung, kein Fehler).
 6. **Headless:** `gui_available=false` genuegt fuer Job, Operation und Post. GUI-Pflicht bei Dressups/Simulation in 13c/13d zu pruefen.
 
-Naechster Einstieg: 13b (Job, Stock, Werkzeugbibliothek, ToolController, `cam_`-Tools mit Toolset `cam`) nur auf Auftrag; C3/C5/C6 vorher bestaetigen.
+**13b (2026-12-10), Windows, FreeCAD 1.1.4 und 26.3.0:** Toolset `cam` (opt-in), 6 Tools: `cam_create_job`, `cam_inspect`, `cam_edit_job`,
+`cam_create_tool_controller`, `cam_edit_tool_controller`, `cam_delete` (Vorschau, dann Bestaetigung mit `confirmed_objects`). Default 200 Tools, `all,cam` 206, alle Toolsets 244.
+- Native Gate `test_stage13b_cam_job_native` (Job, Stock from_base/box/cylinder, Controller, Fehlerfaelle ohne Teilmodell, Undo/Redo, Reopen, Fremddokument, Loeschen): OK auf 1.1.4 und 26.3.0.
+- MCP-Gate `tests/stage13b_cam_job.py` (Port 9981, `all,cam`, 206 Tools): Exit 0 auf beiden; Hosttests 93/93; `stage13a`, `stage15a`, `stage14a_bim`, `mcp_smoke --contracts-only` Exit 0.
+- Nicht gelaufen: native Gesamtsuite, `--stage12-only`, Linux/WSL2.
+
+**Befunde (13b)**
+1. CAM-Code nutzt `FreeCAD.ActiveDocument`; der Executor aktiviert das Zieldokument fuer `cam_ops`.
+2. Undo der Job-Anlage laesst das `Stock`-Objekt zurueck (FreeCAD-Verhalten, ohne Bridge reproduziert); Loeschen daher ueber `cam_delete`.
+3. Generisches `delete_objects` ist fuer CAM ungeeignet (Controller-Loeschen zoege den Job mit, Job-Loeschen laesst Waisen); `cam_delete` loescht abhaengige Objekte ohne Waisen und schuetzt das bearbeitete Modell.
+4. Werkzeugwerte nach der Anlage zu aendern baut den Bit-Body neu und erzeugt einen eigenen "Delete"-Undo-Schritt; deshalb Durchmesser/Schneiden nur beim Anlegen (Bit per `from_dict` gebaut), Edit nur Label, Nummer, Drehzahl, Richtung, Vorschuebe.
+5. `assignTool=True` im Controller erzeugt ebenfalls einen Delete-Schritt; Controller wird mit `assignTool=False` angelegt.
+6. Werkzeugtyp `vbit` scheitert auf 1.1.4 (Flutes None), daher nur endmill, ballend, bullnose, drill.
+7. `shape.BoundBox` folgt der GUI-Triangulation; Stock-Box wird mit `optimalBoundingBox` gelesen.
+8. Standardwerte: Stock from_base 1 mm Rand, Freiheitsabstand 5 mm, Sicherheitshoehe 3 mm; Standardcontroller hat Drehzahl/Vorschub 0.
+
+Naechster Einstieg: 13c (Operationen, Dressups) nur auf Auftrag; C3/C5/C6 vorher bestaetigen.

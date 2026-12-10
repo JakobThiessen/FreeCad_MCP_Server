@@ -1489,6 +1489,186 @@ class FreeCADIntegrationTests(unittest.TestCase):
         self.assertIsNone(self.doc.getObject(name))
         self.assertIsNotNone(self.doc.getObject(box))
 
+    def test_stage13b_cam_job_native(self):
+        """Stage 13b: job, stock, tool controllers, inspect, edit, undo/redo, reopen, isolation, delete (no toolpath yet)."""
+        from freecad_ai_bridge.gui_executor import GuiExecutor
+        executor = GuiExecutor()
+
+        def call(function, doc=None, module="cam_ops", **arguments):
+            return executor._execute_function(f"freecad_ai_bridge.{module}", function,
+                json.dumps(dict(doc_name=doc or self.doc.Name, **arguments)))
+
+        def failure(code, function, **arguments):
+            before = {obj.Name for obj in self.doc.Objects}
+            with self.assertRaises(ValueError) as caught:
+                call(function, **arguments)
+            self.assertEqual(caught.exception.code, code, str(caught.exception))
+            self.assertEqual(before, {obj.Name for obj in self.doc.Objects})  # no partial model
+            self.assertFalse(self.doc.HasPendingTransaction)
+
+        box = call("make_box", module="part_ops", length=60, width=40, height=10)["name"]
+        baseline = {obj.Name for obj in self.doc.Objects}   # the box and the empty setUp body
+        created = call("create_job", model_names=[box], name="Plate")
+        job = created["reference"]["object"]
+        summary = created["job"]
+        self.assertEqual((summary["label"], summary["postprocessor"], summary["stock"]["kind"]), ("Plate", "grbl", "from_base"))
+        self.assertEqual(summary["stock"]["bounding_box_mm"], {"min": [-1.0, -1.0, -1.0], "max": [61.0, 41.0, 11.0]})
+        self.assertEqual(len(summary["tool_controllers"]), 1)
+        self.assertEqual(summary["tool_controllers"][0]["tool"]["diameter_mm"], 5.0)
+        self.assertEqual(summary["operations"], [])
+        self.assertIn("Setup only: no toolpath and no G-code; not machine-checked.", created["warnings"])
+        self.assertTrue(any("spindle speed or feed 0" in warning for warning in created["warnings"]))
+
+        # stock: box, cylinder, back to from_base; one stock object remains, no orphans
+        edited = call("edit_job", job_name=job, stock_kind="box", length_mm=70, width_mm=50, height_mm=12,
+                      clearance_height_offset_mm=8, safe_height_offset_mm=5)
+        self.assertEqual(edited["job"]["stock"]["kind"], "box")
+        self.assertEqual(edited["job"]["stock"]["bounding_box_mm"], {"min": [0.0, 0.0, 0.0], "max": [70.0, 50.0, 12.0]})
+        self.assertEqual((edited["job"]["clearance_height_offset_mm"], edited["job"]["safe_height_offset_mm"]), (8.0, 5.0))
+        edited = call("edit_job", job_name=job, stock_kind="cylinder", radius_mm=25, height_mm=12)
+        self.assertEqual(edited["job"]["stock"]["bounding_box_mm"], {"min": [5.0, -5.0, 0.0], "max": [55.0, 45.0, 12.0]})
+        edited = call("edit_job", job_name=job, stock_kind="from_base", margin_mm=3)
+        self.assertEqual(edited["job"]["stock"]["bounding_box_mm"], {"min": [-3.0, -3.0, -3.0], "max": [63.0, 43.0, 13.0]})
+        self.assertEqual(sum(1 for obj in self.doc.Objects if obj.Name.startswith("Stock")), 1)
+        edited = call("edit_job", job_name=job, stock_kind="from_base", margin_mm=0)
+        self.assertEqual(edited["job"]["stock"]["bounding_box_mm"], {"min": [0.0, 0.0, 0.0], "max": [60.0, 40.0, 10.0]})
+        renamed = call("edit_job", job_name=job, name="Plate2")
+        self.assertEqual(renamed["job"]["label"], "Plate2")
+
+        # tool controllers: Quantity values, numbering, duplicates, edit
+        first = call("create_tool_controller", job_name=job, tool_type="endmill", diameter_mm=3, flutes=2,
+                     spindle_speed_rpm=10000, horizontal_feed_mm_min=800, vertical_feed_mm_min=300)
+        controller = first["reference"]["object"]
+        self.assertEqual(first["controller"]["tool_number"], 2)
+        self.assertEqual((first["controller"]["spindle_speed_rpm"], first["controller"]["horizontal_feed_mm_min"],
+                          first["controller"]["vertical_feed_mm_min"]), (10000.0, 800.0, 300.0))
+        self.assertAlmostEqual(self.doc.getObject(controller).HorizFeed.getValueAs("mm/s"), 800.0 / 60.0, places=6)   # real unit, not bare number
+        self.assertEqual((first["controller"]["tool"]["diameter_mm"], first["controller"]["tool"]["flutes"]), (3.0, 2))
+        drill = call("create_tool_controller", job_name=job, tool_type="drill", diameter_mm=4, tool_number=10, spindle_direction="Reverse")
+        self.assertEqual((drill["controller"]["tool_number"], drill["controller"]["tool"]["shape"], drill["controller"]["spindle_direction"]),
+                         (10, "drill", "Reverse"))
+        self.assertEqual(call("create_tool_controller", job_name=job)["controller"]["tool_number"], 11)
+        failure("invalid_arguments", "create_tool_controller", job_name=job, tool_number=2)
+        failure("invalid_arguments", "create_tool_controller", job_name=job, tool_type="vbit")
+        failure("invalid_arguments", "create_tool_controller", job_name=job, diameter_mm=0)
+        failure("invalid_arguments", "create_tool_controller", job_name=job, horizontal_feed_mm_min=-1)
+        failure("invalid_arguments", "create_tool_controller", job_name=job, spindle_direction="Sideways", spindle_speed_rpm=1)
+        failure("invalid_arguments", "create_tool_controller", job_name=box)
+        edited = call("edit_tool_controller", controller_name=controller, tool_number=7, spindle_speed_rpm=12000,
+                      spindle_direction="Reverse", horizontal_feed_mm_min=900, vertical_feed_mm_min=250, name="TC: roughing")
+        self.assertEqual((edited["controller"]["label"], edited["controller"]["tool_number"], edited["controller"]["spindle_speed_rpm"],
+                          edited["controller"]["horizontal_feed_mm_min"], round(edited["controller"]["vertical_feed_mm_min"], 6),
+                          edited["controller"]["spindle_direction"]), ("TC: roughing", 7, 12000.0, 900.0, 250.0, "Reverse"))
+        self.assertEqual((edited["controller"]["tool"]["diameter_mm"], edited["controller"]["tool"]["flutes"]), (3.0, 2))   # the bit is not touched
+        call("edit_tool_controller", controller_name=controller, tool_number=8)       # property edit: single undo step
+        self.doc.undo()
+        self.assertEqual(self.doc.getObject(controller).ToolNumber, 7)
+        self.doc.redo()
+        call("edit_tool_controller", controller_name=controller, tool_number=7)
+        failure("invalid_arguments", "edit_tool_controller", controller_name=controller, tool_number=10)
+        failure("invalid_arguments", "edit_tool_controller", controller_name=controller)
+        failure("invalid_arguments", "edit_tool_controller", controller_name=controller, spindle_direction="Sideways")
+        failure("invalid_arguments", "edit_tool_controller", controller_name=box, tool_number=3)
+        failure("object_not_found", "edit_tool_controller", controller_name="Nope", tool_number=3)
+
+        # job/stock argument errors leave no partial model
+        failure("invalid_arguments", "create_job", model_names=[box], post="nope")
+        failure("invalid_arguments", "create_job", model_names=[box], stock_kind="box", length_mm=10, width_mm=10)
+        failure("invalid_arguments", "create_job", model_names=[box], stock_kind="from_base", length_mm=10)
+        failure("invalid_arguments", "create_job", model_names=[box, box])
+        failure("invalid_arguments", "create_job", model_names=[])
+        failure("invalid_reference", "create_job", model_names=[job])
+        failure("object_not_found", "create_job", model_names=["Nope"])
+        failure("invalid_arguments", "edit_job", job_name=job)
+        failure("invalid_arguments", "edit_job", job_name=job, margin_mm=2)
+        failure("invalid_arguments", "edit_job", job_name=job, stock_kind="cylinder", radius_mm=-1, height_mm=5)
+        failure("invalid_arguments", "inspect_job", job_name=box)
+
+        inspected = call("inspect_job", job_name=job)["job"]
+        self.assertEqual(sorted(item["tool_number"] for item in inspected["tool_controllers"]), [1, 7, 10, 11])
+        self.assertEqual(inspected["stock"]["kind"], "from_base")
+
+        # undo/redo of job creation
+        before = {obj.Name for obj in self.doc.Objects}
+        second = call("create_job", model_names=[box], name="Second")["reference"]["object"]
+        self.assertIsNotNone(self.doc.getObject(second))
+        self.doc.undo()
+        self.assertIsNone(self.doc.getObject(second))
+        leftover = {obj.Name for obj in self.doc.Objects} - before
+        # FreeCAD CAM quirk (also without this bridge): undoing a job creation leaves its Stock object behind; nothing else may remain
+        self.assertTrue(all(name.startswith("Stock") for name in leftover), leftover)
+        self.doc.redo()
+        self.assertIsNotNone(self.doc.getObject(second))
+        self.assertEqual(call("inspect_job", job_name=second)["job"]["label"], "Second")
+
+        # undo/redo of a job edit
+        call("edit_job", job_name=job, safe_height_offset_mm=4)
+        self.assertEqual(call("inspect_job", job_name=job)["job"]["safe_height_offset_mm"], 4.0)
+        self.doc.undo()
+        self.assertNotEqual(call("inspect_job", job_name=job)["job"]["safe_height_offset_mm"], 4.0)
+        self.doc.redo()
+        self.assertEqual(call("inspect_job", job_name=job)["job"]["safe_height_offset_mm"], 4.0)
+
+        # save, reopen, same values
+        directory = tempfile.mkdtemp(prefix="cam13b-")
+        path = str(Path(directory) / "CamReopen.FCStd")
+        self.doc.saveCopy(path)
+        reopened = FreeCAD.openDocument(path)
+        try:
+            again = call("inspect_job", doc=reopened.Name, job_name=job)["job"]
+            self.assertEqual(sorted(item["tool_number"] for item in again["tool_controllers"]), [1, 7, 10, 11])
+            self.assertEqual((again["label"], again["postprocessor"], again["stock"]["kind"]), ("Plate2", "grbl", "from_base"))
+            rough = [item for item in again["tool_controllers"] if item["tool_number"] == 7][0]
+            self.assertEqual((rough["label"], rough["horizontal_feed_mm_min"], rough["tool"]["diameter_mm"]), ("TC: roughing", 900.0, 3.0))
+        finally:
+            FreeCAD.closeDocument(reopened.Name)
+
+        # foreign document isolation
+        other = FreeCAD.newDocument("CamOther")
+        try:
+            with self.assertRaises(ValueError) as caught:
+                call("create_job", doc=other.Name, model_names=[box])
+            self.assertEqual(caught.exception.code, "object_not_found")
+            self.assertEqual(len(other.Objects), 0)
+            with self.assertRaises(ValueError) as caught:
+                call("edit_tool_controller", doc=other.Name, controller_name=controller, tool_number=3)
+            self.assertEqual(caught.exception.code, "object_not_found")
+        finally:
+            FreeCAD.closeDocument(other.Name)
+
+        # deletion: a controller alone (with its tool bit), then whole jobs; the machined model survives
+        spare = call("create_tool_controller", job_name=second)["reference"]["object"]
+        preview = call("preview_delete", obj_name=spare)
+        self.assertEqual(preview["kind"], "controller")
+        self.assertIn(spare, preview["would_delete"])
+        self.assertIsNotNone(self.doc.getObject(spare))                      # preview changes nothing
+        failure("confirmation_required", "delete", obj_name=spare, confirmed_objects=[spare])
+        deleted = call("delete", obj_name=spare, confirmed_objects=preview["would_delete"])
+        self.assertEqual(deleted["deleted"], preview["would_delete"])
+        self.assertIsNone(self.doc.getObject(spare))
+        self.assertEqual(len(call("inspect_job", job_name=second)["job"]["tool_controllers"]), 1)
+        self.doc.undo()
+        self.assertIsNotNone(self.doc.getObject(spare))
+        self.doc.redo()
+        failure("invalid_arguments", "preview_delete", obj_name=box)
+        for victim in (second, job):
+            preview = call("preview_delete", obj_name=victim)
+            self.assertEqual(preview["kind"], "job")
+            self.assertNotIn(box, preview["would_delete"])
+            call("delete", obj_name=victim, confirmed_objects=preview["would_delete"])
+            self.assertIsNone(self.doc.getObject(victim))
+        self.assertIsNotNone(self.doc.getObject(box))
+        # only the box, the setUp body and (FreeCAD CAM quirk after undo) stray stock objects remain; no tool bodies, groups or controllers
+        remaining = {obj.Name for obj in self.doc.Objects}
+        self.assertTrue(all(name.startswith("Stock") for name in remaining - baseline), remaining - baseline)
+        self.assertTrue(baseline <= remaining)
+        strays = [obj.Name for obj in self.doc.Objects if obj.TypeId == "PartDesign::Body" and not obj.InList and obj is not self.body]
+        self.assertEqual(strays, [])
+
+        caps = executor._execute_function("freecad_ai_bridge.operations", "get_capabilities", "{}")["cam_runtime"]
+        self.assertIn("cam_create_job", caps["operations"])
+        self.assertEqual(caps["stage"], "13b")
+
     def test_stage15c_fem_mesh_native(self):
         """Stage 15c: Gmsh mesh of an analysis: counts, volume check, quality, regenerate, limits, timeout, undo/redo, reopen."""
         import glob

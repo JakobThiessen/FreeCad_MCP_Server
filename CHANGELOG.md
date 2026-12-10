@@ -9,6 +9,14 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-10 - Stufe 13b (CAM): Job, Stock, Werkzeugcontroller (opt-in Toolset `cam`)
+
+- **Neu:** 6 Tools `cam_create_job`, `cam_inspect`, `cam_edit_job`, `cam_create_tool_controller`, `cam_edit_tool_controller`, `cam_delete` (Vorschau/Bestaetigung); Modul `cam_ops` in `ALLOWED_MODULES`. Default 200 Tools, `all,cam` 206, alle Toolsets 244.
+- **Geaendert:** Toolset `cam` in `OPT_IN_TOOLSETS`; `cam_runtime.stage` = 13b. Werkzeugbit (Durchmesser, Schneiden) nur beim Anlegen festlegbar, Grund siehe `docs/CAM.md`.
+- **Behoben (waehrend der Umsetzung):** zusaetzlicher "Delete"-Undo-Schritt beim Controller-Anlegen (Ursache `assignTool=True` und nachtraegliche Bit-Aenderung); Teilmodelle bei ungueltigen Werten (jetzt vor dem Anlegen geprueft); Zylinder-Stock-Bounding-Box.
+- **Bekannt:** Undo der Job-Anlage laesst `Stock` zurueck (FreeCAD); Loeschen ueber `cam_delete`.
+- **Tests:** Hosttests 93/93; natives Gate und MCP-Gate `stage13b_cam_job.py` auf FreeCAD 1.1.4 und 26.3.0 gruen; Regression `stage13a`, `stage15a`, `stage14a_bim`, `mcp_smoke --contracts-only` Exit 0. Nicht gelaufen: native Gesamtsuite, `--stage12-only`, Linux.
+
 ## 2026-12-10 - Stufe 13a (CAM): Laufzeitprobe (nicht committet)
 
 - **Neu:** `get_capabilities.cam_runtime` (Modul, Operationsmodule, Postprozessoren, ToolBit-Formen, Ziel-Post `grbl`, Probleme); `cam_ops._probe_runtime` (privat, lazy). Keine `cam_`-Tools, Default 200, `bridge_api_version` 0.11.0 (rein additiv).

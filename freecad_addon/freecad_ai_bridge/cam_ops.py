@@ -1,16 +1,32 @@
 """CAM operations for the bridge (stage 13).
 
-13a only provides the runtime probe (``get_capabilities.cam_runtime``): no operation is registered yet.
+13a provides the runtime probe (``get_capabilities.cam_runtime``); 13b adds job, stock and tool controller handling
+(create, inspect, edit). No machining operation, dressup or G-code export exists yet (13c/13d).
 ``import Path``/``CAM`` stays lazy so a FreeCAD without the CAM workbench still loads the bridge.
+Units: lengths mm, feeds mm/min, spindle speed 1/min. Quantities are always set with a unit string.
 G-code and toolpaths are observations about the modelled job, never machine-checked programs.
 """
 
 from __future__ import annotations
 
+import math
 import os
 
-STAGE = "13a"
-STATUS = "runtime_probe_only"
+import FreeCAD
+
+from freecad_ai_bridge.contracts import BridgeError
+from freecad_ai_bridge.document_ops import _document, _object, _reference
+
+STAGE = "13b"
+STATUS = "job_stock_tool_controllers"
+OPERATIONS = ("cam_create_job", "cam_inspect", "cam_edit_job", "cam_create_tool_controller", "cam_edit_tool_controller", "cam_delete")
+STOCK_KINDS = ("from_base", "box", "cylinder")
+TOOL_TYPES = ("endmill", "ballend", "bullnose", "drill")   # vbit omitted: fails on 1.1.4 (Flutes None), works on 26.3.0
+SPINDLE_DIRECTIONS = ("Forward", "Reverse", "None")
+MAX_JOBS = 16
+MAX_MODELS = 16
+MAX_CONTROLLERS = 64
+_DISCLAIMER = "Setup only: no toolpath and no G-code; not machine-checked."
 
 # Operation modules the contract may later wrap. The probe reports which of them exist in the running FreeCAD
 # (the set differs between 1.1.x and 26.x), it does not import or execute them.
@@ -98,7 +114,8 @@ def _probe_runtime(refresh: bool = False) -> dict:
     _CACHE = {
         "stage": STAGE,
         "status": STATUS,
-        "host_toolset": "cam (opt-in: FREECAD_MCP_TOOLSETS=all,cam; no cam_ tool registered in 13a)",
+        "host_toolset": "cam (opt-in: FREECAD_MCP_TOOLSETS=all,cam)",
+        "operations": list(OPERATIONS),
         "usable": usable,
         "cam_module": cam_module,
         "path_module": path_module,
@@ -112,3 +129,549 @@ def _probe_runtime(refresh: bool = False) -> dict:
         "notice": "Toolpaths and G-code are observations about the modelled job, not machine-checked.",
     }
     return _CACHE
+
+
+# --- 13b: job, stock, tool controllers ---------------------------------------------------------------------------
+
+
+def _path():
+    try:
+        import Path.Main.Job as job_module
+        import Path.Main.Stock as stock_module
+        import Path.Tool.Controller as controller_module
+        import Path.Tool.toolbit as toolbit_module
+    except ImportError as error:
+        raise BridgeError("unsupported_feature", f"The CAM workbench is not available in this FreeCAD: {error}") from error
+    return job_module, stock_module, controller_module, toolbit_module
+
+
+def _number(value, label, low, high, inclusive_low=False):
+    if type(value) not in (int, float) or not math.isfinite(value) or value > high or (value < low if inclusive_low else value <= low):
+        raise BridgeError("invalid_arguments", f"{label} must be a finite number {'>=' if inclusive_low else '>'} {low:g} and <= {high:g}")
+    return float(value)
+
+
+def _label(value, default):
+    if value is None:
+        return default
+    if not isinstance(value, str) or not value.strip() or len(value) > 128:
+        raise BridgeError("invalid_arguments", "name requires 1..128 characters")
+    return value
+
+
+def _settle(document):
+    """Recompute and let the GUI finish deferred tool-bit work inside the caller's transaction.
+
+    Without the event pass FreeCAD removes a helper object after the transaction was committed and records it as a
+    separate "Delete" undo step, so the first undo would revert that instead of the operation.
+    """
+    for _pass in range(2):
+        document.recompute()
+        if FreeCAD.GuiUp:
+            import FreeCADGui
+
+            FreeCADGui.updateGui()
+
+
+def _mm(value):
+    return FreeCAD.Units.Quantity(f"{value!r} mm")
+
+
+def _is_job(obj):
+    proxy = getattr(obj, "Proxy", None)
+    return obj.TypeId == "Path::FeaturePython" and hasattr(proxy, "addToolController") and hasattr(obj, "Operations")
+
+
+def _is_controller(obj):
+    return obj.TypeId == "Path::FeaturePython" and hasattr(obj, "ToolNumber") and hasattr(obj, "SpindleSpeed")
+
+
+def _job(doc_name, name):
+    obj = _object(doc_name, name)
+    if not _is_job(obj):
+        raise BridgeError("invalid_arguments", f"'{name}' is not a CAM job", [_reference(obj)])
+    return obj
+
+
+def _controller(doc_name, name):
+    obj = _object(doc_name, name)
+    if not _is_controller(obj):
+        raise BridgeError("invalid_arguments", f"'{name}' is not a CAM tool controller", [_reference(obj)])
+    return obj
+
+
+def _job_of_controller(controller):
+    for obj in controller.Document.Objects:
+        if _is_job(obj) and controller in _controllers(obj):
+            return obj
+    return None
+
+
+def _controllers(job):
+    return [member for member in job.Tools.Group if _is_controller(member)]
+
+
+def _model_objects(doc_name, names):
+    document = _document(doc_name)
+    if not isinstance(names, list) or not 1 <= len(names) <= MAX_MODELS or not all(isinstance(item, str) for item in names):
+        raise BridgeError("invalid_arguments", f"model_names requires 1..{MAX_MODELS} object names")
+    if len(set(names)) != len(names):
+        raise BridgeError("invalid_arguments", "model_names must not contain duplicates")
+    objects = []
+    for name in names:
+        obj = document.getObject(name)
+        if obj is None:
+            raise BridgeError("object_not_found", f"Object '{name}' is not in '{doc_name}'", [{"document": doc_name, "object": name}])
+        shape = getattr(obj, "Shape", None)
+        if shape is None or shape.isNull() or not (shape.Solids or shape.Faces):
+            raise BridgeError("invalid_reference", f"'{name}' has no solid or face geometry to machine", [_reference(obj)])
+        if _is_job(obj) or obj.TypeId.startswith("Path::"):
+            raise BridgeError("invalid_reference", f"'{name}' is a CAM object, not a model", [_reference(obj)])
+        objects.append(obj)
+    return objects
+
+
+def _stock_kind(stock):
+    properties = stock.PropertiesList
+    if "ExtXneg" in properties:
+        return "from_base"
+    if "Radius" in properties:
+        return "cylinder"
+    if "Length" in properties and "Width" in properties:
+        return "box"
+    return "unknown"
+
+
+def _bbox(shape):
+    try:
+        box = shape.optimalBoundingBox(False, False)   # exact geometry; BoundBox follows the display triangulation in a GUI
+    except Exception:   # noqa: BLE001 - older/limited shapes
+        box = shape.BoundBox
+    return {"min": [round(box.XMin, 6), round(box.YMin, 6), round(box.ZMin, 6)],
+            "max": [round(box.XMax, 6), round(box.YMax, 6), round(box.ZMax, 6)]}
+
+
+def _stock_summary(job):
+    stock = job.Stock
+    if stock is None:
+        return None
+    kind = _stock_kind(stock)
+    summary = {"reference": _reference(stock), "kind": kind, "bounding_box_mm": _bbox(stock.Shape)}
+    if kind == "from_base":
+        summary["margin_mm"] = {side: float(getattr(stock, f"Ext{side}").getValueAs("mm"))
+                                for side in ("Xneg", "Xpos", "Yneg", "Ypos", "Zneg", "Zpos")}
+    elif kind == "box":
+        summary["size_mm"] = [float(stock.Length.getValueAs("mm")), float(stock.Width.getValueAs("mm")), float(stock.Height.getValueAs("mm"))]
+    elif kind == "cylinder":
+        summary["radius_mm"] = float(stock.Radius.getValueAs("mm"))
+        summary["height_mm"] = float(stock.Height.getValueAs("mm"))
+    return summary
+
+
+def _tool_summary(tool):
+    if tool is None:
+        return None
+    summary = {"reference": _reference(tool), "label": tool.Label, "shape": str(getattr(tool, "ShapeID", "")),
+               "type": str(getattr(tool, "ShapeType", ""))}
+    for key, prop in (("diameter_mm", "Diameter"), ("length_mm", "Length")):
+        if hasattr(tool, prop):
+            summary[key] = float(getattr(tool, prop).getValueAs("mm"))
+    if hasattr(tool, "Flutes"):
+        summary["flutes"] = int(tool.Flutes)
+    return summary
+
+
+def _controller_summary(controller):
+    return {"reference": _reference(controller), "label": controller.Label, "tool_number": int(controller.ToolNumber),
+            "spindle_speed_rpm": float(controller.SpindleSpeed), "spindle_direction": str(controller.SpindleDir),
+            "horizontal_feed_mm_min": float(controller.HorizFeed.getValueAs("mm/min")),
+            "vertical_feed_mm_min": float(controller.VertFeed.getValueAs("mm/min")),
+            "tool": _tool_summary(controller.Tool)}
+
+
+def _heights(job):
+    sheet = job.SetupSheet
+    result = {}
+    for key, prop in (("clearance_height_offset_mm", "ClearanceHeightOffset"), ("safe_height_offset_mm", "SafeHeightOffset")):
+        try:
+            result[key] = float(FreeCAD.Units.Quantity(str(getattr(sheet, prop))).getValueAs("mm"))
+        except Exception:   # noqa: BLE001 - report what is readable
+            result[key] = None
+    return result
+
+
+def _warnings(job):
+    warnings = []
+    if not _controllers(job):
+        warnings.append("The job has no tool controller; create one before adding operations.")
+    if job.Stock is None:
+        warnings.append("The job has no stock.")
+    if not str(job.PostProcessor):
+        warnings.append("No postprocessor is set; set one before exporting G-code (13d).")
+    for controller in _controllers(job):
+        if float(controller.SpindleSpeed) <= 0.0 or float(controller.HorizFeed.getValueAs("mm/min")) <= 0.0 \
+                or float(controller.VertFeed.getValueAs("mm/min")) <= 0.0:
+            warnings.append(f"Tool controller '{controller.Name}' has spindle speed or feed 0; set values with cam_edit_tool_controller.")
+    return warnings
+
+
+def _job_summary(job):
+    models = [_reference(member) for member in job.Model.Group]
+    return {"reference": _reference(job), "label": job.Label, "models": models, "stock": _stock_summary(job),
+            "postprocessor": str(job.PostProcessor), "fixtures": [str(item) for item in job.Fixtures],
+            "geometry_tolerance_mm": float(job.GeometryTolerance.getValueAs("mm")), **_heights(job),
+            "tool_controllers": [_controller_summary(controller) for controller in _controllers(job)],
+            "operations": [{"reference": _reference(op), "label": op.Label, "type": op.TypeId} for op in job.Operations.Group]}
+
+
+def _check_post(name):
+    posts = _shipped_postprocessors()
+    if not isinstance(name, str) or name not in posts:
+        raise BridgeError("invalid_arguments", f"post must be one of the postprocessors reported by get_capabilities.cam_runtime ({TARGET_POST} is the supported target)")
+    return name
+
+
+def _stock_arguments(kind, margin_mm, length_mm, width_mm, height_mm, radius_mm, origin_mm):
+    """Validate stock parameters for a kind; returns normalized values (none are applied here)."""
+    if kind not in STOCK_KINDS:
+        raise BridgeError("invalid_arguments", f"stock_kind must be one of {list(STOCK_KINDS)}")
+    unused = {"from_base": ("length_mm", "width_mm", "height_mm", "radius_mm", "origin_mm"),
+              "box": ("margin_mm", "radius_mm"), "cylinder": ("margin_mm", "length_mm", "width_mm")}[kind]
+    given = {"margin_mm": margin_mm, "length_mm": length_mm, "width_mm": width_mm, "height_mm": height_mm,
+             "radius_mm": radius_mm, "origin_mm": origin_mm}
+    for key in unused:
+        if given[key] is not None:
+            raise BridgeError("invalid_arguments", f"{key} does not apply to stock kind '{kind}'")
+    values = {}
+    if kind == "from_base":
+        values["margin_mm"] = 1.0 if margin_mm is None else _number(margin_mm, "margin_mm", 0.0, 1000.0, inclusive_low=True)
+    elif kind == "box":
+        for key, value in (("length_mm", length_mm), ("width_mm", width_mm), ("height_mm", height_mm)):
+            if value is None:
+                raise BridgeError("invalid_arguments", f"{key} is required for a box stock")
+            values[key] = _number(value, key, 0.0, 100000.0)
+    else:
+        for key, value in (("radius_mm", radius_mm), ("height_mm", height_mm)):
+            if value is None:
+                raise BridgeError("invalid_arguments", f"{key} is required for a cylinder stock")
+            values[key] = _number(value, key, 0.0, 100000.0)
+    if origin_mm is not None:
+        if not isinstance(origin_mm, (list, tuple)) or len(origin_mm) != 3:
+            raise BridgeError("invalid_arguments", "origin_mm must be [x, y, z] in mm")
+        values["origin_mm"] = [_number(item, "origin_mm", -1e6, 1e6, inclusive_low=True) for item in origin_mm]
+    return values
+
+
+def _build_stock(job, kind, values):
+    _job_module, stock_module, _controller_module, _toolbit = _path()
+    if kind == "from_base":
+        margin = FreeCAD.Vector(values["margin_mm"], values["margin_mm"], values["margin_mm"])
+        return stock_module.CreateFromBase(job, margin, margin)
+    box = job.Proxy.modelBoundBox(job) if hasattr(job.Proxy, "modelBoundBox") else None
+    if kind == "box":
+        origin = values.get("origin_mm")
+        placement = FreeCAD.Placement(FreeCAD.Vector(*origin), FreeCAD.Rotation()) if origin else None
+        if placement is None and box is not None:
+            placement = FreeCAD.Placement(FreeCAD.Vector(box.XMin, box.YMin, box.ZMin), FreeCAD.Rotation())
+        return stock_module.CreateBox(job, FreeCAD.Vector(values["length_mm"], values["width_mm"], values["height_mm"]), placement)
+    origin = values.get("origin_mm")
+    placement = None
+    if origin:
+        placement = FreeCAD.Placement(FreeCAD.Vector(*origin), FreeCAD.Rotation())
+    elif box is not None:
+        placement = FreeCAD.Placement(FreeCAD.Vector((box.XMin + box.XMax) / 2.0, (box.YMin + box.YMax) / 2.0, box.ZMin), FreeCAD.Rotation())
+    return stock_module.CreateCylinder(job, values["radius_mm"], values["height_mm"], placement)
+
+
+def _apply_stock(job, kind, values):
+    """Replace the job stock by a new one of the requested kind (or update a from-base stock in place)."""
+    document = job.Document
+    current = job.Stock
+    if current is not None and kind == "from_base" and _stock_kind(current) == "from_base":
+        margin = _mm(values["margin_mm"])
+        for side in ("Xneg", "Xpos", "Yneg", "Ypos", "Zneg", "Zpos"):
+            setattr(current, f"Ext{side}", margin)
+        return current
+    new_stock = _build_stock(job, kind, values)
+    job.Stock = new_stock
+    if current is not None and current.Name != new_stock.Name:
+        document.removeObject(current.Name)
+    return new_stock
+
+
+def _set_heights(job, clearance, safe):
+    sheet = job.SetupSheet
+    if clearance is not None:
+        sheet.ClearanceHeightOffset = f"{_number(clearance, 'clearance_height_offset_mm', 0.0, 10000.0, inclusive_low=True)!r} mm"
+    if safe is not None:
+        sheet.SafeHeightOffset = f"{_number(safe, 'safe_height_offset_mm', 0.0, 10000.0, inclusive_low=True)!r} mm"
+
+
+def create_job(doc_name: str, model_names: list, name: str = "Job", post: str = "grbl", stock_kind: str = "from_base",
+               margin_mm: float = None, length_mm: float = None, width_mm: float = None, height_mm: float = None,
+               radius_mm: float = None, origin_mm: list = None, clearance_height_offset_mm: float = None,
+               safe_height_offset_mm: float = None) -> dict:
+    """Create a CAM job for one or more model objects with stock, postprocessor and the default tool controller."""
+    job_module, _stock_module, _controller_module, _toolbit = _path()
+    document = _document(doc_name)
+    label = _label(name, "Job")
+    post = _check_post(post)
+    values = _stock_arguments(stock_kind, margin_mm, length_mm, width_mm, height_mm, radius_mm, origin_mm)
+    models = _model_objects(doc_name, model_names)
+    if sum(1 for obj in document.Objects if _is_job(obj)) >= MAX_JOBS:
+        raise BridgeError("limit_exceeded", f"At most {MAX_JOBS} jobs per document")
+    job = job_module.Create("Job", models, None)
+    job.Label = label
+    job.PostProcessor = post
+    if stock_kind != "from_base" or values["margin_mm"] != 1.0:   # the job's default stock is from-base with 1 mm margin
+        _apply_stock(job, stock_kind, values)
+    _set_heights(job, clearance_height_offset_mm, safe_height_offset_mm)
+    _settle(document)
+    return {"reference": _reference(job), "job": _job_summary(job), "warnings": [_DISCLAIMER, *_warnings(job)]}
+
+
+def inspect_job(doc_name: str, job_name: str) -> dict:
+    """Read a job: models, stock, postprocessor, heights, tool controllers and operations (bounded, no recompute)."""
+    job = _job(doc_name, job_name)
+    return {"reference": _reference(job), "job": _job_summary(job), "warnings": [_DISCLAIMER, *_warnings(job)]}
+
+
+def edit_job(doc_name: str, job_name: str, name: str = None, post: str = None, stock_kind: str = None, margin_mm: float = None,
+             length_mm: float = None, width_mm: float = None, height_mm: float = None, radius_mm: float = None,
+             origin_mm: list = None, clearance_height_offset_mm: float = None, safe_height_offset_mm: float = None) -> dict:
+    """Change label, postprocessor, stock or height offsets of a job; at least one field is required."""
+    job = _job(doc_name, job_name)
+    stock_fields = (margin_mm, length_mm, width_mm, height_mm, radius_mm, origin_mm)
+    if stock_kind is None and any(value is not None for value in stock_fields):
+        raise BridgeError("invalid_arguments", "stock_kind is required when stock values are given")
+    if all(value is None for value in (name, post, stock_kind, clearance_height_offset_mm, safe_height_offset_mm)):
+        raise BridgeError("invalid_arguments", "Give at least one field to change")
+    values = _stock_arguments(stock_kind, margin_mm, length_mm, width_mm, height_mm, radius_mm, origin_mm) if stock_kind is not None else None
+    label = _label(name, None) if name is not None else None
+    post = _check_post(post) if post is not None else None
+    if label is not None:
+        job.Label = label
+    if post is not None:
+        job.PostProcessor = post
+    if stock_kind is not None:
+        _apply_stock(job, stock_kind, values)
+    _set_heights(job, clearance_height_offset_mm, safe_height_offset_mm)
+    _settle(job.Document)
+    return {"reference": _reference(job), "job": _job_summary(job), "warnings": [_DISCLAIMER, *_warnings(job)]}
+
+
+def _tool_numbers(job, exclude=None):
+    return {int(controller.ToolNumber) for controller in _controllers(job) if controller is not exclude}
+
+
+def _feed(value, label):
+    return FreeCAD.Units.Quantity(f"{_number(value, label, 0.0, 100000.0)!r} mm/min")
+
+
+def _check_spindle(speed, direction):
+    """Validate spindle values before anything is created or changed."""
+    if speed is not None:
+        _number(speed, "spindle_speed_rpm", 0.0, 1e6)
+    if direction is not None and direction not in SPINDLE_DIRECTIONS:
+        raise BridgeError("invalid_arguments", f"spindle_direction must be one of {list(SPINDLE_DIRECTIONS)}")
+
+
+def _check_tool_values(diameter_mm, flutes):
+    if diameter_mm is not None:
+        _number(diameter_mm, "diameter_mm", 0.0, 500.0)
+    if flutes is not None and (type(flutes) is not int or not 1 <= flutes <= 32):
+        raise BridgeError("invalid_arguments", "flutes must be an integer 1..32")
+
+
+def _spindle(controller, speed, direction):
+    if speed is not None:
+        controller.SpindleSpeed = float(speed)
+    if direction is not None:
+        controller.SpindleDir = direction
+
+
+def _bit_from_dict(attrs, diameter_mm, flutes):
+    """Tool bit with changed parameters built in one step; changing them on an attached bit makes FreeCAD rebuild the bit body in a
+    separate "Delete" transaction, which would split the operation into two undo steps."""
+    _job_module, _stock_module, _controller_module, toolbit_module = _path()
+    parameter = attrs.setdefault("parameter", {})
+    if diameter_mm is not None:
+        if "Diameter" not in parameter:
+            raise BridgeError("invalid_arguments", "This tool type has no diameter")
+        parameter["Diameter"] = f"{float(diameter_mm)!r} mm"
+    if flutes is not None:
+        if "Flutes" not in parameter:
+            raise BridgeError("invalid_arguments", "This tool type has no flutes")
+        parameter["Flutes"] = int(flutes)
+    return toolbit_module.ToolBit.from_dict(attrs)
+
+
+def create_tool_controller(doc_name: str, job_name: str, tool_type: str = "endmill", diameter_mm: float = 6.0, flutes: int = None,
+                           name: str = None, tool_number: int = None, spindle_speed_rpm: float = None,
+                           spindle_direction: str = None, horizontal_feed_mm_min: float = None,
+                           vertical_feed_mm_min: float = None) -> dict:
+    """Create a tool bit and a tool controller for it and add the controller to the job."""
+    _job_module, _stock_module, controller_module, toolbit_module = _path()
+    job = _job(doc_name, job_name)
+    if tool_type not in TOOL_TYPES:
+        raise BridgeError("invalid_arguments", f"tool_type must be one of {list(TOOL_TYPES)}")
+    if len(_controllers(job)) >= MAX_CONTROLLERS:
+        raise BridgeError("limit_exceeded", f"At most {MAX_CONTROLLERS} tool controllers per job")
+    used = _tool_numbers(job)
+    number = tool_number if tool_number is not None else max(used | {0}) + 1
+    if type(number) is not int or not 1 <= number <= 9999:
+        raise BridgeError("invalid_arguments", "tool_number must be an integer 1..9999")
+    if number in used:
+        raise BridgeError("invalid_arguments", f"tool_number {number} is already used in this job", [_reference(job)])
+    horizontal = _feed(horizontal_feed_mm_min, "horizontal_feed_mm_min") if horizontal_feed_mm_min is not None else None
+    vertical = _feed(vertical_feed_mm_min, "vertical_feed_mm_min") if vertical_feed_mm_min is not None else None
+    _check_spindle(spindle_speed_rpm, spindle_direction)
+    _check_tool_values(diameter_mm, flutes)
+    label = _label(name, None) if name is not None else None
+    document = job.Document
+    try:
+        bit = toolbit_module.ToolBit.from_shape_id(tool_type)
+    except Exception as error:   # noqa: BLE001 - shape ids differ between FreeCAD versions
+        raise BridgeError("unsupported_feature", f"Tool type '{tool_type}' is not available in this FreeCAD: {error}") from error
+    if diameter_mm is not None or flutes is not None:
+        bit = _bit_from_dict(bit.to_dict(), diameter_mm, flutes)
+    tool = bit.attach_to_doc(document)
+    label = label or (f"TC: {float(tool.Diameter.getValueAs('mm')):g}mm {tool_type}" if hasattr(tool, "Diameter") else f"TC: {tool_type}")
+    controller = controller_module.Create(label, tool, number, False)
+    _spindle(controller, spindle_speed_rpm, spindle_direction)
+    if horizontal is not None:
+        controller.HorizFeed = horizontal
+    if vertical is not None:
+        controller.VertFeed = vertical
+    job.Proxy.addToolController(controller)
+    _settle(document)
+    return {"reference": _reference(controller), "controller": _controller_summary(controller), "job": _reference(job),
+            "warnings": [_DISCLAIMER]}
+
+
+def edit_tool_controller(doc_name: str, controller_name: str, name: str = None, tool_number: int = None,
+                         spindle_speed_rpm: float = None, spindle_direction: str = None,
+                         horizontal_feed_mm_min: float = None, vertical_feed_mm_min: float = None) -> dict:
+    """Change label, tool number, spindle and feeds of an existing tool controller; at least one field is required.
+
+    The tool bit itself (type, diameter, flutes) cannot be edited: FreeCAD rebuilds the bit body on such a change in a separate
+    undo step, so create a new controller with the wanted tool and delete the old one (cam_delete) instead."""
+    controller = _controller(doc_name, controller_name)
+    fields = (name, tool_number, spindle_speed_rpm, spindle_direction, horizontal_feed_mm_min, vertical_feed_mm_min)
+    if all(value is None for value in fields):
+        raise BridgeError("invalid_arguments", "Give at least one field to change")
+    horizontal = _feed(horizontal_feed_mm_min, "horizontal_feed_mm_min") if horizontal_feed_mm_min is not None else None
+    vertical = _feed(vertical_feed_mm_min, "vertical_feed_mm_min") if vertical_feed_mm_min is not None else None
+    label = _label(name, None) if name is not None else None
+    _check_spindle(spindle_speed_rpm, spindle_direction)
+    if tool_number is not None:
+        if type(tool_number) is not int or not 1 <= tool_number <= 9999:
+            raise BridgeError("invalid_arguments", "tool_number must be an integer 1..9999")
+        job = _job_of_controller(controller)
+        if job is not None and tool_number in _tool_numbers(job, exclude=controller):
+            raise BridgeError("invalid_arguments", f"tool_number {tool_number} is already used in this job", [_reference(controller)])
+    if label is not None:
+        controller.Label = label
+    if tool_number is not None:
+        controller.ToolNumber = tool_number
+    _spindle(controller, spindle_speed_rpm, spindle_direction)
+    if horizontal is not None:
+        controller.HorizFeed = horizontal
+    if vertical is not None:
+        controller.VertFeed = vertical
+    _settle(controller.Document)
+    return {"reference": _reference(controller), "controller": _controller_summary(controller), "warnings": [_DISCLAIMER]}
+
+
+# --- deletion: a job or tool controller together with the objects it owns ------------------------------------------
+
+
+def _group_members(obj, prop):
+    group = getattr(obj, prop, None)
+    return [member for member in (group.Group if group is not None and hasattr(group, "Group") else [])]
+
+
+def _closure(roots, protected):
+    """Objects reachable from roots that nothing outside the set refers to (fixpoint), never including protected ones."""
+    owned = set(roots)
+    candidates = set()
+    for root in roots:
+        candidates.update(root.OutListRecursive)
+    candidates -= protected | owned
+    changed = True
+    while changed:
+        changed = False
+        for obj in list(candidates):
+            if any(parent not in owned and parent not in candidates for parent in obj.InList):
+                candidates.discard(obj)
+                changed = True
+    return owned | candidates
+
+
+def _job_roots(job):
+    roots = [job]
+    for prop in ("Model", "Operations", "Tools", "Workplanes", "SetupSheet", "Stock"):
+        value = getattr(job, prop, None)
+        if value is not None:
+            roots.append(value)
+    for prop in ("Model", "Operations", "Tools", "Workplanes"):
+        roots.extend(_group_members(job, prop))
+    return roots
+
+
+def _delete_set(obj):
+    """(kind, objects to delete, protected model objects) for a job or tool controller."""
+    if _is_job(obj):
+        roots = _job_roots(obj)
+        protected = set()
+        for clone in _group_members(obj, "Model"):
+            protected.update(clone.OutListRecursive)
+        return "job", _closure(roots, protected), protected
+    roots = [obj] + ([obj.Tool] if obj.Tool is not None else [])
+    return "controller", _closure(roots, set()), set()
+
+
+def _operations_using(controller):
+    job = _job_of_controller(controller)
+    if job is None:
+        return []
+    return [op for op in _group_members(job, "Operations") if getattr(op, "ToolController", None) is controller]
+
+
+def _delete_plan(doc_name, obj_name):
+    obj = _object(doc_name, obj_name)
+    if not (_is_job(obj) or _is_controller(obj)):
+        raise BridgeError("invalid_arguments", f"'{obj_name}' is neither a CAM job nor a tool controller", [_reference(obj)])
+    kind, objects, _protected = _delete_set(obj)
+    if kind == "controller":
+        users = _operations_using(obj)
+        if users:
+            raise BridgeError("precondition_failed", "The tool controller is used by operations: " + ", ".join(op.Name for op in users),
+                              [_reference(op) for op in users])
+    return obj, kind, objects
+
+
+def preview_delete(doc_name: str, obj_name: str) -> dict:
+    """List what deleting a job or tool controller would remove (read-only); the user's model objects are never listed."""
+    obj, kind, objects = _delete_plan(doc_name, obj_name)
+    names = sorted(item.Name for item in objects)
+    return {"reference": _reference(obj), "kind": kind, "would_delete": names, "count": len(names),
+            "warnings": ["Nothing was deleted; call cam_delete with confirm=true and the same object to delete this set."]}
+
+
+def delete(doc_name: str, obj_name: str, confirmed_objects: list) -> dict:
+    """Delete a job or tool controller with the objects it owns; confirmed_objects must equal the current preview set."""
+    obj, kind, objects = _delete_plan(doc_name, obj_name)
+    names = sorted(item.Name for item in objects)
+    if not isinstance(confirmed_objects, list) or sorted(confirmed_objects) != names:
+        raise BridgeError("confirmation_required", "confirmed_objects must equal the current would_delete set of cam_delete (confirm=false)",
+                          [{"document": doc_name, "object": name} for name in names])
+    document = obj.Document
+    job = _job_of_controller(obj) if kind == "controller" else None
+    job_name = job.Name if kind == "controller" and job is not None else None
+    for name in [obj.Name] + [item for item in names if item != obj.Name]:   # names first: removal invalidates object handles
+        if document.getObject(name) is not None:
+            document.removeObject(name)
+    if job_name is not None and document.getObject(job_name) is not None:
+        _settle(document)
+    return {"reference": {"document": doc_name}, "kind": kind, "deleted": names, "count": len(names), "warnings": []}

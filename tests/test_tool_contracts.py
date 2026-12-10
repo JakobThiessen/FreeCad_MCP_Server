@@ -726,7 +726,8 @@ class ToolContractTests(unittest.TestCase):
                            "_mesh_call": "freecad_ai_bridge.mesh_ops",
                            "_exchange_call": "freecad_ai_bridge.exchange_ops",
                            "_bim_call": "freecad_ai_bridge.bim_ops",
-                           "_fem_call": "freecad_ai_bridge.fem_ops"}
+                           "_fem_call": "freecad_ai_bridge.fem_ops",
+                           "_cam_call": "freecad_ai_bridge.cam_ops"}
                 module_name, function_name = modules[call.func.id], call.args[0].value
             path = ROOT / "freecad_addon" / (module_name.replace(".", "/") + ".py")
             module = ast.parse(path.read_text(encoding="utf-8"))
@@ -770,6 +771,8 @@ class ToolContractTests(unittest.TestCase):
                if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == "_bim_call")
         targets.update(("freecad_ai_bridge.fem_ops", call.args[0].value) for call in ast.walk(tree)
                if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == "_fem_call")
+        targets.update(("freecad_ai_bridge.cam_ops", call.args[0].value) for call in ast.walk(tree)
+               if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == "_cam_call")
         for path in (ROOT / "freecad_addon/freecad_ai_bridge").glob("*_ops.py"):
             module_name = f"freecad_ai_bridge.{path.stem}"
             module = ast.parse(path.read_text(encoding="utf-8"))
@@ -840,6 +843,62 @@ class ToolsetTests(unittest.TestCase):
                                       env={**os.environ, "FREECAD_MCP_TOOLSETS": toolsets, "PYTHONPATH": str(ROOT / "src")})
                 self.assertEqual(done.returncode, 0, done.stderr)
                 self.assertIn(expected, done.stdout)
+
+    def test_cam_tools_appear_only_with_opt_in_toolset(self):
+        code = ("import asyncio; from freecad_mcp import server; "
+                "print(sorted(t.name for t in asyncio.run(server.mcp.list_tools()) if t.name.startswith('cam_')), "
+                "len(asyncio.run(server.mcp.list_tools())))")
+        cam = "['cam_create_job', 'cam_create_tool_controller', 'cam_delete', 'cam_edit_job', 'cam_edit_tool_controller', 'cam_inspect']"
+        for toolsets, expected in (("all,cam", cam + " 206"), ("all", "[] 200"), ("all,bim,fem,procurement,cam", cam + " 244")):
+            with self.subTest(toolsets=toolsets):
+                done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
+                                      env={**os.environ, "FREECAD_MCP_TOOLSETS": toolsets, "PYTHONPATH": str(ROOT / "src")})
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertIn(expected, done.stdout)
+
+    def test_cam_tool_arguments_are_forwarded_and_validated(self):
+        with patch.object(server._conn, "call_function", return_value={"reference": {"document": "D", "object": "Job"}}) as call:
+            server.cam_create_job("D", ["Box"], stock_kind="box", length_mm=70.0, width_mm=50.0, height_mm=12.0)
+            sent = call.call_args.kwargs
+            self.assertEqual(call.call_args.args[:2], ("freecad_ai_bridge.cam_ops", "create_job"))
+            self.assertEqual((sent["model_names"], sent["post"], sent["stock_kind"], sent["length_mm"]), (["Box"], "grbl", "box", 70.0))
+            server.cam_inspect("D", "Job")
+            call.assert_called_with("freecad_ai_bridge.cam_ops", "inspect_job", doc_name="D", job_name="Job")
+            server.cam_edit_job("D", "Job", safe_height_offset_mm=5.0)
+            self.assertEqual(call.call_args.args[:2], ("freecad_ai_bridge.cam_ops", "edit_job"))
+            server.cam_create_tool_controller("D", "Job", spindle_speed_rpm=10000.0, horizontal_feed_mm_min=800.0)
+            sent = call.call_args.kwargs
+            self.assertEqual((call.call_args.args[1], sent["tool_type"], sent["diameter_mm"], sent["horizontal_feed_mm_min"]),
+                             ("create_tool_controller", "endmill", 6.0, 800.0))
+            server.cam_edit_tool_controller("D", "TC", tool_number=3)
+            self.assertEqual(call.call_args.args[:2], ("freecad_ai_bridge.cam_ops", "edit_tool_controller"))
+            server.cam_delete("D", "Job")
+            call.assert_called_with("freecad_ai_bridge.cam_ops", "preview_delete", doc_name="D", obj_name="Job")
+            server.cam_delete("D", "Job", confirmed_objects=["Job", "Tools"])
+            call.assert_called_with("freecad_ai_bridge.cam_ops", "delete", doc_name="D", obj_name="Job", confirmed_objects=["Job", "Tools"])
+
+    def test_cam_invalid_arguments_rejected_by_schema(self):
+        code = (
+            "import asyncio; from freecad_mcp import server\n"
+            "async def main():\n"
+            "    bad = [('cam_create_job', {'doc_name': 'D', 'model_names': []}),\n"
+            "           ('cam_create_job', {'doc_name': 'D', 'model_names': ['B'], 'stock_kind': 'sphere'}),\n"
+            "           ('cam_create_job', {'doc_name': 'D', 'model_names': ['B'], 'margin_mm': -1.0}),\n"
+            "           ('cam_create_tool_controller', {'doc_name': 'D', 'job_name': 'J', 'tool_type': 'vbit'}),\n"
+            "           ('cam_create_tool_controller', {'doc_name': 'D', 'job_name': 'J', 'horizontal_feed_mm_min': 0.0}),\n"
+            "           ('cam_edit_tool_controller', {'doc_name': 'D', 'controller_name': 'T', 'spindle_speed_rpm': 'fast'}),\n"
+            "           ('cam_edit_tool_controller', {'doc_name': 'D', 'controller_name': 'T', 'tool_number': 0})]\n"
+            "    for name, arguments in bad:\n"
+            "        try:\n"
+            "            await server.mcp.call_tool(name, arguments)\n"
+            "        except Exception:\n"
+            "            continue\n"
+            "        raise SystemExit(f'accepted invalid arguments for {name}: {arguments}')\n"
+            "asyncio.run(main()); print('REJECTED')")
+        done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
+                              env={**os.environ, "FREECAD_MCP_TOOLSETS": "all,cam", "PYTHONPATH": str(ROOT / "src")})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("REJECTED", done.stdout)
 
     def test_fem_tool_arguments_are_forwarded_and_validated(self):
         selection = {"document": "D", "object": "Box", "revision": "r", "subelement": "Face1"}

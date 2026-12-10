@@ -3504,6 +3504,136 @@ def fem_get_results(doc_name: DrawingName, analysis_name: FemAnalysisName) -> Co
     return _fem_call("get_results", doc_name=doc_name, analysis_name=analysis_name)
 
 
+# --- CAM (stage 13b; opt-in toolset "cam", see schema.OPT_IN_TOOLSETS): job, stock and tool controllers only ---
+CamJobName = Annotated[DrawingName, Field(description="Internal Name of a CAM job created by cam_create_job.")]
+CamControllerName = Annotated[DrawingName, Field(description="Internal Name of a CAM tool controller returned by cam_create_tool_controller or cam_inspect.")]
+CamStockKind = Annotated[Literal["from_base", "box", "cylinder"], Field(
+    description="from_base: model bounding box plus margin_mm on every side (default 1 mm); box: length_mm x width_mm x height_mm at origin_mm (default: model bbox minimum); cylinder: radius_mm x height_mm, axis Z, base centre at origin_mm (default: bbox centre XY, bbox minimum Z).")]
+CamLength = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=100000, description="Length in mm (>0, <=100000).")]
+CamHeightOffset = Annotated[float | None, Field(strict=True, allow_inf_nan=False, ge=0, le=10000, description="Height offset in mm (>=0, <=10000) used by operations created afterwards; existing operations keep their values.")]
+CamFeed = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=100000, description="Feed rate in mm/min (>0, <=100000).")]
+CamSpindleSpeed = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1e6, description="Spindle speed in 1/min (>0, <=1e6).")]
+CamSpindleDirection = Annotated[Literal["Forward", "Reverse", "None"] | None, Field(description="Spindle direction.")]
+CamToolNumber = Annotated[int | None, Field(strict=True, ge=1, le=9999, description="Tool number 1..9999, unique within the job.")]
+CamDiameter = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=500, description="Cutting diameter in mm (>0, <=500).")]
+CamFlutes = Annotated[int | None, Field(strict=True, ge=1, le=32, description="Number of flutes 1..32.")]
+CamOrigin = Annotated[list[float] | None, Field(min_length=3, max_length=3, description="[x, y, z] in mm, global document coordinates.")]
+
+
+def _cam_call(function: str, **arguments) -> ContractResponse:
+    try:
+        result = _conn.call_function("freecad_ai_bridge.cam_ops", function, **arguments)
+        references = [result["reference"]] if "reference" in result else []
+        return ContractResponse(status="success", data=result, references=references, warnings=result.get("warnings", []))
+    except (FreeCADRemoteError, OSError, xmlrpc.client.Error) as error:
+        return _contract_failure(error)
+
+
+@mcp.tool()
+def cam_create_job(
+        doc_name: DrawingName,
+        model_names: Annotated[list[DrawingName], Field(min_length=1, max_length=16, description="Internal Names of 1..16 shape objects (solids or faces) to machine, in the same document.")],
+        name: Annotated[DrawingName, Field(description="Label of the job.")] = "Job",
+        post: Annotated[str, Field(description="Postprocessor name from get_capabilities.cam_runtime.postprocessors; grbl is the supported and verified target.")] = "grbl",
+        stock_kind: CamStockKind = "from_base", margin_mm: Annotated[float | None, Field(strict=True, allow_inf_nan=False, ge=0, le=1000, description="Stock margin in mm for from_base (default 1).")] = None,
+        length_mm: CamLength = None, width_mm: CamLength = None, height_mm: CamLength = None, radius_mm: CamLength = None,
+        origin_mm: CamOrigin = None, clearance_height_offset_mm: CamHeightOffset = None, safe_height_offset_mm: CamHeightOffset = None,
+) -> ContractResponse:
+    """Create a CAM job (FreeCAD CAM workbench, units mm) for model objects with stock, postprocessor and one default tool controller.
+
+    Setup only: no operation, toolpath or G-code yet; the default controller is a 5 mm endmill with spindle speed and feeds 0 and
+    is reported with a warning until set (cam_edit_tool_controller). The job machines a clone of each model; later model changes
+    propagate on recompute. Heights are offsets above the stock top that new operations inherit. Errors: invalid_arguments
+    (stock values, post), invalid_reference (model without geometry), limit_exceeded (16 jobs per document), unsupported_feature.
+    """
+    return _cam_call("create_job", doc_name=doc_name, model_names=model_names, name=name, post=post, stock_kind=stock_kind,
+                     margin_mm=margin_mm, length_mm=length_mm, width_mm=width_mm, height_mm=height_mm, radius_mm=radius_mm,
+                     origin_mm=origin_mm, clearance_height_offset_mm=clearance_height_offset_mm,
+                     safe_height_offset_mm=safe_height_offset_mm)
+
+
+@mcp.tool()
+def cam_inspect(doc_name: DrawingName, job_name: CamJobName) -> ContractResponse:
+    """Read a CAM job: models, stock (kind, size, bounding box), postprocessor, height offsets, tool controllers with tool values, operations.
+
+    Read-only, no recompute, bounded answer. Warnings name missing controllers or postprocessor and controllers with spindle speed or feed 0.
+    """
+    return _cam_call("inspect_job", doc_name=doc_name, job_name=job_name)
+
+
+@mcp.tool()
+def cam_edit_job(
+        doc_name: DrawingName, job_name: CamJobName, name: Annotated[DrawingName | None, Field(description="New Label.")] = None,
+        post: Annotated[str | None, Field(description="Postprocessor name from get_capabilities.cam_runtime.postprocessors.")] = None,
+        stock_kind: Annotated[Literal["from_base", "box", "cylinder"] | None, Field(description="Set to change the stock; same rules as cam_create_job. A different kind replaces the stock object.")] = None,
+        margin_mm: Annotated[float | None, Field(strict=True, allow_inf_nan=False, ge=0, le=1000, description="Stock margin in mm for from_base.")] = None,
+        length_mm: CamLength = None, width_mm: CamLength = None, height_mm: CamLength = None, radius_mm: CamLength = None,
+        origin_mm: CamOrigin = None, clearance_height_offset_mm: CamHeightOffset = None, safe_height_offset_mm: CamHeightOffset = None,
+) -> ContractResponse:
+    """Change label, postprocessor, stock or height offsets of a job; at least one field is required.
+
+    Stock values need stock_kind. Height offsets apply to operations created afterwards. Invalid values are rejected before any change.
+    To delete a job use cam_delete.
+    """
+    return _cam_call("edit_job", doc_name=doc_name, job_name=job_name, name=name, post=post, stock_kind=stock_kind,
+                     margin_mm=margin_mm, length_mm=length_mm, width_mm=width_mm, height_mm=height_mm, radius_mm=radius_mm,
+                     origin_mm=origin_mm, clearance_height_offset_mm=clearance_height_offset_mm,
+                     safe_height_offset_mm=safe_height_offset_mm)
+
+
+@mcp.tool()
+def cam_create_tool_controller(
+        doc_name: DrawingName, job_name: CamJobName,
+        tool_type: Annotated[Literal["endmill", "ballend", "bullnose", "drill"], Field(description="Tool bit shape; the tool lives in the document (no tool library file is read or written).")] = "endmill",
+        diameter_mm: CamDiameter = 6.0, flutes: CamFlutes = None, name: Annotated[DrawingName | None, Field(description="Label of the controller (default 'TC: <diameter>mm <type>').")] = None,
+        tool_number: CamToolNumber = None, spindle_speed_rpm: CamSpindleSpeed = None, spindle_direction: CamSpindleDirection = None,
+        horizontal_feed_mm_min: CamFeed = None, vertical_feed_mm_min: CamFeed = None,
+) -> ContractResponse:
+    """Create a tool bit and a tool controller (tool number, spindle speed, feeds) and add it to a job.
+
+    Quantities are set with units (mm, mm/min, 1/min). The tool number defaults to the next free number; a used number is rejected.
+    Without spindle speed and feeds the controller keeps 0 and the result warns. Maximum 64 controllers per job.
+    """
+    return _cam_call("create_tool_controller", doc_name=doc_name, job_name=job_name, tool_type=tool_type, diameter_mm=diameter_mm,
+                     flutes=flutes, name=name, tool_number=tool_number, spindle_speed_rpm=spindle_speed_rpm,
+                     spindle_direction=spindle_direction, horizontal_feed_mm_min=horizontal_feed_mm_min,
+                     vertical_feed_mm_min=vertical_feed_mm_min)
+
+
+@mcp.tool()
+def cam_edit_tool_controller(
+        doc_name: DrawingName, controller_name: CamControllerName, name: Annotated[DrawingName | None, Field(description="New Label.")] = None,
+        tool_number: CamToolNumber = None, spindle_speed_rpm: CamSpindleSpeed = None,
+        spindle_direction: CamSpindleDirection = None, horizontal_feed_mm_min: CamFeed = None, vertical_feed_mm_min: CamFeed = None,
+) -> ContractResponse:
+    """Change label, tool number, spindle and feeds of a tool controller; at least one field is required.
+
+    The change takes effect in the next toolpath computation. A tool number already used in the same job is rejected. The tool bit
+    (type, diameter, flutes) cannot be edited: create a new controller with cam_create_tool_controller and delete the old one with cam_delete.
+    """
+    return _cam_call("edit_tool_controller", doc_name=doc_name, controller_name=controller_name, name=name, tool_number=tool_number,
+                     spindle_speed_rpm=spindle_speed_rpm, spindle_direction=spindle_direction,
+                     horizontal_feed_mm_min=horizontal_feed_mm_min, vertical_feed_mm_min=vertical_feed_mm_min)
+
+
+@mcp.tool()
+def cam_delete(
+        doc_name: DrawingName,
+        obj_name: Annotated[DrawingName, Field(description="Internal Name of a CAM job or tool controller.")],
+        confirmed_objects: Annotated[list[DrawingName] | None, Field(max_length=256, description="Omit to preview. To delete, pass exactly the would_delete list of the preview.")] = None,
+) -> ContractResponse:
+    """Preview or delete a CAM job or tool controller together with the objects it owns (clone of the model, groups, stock, tool bits).
+
+    Without confirmed_objects nothing is changed: data.would_delete lists every object that would go. With confirmed_objects equal to
+    that list the set is deleted in one undoable step. The model objects you machine are never deleted. A tool controller used by an
+    operation is refused (precondition_failed). Generic delete_objects must not be used for CAM objects: it would also remove the job
+    that owns a controller or leave the job's helper objects behind.
+    """
+    if confirmed_objects is None:
+        return _cam_call("preview_delete", doc_name=doc_name, obj_name=obj_name)
+    return _cam_call("delete", doc_name=doc_name, obj_name=obj_name, confirmed_objects=confirmed_objects)
+
+
 def main():
     """Run the MCP server."""
     mcp.run()
