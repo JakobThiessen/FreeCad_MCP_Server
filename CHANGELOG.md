@@ -9,6 +9,18 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-10 - Stufe 13a (CAM): Laufzeitprobe (nicht committet)
+
+- **Neu:** `get_capabilities.cam_runtime` (Modul, Operationsmodule, Postprozessoren, ToolBit-Formen, Ziel-Post `grbl`, Probleme); `cam_ops._probe_runtime` (privat, lazy). Keine `cam_`-Tools, Default 200, `bridge_api_version` 0.11.0 (rein additiv).
+- **Entscheidung:** C2 Zielsteuerung GRBL (Benutzer).
+- **Tests:** natives Gate `tests/cam_native_feasibility.py` (`CAM13A_PASS` auf FreeCAD 1.1.4 und 26.3.0: Job + Profil + GRBL-G-Code, Bounding Box = Block +/- Werkzeugradius, Z 0..16); MCP-Gate `tests/stage13a_cam_runtime.py` Exit 0 auf beiden (1.1.4: 17 Operationsmodule/33 Posts; 26.3.0: 21/41); Host 90/90; `stage15a` und `mcp_smoke --contracts-only` Exit 0. Nicht gelaufen: native Gesamtsuite, `--stage12-only`, Linux/WSL2.
+- **Doku:** `docs/CAM.md` Matrix C01/C02 getestet, Befunde (Kernstrecke auf beiden Versionen gleich, Tiefenverhalten, `grbl` 26.3.0 neu); C1 bleibt bis nach 13b/13c offen.
+
+## 2026-12-10 - Stufe 13 (CAM) aktiviert, Plan und Vertrag (nur Doku, nicht committet)
+
+- **Doku:** neues [docs/CAM.md](docs/CAM.md) (Grenzen Fraesen 2.5D, Risiken, Teilstufen 13a-13e, Matrix C01-C33, Referenzaufgaben CA1-CA3, offene Entscheidungen C1-C6); `AGENTS.md` und `memory.md` auf CAM aktiviert umgestellt.
+- **Nicht umgesetzt:** kein Code, keine Tools, keine Tests; alle Matrixzeilen `fehlt`. Offene PRs/Issues geprueft: keine. Naechster Einstieg 13a nur auf Auftrag.
+
 ## 2026-12-09 - Release 1.3.0 vorbereitet (Version, README, Release-Text; nicht getaggt)
 
 - **Geaendert:** Paketversion 1.3.0 (`pyproject.toml`), README-Statuszeilen und Wheel-Hinweise (EN/DE), neuer Text `docs/RELEASE_1.3.0.md`. Bridge-API unveraendert 0.11.0. Commit/Tag/Push erst auf Benutzerauftrag.

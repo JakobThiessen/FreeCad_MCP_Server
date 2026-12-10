@@ -71,6 +71,7 @@ def get_capabilities() -> dict:
     """Report loaded bridge contracts and runtime availability without recompute."""
     from freecad_ai_bridge.batch import BATCH_OPERATIONS
     from freecad_ai_bridge.document_ops import _SUPPORTED
+    from freecad_ai_bridge.cam_ops import _probe_runtime as _probe_cam_runtime
     from freecad_ai_bridge.fem_ops import _probe_runtime
     from freecad_ai_bridge.security import raw_python_enabled
 
@@ -89,6 +90,7 @@ def get_capabilities() -> dict:
         "gui_available": bool(FreeCAD.GuiUp),
         "available_workbenches": sorted(FreeCADGui.listWorkbenches()) if FreeCAD.GuiUp else [],
         "fem_runtime": _probe_runtime(),
+        "cam_runtime": _probe_cam_runtime(),
         "features": {
             "explicit_reference_resolution": True,
             "structured_errors": True,

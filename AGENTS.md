@@ -9,7 +9,7 @@
   contributions are not overlooked or overwritten by version bumps (PR 3 was missed before release 1.2.0). Do not
   merge, close or comment on a PR without the user's order.
 - Target structured MCP workflows without user-authored Python or `execute_python` fallbacks. Internal Python implementation and test harnesses remain allowed.
-- CAM is out of scope until the user activates it. BIM (stage 14) and FEM (stage 15, linear static only) were explicitly activated by the user on 2026-12-02 and ship as opt-in toolsets (`bim`, `fem`).
+- BIM (stage 14) and FEM (stage 15, linear static only) were explicitly activated by the user on 2026-12-02 and ship as opt-in toolsets (`bim`, `fem`). CAM (stage 13, milling 2.5D) was explicitly activated by the user on 2026-12-10 (plan and contract in [docs/CAM.md](docs/CAM.md), planned opt-in toolset `cam`); only 13a is next, and only on the user's order.
 - Preserve existing workspace changes and user FreeCAD documents. Do not restart the user's FreeCAD session without approval.
 - At the end of each stage or partial stage, update `memory.md` with implemented changes, exact verification results, remaining gaps, and the next entry point. Never label untested work as complete.
 - At the end of each stage, partial stage, or maintenance step, add a dated entry at the top of [CHANGELOG.md](CHANGELOG.md) (newest first): new tools/options, changed contracts (mark migrations), fixed bugs with cause, tests with short results, and commit/tag once known. Only record verified work; keep untested items out or mark them as open.
@@ -43,6 +43,9 @@ aktiviert und damit eine ausdrueckliche Ausnahme von "FEM ausgeschlossen": Vertr
 
 BOM/Properties (docs/BOM.md, M1/M2: `add_properties`, `remove_properties`, `set_properties_bulk`, `assembly_*_bom`, opt-in `procurement`, Default 200 Tools) am 2026-12-08 auf Benutzerauftrag als Nachbau von PR 3 (calebcsimmons) umgesetzt
 und auf FreeCAD 1.1.4 geprueft; 26.3.0/Linux/Gesamtlauf siehe `memory.md`. M3/M4 nicht aktiviert.
+
+Stufe 13 (CAM, nur Fraesen 2.5D, opt-in Toolset `cam`) am 2026-12-10 vom Benutzer aktiviert: Plan und Vertrag in [docs/CAM.md](docs/CAM.md)
+(Teilstufen 13a-13e, Matrix C01-C33, Entscheidungen C1-C6). 13a (Vertrag/Laufzeitprobe, Ziel-Post GRBL) am 2026-12-10 umgesetzt und auf FreeCAD 1.1.4 und 26.3.0 (Windows) geprueft; 13b-13e nicht begonnen, naechster Einstieg 13b nur auf Auftrag.
 
 ## Wartungsplan W (2026-11-10)
 
@@ -81,7 +84,7 @@ Drittanbieter-Workbenches oder jede zukuenftige FreeCAD-Version abgedeckt sind.
 
 - Kernumfang: Dokumente, Eigenschaften, Spreadsheet, Sketcher, PartDesign,
   Part, Geometrieauswahl, Analyse, Assembly, TechDraw, Draft, Mesh und Austausch.
-- CAM ist ausgeschlossen, bis der Benutzer es eigens startet. BIM (Stufe 14) und FEM (Stufe 15, nur linear-statisch)
+- CAM (Stufe 13, nur Fraesen 2.5D) hat der Benutzer am 2026-12-10 aktiviert (opt-in Toolset `cam`, noch nicht begonnen). BIM (Stufe 14) und FEM (Stufe 15, nur linear-statisch)
   hat der Benutzer am 2026-12-02 ausdruecklich aktiviert; sie sind opt-in Toolsets (`bim`, `fem`) und nicht Teil des Default-Umfangs.
 - Keine fertigungstechnischen Sicherheits- oder Festigkeitszusagen allein
   aufgrund gueltiger CAD-Geometrie.
@@ -279,6 +282,7 @@ ueber den echten MCP-Transport. Ausgeschlossene Bereiche bleiben sichtbar.
 Nur nach eigenem Auftrag: Aufspannungen, Werkzeuge, vereinbarte Operationen,
 Werkzeugwege, Simulation und Postprozessoren. Ausgabe nicht ungeprueft als
 maschinensicher bezeichnen; Abnahmekriterien vor Implementierung festlegen.
+Status: am 2026-12-10 aktiviert (nur Fraesen 2.5D, opt-in `cam`); Plan, Matrix und Abnahme in `docs/CAM.md`, noch keine Umsetzung.
 
 ## Optionale Stufe 14: BIM/Arch
 

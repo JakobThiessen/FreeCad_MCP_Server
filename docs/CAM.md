@@ -1,0 +1,137 @@
+# CAM: Abdeckungsmatrix und Abnahmevertrag (Stufe 13)
+
+Stand: 2026-12-10. **Status: Stufe 13 vom Benutzer aktiviert (2026-12-10); 13a (Vertrag + Laufzeitprobe) umgesetzt und geprueft
+(C01/C02 getestet, siehe Nachweisstatus); 13b-13e nicht begonnen. Jede andere Matrixzeile ist `fehlt`, bis eine Teilstufe sie abnimmt.**
+Entscheidungen des Benutzers (2026-12-10): CAM wird aktiviert; Plan mit 13a als Start; **C2: Zielsteuerung GRBL**. Weitere Fragen siehe "Offene Entscheidungen" (C1, C3-C6).
+Grundlage: [AGENTS.md](../AGENTS.md), [FEM.md](FEM.md) und [BIM.md](BIM.md) (Toolset-Muster), [CONTRACTS.md](CONTRACTS.md), [memory.md](../memory.md).
+
+## Grenzen
+
+- Plattform wie der Kern: FreeCAD 1.1.4 und 26.3.0 (Referenz je nach Ergebnis von 13a, siehe C1), Windows, GUI-Bridge, echter MCP-stdio-Transport.
+  Kein `execute_python`, keine frei waehlbaren G-Code-Zeilen, keine Skripte.
+- **Fraesen, 2.5D.** Ausgeschlossen bis auf Weiteres: Drehen, Laser/Plasma, 3D-Strategien (Surface, Waterline, Adaptive 3D), 4./5. Achse,
+  Probing, freier Postprozessor-Code, eigene Postprozessor-Skripte, Maschinenanbindung (kein Senden an eine Steuerung).
+  Adaptive (2.5D) und V-Carve sind Kandidaten fuer 13c, werden aber erst nach 13a entschieden (C3).
+- **Keine Maschinensicherheit.** Erzeugter G-Code ist eine Beobachtung zum modellierten Job, kein freigegebenes Programm. Jede Antwort mit
+  G-Code-Bezug traegt den Hinweis "Nicht maschinengeprueft, vor Einsatz Simulation und Kontrolle am Postprozessor-Ziel." Keine Kollisions-,
+  Spannmittel- oder Werkzeugbruchzusage. Einheiten: mm, mm/min, 1/min.
+- Wiederverwendung: Geometrieauswahl (`resolve_subelement`, `select_subelement`), Jobs (`start_batch_job`, `get_job`, `cancel_job`),
+  Eigenschaften, Undo/Redo, Speichern, Export-/Temp-Regeln. Neue Werkzeuge nur fuer CAM-Semantik.
+- Referenz zum Vergleich (nur gelesen, nicht uebernommen): `blwfish/freecad-mcp` hat 3 Dispatcher-Tools (`cam_operations`, `cam_tools`,
+  `cam_tool_controllers`), nutzt daneben freies `execute_python` und nennt fuer CAM einen Weekly-Dev-Build (Path-API 1.1 -> 26.x inkompatibel).
+  Das ist Fremdangabe aus der Doku und fuer uns **nicht verifiziert**; 13a prueft die Lage selbst.
+
+## Risiken (vor der Probe nur Annahmen)
+
+1. **Versionsstabilitaet der API:** ToolBit/ToolController-Bibliotheken wurden ab 1.0 umgebaut; moeglich, dass 1.1.4 und 26.3.0 unterschiedliche
+   Wege brauchen. Ergebnis von 13a entscheidet C1 (Referenzlaufzeit).
+2. **GUI-Abhaengigkeit:** Manche Operationen/Jobs erzeugen ViewProvider oder importieren `FreeCADGui`. Headless-Lauf, GUI-Bridge und Linux/WSL2
+   getrennt pruefen. Fremdbericht: Linux-SIGSEGV durch `import FreeCADGui` headless (Coin/XML-Symbolkollision); nur Hinweis, nicht verifiziert.
+3. **Einheitenfalle** (wie FEM): Zahlen ohne Einheit in Quantity-Properties koennen in Basiseinheiten gelesen werden. Server uebergibt Groessen
+   immer als Quantity; Tests pruefen das.
+4. **Postprozessor/G-Code:** Ohne Zielsteuerung keine sinnvolle Abnahme (C2). Postprozessoren laufen als FreeCAD-Python; es duerfen nur
+   mitgelieferte, per Name gewaehlte Postprozessoren verwendet werden, keine Pfade, keine freien Argumente (C4).
+5. **Dateien:** G-Code und Reports nur im Temp-Verzeichnis bzw. ein ausdruecklich uebergebener Zielpfad mit no-clobber und atomarem Schreiben
+   (Muster aus `assembly_export_bom`).
+
+## Architektur
+
+- Addon: `freecad_ai_bridge/cam_ops.py`; `import Path`/`CAM` nur lazy. 13a liefert nur `_probe_runtime()`
+  (in `get_capabilities` als `cam_runtime`: `usable`, `module` (Path oder CAM), Version, verfuegbare Operationstypen, Postprozessorliste,
+  ToolBit-Bibliotheksstatus, `gui_required`, `problems`).
+- Server: Werkzeuge mit Praefix `cam_`, Toolset `cam` **opt-in** (nicht im Default; aktivierbar mit `FREECAD_MCP_TOOLSETS=all,cam`).
+  Der generische Mechanismus (`OPT_IN_TOOLSETS` in `schema.py`) existiert seit 14a; 13b fuegt nur `cam` hinzu.
+- Zuschnitt: **kompakt** (Zielgroesse 25-30 Tools): eine Operationserzeugung mit Typparameter und Schema je Typ statt eines Tools je Strategie.
+  Endgueltige Toolzahl nach 13c festlegen (C5); `bridge_api_version` bleibt 0.11.0, solange rein additiv.
+- Prozesse: Postprozessor und Simulation laufen im Addon (Python), mit Timeout; lange Laeufe als Job (`start_batch_job`-Muster oder eigene
+  Job-Verwaltung wie bei FEM).
+
+## Teilstufen
+
+| Stufe | Inhalt | Abnahme (Kurz) |
+|---|---|---|
+| **13a** | Vertrag, Laufzeitprobe, Live-Gate. Klaert: Modul (Path/CAM), Version, headless vs. GUI, Operationstypen, Postprozessorliste, ToolBit-API auf 1.1.4 und 26.3.0 | `cam_runtime` in `get_capabilities`, natives Gate `tests/cam_native_feasibility.py`, MCP-Gate `tests/stage13a_cam_runtime.py`; Entscheidung C1; keine `cam_`-Tools |
+| **13b** | Job, Stock, Ursprung/Fixture, Sicherheitshoehen, Werkzeugbibliothek, ToolController (anlegen, lesen, aendern, loeschen) | Job lesbar, Undo/Redo, Speichern/Reopen, Quantity-Pflicht, Fehlerfaelle mit Rollback |
+| **13c** | 2.5D-Operationen (Profile, Pocket, Face, Drilling, Engrave; weitere nach C3) und Dressups (Tags, Ramp-Entry, Lead-in/out, Dogbone, Boundary) | je Operation gueltiger Toolpath (Bahnlaenge > 0, Tiefen im Stock), Bearbeiten wirkt im naechsten Lauf, ungueltige Referenz -> strukturierter Fehler |
+| **13d** | Postprozessor, G-Code-Export, G-Code-Analyse (Bounding Box, Z-Min/Max, Vorschub-/Drehzahlbereich, Zeitschaetzung), Simulation soweit headless moeglich | G-Code gegen Soll-Geometrie (Bounding Box, Tiefen); Warnhinweis je Antwort; no-clobber, atomar |
+| **13e** | Referenzaufgaben CA1-CA3, Negativfaelle, Gesamtlauf, Regression | CA1/CA2 ohne `execute_python` ueber echten MCP-Transport, `raw_python=false`; `--stage12-only` gruen |
+
+Jede Teilstufe einzeln abnehmen und in `memory.md`/`CHANGELOG.md` festhalten; keine automatische Folgestufe.
+
+## Matrix
+
+Art: R lesen, W Dokument aendern, J Job/Prozess. Werkzeugnamen sind Vorschlaege. **Alle Zeilen: fehlt.**
+
+| ID | Funktion | Quelle | Tool (Vorschlag) | Art | Status | Stufe | Pruefkriterium |
+|---|---|---|---|---|---|---|---|
+| C01 | Laufzeit melden (Modul, Operationsmodule, Postprozessoren, ToolBit-Formen, Probleme; `FreeCAD`-Version steht in `get_capabilities`) | `_probe_runtime` | `get_capabilities.cam_runtime` | R | getestet (Gate, 1.1.4 und 26.3.0) | 13a | fehlende Teile strukturiert gemeldet, kein Absturz; 17 Operationsmodule/33 Posts (1.1.4), 21/41 (26.3.0) |
+| C02 | Native Machbarkeit: Job + Profil-Operation + GRBL-G-Code headless | CAM-API | `tests/cam_native_feasibility.py` | J | getestet (nativ, 1.1.4 und 26.3.0) | 13a | G-Code-Bounding-Box X/Y = Block +/- Werkzeugradius (Toleranz 0.05 mm), Z-Min 0 |
+| C10 | Job anlegen (Modell, Stock, Ursprung, Sicherheitshoehen) | `Path.Job` | `cam_create_job` | W | fehlt | 13b | Job lesbar, Undo/Redo, Reopen; zweiter Job isoliert |
+| C11 | Job/Stock lesen und aendern | Properties | `cam_inspect`, `cam_edit_job` | R/W | fehlt | 13b | begrenzte Antwort; Aenderung wirkt im naechsten Lauf |
+| C12 | Werkzeug anlegen/lesen/aendern/loeschen (Endmill, Bohrer, Durchmesser, Laenge, Schneiden) | ToolBit | `cam_tool` (Aktion) | W | fehlt | 13b | Werte gegen Eingabe; Quantity-Pflicht; Version-API aus 13a |
+| C13 | ToolController (Werkzeug, Drehzahl, Vorschub, Plunge) | ToolController | `cam_tool_controller` (Aktion) | W | fehlt | 13b | Werte gegen Eingabe; Drehzahl/Vorschub <= 0 abgelehnt |
+| C20 | Operation anlegen: Profile, Pocket, Face, Drilling, Engrave (Tiefen, Step-down, Step-over, Seite/Richtung) | CAM-Operationen | `cam_create_operation` (`kind`) | W | fehlt | 13c | Toolpath gueltig; Referenz per revisionsgeprueftem Flaechen-/Kantenverweis; veraltete Referenz -> Fehler |
+| C21 | Operation bearbeiten, listen, loeschen, Reihenfolge | Properties | `cam_edit_operation`, Loeschen ueber vorhandene Tools | R/W | fehlt | 13c | Wirkung im naechsten Lauf; Loeschvorschau |
+| C22 | Dressups (Tags, Ramp-Entry, Lead-in/out, Dogbone, Boundary) | CAM-Dressups | `cam_add_dressup` (`kind`) | W | fehlt | 13c | je Dressup Bahnveraenderung messbar (Laenge/Punkte) |
+| C30 | Job pruefen (fehlendes Werkzeug, Stock, Tiefen ausserhalb Stock, leerer Toolpath) | Pruefregeln | `cam_check` | R | fehlt | 13d | Negativfaelle liefern verwertbare Liste; keine Dateien geschrieben |
+| C31 | Postprozessor waehlen (nur Name aus Liste), G-Code erzeugen/exportieren | Post | `cam_export_gcode` | J | fehlt | 13d | Datei no-clobber, atomar; unbekannter Post -> Fehler; Warnhinweis |
+| C32 | G-Code analysieren (BBox, Z-Bereich, Bahnlaenge, Zeit) | G-Code-Parser | `cam_analyze_gcode` | R | fehlt | 13d | gegen Soll-Geometrie und Handrechnung |
+| C33 | Simulation (Materialabtrag) headless, wenn moeglich | CAM-Simulation | optional | R/J | fehlt | 13d | in 13a pruefen, sonst bewusst ausgeschlossen |
+
+## Referenzaufgaben (Entwurf, Zielwerte vor Umsetzung festlegen)
+
+- **CA1 Platte mit Aussenkontur und Taschen (13e):** 100x60x10 mm Aluminium-Stock; Aussenkontur (Profile), rechteckige Tasche 40x20 mm
+  Tiefe 4 mm (Pocket), 4 Bohrungen (Drilling). Soll: G-Code-Bounding-Box passt zur Kontur plus Werkzeugradius, Z-Min = Tiefe, Bohrungspositionen
+  gegen Modell. Bearbeiten: Taschentiefe 4 -> 6 mm, Werkzeug 6 -> 8 mm Durchmesser wirken im naechsten Lauf. Undo/Redo, Reopen.
+- **CA2 Negativfaelle:** fehlendes Werkzeug, Tiefe unter Stock, veraltete Flaechenreferenz, unbekannter Postprozessor, vorhandene Zieldatei,
+  Timeout/Abbruch -> jeweils strukturierter Fehler, kein Teilmodell, keine Teildatei.
+- **CA3 Bauteil aus dem Kern (optional):** Flansch aus PartDesign, Kontur und Bohrungen fraesen; nur Plausibilitaet, keine Maschinenzusage.
+
+## Abnahmekriterien (zusaetzlich zu G)
+
+- CA1/CA2 ohne `execute_python` ueber den echten MCP-Transport, `raw_python=false`.
+- Toolset-Gating `cam` (Default unveraendert 200 Tools), Schema-/Vertragstests, Capabilities melden Modul, Version und Postprozessoren.
+- Fremddokument-Isolation und Rollback; Abbruch beendet Prozesse; Temp-Verzeichnis wird aufgeraeumt.
+- Jede Antwort mit G-Code-Bezug enthaelt den Hinweis "Nicht maschinengeprueft".
+- Regression: `--stage12-only` bleibt gruen; native Suite und Gates auf allen zugesagten Laufzeiten (Windows 1.1.4/26.3.0, Linux/WSL2 nach C1).
+
+## Offene Entscheidungen
+
+- **C1 Referenzlaufzeit:** 1.1.4 und/oder 26.3.0; haengt von der CAM-API ab. Entscheidung am Ende von 13a. Ist CAM nur auf 26.3.0 tragfaehig,
+  wird die Zusage ausdruecklich darauf begrenzt (Default bleibt 1.1.4 fuer den Kern).
+- **C2 Zielsteuerung/Postprozessor (entschieden 2026-12-10): GRBL.** Ziel-Post ist `grbl`; ob eine echte Maschine vorhanden ist, bleibt offen
+  (G-Code wird ohnehin nicht als maschinengeprueft ausgewiesen). Weitere gemeldete Posts bleiben per Name waehlbar, abgenommen wird nur `grbl`.
+- **C3 Operationsumfang:** Vorschlag 2.5D (Profile, Pocket, Face, Drilling, Engrave); Adaptive 2.5D/V-Carve/Helix/Slot/Deburr nach 13a entscheiden;
+  3D (Surface, Waterline) ausgeschlossen.
+- **C4 Postprozessor-Aufruf:** nur Name aus der gemeldeten Liste, keine Pfade/Argumente/Skripte; Dateiausgabe nur Temp oder ausdruecklicher Pfad (no-clobber).
+- **C5 Toolzahl:** kompakter Zuschnitt (25-30), opt-in `cam`; keine Default-Aufnahme. Endgueltig nach 13c.
+- **C6 Fraesen-Umfang:** nur Fraesen. Drehen/Laser/Plasma bleiben ausgeschlossen, bis der Benutzer sie eigens startet.
+
+## Nachweisstatus
+
+**13a (2026-12-10), Windows, FreeCAD 1.1.4 (`C:\Program Files\FreeCAD 1.1`) und 26.3.0 (`C:\FreeCAD_26.3`):**
+- Natives Gate `freecadcmd tests/cam_native_feasibility.py` (headless, GUI aus): Exit 0 und `CAM13A_PASS` auf beiden. Job + Profil (Aussenkontur,
+  Platte 60x40x10, Standardwerkzeug 5 mm) + GRBL-Post: G-Code-Bounding-Box X -2.5..62.5, Y -2.5..42.5, Z 0..16 (= Block +/- Werkzeugradius);
+  37 (1.1.4) bzw. 33 (26.3.0) Toolpath-Befehle, 60 bzw. 57 G-Code-Zeilen.
+- MCP-Live-Gate `tests/stage13a_cam_runtime.py` (eigene isolierte GUI, `raw_python_enabled=false`, Default 200 Tools, kein `cam_`-Tool):
+  Exit 0 auf 1.1.4 (17 Operationsmodule, 33 Postprozessoren, 15 ToolBit-Formen, `usable`, `problems` leer) und auf 26.3.0 (21, 41, 15).
+- Hosttests 90/90; `stage15a_fem_runtime.py` Exit 0; `mcp_smoke --contracts-only` Exit 0 (eigene GUI, Port 9971).
+- Nicht gelaufen: native Gesamtsuite (`freecad_integration.py`), `--stage12-only`, Linux/WSL2. Benutzer-GUI nicht angefasst.
+
+**Befunde fuer den Vertrag (13a)**
+1. **C1 vorlaeufig:** Die Kernstrecke (Job, Profil, GRBL-Post) laeuft auf 1.1.4 und 26.3.0 headless **mit demselben Code**. Die Fremdangabe,
+   CAM brauche einen Dev-Build, trifft fuer diese Strecke nicht zu. Fuer ToolBit-Bearbeitung (13b), weitere Operationen und Dressups (13c) ist
+   das noch offen; C1 wird erst nach 13b/13c endgueltig.
+2. **Unterschiede der Versionen:** 26.3.0 hat zusaetzlich `MillFacing`, `PlanarSurface`, `Flute`, `RotarySurface` und neue Postprozessoren
+   (`*_legacy`, `haas`, `generic_multi_axis_industrial`, `generic_sheet_cutting`, `masso_g3`, `test`); 1.1.4 hat `refactored_*`-Posts.
+   `grbl` existiert auf beiden, ist aber auf 26.3.0 die neue Implementierung (`grbl_legacy` ist die alte). Der Vertrag nennt Posts per Name aus der
+   gemeldeten Liste (C4); G-Code-Unterschiede zwischen `grbl` 1.1.4 und 26.3.0 sind noch nicht verglichen.
+3. **Tiefen:** Profil auf der Oberflaeche (`Face6`) schneidet nur auf Hoehe z=10; fuer volle Tiefe war die Bodenflaeche (`Face5`) noetig.
+   Tiefen-Eingabe (`FinalDepth`) wird bei der Neuberechnung aus der Basis ueberschrieben; 13c muss Tiefen ueber den dokumentierten Weg setzen
+   und die Wirkung am G-Code messen.
+4. **Standardwerkzeug:** `PathJob.Create` legt einen ToolController mit 5-mm-Standardwerkzeug an (ToolBit-ID wird im Log gemeldet); 13b ersetzt/steuert das.
+5. **Post-Aufruf:** `PostProcessorFactory.get_post_processor(job, "grbl").export()` liefert Abschnitte `(Name, G-Code)`; auf 26.3.0 meldet das Log
+   `Machine '' not found in factory` (Warnung, kein Fehler).
+6. **Headless:** `gui_available=false` genuegt fuer Job, Operation und Post. GUI-Pflicht bei Dressups/Simulation in 13c/13d zu pruefen.
+
+Naechster Einstieg: 13b (Job, Stock, Werkzeugbibliothek, ToolController, `cam_`-Tools mit Toolset `cam`) nur auf Auftrag; C3/C5/C6 vorher bestaetigen.
