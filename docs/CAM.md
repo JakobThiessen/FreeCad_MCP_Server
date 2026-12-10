@@ -70,9 +70,9 @@ Art: R lesen, W Dokument aendern, J Job/Prozess. Werkzeugnamen sind Vorschlaege.
 | C11 | Job/Stock lesen und aendern | Properties | `cam_inspect`, `cam_edit_job` | R/W | getestet | 13b | begrenzte Antwort; Aenderung wirkt im naechsten Lauf |
 | C12 | Werkzeug anlegen/lesen/aendern/loeschen (Endmill, Bohrer, Durchmesser, Laenge, Schneiden) | ToolBit | `cam_create_tool_controller` (Bit im Dokument; Bit nach Anlage nicht editierbar, kein Bibliotheksdatei-Zugriff) | W | teilweise | 13b | Werte gegen Eingabe; Quantity-Pflicht; Version-API aus 13a |
 | C13 | ToolController (Werkzeug, Drehzahl, Vorschub, Plunge) | ToolController | `cam_create_tool_controller`, `cam_edit_tool_controller`, `cam_delete` | W | getestet | 13b | Werte gegen Eingabe; Drehzahl/Vorschub <= 0 abgelehnt |
-| C20 | Operation anlegen: Profile, Pocket, Face, Drilling, Engrave (Tiefen, Step-down, Step-over, Seite/Richtung) | CAM-Operationen | `cam_create_operation` (`kind`: profile, pocket, face, drilling; Engrave offen) | W | teilweise (getestet 1.1.4 und 26.3.0) | 13c | Toolpath gueltig; Referenz per revisionsgeprueftem Flaechen-/Kantenverweis; veraltete Referenz -> Fehler |
+| C20 | Operation anlegen: Profile, Pocket, Face, Drilling, Engrave (Tiefen, Step-down, Step-over, Seite/Richtung) | CAM-Operationen | `cam_create_operation` (`kind`: profile, pocket, face, drilling; Engrave getestet; Adaptive/Helix/Slot nicht umgesetzt (C3 offen)) | W | getestet (1.1.4 und 26.3.0) fuer profile/pocket/face/drilling/engrave | 13c | Toolpath gueltig; Referenz per revisionsgeprueftem Flaechen-/Kantenverweis; veraltete Referenz -> Fehler |
 | C21 | Operation bearbeiten, listen, loeschen, Reihenfolge | Properties | `cam_edit_operation`, Loeschen ueber `cam_delete` | R/W | getestet | 13c | Wirkung im naechsten Lauf; Loeschvorschau |
-| C22 | Dressups (Tags, Ramp-Entry, Lead-in/out, Dogbone, Boundary) | CAM-Dressups | `cam_add_dressup` (`kind`) | W | fehlt | 13c | je Dressup Bahnveraenderung messbar (Laenge/Punkte) |
+| C22 | Dressups (Tags, Ramp-Entry, Lead-in/out, Dogbone, Boundary) | CAM-Dressups | `cam_add_dressup` (`kind`: tags, ramp_entry, lead_in_out, dogbone; Boundary nicht angeboten) | W | teilweise (getestet 1.1.4 und 26.3.0) | 13c | je Dressup Bahnveraenderung messbar (Laenge/Punkte) |
 | C30 | Job pruefen (fehlendes Werkzeug, Stock, Tiefen ausserhalb Stock, leerer Toolpath) | Pruefregeln | `cam_check` | R | fehlt | 13d | Negativfaelle liefern verwertbare Liste; keine Dateien geschrieben |
 | C31 | Postprozessor waehlen (nur Name aus Liste), G-Code erzeugen/exportieren | Post | `cam_export_gcode` | J | fehlt | 13d | Datei no-clobber, atomar; unbekannter Post -> Fehler; Warnhinweis |
 | C32 | G-Code analysieren (BBox, Z-Bereich, Bahnlaenge, Zeit) | G-Code-Parser | `cam_analyze_gcode` | R | fehlt | 13d | gegen Soll-Geometrie und Handrechnung |
@@ -165,4 +165,16 @@ Toolpath-Kennzahlen (Befehle, Schnittlaenge, Min/Max nur der Schnittbewegungen; 
 4. Eine Operation ohne Toolpath wird nicht behalten (`operation_failed`).
 5. Bohren erzeugt Zyklen (G81/G83) statt Einzelbewegungen; Peck wirkt als `Q` im G83.
 
-Naechster Einstieg: 13c Teil 2 (Engrave, Dressups Tags/Ramp/Lead/Dogbone/Boundary, Entscheidung C3 zu Adaptive/Helix/Slot), danach 13d.
+
+
+**13c Teil 2 (2026-12-11), Windows, FreeCAD 1.1.4 und 26.3.0:** Engrave als `kind` von `cam_create_operation` (Edge-Subelemente), neu `cam_add_dressup` (tags, ramp_entry, lead_in_out, dogbone). Toolset `cam`: 9 Tools, `all,cam` 209, alle Toolsets 247, Default 200.
+- Natives Gate `test_stage13c_cam_dressups_native` (Engrave Z 8, Tags/Lead/Ramp/Dogbone gueltig mit Pfad, `dressed_by` in `cam_inspect`, Fehlerfaelle, Undo/Redo, Dressup loeschen, Basis loeschen nimmt Wrapper mit): OK auf beiden. MCP-Gate `tests/stage13b_cam_job.py` (mit Dressup-Teil) Exit 0 auf beiden; Host 93/93; Regression `stage13a`, `stage14a`, `stage15a`, Smoke Exit 0.
+
+**Befunde (13c Teil 2)**
+1. Ramp Entry braucht Vorschuebe > 0 am ToolController (26.3.0 bricht sonst mit `'HorizFeed' is 0` ab); `add_dressup` meldet `precondition_failed` vorab.
+2. Dressups sind eigene Objekte, die Basisoperation bleibt in der Operationsliste (`dressed_by`). Welche der beiden Pfade der Postprozessor ausgibt, ist in 13d zu pruefen.
+3. Die Konstruktoren `RampEntry/LeadInOut.ObjectDressup` unterscheiden sich: 26.3.0 erwartet `(obj, base)`, 1.1.4 nur `(obj)`; der Code erkennt das per Signatur. Die `Create`-Funktionen oeffnen ein Task-Panel und werden deshalb nicht benutzt.
+4. Tags: 4 automatisch gesetzte Tags auf 1.1.4, 5 auf 26.3.0; Positionen sind nicht einstellbar (nur Breite, Hoehe, Winkel, Radius).
+5. Boundary-Dressup nicht angeboten (der Probelauf lieferte einen leeren Pfad); Dragknife/Array/AxisMap/ZCorrect ausserhalb des Umfangs.
+
+Naechster Einstieg: 13d (`cam_check`, Postprozessor/G-Code-Export, G-Code-Analyse, Simulation soweit moeglich); C3 (Adaptive/Helix/Slot) bleibt offen.

@@ -3519,8 +3519,8 @@ CamDiameter = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt
 CamFlutes = Annotated[int | None, Field(strict=True, ge=1, le=32, description="Number of flutes 1..32.")]
 CamOrigin = Annotated[list[float] | None, Field(min_length=3, max_length=3, description="[x, y, z] in mm, global document coordinates.")]
 CamOperationName = Annotated[DrawingName, Field(description="Internal Name of a CAM operation returned by cam_create_operation or cam_inspect.")]
-CamOperationKind = Annotated[Literal["profile", "pocket", "face", "drilling"], Field(
-    description="profile: contour of faces/edges (side Outside/Inside); pocket: clear planar faces; face: face-mill planar faces; drilling: cylindrical hole faces.")]
+CamOperationKind = Annotated[Literal["profile", "pocket", "face", "drilling", "engrave"], Field(
+    description="profile: contour of faces/edges (side Outside/Inside); pocket: clear planar faces; face: face-mill planar faces; drilling: cylindrical hole faces; engrave: follow Edge<n> subelements.")]
 CamBaseEntry = Annotated[dict[str, Any], Field(description='{"object": "<model object name>", "subelements": ["Face5", ...]}; subelements as returned by list_subelements/select_subelement (profile also accepts Edge<n>).')]
 CamDepth = Annotated[float | None, Field(strict=True, allow_inf_nan=False, ge=-100000, le=100000, description="Absolute Z in mm (document coordinates). Replaces the stock/face-derived default.")]
 CamStepDown = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1000, description="Step-down in mm per pass (>0, <=1000); not for drilling.")]
@@ -3663,6 +3663,33 @@ def cam_edit_operation(
     return _cam_call("edit_operation", doc_name=doc_name, operation_name=operation_name, name=name, controller_name=controller_name,
                      active=active, side=side, direction=direction, step_down_mm=step_down_mm, start_depth_mm=start_depth_mm,
                      final_depth_mm=final_depth_mm, step_over_percent=step_over_percent, peck_depth_mm=peck_depth_mm)
+
+
+@mcp.tool()
+def cam_add_dressup(
+        doc_name: DrawingName, operation_name: CamOperationName,
+        kind: Annotated[Literal["tags", "ramp_entry", "lead_in_out", "dogbone"], Field(description="tags: holding tags (profile only; 4 auto-placed tags); ramp_entry: ramped plunge; lead_in_out: lead-in/out moves; dogbone: corner reliefs (profile/pocket).")],
+        width_mm: Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1000, description="Tag width in mm (tags).")] = None,
+        height_mm: Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1000, description="Tag height in mm (tags).")] = None,
+        angle_deg: Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=90, description="Tag flank angle or ramp angle in degrees (tags, ramp_entry).")] = None,
+        radius_mm: Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1000, description="Tag corner radius or lead-in/out radius in mm (tags, lead_in_out).")] = None,
+        method: Annotated[Literal["RampMethod1", "RampMethod2", "RampMethod3", "Helix"] | None, Field(description="Ramp method (ramp_entry).")] = None,
+        style_in: Annotated[Literal["Arc", "Line", "Perpendicular", "Tangent", "Arc3d", "ArcZ", "Helix", "Line3d", "LineZ", "NoRetract", "Vertical"] | None, Field(description="Lead-in style (lead_in_out).")] = None,
+        style_out: Annotated[Literal["Arc", "Line", "Perpendicular", "Tangent", "Arc3d", "ArcZ", "Helix", "Line3d", "LineZ", "NoRetract", "Vertical"] | None, Field(description="Lead-out style (lead_in_out).")] = None,
+        lead_in: Annotated[bool | None, Field(strict=True, description="Enable the lead-in (lead_in_out); default both on.")] = None,
+        lead_out: Annotated[bool | None, Field(strict=True, description="Enable the lead-out (lead_in_out); default both on.")] = None,
+        style: Annotated[Literal["Dogbone", "T-bone horizontal", "T-bone vertical", "T-bone long edge", "T-bone short edge"] | None, Field(description="Relief style (dogbone).")] = None,
+        incision: Annotated[Literal["adaptive", "fixed", "custom"] | None, Field(description="Relief depth rule (dogbone).")] = None,
+) -> ContractResponse:
+    """Wrap a CAM operation (or another dressup) of a job into a dressup and compute its toolpath; option fields apply per kind.
+
+    The dressup is a new object that follows its base; the base operation stays in the job and shows under dressed_by in cam_inspect.
+    To change a dressup delete it with cam_delete and add it again. Deleting an operation deletes the dressups that wrap it. Boundary and
+    drag-knife dressups are not offered. Nothing is machine-checked.
+    """
+    return _cam_call("add_dressup", doc_name=doc_name, operation_name=operation_name, kind=kind, width_mm=width_mm, height_mm=height_mm,
+                     angle_deg=angle_deg, radius_mm=radius_mm, method=method, style_in=style_in, style_out=style_out,
+                     lead_in=lead_in, lead_out=lead_out, style=style, incision=incision)
 
 
 @mcp.tool()

@@ -52,8 +52,15 @@ async def check_operations(mcp, doc, results):
                               base=[{"object": box, "subelements": ["Face5"]}]))["code"] == "invalid_reference"
     assert (await mcp.failure("cam_edit_operation", doc_name=doc, operation_name=operation))["code"] == "invalid_arguments"
     assert (await mcp.call("cam_create_operation", doc_name=doc, job_name=job, kind="mill", base=[])).is_error
+    tags, _ = await mcp.data("cam_add_dressup", doc_name=doc, operation_name=operation, kind="tags", width_mm=6)
+    assert tags["dressup"]["tag_count"] >= 3 and tags["dressup"]["toolpath"]["commands"] > 0, tags
+    assert (await mcp.failure("cam_add_dressup", doc_name=doc, operation_name=operation, kind="ramp_entry", width_mm=3))["code"] == "invalid_arguments"
+    assert (await mcp.failure("cam_add_dressup", doc_name=doc, operation_name=operation, kind="ramp_entry"))["code"] == "precondition_failed"
+    assert (await mcp.call("cam_add_dressup", doc_name=doc, operation_name=operation, kind="boundary")).is_error
+    results["dressup_commands"] = tags["dressup"]["toolpath"]["commands"]
     preview, _ = await mcp.data("cam_delete", doc_name=doc, obj_name=operation)
-    assert preview["kind"] == "operation" and preview["would_delete"] == [operation], preview
+    assert tags["reference"]["object"] in preview["would_delete"], preview
+    assert preview["kind"] == "operation" and operation in preview["would_delete"], preview
     await mcp.data("cam_delete", doc_name=doc, obj_name=operation, confirmed_objects=preview["would_delete"])
     assert (await mcp.data("cam_inspect", doc_name=doc, job_name=job))[0]["job"]["operations"] == []
     results["operation_path"] = path
@@ -157,9 +164,9 @@ async def gate(base):
     try:
         async with ops.mcp_session(ROOT / "src", FREECAD_MCP_TOOLSETS="all,cam") as mcp:
             names = [tool.name for tool in (await mcp.session.list_tools()).tools]
-            assert len(names) == 208, len(names)
+            assert len(names) == 209, len(names)
             cam_tools = {"cam_create_job", "cam_inspect", "cam_edit_job", "cam_create_tool_controller", "cam_edit_tool_controller", "cam_delete",
-                         "cam_create_operation", "cam_edit_operation"}
+                         "cam_create_operation", "cam_edit_operation", "cam_add_dressup"}
             assert cam_tools == {name for name in names if name.startswith("cam_")}, names
             results["tools"] = len(names)
             await mcp.ok("connect", port=PORT)

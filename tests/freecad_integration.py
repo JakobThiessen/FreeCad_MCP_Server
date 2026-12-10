@@ -1619,6 +1619,87 @@ class FreeCADIntegrationTests(unittest.TestCase):
         self.assertNotIn(part.Name, full["would_delete"])
         self.assertEqual(call("get_capabilities_probe" if False else "inspect_job", job_name=job)["job"]["reference"]["object"], job)
 
+    def test_stage13c_cam_dressups_native(self):
+        """Stage 13c part 2: engrave and dressups (tags, ramp entry, lead in/out, dogbone), undo/redo, delete with dependents."""
+        from freecad_ai_bridge.gui_executor import GuiExecutor
+        executor = GuiExecutor()
+
+        def call(function, **arguments):
+            return executor._execute_function("freecad_ai_bridge.cam_ops", function, json.dumps(dict(doc_name=self.doc.Name, **arguments)))
+
+        def failure(code, function, **arguments):
+            before = {obj.Name for obj in self.doc.Objects}
+            with self.assertRaises(ValueError) as caught:
+                call(function, **arguments)
+            self.assertEqual(caught.exception.code, code, str(caught.exception))
+            self.assertEqual(before, {obj.Name for obj in self.doc.Objects})
+            self.assertFalse(self.doc.HasPendingTransaction)
+
+        box = self.doc.addObject("Part::Box", "DressBox")
+        box.Length, box.Width, box.Height = 60, 40, 10
+        self.doc.recompute()
+        job = call("create_job", model_names=[box.Name])["reference"]["object"]
+        top_edges = ["Edge%d" % (i + 1) for i, edge in enumerate(box.Shape.Edges) if abs(edge.CenterOfMass.z - 10) < 1e-6]
+        profile = call("create_operation", job_name=job, kind="profile", base=[{"object": box.Name, "subelements": ["Face5"]}], side="Outside")
+        profile_name = profile["reference"]["object"]
+        base_commands = profile["operation"]["toolpath"]["commands"]
+
+        engrave = call("create_operation", job_name=job, kind="engrave", base=[{"object": box.Name, "subelements": top_edges}], final_depth_mm=8)
+        self.assertEqual(engrave["operation"]["kind"], "engrave")
+        self.assertAlmostEqual(engrave["operation"]["toolpath"]["min_mm"][2], 8.0, places=2)
+        failure("invalid_reference", "create_operation", job_name=job, kind="engrave", base=[{"object": box.Name, "subelements": ["Face3"]}])
+
+        tags = call("add_dressup", operation_name=profile_name, kind="tags", width_mm=8, height_mm=4)
+        self.assertEqual((tags["dressup"]["dressup"], tags["dressup"]["base"]), ("tags", profile_name))
+        self.assertGreaterEqual(tags["dressup"]["tag_count"], 3)   # 4 on FreeCAD 1.1.4, 5 on 26.3.0
+        self.assertAlmostEqual(tags["dressup"]["width_mm"], 8.0, places=3)
+        self.assertGreater(tags["dressup"]["toolpath"]["commands"], base_commands)
+        tag_name = tags["reference"]["object"]
+        lead = call("add_dressup", operation_name=profile_name, kind="lead_in_out", radius_mm=3, style_in="Arc", style_out="Arc")
+        self.assertEqual((lead["dressup"]["dressup"], lead["dressup"]["lead_in"], lead["dressup"]["lead_out"]), ("lead_in_out", True, True))
+        self.assertTrue(lead["dressup"]["valid"] and lead["dressup"]["toolpath"]["commands"] > 0)
+        failure("precondition_failed", "add_dressup", operation_name=profile_name, kind="ramp_entry")      # default controller has feed 0
+        controller = call("inspect_job", job_name=job)["job"]["tool_controllers"][0]["reference"]["object"]
+        call("edit_tool_controller", controller_name=controller, spindle_speed_rpm=10000, horizontal_feed_mm_min=800, vertical_feed_mm_min=300)
+        ramp = call("add_dressup", operation_name=profile_name, kind="ramp_entry", angle_deg=20, method="RampMethod3")
+        self.assertEqual((ramp["dressup"]["dressup"], ramp["dressup"]["method"]), ("ramp_entry", "RampMethod3"))
+        self.assertAlmostEqual(ramp["dressup"]["angle_deg"], 20.0, places=3)
+        self.assertGreater(ramp["dressup"]["toolpath"]["commands"], 0)
+        dog = call("add_dressup", operation_name=profile_name, kind="dogbone", style="Dogbone", incision="fixed")
+        self.assertEqual(dog["dressup"]["dressup"], "dogbone")
+        summary = call("inspect_job", job_name=job)["job"]
+        entries = {item["reference"]["object"]: item for item in summary["operations"]}
+        self.assertEqual(sorted(entries[profile_name]["dressed_by"]), sorted([tag_name, lead["reference"]["object"], ramp["reference"]["object"], dog["reference"]["object"]]))
+
+        # failures
+        failure("invalid_arguments", "add_dressup", operation_name=profile_name, kind="boundary")
+        failure("invalid_arguments", "add_dressup", operation_name=profile_name, kind="ramp_entry", width_mm=3)
+        failure("invalid_arguments", "add_dressup", operation_name=profile_name, kind="dogbone", style="Round")
+        failure("invalid_arguments", "add_dressup", operation_name=job, kind="tags")
+        failure("invalid_arguments", "add_dressup", operation_name=engrave["reference"]["object"], kind="tags")
+
+        # undo/redo of one dressup creation
+        count = len(call("inspect_job", job_name=job)["job"]["operations"])
+        again = call("add_dressup", operation_name=profile_name, kind="tags")
+        self.doc.undo()
+        self.assertEqual(len(call("inspect_job", job_name=job)["job"]["operations"]), count)
+        self.doc.redo()
+        self.assertEqual(len(call("inspect_job", job_name=job)["job"]["operations"]), count + 1)
+        self.assertIsNotNone(self.doc.getObject(again["reference"]["object"]))
+
+        # deleting a dressup keeps its base; deleting the base takes every wrapper with it
+        preview = call("preview_delete", obj_name=tag_name)
+        self.assertEqual((preview["kind"], tag_name in preview["would_delete"], profile_name in preview["would_delete"]), ("dressup", True, False))
+        call("delete", obj_name=tag_name, confirmed_objects=preview["would_delete"])
+        self.assertIsNotNone(self.doc.getObject(profile_name))
+        full = call("preview_delete", obj_name=profile_name)
+        for item in (lead, ramp, dog, again):
+            self.assertIn(item["reference"]["object"], full["would_delete"])
+        self.assertIn(profile_name, full["would_delete"])
+        call("delete", obj_name=profile_name, confirmed_objects=full["would_delete"])
+        left = call("inspect_job", job_name=job)["job"]["operations"]
+        self.assertEqual([item["kind"] for item in left], ["engrave"])
+
     def test_stage13b_cam_job_native(self):
         """Stage 13b: job, stock, tool controllers, inspect, edit, undo/redo, reopen, isolation, delete (no toolpath yet)."""
         from freecad_ai_bridge.gui_executor import GuiExecutor

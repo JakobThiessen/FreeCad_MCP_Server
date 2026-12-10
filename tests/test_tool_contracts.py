@@ -848,8 +848,8 @@ class ToolsetTests(unittest.TestCase):
         code = ("import asyncio; from freecad_mcp import server; "
                 "print(sorted(t.name for t in asyncio.run(server.mcp.list_tools()) if t.name.startswith('cam_')), "
                 "len(asyncio.run(server.mcp.list_tools())))")
-        cam = "['cam_create_job', 'cam_create_operation', 'cam_create_tool_controller', 'cam_delete', 'cam_edit_job', 'cam_edit_operation', 'cam_edit_tool_controller', 'cam_inspect']"
-        for toolsets, expected in (("all,cam", cam + " 208"), ("all", "[] 200"), ("all,bim,fem,procurement,cam", cam + " 246")):
+        cam = "['cam_add_dressup', 'cam_create_job', 'cam_create_operation', 'cam_create_tool_controller', 'cam_delete', 'cam_edit_job', 'cam_edit_operation', 'cam_edit_tool_controller', 'cam_inspect']"
+        for toolsets, expected in (("all,cam", cam + " 209"), ("all", "[] 200"), ("all,bim,fem,procurement,cam", cam + " 247")):
             with self.subTest(toolsets=toolsets):
                 done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
                                       env={**os.environ, "FREECAD_MCP_TOOLSETS": toolsets, "PYTHONPATH": str(ROOT / "src")})
@@ -876,6 +876,8 @@ class ToolsetTests(unittest.TestCase):
             sent = call.call_args.kwargs
             self.assertEqual((call.call_args.args[1], sent["kind"], sent["side"], sent["step_down_mm"], sent["base"][0]["subelements"]),
                              ("create_operation", "profile", "Outside", 2.0, ["Face5"]))
+            server.cam_add_dressup("D", "Profile", "tags", width_mm=6.0)
+            self.assertEqual((call.call_args.args[1], call.call_args.kwargs["kind"], call.call_args.kwargs["width_mm"]), ("add_dressup", "tags", 6.0))
             server.cam_edit_operation("D", "Profile", final_depth_mm=1.0)
             self.assertEqual((call.call_args.args[1], call.call_args.kwargs["final_depth_mm"]), ("edit_operation", 1.0))
             server.cam_delete("D", "Job")
@@ -897,6 +899,8 @@ class ToolsetTests(unittest.TestCase):
             "           ('cam_create_operation', {'doc_name': 'D', 'job_name': 'J', 'kind': 'adaptive', 'base': [{'object': 'B', 'subelements': ['Face1']}]}),\n"
             "           ('cam_create_operation', {'doc_name': 'D', 'job_name': 'J', 'kind': 'profile', 'base': []}),\n"
             "           ('cam_create_operation', {'doc_name': 'D', 'job_name': 'J', 'kind': 'profile', 'base': [{'object': 'B', 'subelements': ['Face1']}], 'step_down_mm': 0.0}),\n"
+            "           ('cam_add_dressup', {'doc_name': 'D', 'operation_name': 'O', 'kind': 'boundary'}),\n"
+            "           ('cam_add_dressup', {'doc_name': 'D', 'operation_name': 'O', 'kind': 'tags', 'width_mm': 0.0}),\n"
             "           ('cam_edit_operation', {'doc_name': 'D', 'operation_name': 'O', 'side': 'Left'})]\n"
             "    for name, arguments in bad:\n"
             "        try:\n"

@@ -5,6 +5,8 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 
 ## Aktuelle Uebergabe
 
+**2026-12-11 Stufe 13c Teil 2 (Engrave, Dressups tags/ramp_entry/lead_in_out/dogbone) umgesetzt und geprueft:** `cam_add_dressup`, Engrave in `cam_create_operation`; `all,cam` = 209 Tools, alle 247. Nachweise/Befunde in [docs/CAM.md](docs/CAM.md). 13c damit bis auf Boundary und C3-Operationen (Adaptive/Helix/Slot) abgedeckt. Naechster Einstieg: 13d (Check, Post/G-Code, Analyse); offen ausserdem native Gesamtsuite, `--stage12-only`, Linux.
+
 **2026-12-10 Stufe 13c Teil 1 (CAM Operationen Profile/Pocket/Face/Drilling) umgesetzt und geprueft (nicht committet):** `cam_create_operation`, `cam_edit_operation` (`all,cam` = 208 Tools, alle Toolsets 246), `cam_delete` fuer Operationen, Toolpath-Kennzahlen in `cam_inspect`. Nachweise und Befunde in [docs/CAM.md](docs/CAM.md). Offen in 13c: Engrave, Dressups, C3-Entscheidung; ausserdem native Gesamtsuite, `--stage12-only`, Linux. Naechster Einstieg: 13c Teil 2.
 
 **2026-12-10 Stufe 13b (CAM Job/Stock/Controller) umgesetzt und geprueft:** Details, Befunde und Nachweise in [docs/CAM.md](docs/CAM.md) (Abschnitt Nachweisstatus 13b) und [CHANGELOG.md](CHANGELOG.md). Toolset `cam` 6 Tools (`all,cam` = 206). Natives Gate und `tests/stage13b_cam_job.py` gruen auf 1.1.4 und 26.3.0, Host 93/93. Offen: native Gesamtsuite, `--stage12-only`, Linux. Naechster Einstieg 13c (Operationen/Dressups), C3/C5/C6 zu bestaetigen.

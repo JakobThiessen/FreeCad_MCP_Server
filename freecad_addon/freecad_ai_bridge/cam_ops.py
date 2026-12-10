@@ -18,9 +18,9 @@ from freecad_ai_bridge.contracts import BridgeError
 from freecad_ai_bridge.document_ops import _document, _object, _reference
 
 STAGE = "13c"
-STATUS = "operations_without_dressups"
+STATUS = "operations_dressups"
 OPERATIONS = ("cam_create_job", "cam_inspect", "cam_edit_job", "cam_create_tool_controller", "cam_edit_tool_controller", "cam_delete",
-              "cam_create_operation", "cam_edit_operation")
+              "cam_create_operation", "cam_edit_operation", "cam_add_dressup")
 STOCK_KINDS = ("from_base", "box", "cylinder")
 TOOL_TYPES = ("endmill", "ballend", "bullnose", "drill")   # vbit omitted: fails on 1.1.4 (Flutes None), works on 26.3.0
 SPINDLE_DIRECTIONS = ("Forward", "Reverse", "None")
@@ -30,7 +30,12 @@ MAX_CONTROLLERS = 64
 MAX_OPERATIONS = 64
 MAX_BASE_ENTRIES = 16
 MAX_SUBELEMENTS = 64
-OPERATION_KINDS = ("profile", "pocket", "face", "drilling")
+OPERATION_KINDS = ("profile", "pocket", "face", "drilling", "engrave")
+DRESSUP_KINDS = ("tags", "ramp_entry", "lead_in_out", "dogbone")
+RAMP_METHODS = ("RampMethod1", "RampMethod2", "RampMethod3", "Helix")
+LEAD_STYLES = ("Arc", "Line", "Perpendicular", "Tangent", "Arc3d", "ArcZ", "Helix", "Line3d", "LineZ", "NoRetract", "Vertical")
+DOGBONE_STYLES = ("Dogbone", "T-bone horizontal", "T-bone vertical", "T-bone long edge", "T-bone short edge")
+DOGBONE_INCISIONS = ("adaptive", "fixed", "custom")
 PROFILE_SIDES = ("Outside", "Inside")
 PROFILE_DIRECTIONS = ("CW", "CCW")
 _DISCLAIMER = "Toolpath preview only, not G-code and not machine-checked; simulate and verify before cutting."
@@ -348,7 +353,7 @@ def _job_summary(job):
             "postprocessor": str(job.PostProcessor), "fixtures": [str(item) for item in job.Fixtures],
             "geometry_tolerance_mm": float(job.GeometryTolerance.getValueAs("mm")), **_heights(job),
             "tool_controllers": [_controller_summary(controller) for controller in _controllers(job)],
-            "operations": [_operation_summary(op) for op in job.Operations.Group]}
+            "operations": [_entry_summary(op) for op in job.Operations.Group]}
 
 
 def _check_post(name):
@@ -654,7 +659,7 @@ def _delete_set(obj):
         for clone in _group_members(obj, "Model"):
             protected.update(clone.OutListRecursive)
         return "job", _closure(roots, protected), protected
-    if _is_operation(obj):
+    if _is_operation(obj) or _is_dressup(obj):
         protected = set()
         job = _job_of_operation(obj)
         if job is not None:
@@ -664,7 +669,15 @@ def _delete_set(obj):
             protected.update(_controllers(job))
             for controller in _controllers(job):
                 protected.update(controller.OutListRecursive)
-        return "operation", _closure([obj], protected), protected
+        roots = [obj]
+        grew = True
+        while grew:   # dressups that wrap anything being deleted go with it
+            grew = False
+            for item in obj.Document.Objects:
+                if _is_dressup(item) and item.Base in roots and item not in roots:
+                    roots.append(item)
+                    grew = True
+        return "dressup" if _is_dressup(obj) else "operation", _closure(roots, protected | ({obj.Base} if _is_dressup(obj) else set())), protected
     roots = [obj] + ([obj.Tool] if obj.Tool is not None else [])
     return "controller", _closure(roots, set()), set()
 
@@ -678,7 +691,7 @@ def _operations_using(controller):
 
 def _delete_plan(doc_name, obj_name):
     obj = _object(doc_name, obj_name)
-    if not (_is_job(obj) or _is_controller(obj) or _is_operation(obj)):
+    if not (_is_job(obj) or _is_controller(obj) or _is_operation(obj) or _is_dressup(obj)):
         raise BridgeError("invalid_arguments", f"'{obj_name}' is neither a CAM job, tool controller nor operation", [_reference(obj)])
     kind, objects, _protected = _delete_set(obj)
     if kind == "controller":
@@ -717,7 +730,7 @@ def delete(doc_name: str, obj_name: str, confirmed_objects: list) -> dict:
 
 # --- operations (13c) ---------------------------------------------------------------------------------------------------------
 
-_KIND_MODULES = {"profile": "Path.Op.Profile", "pocket": "Path.Op.Pocket", "face": "Path.Op.MillFace", "drilling": "Path.Op.Drilling"}
+_KIND_MODULES = {"profile": "Path.Op.Profile", "pocket": "Path.Op.Pocket", "face": "Path.Op.MillFace", "drilling": "Path.Op.Drilling", "engrave": "Path.Op.Engrave"}
 
 
 def _kind_of(operation):
@@ -840,6 +853,10 @@ def _resolve_base(job, kind, base):
                 raise BridgeError("invalid_reference", f"'{sub}' does not exist on '{entry['object']}' ({count} {match.group(1).lower()}s); "
                                   "list faces first, the topology may have changed", [_reference(clone)])
             if kind == "profile":
+                continue
+            if kind == "engrave":
+                if match.group(1) != "Edge":
+                    raise BridgeError("invalid_reference", f"engrave follows edges; '{sub}' is a face", [_reference(clone)])
                 continue
             if match.group(1) != "Face":
                 raise BridgeError("invalid_reference", f"{kind} operations need faces, not '{sub}'", [_reference(clone)])
@@ -982,3 +999,155 @@ def edit_operation(doc_name: str, operation_name: str, name: str = None, control
     _apply_operation_values(operation, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm)
     _settle(operation.Document)
     return {"reference": _reference(operation), "operation": _operation_summary(operation), "warnings": [_DISCLAIMER]}
+
+
+# --- dressups (13c part 2) ----------------------------------------------------------------------------------------------------
+
+_DRESSUP_MODULES = {"tags": "Path.Dressup.Tags", "ramp_entry": "Path.Dressup.Gui.RampEntry", "lead_in_out": "Path.Dressup.Gui.LeadInOut",
+                    "dogbone": "Path.Dressup.DogboneII"}
+
+
+def _is_dressup(obj):
+    proxy = getattr(obj, "Proxy", None)
+    return obj.TypeId == "Path::FeaturePython" and proxy is not None and type(proxy).__module__.startswith("Path.Dressup") \
+        and getattr(obj, "Base", None) is not None
+
+
+def _dressup_kind(dressup):
+    module = type(dressup.Proxy).__module__
+    for kind, name in _DRESSUP_MODULES.items():
+        if module == name:
+            return kind
+    return module.rsplit(".", 1)[-1].lower()
+
+
+def _dressup_summary(dressup):
+    summary = {"reference": _reference(dressup), "label": dressup.Label, "kind": "dressup", "dressup": _dressup_kind(dressup),
+               "base": dressup.Base.Name, "valid": bool(dressup.isValid()), "state": [str(item) for item in dressup.State],
+               "toolpath": _path_metrics(dressup)}
+    for prop, key in (("Width", "width_mm"), ("Height", "height_mm"), ("Radius", "radius_mm"), ("RadiusIn", "radius_in_mm")):
+        if hasattr(dressup, prop):
+            summary[key] = float(getattr(dressup, prop).getValueAs("mm"))
+    for prop, key in (("Angle", "angle_deg"),):
+        if hasattr(dressup, prop):
+            summary[key] = float(getattr(dressup, prop).getValueAs("deg"))
+    for prop, key in (("Method", "method"), ("StyleIn", "style_in"), ("StyleOut", "style_out"), ("Style", "style"), ("Incision", "incision"),
+                      ("LeadIn", "lead_in"), ("LeadOut", "lead_out")):
+        if hasattr(dressup, prop):
+            value = getattr(dressup, prop)
+            summary[key] = value if isinstance(value, bool) else str(value)
+    if hasattr(dressup, "Positions"):
+        summary["tag_count"] = len(dressup.Positions)
+    return summary
+
+
+def _entry_summary(obj):
+    if _is_dressup(obj):
+        return _dressup_summary(obj)
+    summary = _operation_summary(obj)
+    superseded = [item.Name for item in obj.Document.Objects if _is_dressup(item) and item.Base is obj]
+    if superseded:
+        summary["dressed_by"] = superseded
+    return summary
+
+
+def _check_dressup_values(kind, width_mm, height_mm, angle_deg, radius_mm, method, style_in, style_out, lead_in, lead_out, style, incision):
+    allowed = {"tags": {"width_mm", "height_mm", "angle_deg", "radius_mm"}, "ramp_entry": {"angle_deg", "method"},
+               "lead_in_out": {"radius_mm", "style_in", "style_out", "lead_in", "lead_out"}, "dogbone": {"style", "incision"}}[kind]
+    given = {"width_mm": width_mm, "height_mm": height_mm, "angle_deg": angle_deg, "radius_mm": radius_mm, "method": method,
+             "style_in": style_in, "style_out": style_out, "lead_in": lead_in, "lead_out": lead_out, "style": style, "incision": incision}
+    for key, value in given.items():
+        if value is not None and key not in allowed:
+            raise BridgeError("invalid_arguments", f"{key} does not apply to {kind} dressups; valid: {sorted(allowed)}")
+    for key, low, high in (("width_mm", 0, 1000), ("height_mm", 0, 1000), ("angle_deg", 0, 90), ("radius_mm", 0, 1000)):
+        if given[key] is not None:
+            _number(given[key], key, low, high)
+    for key, value, options in (("method", method, RAMP_METHODS), ("style_in", style_in, LEAD_STYLES), ("style_out", style_out, LEAD_STYLES),
+                                ("style", style, DOGBONE_STYLES), ("incision", incision, DOGBONE_INCISIONS)):
+        if value is not None and value not in options:
+            raise BridgeError("invalid_arguments", f"{key} must be one of {list(options)}")
+    for key, value in (("lead_in", lead_in), ("lead_out", lead_out)):
+        if value is not None and type(value) is not bool:
+            raise BridgeError("invalid_arguments", f"{key} must be true or false")
+
+
+def add_dressup(doc_name: str, operation_name: str, kind: str, width_mm: float = None, height_mm: float = None, angle_deg: float = None,
+                radius_mm: float = None, method: str = None, style_in: str = None, style_out: str = None, lead_in: bool = None,
+                lead_out: bool = None, style: str = None, incision: str = None) -> dict:
+    """Wrap an operation (or another dressup) of a job into a dressup: tags, ramp_entry, lead_in_out or dogbone."""
+    import importlib
+
+    base = _object(doc_name, operation_name)
+    if not (_is_operation(base) or _is_dressup(base)):
+        raise BridgeError("invalid_arguments", f"'{operation_name}' is not a CAM operation or dressup", [_reference(base)])
+    if kind not in DRESSUP_KINDS:
+        raise BridgeError("invalid_arguments", f"kind must be one of {list(DRESSUP_KINDS)}")
+    _check_dressup_values(kind, width_mm, height_mm, angle_deg, radius_mm, method, style_in, style_out, lead_in, lead_out, style, incision)
+    job = _job_of_operation(base)
+    if job is None:
+        raise BridgeError("precondition_failed", "The operation does not belong to a job", [_reference(base)])
+    if len(job.Operations.Group) >= MAX_OPERATIONS:
+        raise BridgeError("limit_exceeded", f"A job holds at most {MAX_OPERATIONS} operations")
+    root = base
+    while _is_dressup(root):
+        root = root.Base
+    if kind == "tags" and _kind_of(root) != "profile":
+        raise BridgeError("invalid_arguments", "tags apply to profile operations only", [_reference(base)])
+    if kind == "dogbone" and _kind_of(root) not in ("profile", "pocket"):
+        raise BridgeError("invalid_arguments", "dogbone applies to profile and pocket operations", [_reference(base)])
+    if kind == "ramp_entry":
+        controller = root.ToolController
+        if controller is None or float(controller.HorizFeed.getValueAs("mm/min")) <= 0 or float(controller.VertFeed.getValueAs("mm/min")) <= 0:
+            raise BridgeError("precondition_failed", "The ramp entry needs horizontal and vertical feeds above 0 on the operation's tool controller; "
+                              "set them with cam_edit_tool_controller first", [_reference(controller)] if controller is not None else [])
+    if not FreeCAD.GuiUp and kind in ("ramp_entry", "lead_in_out"):
+        raise BridgeError("unsupported_feature", f"The {kind} dressup needs the FreeCAD GUI session")
+    _path()
+    document = job.Document
+    quantity = FreeCAD.Units.Quantity
+    dressup = None
+    try:
+        module = importlib.import_module(_DRESSUP_MODULES[kind])
+        if kind == "tags":
+            dressup = module.Create(base)
+        elif kind == "dogbone":
+            dressup = module.Create(base)
+            job.Proxy.addOperation(dressup, base)
+        else:
+            dressup = document.addObject("Path::FeaturePython", "RampEntryDressup" if kind == "ramp_entry" else "LeadInOutDressup")
+            import inspect
+
+            takes_base = "base" in inspect.signature(module.ObjectDressup.__init__).parameters   # 26.x passes the base to the constructor
+            handler = module.ObjectDressup(dressup, base) if takes_base else module.ObjectDressup(dressup)
+            if getattr(dressup, "Base", None) is not base:
+                dressup.Base = base
+            job.Proxy.addOperation(dressup, base)
+            if hasattr(handler, "setup") and (kind == "ramp_entry" or takes_base):
+                handler.setup(dressup)
+        if dressup is None:
+            raise RuntimeError("FreeCAD refused to create the dressup")
+        for prop, value, unit in (("Width", width_mm, "mm"), ("Height", height_mm, "mm"), ("Radius", radius_mm, "mm"), ("Angle", angle_deg, "deg")):
+            if value is not None and not (kind == "lead_in_out" and prop == "Radius"):
+                setattr(dressup, prop, quantity(f"{float(value)!r} {unit}"))
+        if kind == "lead_in_out" and radius_mm is not None:
+            dressup.RadiusIn = quantity(f"{float(radius_mm)!r} mm")
+            dressup.RadiusOut = quantity(f"{float(radius_mm)!r} mm")
+        for prop, value in (("Method", method), ("StyleIn", style_in), ("StyleOut", style_out), ("LeadIn", lead_in), ("LeadOut", lead_out),
+                            ("Style", style), ("Incision", incision)):
+            if value is not None:
+                setattr(dressup, prop, value)
+        if kind == "lead_in_out":
+            dressup.LeadIn = True if lead_in is None else lead_in
+            dressup.LeadOut = True if lead_out is None else lead_out
+        _settle(document)
+        empty = dressup.Path is None or len(dressup.Path.Commands) == 0 or not dressup.isValid()
+    except BridgeError:
+        _discard(dressup)
+        raise
+    except Exception as error:   # noqa: BLE001 - CAM dressups raise arbitrary errors
+        _discard(dressup)
+        raise BridgeError("operation_failed", f"The {kind} dressup could not be created: {error}", [_reference(base)]) from error
+    if empty:
+        _discard(dressup)
+        raise BridgeError("operation_failed", f"The {kind} dressup produced no toolpath", [_reference(base)])
+    return {"reference": _reference(dressup), "dressup": _dressup_summary(dressup), "warnings": [_DISCLAIMER]}
