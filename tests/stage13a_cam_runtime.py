@@ -40,7 +40,7 @@ async def gate(base):
             capabilities, _ = await mcp.data("get_capabilities")
             assert capabilities["features"]["raw_python_enabled"] is False
             cam = capabilities["cam_runtime"]
-            assert cam["stage"] in {"13a", "13b"} and cam["status"] in {"runtime_probe_only", "job_stock_tool_controllers"}, cam
+            assert cam["stage"] in {"13a", "13b", "13c"} and cam["status"] in {"runtime_probe_only", "job_stock_tool_controllers", "operations_without_dressups"}, cam
             assert cam["cam_module"] is True and cam["path_module"] is True and cam["usable"] is True, cam
             assert all(cam["modules"].values()), cam["modules"]
             assert "Profile" in cam["operation_modules"] and "Drilling" in cam["operation_modules"], cam["operation_modules"]

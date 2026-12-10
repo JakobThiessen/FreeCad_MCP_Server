@@ -3518,6 +3518,18 @@ CamToolNumber = Annotated[int | None, Field(strict=True, ge=1, le=9999, descript
 CamDiameter = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=500, description="Cutting diameter in mm (>0, <=500).")]
 CamFlutes = Annotated[int | None, Field(strict=True, ge=1, le=32, description="Number of flutes 1..32.")]
 CamOrigin = Annotated[list[float] | None, Field(min_length=3, max_length=3, description="[x, y, z] in mm, global document coordinates.")]
+CamOperationName = Annotated[DrawingName, Field(description="Internal Name of a CAM operation returned by cam_create_operation or cam_inspect.")]
+CamOperationKind = Annotated[Literal["profile", "pocket", "face", "drilling"], Field(
+    description="profile: contour of faces/edges (side Outside/Inside); pocket: clear planar faces; face: face-mill planar faces; drilling: cylindrical hole faces.")]
+CamBaseEntry = Annotated[dict[str, Any], Field(description='{"object": "<model object name>", "subelements": ["Face5", ...]}; subelements as returned by list_subelements/select_subelement (profile also accepts Edge<n>).')]
+CamDepth = Annotated[float | None, Field(strict=True, allow_inf_nan=False, ge=-100000, le=100000, description="Absolute Z in mm (document coordinates). Replaces the stock/face-derived default.")]
+CamStepDown = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1000, description="Step-down in mm per pass (>0, <=1000); not for drilling.")]
+CamStepOver = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=100, description="Step-over in percent of the tool diameter (pocket/face).")]
+CamPeckDepth = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1000, description="Peck depth in mm; enables peck drilling (drilling only).")]
+CamSide = Annotated[Literal["Outside", "Inside"] | None, Field(description="Profile side relative to the contour (profile only).")]
+CamDirection = Annotated[Literal["CW", "CCW"] | None, Field(description="Cut direction (profile, pocket, face).")]
+
+
 
 
 def _cam_call(function: str, **arguments) -> ContractResponse:
@@ -3617,12 +3629,49 @@ def cam_edit_tool_controller(
 
 
 @mcp.tool()
+def cam_create_operation(
+        doc_name: DrawingName, job_name: CamJobName, kind: CamOperationKind, base: Annotated[list[CamBaseEntry], Field(min_length=1, max_length=16)],
+        controller_name: Annotated[DrawingName | None, Field(description="Tool controller of the same job; default: the job's first controller.")] = None,
+        name: Annotated[DrawingName | None, Field(description="Label of the operation.")] = None, side: CamSide = None,
+        direction: CamDirection = None, step_down_mm: CamStepDown = None, start_depth_mm: CamDepth = None, final_depth_mm: CamDepth = None,
+        step_over_percent: CamStepOver = None, peck_depth_mm: CamPeckDepth = None,
+) -> ContractResponse:
+    """Create a 2.5D milling operation (profile, pocket, face, drilling) on faces of the job's model and compute its toolpath.
+
+    base names model objects of the job and their Face<n> subelements; kind-specific geometry is checked (pocket/face: planar faces,
+    drilling: cylindrical faces). Depths are absolute Z in mm; without them the depth comes from the stock and the face. The result reports
+    toolpath metrics (commands, cutting length, Z/X/Y extent); no G-code is produced and nothing is machine-checked. An operation that yields
+    no toolpath is rejected and not kept.
+    """
+    return _cam_call("create_operation", doc_name=doc_name, job_name=job_name, kind=kind, base=base, controller_name=controller_name,
+                     name=name, side=side, direction=direction, step_down_mm=step_down_mm, start_depth_mm=start_depth_mm,
+                     final_depth_mm=final_depth_mm, step_over_percent=step_over_percent, peck_depth_mm=peck_depth_mm)
+
+
+@mcp.tool()
+def cam_edit_operation(
+        doc_name: DrawingName, operation_name: CamOperationName, name: Annotated[DrawingName | None, Field(description="New Label.")] = None,
+        controller_name: Annotated[DrawingName | None, Field(description="Another tool controller of the same job.")] = None,
+        active: Annotated[bool | None, Field(strict=True, description="Disable or enable the operation in the job.")] = None,
+        side: CamSide = None, direction: CamDirection = None, step_down_mm: CamStepDown = None, start_depth_mm: CamDepth = None,
+        final_depth_mm: CamDepth = None, step_over_percent: CamStepOver = None, peck_depth_mm: CamPeckDepth = None,
+) -> ContractResponse:
+    """Change an operation and recompute its toolpath; at least one field is required.
+
+    The base faces cannot be changed: create a new operation and delete the old one with cam_delete. The result reports the new toolpath metrics.
+    """
+    return _cam_call("edit_operation", doc_name=doc_name, operation_name=operation_name, name=name, controller_name=controller_name,
+                     active=active, side=side, direction=direction, step_down_mm=step_down_mm, start_depth_mm=start_depth_mm,
+                     final_depth_mm=final_depth_mm, step_over_percent=step_over_percent, peck_depth_mm=peck_depth_mm)
+
+
+@mcp.tool()
 def cam_delete(
         doc_name: DrawingName,
-        obj_name: Annotated[DrawingName, Field(description="Internal Name of a CAM job or tool controller.")],
+        obj_name: Annotated[DrawingName, Field(description="Internal Name of a CAM job, tool controller or operation.")],
         confirmed_objects: Annotated[list[DrawingName] | None, Field(max_length=256, description="Omit to preview. To delete, pass exactly the would_delete list of the preview.")] = None,
 ) -> ContractResponse:
-    """Preview or delete a CAM job or tool controller together with the objects it owns (clone of the model, groups, stock, tool bits).
+    """Preview or delete a CAM job, tool controller or operation together with the objects it owns (clone of the model, groups, stock, tool bits).
 
     Without confirmed_objects nothing is changed: data.would_delete lists every object that would go. With confirmed_objects equal to
     that list the set is deleted in one undoable step. The model objects you machine are never deleted. A tool controller used by an

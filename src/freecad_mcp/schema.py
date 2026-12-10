@@ -13,6 +13,7 @@ from pydantic import Field
 
 
 DESCRIPTIONS = {
+    "base": "CAM operation base: list of {object: model object name, subelements: [Face<n>...]} on the job's model.",
     "doc_name": "Internal document Name, never Label/path. Omitted/null uses active document (legacy); pass explicitly.",
     "name": "Requested internal name for a new object/document; FreeCAD may uniquify it. Use the returned name.",
     "path": "File path on the FreeCAD host; FCStd/STEP/STL/OBJ as selected by this tool. File I/O is not undoable.",

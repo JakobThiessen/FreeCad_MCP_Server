@@ -848,8 +848,8 @@ class ToolsetTests(unittest.TestCase):
         code = ("import asyncio; from freecad_mcp import server; "
                 "print(sorted(t.name for t in asyncio.run(server.mcp.list_tools()) if t.name.startswith('cam_')), "
                 "len(asyncio.run(server.mcp.list_tools())))")
-        cam = "['cam_create_job', 'cam_create_tool_controller', 'cam_delete', 'cam_edit_job', 'cam_edit_tool_controller', 'cam_inspect']"
-        for toolsets, expected in (("all,cam", cam + " 206"), ("all", "[] 200"), ("all,bim,fem,procurement,cam", cam + " 244")):
+        cam = "['cam_create_job', 'cam_create_operation', 'cam_create_tool_controller', 'cam_delete', 'cam_edit_job', 'cam_edit_operation', 'cam_edit_tool_controller', 'cam_inspect']"
+        for toolsets, expected in (("all,cam", cam + " 208"), ("all", "[] 200"), ("all,bim,fem,procurement,cam", cam + " 246")):
             with self.subTest(toolsets=toolsets):
                 done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
                                       env={**os.environ, "FREECAD_MCP_TOOLSETS": toolsets, "PYTHONPATH": str(ROOT / "src")})
@@ -872,6 +872,12 @@ class ToolsetTests(unittest.TestCase):
                              ("create_tool_controller", "endmill", 6.0, 800.0))
             server.cam_edit_tool_controller("D", "TC", tool_number=3)
             self.assertEqual(call.call_args.args[:2], ("freecad_ai_bridge.cam_ops", "edit_tool_controller"))
+            server.cam_create_operation("D", "Job", "profile", [{"object": "Box", "subelements": ["Face5"]}], side="Outside", step_down_mm=2.0)
+            sent = call.call_args.kwargs
+            self.assertEqual((call.call_args.args[1], sent["kind"], sent["side"], sent["step_down_mm"], sent["base"][0]["subelements"]),
+                             ("create_operation", "profile", "Outside", 2.0, ["Face5"]))
+            server.cam_edit_operation("D", "Profile", final_depth_mm=1.0)
+            self.assertEqual((call.call_args.args[1], call.call_args.kwargs["final_depth_mm"]), ("edit_operation", 1.0))
             server.cam_delete("D", "Job")
             call.assert_called_with("freecad_ai_bridge.cam_ops", "preview_delete", doc_name="D", obj_name="Job")
             server.cam_delete("D", "Job", confirmed_objects=["Job", "Tools"])
@@ -887,7 +893,11 @@ class ToolsetTests(unittest.TestCase):
             "           ('cam_create_tool_controller', {'doc_name': 'D', 'job_name': 'J', 'tool_type': 'vbit'}),\n"
             "           ('cam_create_tool_controller', {'doc_name': 'D', 'job_name': 'J', 'horizontal_feed_mm_min': 0.0}),\n"
             "           ('cam_edit_tool_controller', {'doc_name': 'D', 'controller_name': 'T', 'spindle_speed_rpm': 'fast'}),\n"
-            "           ('cam_edit_tool_controller', {'doc_name': 'D', 'controller_name': 'T', 'tool_number': 0})]\n"
+            "           ('cam_edit_tool_controller', {'doc_name': 'D', 'controller_name': 'T', 'tool_number': 0}),\n"
+            "           ('cam_create_operation', {'doc_name': 'D', 'job_name': 'J', 'kind': 'adaptive', 'base': [{'object': 'B', 'subelements': ['Face1']}]}),\n"
+            "           ('cam_create_operation', {'doc_name': 'D', 'job_name': 'J', 'kind': 'profile', 'base': []}),\n"
+            "           ('cam_create_operation', {'doc_name': 'D', 'job_name': 'J', 'kind': 'profile', 'base': [{'object': 'B', 'subelements': ['Face1']}], 'step_down_mm': 0.0}),\n"
+            "           ('cam_edit_operation', {'doc_name': 'D', 'operation_name': 'O', 'side': 'Left'})]\n"
             "    for name, arguments in bad:\n"
             "        try:\n"
             "            await server.mcp.call_tool(name, arguments)\n"

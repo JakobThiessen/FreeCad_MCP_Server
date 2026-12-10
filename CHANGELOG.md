@@ -9,6 +9,13 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-10 - Stufe 13c Teil 1 (CAM): Operationen Profile, Pocket, Face, Drilling (Dressups/Engrave offen, nicht committet)
+
+- **Neu:** `cam_create_operation` (kind profile/pocket/face/drilling, Base-Flaechen mit Typpruefung, Tiefen/Schrittweite/Seite/Richtung/Peck), `cam_edit_operation`; `cam_inspect` je Operation mit Toolpath-Kennzahlen; `cam_delete` loescht Operationen. `all,cam` 208 Tools, alle Toolsets 246, Default 200.
+- **Geaendert:** Warnhinweis lautet jetzt "Toolpath preview only, not G-code and not machine-checked"; `cam_runtime.stage` = 13c.
+- **Tests:** natives Gate und MCP-Gate gruen auf FreeCAD 1.1.4 und 26.3.0 (Handwerte fuer Profil, Pocket, Face, Bohrung; Fehlerfaelle, Edit, Undo/Redo, Reopen, Loeschen); Host 93/93; Regression `stage13a/14a/15a`, `mcp_smoke --contracts-only`.
+- **Offen:** Engrave, Dressups, weitere Operationen (C3), native Gesamtsuite, `--stage12-only`, Linux.
+
 ## 2026-12-10 - Stufe 13b (CAM): Job, Stock, Werkzeugcontroller (opt-in Toolset `cam`)
 
 - **Neu:** 6 Tools `cam_create_job`, `cam_inspect`, `cam_edit_job`, `cam_create_tool_controller`, `cam_edit_tool_controller`, `cam_delete` (Vorschau/Bestaetigung); Modul `cam_ops` in `ALLOWED_MODULES`. Default 200 Tools, `all,cam` 206, alle Toolsets 244.

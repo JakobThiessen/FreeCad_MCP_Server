@@ -70,8 +70,8 @@ Art: R lesen, W Dokument aendern, J Job/Prozess. Werkzeugnamen sind Vorschlaege.
 | C11 | Job/Stock lesen und aendern | Properties | `cam_inspect`, `cam_edit_job` | R/W | getestet | 13b | begrenzte Antwort; Aenderung wirkt im naechsten Lauf |
 | C12 | Werkzeug anlegen/lesen/aendern/loeschen (Endmill, Bohrer, Durchmesser, Laenge, Schneiden) | ToolBit | `cam_create_tool_controller` (Bit im Dokument; Bit nach Anlage nicht editierbar, kein Bibliotheksdatei-Zugriff) | W | teilweise | 13b | Werte gegen Eingabe; Quantity-Pflicht; Version-API aus 13a |
 | C13 | ToolController (Werkzeug, Drehzahl, Vorschub, Plunge) | ToolController | `cam_create_tool_controller`, `cam_edit_tool_controller`, `cam_delete` | W | getestet | 13b | Werte gegen Eingabe; Drehzahl/Vorschub <= 0 abgelehnt |
-| C20 | Operation anlegen: Profile, Pocket, Face, Drilling, Engrave (Tiefen, Step-down, Step-over, Seite/Richtung) | CAM-Operationen | `cam_create_operation` (`kind`) | W | fehlt | 13c | Toolpath gueltig; Referenz per revisionsgeprueftem Flaechen-/Kantenverweis; veraltete Referenz -> Fehler |
-| C21 | Operation bearbeiten, listen, loeschen, Reihenfolge | Properties | `cam_edit_operation`, Loeschen ueber vorhandene Tools | R/W | fehlt | 13c | Wirkung im naechsten Lauf; Loeschvorschau |
+| C20 | Operation anlegen: Profile, Pocket, Face, Drilling, Engrave (Tiefen, Step-down, Step-over, Seite/Richtung) | CAM-Operationen | `cam_create_operation` (`kind`: profile, pocket, face, drilling; Engrave offen) | W | teilweise (getestet 1.1.4 und 26.3.0) | 13c | Toolpath gueltig; Referenz per revisionsgeprueftem Flaechen-/Kantenverweis; veraltete Referenz -> Fehler |
+| C21 | Operation bearbeiten, listen, loeschen, Reihenfolge | Properties | `cam_edit_operation`, Loeschen ueber `cam_delete` | R/W | getestet | 13c | Wirkung im naechsten Lauf; Loeschvorschau |
 | C22 | Dressups (Tags, Ramp-Entry, Lead-in/out, Dogbone, Boundary) | CAM-Dressups | `cam_add_dressup` (`kind`) | W | fehlt | 13c | je Dressup Bahnveraenderung messbar (Laenge/Punkte) |
 | C30 | Job pruefen (fehlendes Werkzeug, Stock, Tiefen ausserhalb Stock, leerer Toolpath) | Pruefregeln | `cam_check` | R | fehlt | 13d | Negativfaelle liefern verwertbare Liste; keine Dateien geschrieben |
 | C31 | Postprozessor waehlen (nur Name aus Liste), G-Code erzeugen/exportieren | Post | `cam_export_gcode` | J | fehlt | 13d | Datei no-clobber, atomar; unbekannter Post -> Fehler; Warnhinweis |
@@ -151,3 +151,18 @@ Art: R lesen, W Dokument aendern, J Job/Prozess. Werkzeugnamen sind Vorschlaege.
 8. Standardwerte: Stock from_base 1 mm Rand, Freiheitsabstand 5 mm, Sicherheitshoehe 3 mm; Standardcontroller hat Drehzahl/Vorschub 0.
 
 Naechster Einstieg: 13c (Operationen, Dressups) nur auf Auftrag; C3/C5/C6 vorher bestaetigen.
+
+
+**13c Teil 1 (2026-12-10), Windows, FreeCAD 1.1.4 und 26.3.0:** Operationen Profile, Pocket, Face, Drilling; Dressups und Engrave **offen**.
+Neu `cam_create_operation`, `cam_edit_operation` (Toolset `cam`: 8 Tools, `all,cam` 208, alle Toolsets 246); `cam_delete` kennt Operationen; `cam_inspect` liefert je Operation
+Toolpath-Kennzahlen (Befehle, Schnittlaenge, Min/Max nur der Schnittbewegungen; Bohrzyklen G81-G89 beruecksichtigt).
+- Natives Gate `test_stage13c_cam_operations_native` (Handwerte: Profil aussen X -2.5..62.5, Y -2.5..42.5, Z 0; Pocket-Boden Z 6 innerhalb der Tasche; Face Z 10; Bohrung X/Y 15/20, Z 0; Fehlerfaelle ohne Teilmodell; Edit Tiefe/Schrittweite/Peck (G83 Q2); Undo/Redo; Reopen; Operation loeschen): OK auf beiden Versionen. MCP-Gate `tests/stage13b_cam_job.py` (jetzt mit Operationsteil) Exit 0 auf beiden; Host 93/93; Regression `stage13a`, `stage14a_bim`, `stage15a`, `mcp_smoke --contracts-only` Exit 0.
+
+**Befunde (13c)**
+1. Tiefen (`StartDepth`, `FinalDepth`) und `StepDown`/`PeckDepth` haengen per Expression an Stock/Werkzeug; ein vorgegebener Wert muss die Expression zuerst loeschen, sonst wird er beim Recompute ueberschrieben (13a-Befund 3 geklaert).
+2. Operationen referenzieren den Job-Klon des Modells; die API nimmt den Originalnamen und bildet auf den Klon ab. Faces werden gegen Anzahl und Flaechentyp geprueft (Pocket/Face eben, Drilling zylindrisch); keine Revisionspruefung (Topologieaenderung -> Fehler nur bei nicht mehr vorhandenem Face).
+3. Pocket mit Bodenflaeche begrenzt die Tiefe auf die Flaeche (`final_depth_mm` darunter wirkt nicht).
+4. Eine Operation ohne Toolpath wird nicht behalten (`operation_failed`).
+5. Bohren erzeugt Zyklen (G81/G83) statt Einzelbewegungen; Peck wirkt als `Q` im G83.
+
+Naechster Einstieg: 13c Teil 2 (Engrave, Dressups Tags/Ramp/Lead/Dogbone/Boundary, Entscheidung C3 zu Adaptive/Helix/Slot), danach 13d.

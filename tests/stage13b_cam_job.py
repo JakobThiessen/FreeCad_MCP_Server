@@ -34,6 +34,31 @@ async def object_names(mcp, doc):
     return {item["reference"]["object"] for item in data["objects"]}
 
 
+async def check_operations(mcp, doc, results):
+    box = json.loads(await mcp.text("part_box", length=60, width=40, height=10, name="Slab", doc_name=doc))["name"]
+    job = (await mcp.data("cam_create_job", doc_name=doc, model_names=[box]))[0]["reference"]["object"]
+    created, payload = await mcp.data("cam_create_operation", doc_name=doc, job_name=job, kind="profile",
+                                      base=[{"object": box, "subelements": ["Face5"]}], side="Outside", step_down_mm=5)
+    operation = created["reference"]["object"]
+    path = created["operation"]["toolpath"]
+    assert created["operation"]["kind"] == "profile" and created["operation"]["valid"], created
+    assert abs(path["min_mm"][0] + 2.5) < 0.05 and abs(path["max_mm"][0] - 62.5) < 0.05 and abs(path["min_mm"][2]) < 0.01, path
+    assert any(NOTE in warning for warning in payload["warnings"]), payload["warnings"]
+    edited, _ = await mcp.data("cam_edit_operation", doc_name=doc, operation_name=operation, final_depth_mm=4)
+    assert abs(edited["operation"]["toolpath"]["min_mm"][2] - 4.0) < 0.01, edited["operation"]["toolpath"]
+    inspected, _ = await mcp.data("cam_inspect", doc_name=doc, job_name=job)
+    assert [item["kind"] for item in inspected["job"]["operations"]] == ["profile"]
+    assert (await mcp.failure("cam_create_operation", doc_name=doc, job_name=job, kind="drilling",
+                              base=[{"object": box, "subelements": ["Face5"]}]))["code"] == "invalid_reference"
+    assert (await mcp.failure("cam_edit_operation", doc_name=doc, operation_name=operation))["code"] == "invalid_arguments"
+    assert (await mcp.call("cam_create_operation", doc_name=doc, job_name=job, kind="mill", base=[])).is_error
+    preview, _ = await mcp.data("cam_delete", doc_name=doc, obj_name=operation)
+    assert preview["kind"] == "operation" and preview["would_delete"] == [operation], preview
+    await mcp.data("cam_delete", doc_name=doc, obj_name=operation, confirmed_objects=preview["would_delete"])
+    assert (await mcp.data("cam_inspect", doc_name=doc, job_name=job))[0]["job"]["operations"] == []
+    results["operation_path"] = path
+
+
 async def check_job(mcp, doc, base, results):
     box = json.loads(await mcp.text("part_box", length=60, width=40, height=10, name="Plate", doc_name=doc))["name"]
     baseline = await object_names(mcp, doc)
@@ -132,18 +157,24 @@ async def gate(base):
     try:
         async with ops.mcp_session(ROOT / "src", FREECAD_MCP_TOOLSETS="all,cam") as mcp:
             names = [tool.name for tool in (await mcp.session.list_tools()).tools]
-            assert len(names) == 206, len(names)
-            cam_tools = {"cam_create_job", "cam_inspect", "cam_edit_job", "cam_create_tool_controller", "cam_edit_tool_controller", "cam_delete"}
+            assert len(names) == 208, len(names)
+            cam_tools = {"cam_create_job", "cam_inspect", "cam_edit_job", "cam_create_tool_controller", "cam_edit_tool_controller", "cam_delete",
+                         "cam_create_operation", "cam_edit_operation"}
             assert cam_tools == {name for name in names if name.startswith("cam_")}, names
             results["tools"] = len(names)
             await mcp.ok("connect", port=PORT)
             capabilities, _ = await mcp.data("get_capabilities")
             assert capabilities["features"]["raw_python_enabled"] is False
             cam = capabilities["cam_runtime"]
-            assert cam["stage"] == "13b" and cam["usable"] is True and cam_tools <= set(cam["operations"]), cam
+            assert cam["stage"] in ("13b", "13c") and cam["usable"] is True and cam_tools <= set(cam["operations"]), cam
             doc = json.loads(await mcp.text("create_document", name="CamGate"))["name"]
             try:
                 doc = await check_job(mcp, doc, base, results)
+            finally:
+                await mcp.call("close_document_safe", doc_name=doc, discard_changes=True)
+            doc = json.loads(await mcp.text("create_document", name="CamOps"))["name"]
+            try:
+                await check_operations(mcp, doc, results)
             finally:
                 await mcp.call("close_document_safe", doc_name=doc, discard_changes=True)
             raw = await mcp.call("execute_python", code="result = 1")

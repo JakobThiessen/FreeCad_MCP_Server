@@ -5,6 +5,7 @@ import json
 import fnmatch
 import math
 from pathlib import Path
+import shutil
 import tempfile
 import unittest
 
@@ -1489,6 +1490,135 @@ class FreeCADIntegrationTests(unittest.TestCase):
         self.assertIsNone(self.doc.getObject(name))
         self.assertIsNotNone(self.doc.getObject(box))
 
+    def test_stage13c_cam_operations_native(self):
+        """Stage 13c: profile, pocket, face and drilling operations with measured toolpaths, edit, undo/redo, reopen, delete."""
+        from freecad_ai_bridge.gui_executor import GuiExecutor
+        executor = GuiExecutor()
+
+        def call(function, **arguments):
+            return executor._execute_function("freecad_ai_bridge.cam_ops", function,
+                json.dumps(dict(doc_name=self.doc.Name, **arguments)))
+
+        def failure(code, function, **arguments):
+            before = {obj.Name for obj in self.doc.Objects}
+            with self.assertRaises(ValueError) as caught:
+                call(function, **arguments)
+            self.assertEqual(caught.exception.code, code, str(caught.exception))
+            self.assertEqual(before, {obj.Name for obj in self.doc.Objects})
+            self.assertFalse(self.doc.HasPendingTransaction)
+
+        import Part
+        box = self.doc.addObject("Part::Box", "PlateBox")
+        box.Length, box.Width, box.Height = 60, 40, 10
+        hole = self.doc.addObject("Part::Cylinder", "HoleTool")
+        hole.Radius, hole.Height = 4, 20
+        hole.Placement.Base = FreeCAD.Vector(15, 20, -5)
+        recess = self.doc.addObject("Part::Box", "RecessTool")
+        recess.Length, recess.Width, recess.Height = 20, 15, 4
+        recess.Placement.Base = FreeCAD.Vector(30, 12, 6)
+        first = self.doc.addObject("Part::Cut", "CutHole")
+        first.Base, first.Tool = box, hole
+        part = self.doc.addObject("Part::Cut", "CutPlate")
+        part.Base, part.Tool = first, recess
+        self.doc.recompute()
+        faces = part.Shape.Faces
+        by_z = lambda z: ["Face%d" % (i + 1) for i, face in enumerate(faces)
+                          if face.Surface.__class__.__name__ == "Plane" and abs(face.CenterOfMass.z - z) < 1e-6 and abs(face.normalAt(0, 0).z) > 0.99]
+        bottom, floor, top = by_z(0)[0], by_z(6)[0], by_z(10)[0]
+        wall = ["Face%d" % (i + 1) for i, face in enumerate(faces) if face.Surface.__class__.__name__ == "Cylinder"][0]
+
+        job = call("create_job", model_names=[part.Name])["reference"]["object"]
+        controller = call("inspect_job", job_name=job)["job"]["tool_controllers"][0]["reference"]["object"]
+
+        def make(kind, face, **options):
+            return call("create_operation", job_name=job, kind=kind, base=[{"object": part.Name, "subelements": [face]}], **options)
+
+        near = lambda actual, expected, tolerance=0.05: self.assertTrue(all(abs(a - e) <= tolerance for a, e in zip(actual, expected)), (actual, expected))
+        profile = make("profile", bottom, side="Outside", step_down_mm=5)
+        self.assertEqual(profile["operation"]["kind"], "profile")
+        path = profile["operation"]["toolpath"]
+        near(path["min_mm"][:2], (-2.5, -2.5)); near(path["max_mm"][:2], (62.5, 42.5)); near(path["min_mm"][2:], (0.0,), 0.01)
+        self.assertGreater(path["cutting_length_mm"], 2 * (60 + 40 + 5 * 3.14) * 2)    # two passes around the plate
+        pocket = make("pocket", floor)
+        path = pocket["operation"]["toolpath"]
+        near(path["min_mm"][2:], (6.0,), 0.01)
+        self.assertTrue(30 <= path["min_mm"][0] and path["max_mm"][0] <= 50 and 12 <= path["min_mm"][1] and path["max_mm"][1] <= 27, path)
+        facing = make("face", top)
+        near(facing["operation"]["toolpath"]["min_mm"][2:], (10.0,), 0.01)
+        drilling = make("drilling", wall)
+        path = drilling["operation"]["toolpath"]
+        near(path["min_mm"][:2], (15.0, 20.0)); near(path["max_mm"][:2], (15.0, 20.0)); near(path["min_mm"][2:], (0.0,), 0.01)
+        summary = call("inspect_job", job_name=job)["job"]
+        self.assertEqual([op["kind"] for op in summary["operations"]], ["profile", "pocket", "face", "drilling"])
+        profile_name = profile["reference"]["object"]
+        drilling_name = drilling["reference"]["object"]
+
+        # failures leave nothing behind
+        failure("invalid_arguments", "create_operation", job_name=job, kind="adaptive", base=[{"object": part.Name, "subelements": [top]}])
+        failure("invalid_reference", "create_operation", job_name=job, kind="drilling", base=[{"object": part.Name, "subelements": [top]}])
+        failure("invalid_reference", "create_operation", job_name=job, kind="pocket", base=[{"object": part.Name, "subelements": [wall]}])
+        failure("invalid_reference", "create_operation", job_name=job, kind="pocket", base=[{"object": part.Name, "subelements": ["Face99"]}])
+        failure("invalid_reference", "create_operation", job_name=job, kind="pocket", base=[{"object": box.Name, "subelements": [top]}])
+        failure("invalid_arguments", "create_operation", job_name=job, kind="pocket", base=[{"object": part.Name, "subelements": [top]}], side="Inside")
+        failure("invalid_arguments", "create_operation", job_name=job, kind="drilling", base=[{"object": part.Name, "subelements": [wall]}], step_down_mm=1)
+        failure("invalid_arguments", "create_operation", job_name=job, kind="profile", base=[{"object": part.Name, "subelements": [bottom]}],
+                start_depth_mm=1, final_depth_mm=2)
+        failure("invalid_arguments", "create_operation", job_name=job, kind="profile", base=[{"object": part.Name, "subelements": [bottom]}],
+                controller_name=box.Name)
+        failure("invalid_arguments", "edit_operation", operation_name=profile_name)
+        failure("invalid_arguments", "edit_operation", operation_name=job, final_depth_mm=1)
+        failure("invalid_arguments", "edit_operation", operation_name=profile_name, start_depth_mm=-5, final_depth_mm=2)
+
+        # edit: final depth and step-down change the toolpath; undo/redo restore it
+        passes = profile["operation"]["toolpath"]["commands"]
+        edited = call("edit_operation", operation_name=profile_name, final_depth_mm=3, step_down_mm=1)
+        self.assertEqual(edited["operation"]["final_depth_mm"], 3.0)
+        near(edited["operation"]["toolpath"]["min_mm"][2:], (3.0,), 0.01)
+        self.assertNotEqual(edited["operation"]["toolpath"]["commands"], passes)
+        self.doc.undo()
+        near(call("inspect_job", job_name=job)["job"]["operations"][0]["toolpath"]["min_mm"][2:], (0.0,), 0.01)
+        self.doc.redo()
+        near(call("inspect_job", job_name=job)["job"]["operations"][0]["toolpath"]["min_mm"][2:], (3.0,), 0.01)
+        peck = call("edit_operation", operation_name=drilling_name, peck_depth_mm=2)
+        self.assertEqual(peck["operation"]["peck_depth_mm"], 2.0)
+        cycles = [c for c in self.doc.getObject(drilling_name).Path.Commands if c.Name == "G83"]
+        self.assertTrue(cycles and abs(cycles[0].Parameters["Q"] - 2.0) < 1e-6, cycles)    # peck drilling cycle with the requested peck
+        call("edit_operation", operation_name=profile_name, name="Contour", side="Inside", active=False)
+        contour = call("inspect_job", job_name=job)["job"]["operations"][0]
+        self.assertEqual((contour["label"], contour["side"], contour["active"]), ("Contour", "Inside", False))
+        call("edit_operation", operation_name=profile_name, side="Outside", active=True)
+
+        # save, reopen: same operations and metrics
+        before = [(op["kind"], op["toolpath"]["commands"], op["toolpath"]["cutting_length_mm"]) for op in call("inspect_job", job_name=job)["job"]["operations"]]
+        directory = tempfile.mkdtemp(prefix="cam13c-")
+        path = str(Path(directory) / "CamOps.FCStd")
+        self.doc.saveCopy(path)
+        reopened = FreeCAD.openDocument(path)
+        try:
+            reopened.recompute()
+            after = [(op["kind"], op["toolpath"]["commands"], op["toolpath"]["cutting_length_mm"])
+                     for op in executor._execute_function("freecad_ai_bridge.cam_ops", "inspect_job",
+                                                          json.dumps({"doc_name": reopened.Name, "job_name": job}))["job"]["operations"]]
+            self.assertEqual(before, after)
+        finally:
+            FreeCAD.closeDocument(reopened.Name)
+            shutil.rmtree(directory, ignore_errors=True)
+
+        # delete one operation: preview, wrong confirmation, confirmed; clone, controller and the other operations stay
+        preview = call("preview_delete", obj_name=drilling_name)
+        self.assertEqual((preview["kind"], preview["would_delete"]), ("operation", [drilling_name]))
+        failure("confirmation_required", "delete", obj_name=drilling_name, confirmed_objects=[])
+        self.assertEqual(failure_free := call("delete", obj_name=drilling_name, confirmed_objects=preview["would_delete"])["deleted"], [drilling_name])
+        remaining = call("inspect_job", job_name=job)["job"]
+        self.assertEqual([op["kind"] for op in remaining["operations"]], ["profile", "pocket", "face"])
+        self.assertEqual(len(remaining["tool_controllers"]), 1)
+        failure("precondition_failed", "preview_delete", obj_name=controller)           # still used by operations
+        self.assertIsNotNone(self.doc.getObject(part.Name))
+        full = call("preview_delete", obj_name=job)
+        self.assertTrue(set(op["reference"]["object"] for op in remaining["operations"]) <= set(full["would_delete"]))
+        self.assertNotIn(part.Name, full["would_delete"])
+        self.assertEqual(call("get_capabilities_probe" if False else "inspect_job", job_name=job)["job"]["reference"]["object"], job)
+
     def test_stage13b_cam_job_native(self):
         """Stage 13b: job, stock, tool controllers, inspect, edit, undo/redo, reopen, isolation, delete (no toolpath yet)."""
         from freecad_ai_bridge.gui_executor import GuiExecutor
@@ -1516,7 +1646,7 @@ class FreeCADIntegrationTests(unittest.TestCase):
         self.assertEqual(len(summary["tool_controllers"]), 1)
         self.assertEqual(summary["tool_controllers"][0]["tool"]["diameter_mm"], 5.0)
         self.assertEqual(summary["operations"], [])
-        self.assertIn("Setup only: no toolpath and no G-code; not machine-checked.", created["warnings"])
+        self.assertTrue(any("not machine-checked" in warning for warning in created["warnings"]))
         self.assertTrue(any("spindle speed or feed 0" in warning for warning in created["warnings"]))
 
         # stock: box, cylinder, back to from_base; one stock object remains, no orphans
@@ -1667,7 +1797,7 @@ class FreeCADIntegrationTests(unittest.TestCase):
 
         caps = executor._execute_function("freecad_ai_bridge.operations", "get_capabilities", "{}")["cam_runtime"]
         self.assertIn("cam_create_job", caps["operations"])
-        self.assertEqual(caps["stage"], "13b")
+        self.assertEqual(caps["stage"], "13c")
 
     def test_stage15c_fem_mesh_native(self):
         """Stage 15c: Gmsh mesh of an analysis: counts, volume check, quality, regenerate, limits, timeout, undo/redo, reopen."""

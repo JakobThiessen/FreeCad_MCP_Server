@@ -17,16 +17,23 @@ import FreeCAD
 from freecad_ai_bridge.contracts import BridgeError
 from freecad_ai_bridge.document_ops import _document, _object, _reference
 
-STAGE = "13b"
-STATUS = "job_stock_tool_controllers"
-OPERATIONS = ("cam_create_job", "cam_inspect", "cam_edit_job", "cam_create_tool_controller", "cam_edit_tool_controller", "cam_delete")
+STAGE = "13c"
+STATUS = "operations_without_dressups"
+OPERATIONS = ("cam_create_job", "cam_inspect", "cam_edit_job", "cam_create_tool_controller", "cam_edit_tool_controller", "cam_delete",
+              "cam_create_operation", "cam_edit_operation")
 STOCK_KINDS = ("from_base", "box", "cylinder")
 TOOL_TYPES = ("endmill", "ballend", "bullnose", "drill")   # vbit omitted: fails on 1.1.4 (Flutes None), works on 26.3.0
 SPINDLE_DIRECTIONS = ("Forward", "Reverse", "None")
 MAX_JOBS = 16
 MAX_MODELS = 16
 MAX_CONTROLLERS = 64
-_DISCLAIMER = "Setup only: no toolpath and no G-code; not machine-checked."
+MAX_OPERATIONS = 64
+MAX_BASE_ENTRIES = 16
+MAX_SUBELEMENTS = 64
+OPERATION_KINDS = ("profile", "pocket", "face", "drilling")
+PROFILE_SIDES = ("Outside", "Inside")
+PROFILE_DIRECTIONS = ("CW", "CCW")
+_DISCLAIMER = "Toolpath preview only, not G-code and not machine-checked; simulate and verify before cutting."
 
 # Operation modules the contract may later wrap. The probe reports which of them exist in the running FreeCAD
 # (the set differs between 1.1.x and 26.x), it does not import or execute them.
@@ -200,6 +207,26 @@ def _controller(doc_name, name):
     return obj
 
 
+def _is_operation(obj):
+    proxy = getattr(obj, "Proxy", None)
+    return obj.TypeId == "Path::FeaturePython" and hasattr(obj, "ToolController") and hasattr(obj, "StartDepth") and proxy is not None \
+        and type(proxy).__module__.startswith("Path.Op.")
+
+
+def _operation(doc_name, name):
+    obj = _object(doc_name, name)
+    if not _is_operation(obj):
+        raise BridgeError("invalid_arguments", f"'{name}' is not a CAM operation", [_reference(obj)])
+    return obj
+
+
+def _job_of_operation(operation):
+    for obj in operation.Document.Objects:
+        if _is_job(obj) and operation in _group_members(obj, "Operations"):
+            return obj
+    return None
+
+
 def _job_of_controller(controller):
     for obj in controller.Document.Objects:
         if _is_job(obj) and controller in _controllers(obj):
@@ -321,7 +348,7 @@ def _job_summary(job):
             "postprocessor": str(job.PostProcessor), "fixtures": [str(item) for item in job.Fixtures],
             "geometry_tolerance_mm": float(job.GeometryTolerance.getValueAs("mm")), **_heights(job),
             "tool_controllers": [_controller_summary(controller) for controller in _controllers(job)],
-            "operations": [{"reference": _reference(op), "label": op.Label, "type": op.TypeId} for op in job.Operations.Group]}
+            "operations": [_operation_summary(op) for op in job.Operations.Group]}
 
 
 def _check_post(name):
@@ -627,6 +654,17 @@ def _delete_set(obj):
         for clone in _group_members(obj, "Model"):
             protected.update(clone.OutListRecursive)
         return "job", _closure(roots, protected), protected
+    if _is_operation(obj):
+        protected = set()
+        job = _job_of_operation(obj)
+        if job is not None:
+            for clone in _group_members(job, "Model"):
+                protected.add(clone)
+                protected.update(clone.OutListRecursive)
+            protected.update(_controllers(job))
+            for controller in _controllers(job):
+                protected.update(controller.OutListRecursive)
+        return "operation", _closure([obj], protected), protected
     roots = [obj] + ([obj.Tool] if obj.Tool is not None else [])
     return "controller", _closure(roots, set()), set()
 
@@ -640,8 +678,8 @@ def _operations_using(controller):
 
 def _delete_plan(doc_name, obj_name):
     obj = _object(doc_name, obj_name)
-    if not (_is_job(obj) or _is_controller(obj)):
-        raise BridgeError("invalid_arguments", f"'{obj_name}' is neither a CAM job nor a tool controller", [_reference(obj)])
+    if not (_is_job(obj) or _is_controller(obj) or _is_operation(obj)):
+        raise BridgeError("invalid_arguments", f"'{obj_name}' is neither a CAM job, tool controller nor operation", [_reference(obj)])
     kind, objects, _protected = _delete_set(obj)
     if kind == "controller":
         users = _operations_using(obj)
@@ -675,3 +713,272 @@ def delete(doc_name: str, obj_name: str, confirmed_objects: list) -> dict:
     if job_name is not None and document.getObject(job_name) is not None:
         _settle(document)
     return {"reference": {"document": doc_name}, "kind": kind, "deleted": names, "count": len(names), "warnings": []}
+
+
+# --- operations (13c) ---------------------------------------------------------------------------------------------------------
+
+_KIND_MODULES = {"profile": "Path.Op.Profile", "pocket": "Path.Op.Pocket", "face": "Path.Op.MillFace", "drilling": "Path.Op.Drilling"}
+
+
+def _kind_of(operation):
+    module = type(operation.Proxy).__module__
+    for kind, name in _KIND_MODULES.items():
+        if module == name:
+            return kind
+    return module.rsplit(".", 1)[-1].lower()
+
+
+_CANNED_CYCLES = ("G81", "G82", "G83", "G73", "G84", "G85", "G86", "G89")
+
+
+def _path_metrics(operation):
+    """Cutting length and extent of the cutting moves (G1/G2/G3) of the computed toolpath; rapids count as commands only.
+
+    Arcs use their true length. The extent covers start and end points of cutting moves, so approach moves and the unknown machine
+    start position do not widen it."""
+    import math
+
+    position = {}
+    length = 0.0
+    low = {}
+    high = {}
+    commands = operation.Path.Commands
+    for command in commands:
+        name = command.Name.upper()
+        parameters = command.Parameters
+        if name in _CANNED_CYCLES and all(axis in parameters for axis in "XYZ"):
+            retract = float(parameters.get("R", parameters["Z"]))
+            bottom = float(parameters["Z"])
+            length += abs(retract - bottom)
+            for axis, value in (("X", float(parameters["X"])), ("Y", float(parameters["Y"])), ("Z", bottom)):
+                low[axis] = value if axis not in low else min(low[axis], value)
+                high[axis] = value if axis not in high else max(high[axis], value)
+            high["Z"] = max(high["Z"], retract)
+            position = {"X": float(parameters["X"]), "Y": float(parameters["Y"]), "Z": retract}
+            continue
+        if name not in ("G0", "G00", "G1", "G01", "G2", "G02", "G3", "G03"):
+            continue
+        target = dict(position)
+        for axis in ("X", "Y", "Z"):
+            if axis in parameters:
+                target[axis] = float(parameters[axis])
+        cutting = name not in ("G0", "G00")
+        if cutting and len(position) == 3 and len(target) == 3:
+            if name in ("G1", "G01"):
+                length += math.dist([position[a] for a in "XYZ"], [target[a] for a in "XYZ"])
+            else:
+                centre = (position["X"] + float(parameters.get("I", 0.0)), position["Y"] + float(parameters.get("J", 0.0)))
+                radius = math.hypot(position["X"] - centre[0], position["Y"] - centre[1])
+                sweep = math.atan2(target["Y"] - centre[1], target["X"] - centre[0]) - math.atan2(position["Y"] - centre[1], position["X"] - centre[0])
+                clockwise = name in ("G2", "G02")
+                if clockwise and sweep >= 0:
+                    sweep -= 2 * math.pi
+                if not clockwise and sweep <= 0:
+                    sweep += 2 * math.pi
+                length += math.hypot(abs(sweep) * radius, target["Z"] - position["Z"])
+            for point in (position, target):
+                for axis, value in point.items():
+                    low[axis] = value if axis not in low else min(low[axis], value)
+                    high[axis] = value if axis not in high else max(high[axis], value)
+        position = target
+    result = {"commands": len(commands), "cutting_length_mm": round(length, 4)}
+    if len(low) == 3:
+        result["min_mm"] = [round(low[axis], 4) for axis in "XYZ"]
+        result["max_mm"] = [round(high[axis], 4) for axis in "XYZ"]
+    return result
+
+
+def _operation_summary(operation):
+    summary = {"reference": _reference(operation), "label": operation.Label, "kind": _kind_of(operation), "type": operation.TypeId,
+               "active": bool(operation.Active), "valid": bool(operation.isValid()), "state": [str(item) for item in operation.State],
+               "tool_controller": operation.ToolController.Name if operation.ToolController is not None else None,
+               "start_depth_mm": float(operation.StartDepth.getValueAs("mm")), "final_depth_mm": float(operation.FinalDepth.getValueAs("mm")),
+               "base": [{"object": entry[0].Name, "subelements": list(entry[1])} for entry in operation.Base]
+               if getattr(operation, "Base", None) else [],
+               "toolpath": _path_metrics(operation)}
+    for prop, key in (("StepDown", "step_down_mm"), ("StepOver", "step_over_percent"), ("PeckDepth", "peck_depth_mm")):
+        if hasattr(operation, prop):
+            value = getattr(operation, prop)
+            summary[key] = float(value) if prop == "StepOver" else float(value.getValueAs("mm"))
+    for prop, key in (("Side", "side"), ("Direction", "direction")):
+        if hasattr(operation, prop):
+            summary[key] = str(getattr(operation, prop))
+    return summary
+
+
+def _resolve_base(job, kind, base):
+    """Map [{"object": name, "subelements": ["Face3"]}] to [(job clone, [subelements])] and validate geometry for the kind."""
+    import re
+
+    if not isinstance(base, list) or not 1 <= len(base) <= MAX_BASE_ENTRIES:
+        raise BridgeError("invalid_arguments", f"base requires 1..{MAX_BASE_ENTRIES} entries with object and subelements")
+    clones = {}
+    for clone in _group_members(job, "Model"):
+        clones[clone.Name] = clone
+        for source in getattr(clone, "Objects", []) or []:
+            clones.setdefault(source.Name, clone)
+    resolved = []
+    total = 0
+    for entry in base:
+        if not isinstance(entry, dict) or not isinstance(entry.get("object"), str) or not isinstance(entry.get("subelements"), list):
+            raise BridgeError("invalid_arguments", "each base entry needs 'object' (name) and 'subelements' (list of Face/Edge names)")
+        clone = clones.get(entry["object"])
+        if clone is None:
+            raise BridgeError("invalid_reference", f"'{entry['object']}' is not a model of job '{job.Name}'; models: {sorted(set(clones))}",
+                              [{"document": job.Document.Name, "object": entry["object"]}])
+        subelements = entry["subelements"]
+        if not 1 <= len(subelements) <= MAX_SUBELEMENTS or len(set(subelements)) != len(subelements):
+            raise BridgeError("invalid_arguments", f"subelements requires 1..{MAX_SUBELEMENTS} unique names")
+        total += len(subelements)
+        shape = clone.Shape
+        for sub in subelements:
+            match = re.fullmatch(r"(Face|Edge)([1-9][0-9]*)", sub) if isinstance(sub, str) else None
+            if match is None:
+                raise BridgeError("invalid_arguments", f"'{sub}' is not a Face<n> or Edge<n> name")
+            count = len(shape.Faces if match.group(1) == "Face" else shape.Edges)
+            if int(match.group(2)) > count:
+                raise BridgeError("invalid_reference", f"'{sub}' does not exist on '{entry['object']}' ({count} {match.group(1).lower()}s); "
+                                  "list faces first, the topology may have changed", [_reference(clone)])
+            if kind == "profile":
+                continue
+            if match.group(1) != "Face":
+                raise BridgeError("invalid_reference", f"{kind} operations need faces, not '{sub}'", [_reference(clone)])
+            surface = shape.Faces[int(match.group(2)) - 1].Surface.__class__.__name__
+            if kind == "drilling" and surface != "Cylinder":
+                raise BridgeError("invalid_reference", f"drilling needs cylindrical hole faces; '{sub}' is a {surface}", [_reference(clone)])
+            if kind in ("pocket", "face") and surface != "Plane":
+                raise BridgeError("invalid_reference", f"{kind} needs planar faces; '{sub}' is a {surface}", [_reference(clone)])
+        resolved.append((clone, list(subelements)))
+    if total > MAX_SUBELEMENTS:
+        raise BridgeError("invalid_arguments", f"at most {MAX_SUBELEMENTS} subelements in total")
+    return resolved
+
+
+def _check_operation_values(kind, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm):
+    if side is not None and (kind != "profile" or side not in PROFILE_SIDES):
+        raise BridgeError("invalid_arguments", f"side is only valid for profile operations and must be one of {list(PROFILE_SIDES)}")
+    if direction is not None and (kind not in ("profile", "pocket", "face") or direction not in PROFILE_DIRECTIONS):
+        raise BridgeError("invalid_arguments", f"direction must be one of {list(PROFILE_DIRECTIONS)} (profile, pocket, face)")
+    if step_down_mm is not None:
+        _number(step_down_mm, "step_down_mm", 0, 1000)
+        if kind == "drilling":
+            raise BridgeError("invalid_arguments", "step_down_mm does not apply to drilling; use peck_depth_mm")
+    for label, value in (("start_depth_mm", start_depth_mm), ("final_depth_mm", final_depth_mm)):
+        if value is not None:
+            _number(value, label, -100000, 100000, inclusive_low=True)
+    if start_depth_mm is not None and final_depth_mm is not None and not start_depth_mm > final_depth_mm:
+        raise BridgeError("invalid_arguments", "start_depth_mm must be above final_depth_mm (absolute Z)")
+    if step_over_percent is not None:
+        _number(step_over_percent, "step_over_percent", 0, 100)
+        if kind not in ("pocket", "face"):
+            raise BridgeError("invalid_arguments", "step_over_percent applies to pocket and face operations")
+    if peck_depth_mm is not None:
+        _number(peck_depth_mm, "peck_depth_mm", 0, 1000)
+        if kind != "drilling":
+            raise BridgeError("invalid_arguments", "peck_depth_mm applies to drilling operations")
+
+
+def _apply_operation_values(operation, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm):
+    """Depths and step-down are driven by expressions (stock/tool); a given value replaces the expression."""
+    quantity = FreeCAD.Units.Quantity
+    for prop, value in (("StartDepth", start_depth_mm), ("FinalDepth", final_depth_mm), ("StepDown", step_down_mm)):
+        if value is not None:
+            operation.setExpression(prop, None)
+            setattr(operation, prop, quantity(f"{float(value)!r} mm"))
+    if side is not None:
+        operation.Side = side
+    if direction is not None:
+        operation.Direction = direction
+    if step_over_percent is not None:
+        operation.StepOver = float(step_over_percent)
+    if peck_depth_mm is not None:
+        operation.PeckEnabled = True
+        operation.setExpression("PeckDepth", None)
+        operation.PeckDepth = quantity(f"{float(peck_depth_mm)!r} mm")
+
+
+def create_operation(doc_name: str, job_name: str, kind: str, base: list, controller_name: str = None, name: str = None,
+                     side: str = None, direction: str = None, step_down_mm: float = None, start_depth_mm: float = None,
+                     final_depth_mm: float = None, step_over_percent: float = None, peck_depth_mm: float = None) -> dict:
+    """Create a profile, pocket, face or drilling operation on faces of the job's model and compute its toolpath (no G-code)."""
+    import importlib
+
+    job = _job(doc_name, job_name)
+    if kind not in OPERATION_KINDS:
+        raise BridgeError("invalid_arguments", f"kind must be one of {list(OPERATION_KINDS)}")
+    if len(job.Operations.Group) >= MAX_OPERATIONS:
+        raise BridgeError("limit_exceeded", f"A job holds at most {MAX_OPERATIONS} operations")
+    _check_operation_values(kind, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm)
+    label = _label(name, f"{kind.capitalize()}")
+    controllers = _controllers(job)
+    if controller_name is not None:
+        controller = _controller(doc_name, controller_name)
+        if controller not in controllers:
+            raise BridgeError("invalid_reference", f"Tool controller '{controller_name}' belongs to another job", [_reference(controller)])
+    elif controllers:
+        controller = controllers[0]
+    else:
+        raise BridgeError("precondition_failed", "The job has no tool controller; create one first", [_reference(job)])
+    resolved = _resolve_base(job, kind, base)
+    _path()
+    document = job.Document
+    module = importlib.import_module(_KIND_MODULES[kind])
+    operation = None
+    try:
+        operation = module.Create(label)
+        operation.Base = [(clone, subs) for clone, subs in resolved]
+        job.Proxy.addOperation(operation)
+        operation.ToolController = controller
+        _apply_operation_values(operation, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm)
+        _settle(document)
+        empty = operation.Path is None or len(operation.Path.Commands) == 0 or not operation.isValid()
+    except Exception as error:   # noqa: BLE001 - CAM operations raise arbitrary errors
+        _discard(operation)
+        raise BridgeError("operation_failed", f"The CAM {kind} operation could not be created: {error}", [_reference(job)]) from error
+    if empty:
+        _discard(operation)
+        raise BridgeError("operation_failed", f"The {kind} operation produced no toolpath for the given faces and depths", [_reference(job)])
+    return {"reference": _reference(operation), "operation": _operation_summary(operation), "warnings": [_DISCLAIMER]}
+
+
+def _discard(operation):
+    if operation is None:
+        return
+    try:
+        operation.Document.removeObject(operation.Name)
+    except Exception:   # noqa: BLE001 - best effort clean-up of a failed creation
+        pass
+
+
+def edit_operation(doc_name: str, operation_name: str, name: str = None, controller_name: str = None, active: bool = None,
+                   side: str = None, direction: str = None, step_down_mm: float = None, start_depth_mm: float = None,
+                   final_depth_mm: float = None, step_over_percent: float = None, peck_depth_mm: float = None) -> dict:
+    """Change label, tool controller, active flag, side/direction, depths, step-down/over or peck of an operation."""
+    operation = _operation(doc_name, operation_name)
+    kind = _kind_of(operation)
+    fields = (name, controller_name, active, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm)
+    if all(value is None for value in fields):
+        raise BridgeError("invalid_arguments", "Give at least one field to change")
+    _check_operation_values(kind, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm)
+    start = start_depth_mm if start_depth_mm is not None else float(operation.StartDepth.getValueAs("mm"))
+    final = final_depth_mm if final_depth_mm is not None else float(operation.FinalDepth.getValueAs("mm"))
+    if (start_depth_mm is not None or final_depth_mm is not None) and not start > final:
+        raise BridgeError("invalid_arguments", "start depth must stay above final depth (absolute Z)", [_reference(operation)])
+    if active is not None and type(active) is not bool:
+        raise BridgeError("invalid_arguments", "active must be true or false")
+    label = _label(name, None) if name is not None else None
+    controller = None
+    if controller_name is not None:
+        controller = _controller(doc_name, controller_name)
+        job = _job_of_operation(operation)
+        if job is None or controller not in _controllers(job):
+            raise BridgeError("invalid_reference", "The tool controller belongs to another job", [_reference(controller)])
+    if label is not None:
+        operation.Label = label
+    if controller is not None:
+        operation.ToolController = controller
+    if active is not None:
+        operation.Active = active
+    _apply_operation_values(operation, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm)
+    _settle(operation.Document)
+    return {"reference": _reference(operation), "operation": _operation_summary(operation), "warnings": [_DISCLAIMER]}
