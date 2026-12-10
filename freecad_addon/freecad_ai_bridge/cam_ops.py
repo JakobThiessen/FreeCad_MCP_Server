@@ -17,10 +17,11 @@ import FreeCAD
 from freecad_ai_bridge.contracts import BridgeError
 from freecad_ai_bridge.document_ops import _document, _object, _reference
 
-STAGE = "13c"
-STATUS = "operations_dressups"
+STAGE = "13d"
+STATUS = "check_export_analysis"
 OPERATIONS = ("cam_create_job", "cam_inspect", "cam_edit_job", "cam_create_tool_controller", "cam_edit_tool_controller", "cam_delete",
-              "cam_create_operation", "cam_edit_operation", "cam_add_dressup")
+              "cam_create_operation", "cam_edit_operation", "cam_add_dressup",
+              "cam_check", "cam_export_gcode", "cam_analyze_gcode")
 STOCK_KINDS = ("from_base", "box", "cylinder")
 TOOL_TYPES = ("endmill", "ballend", "bullnose", "drill")   # vbit omitted: fails on 1.1.4 (Flutes None), works on 26.3.0
 SPINDLE_DIRECTIONS = ("Forward", "Reverse", "None")
@@ -28,6 +29,8 @@ MAX_JOBS = 16
 MAX_MODELS = 16
 MAX_CONTROLLERS = 64
 MAX_OPERATIONS = 64
+MAX_GCODE_BYTES = 8 * 1024 * 1024
+GCODE_SUFFIXES = (".nc", ".gcode", ".ngc", ".tap", ".cnc", ".txt")
 MAX_BASE_ENTRIES = 16
 MAX_SUBELEMENTS = 64
 OPERATION_KINDS = ("profile", "pocket", "face", "drilling", "engrave")
@@ -1151,3 +1154,324 @@ def add_dressup(doc_name: str, operation_name: str, kind: str, width_mm: float =
         _discard(dressup)
         raise BridgeError("operation_failed", f"The {kind} dressup produced no toolpath", [_reference(base)])
     return {"reference": _reference(dressup), "dressup": _dressup_summary(dressup), "warnings": [_DISCLAIMER]}
+
+
+# --- check, G-code export and analysis (13d) ----------------------------------------------------------------------------------
+
+def check_job(doc_name: str, job_name: str) -> dict:
+    """Check a job for problems before export (read-only): missing tools/feeds, empty or invalid toolpaths, depths outside the stock."""
+    job = _job(doc_name, job_name)
+    issues = []
+
+    def add(severity, code, message, obj=None):
+        issues.append({"severity": severity, "code": code, "message": message, **({"object": obj.Name} if obj is not None else {})})
+
+    controllers = _controllers(job)
+    if not controllers:
+        add("error", "no_tool_controller", "The job has no tool controller", job)
+    for controller in controllers:
+        if float(controller.SpindleSpeed) <= 0:
+            add("warning", "spindle_speed_zero", f"Tool controller '{controller.Label}' has spindle speed 0", controller)
+        if float(controller.HorizFeed.getValueAs("mm/min")) <= 0 or float(controller.VertFeed.getValueAs("mm/min")) <= 0:
+            add("warning", "feed_zero", f"Tool controller '{controller.Label}' has a feed of 0", controller)
+    entries = list(job.Operations.Group)
+    if not entries:
+        add("error", "no_operations", "The job has no operations", job)
+    stock = _stock_summary(job)
+    z_low, z_high = (stock["bounding_box_mm"]["min"][2], stock["bounding_box_mm"]["max"][2]) if stock.get("bounding_box_mm") else (None, None)
+    covered = {item.Base.Name for item in entries if _is_dressup(item)}
+    active = 0
+    for entry in entries:
+        if not bool(getattr(entry, "Active", True)):
+            add("info", "operation_inactive", f"'{entry.Label}' is inactive and not exported", entry)
+            continue
+        if entry.Name in covered:
+            add("info", "operation_wrapped", f"'{entry.Label}' is wrapped by a dressup; check the dressup's toolpath", entry)
+            continue
+        active += 1
+        if not entry.isValid() or entry.Path is None or len(entry.Path.Commands) == 0:
+            add("error", "empty_toolpath", f"'{entry.Label}' has no valid toolpath; recompute or fix its depths/faces", entry)
+            continue
+        if _is_operation(entry) and z_low is not None:
+            final = float(entry.FinalDepth.getValueAs("mm"))
+            start = float(entry.StartDepth.getValueAs("mm"))
+            if final < z_low - 1e-6:
+                add("warning", "depth_below_stock", f"'{entry.Label}' cuts to Z {final:g}, below the stock bottom {z_low:g}", entry)
+            if start > z_high + 1e-6 + float(job.SetupSheet.SafeHeightOffset.getValueAs("mm")):
+                add("warning", "start_above_stock", f"'{entry.Label}' starts at Z {start:g}, well above the stock top {z_high:g}", entry)
+        controller = getattr(entry, "ToolController", None)
+        if _is_operation(entry) and controller is None:
+            add("error", "no_tool_controller", f"'{entry.Label}' has no tool controller", entry)
+    if entries and active == 0:
+        add("warning", "nothing_to_export", "No active operation would be exported")
+    posts = _shipped_postprocessors()
+    if str(job.PostProcessor) not in posts:
+        add("error", "post_unavailable", f"Postprocessor '{job.PostProcessor}' is not available in this FreeCAD", job)
+    errors = sum(1 for item in issues if item["severity"] == "error")
+    return {"reference": _reference(job), "ok": errors == 0, "errors": errors,
+            "warnings_count": sum(1 for item in issues if item["severity"] == "warning"), "issues": issues, "operations": len(entries),
+            "warnings": [_DISCLAIMER]}
+
+
+def _strip_gcode(line):
+    import re
+
+    line = re.sub(r"\([^)]*\)", " ", line)
+    return line.split(";", 1)[0].strip()
+
+
+def _analyze_text(text):
+    """Parse G-code (G0-G3, G20/G21, G90/G91, F, S, canned cycles) into extents, feeds, speeds, length and a time estimate."""
+    import math
+    import re
+
+    word = re.compile(r"([A-Za-z])\s*([-+]?(?:\d+\.?\d*|\.\d+))")
+    scale = 1.0
+    absolute = True
+    arc_absolute = False
+    pos = {"X": None, "Y": None, "Z": None}
+    feed = None
+    spindle = None
+    motion = None
+    cut_len = rapid_len = 0.0
+    seconds = 0.0
+    low, high, cut_low, cut_high = {}, {}, {}, {}
+    feeds, speeds = [], []
+    counts = {"moves": 0, "rapid": 0, "linear": 0, "arc": 0, "cycles": 0, "tool_changes": 0}
+    unit_note = "G21 (mm)"
+    warnings = []
+    lines = text.splitlines()
+
+    def extend(box_low, box_high, point):
+        for axis, value in point.items():
+            if value is not None:
+                box_low[axis] = value if axis not in box_low else min(box_low[axis], value)
+                box_high[axis] = value if axis not in box_high else max(box_high[axis], value)
+
+    for raw in lines:
+        code = _strip_gcode(raw)
+        if not code:
+            continue
+        words = [(m.group(1).upper(), float(m.group(2))) for m in word.finditer(code)]
+        values = {}
+        gcodes = []
+        for letter, number in words:
+            if letter == "G":
+                gcodes.append(number)
+            elif letter == "M" and number == 6:
+                counts["tool_changes"] += 1
+            else:
+                values[letter] = number
+        for g in gcodes:
+            if g == 20:
+                scale, unit_note = 25.4, "G20 (inch)"
+            elif g == 21:
+                scale, unit_note = 1.0, "G21 (mm)"
+            elif g == 90:
+                absolute = True
+            elif g == 91:
+                absolute = False
+            elif g == 90.1:
+                arc_absolute = True
+            elif g == 91.1:
+                arc_absolute = False
+            elif g in (0, 1, 2, 3, 81, 82, 83, 73, 85, 86, 89):
+                motion = int(g)
+            elif g == 80:
+                motion = None
+        if "F" in values:
+            feed = values["F"] * scale
+            feeds.append(feed)
+        if "S" in values:
+            spindle = values["S"]
+            speeds.append(spindle)
+        has_axis = any(axis in values for axis in "XYZ")
+        if motion is None or not has_axis:
+            continue
+        target = dict(pos)
+        for axis in "XYZ":
+            if axis in values:
+                value = values[axis] * scale
+                target[axis] = value if absolute or pos[axis] is None else pos[axis] + value
+        if motion in (81, 82, 83, 73, 85, 86, 89):
+            counts["cycles"] += 1
+            counts["moves"] += 1
+            retract = values.get("R")
+            retract = target["Z"] if retract is None else (retract * scale if absolute else (pos["Z"] or 0) + retract * scale)
+            depth = abs(retract - target["Z"])
+            cut_len += depth
+            if feed:
+                seconds += depth / feed * 60.0
+            extend(low, high, {"X": target["X"], "Y": target["Y"], "Z": retract})
+            extend(cut_low, cut_high, {"X": target["X"], "Y": target["Y"], "Z": target["Z"]})
+            extend(low, high, {"Z": target["Z"]})
+            pos = {"X": target["X"], "Y": target["Y"], "Z": retract}
+            continue
+        counts["moves"] += 1
+        known = all(pos[axis] is not None for axis in "XYZ") and all(target[axis] is not None for axis in "XYZ")
+        extend(low, high, target)
+        distance = 0.0
+        if motion == 0:
+            counts["rapid"] += 1
+            if known:
+                distance = math.dist([pos[a] for a in "XYZ"], [target[a] for a in "XYZ"])
+                rapid_len += distance
+        elif motion == 1:
+            counts["linear"] += 1
+            if known:
+                distance = math.dist([pos[a] for a in "XYZ"], [target[a] for a in "XYZ"])
+                cut_len += distance
+            if pos["X"] is not None:
+                extend(cut_low, cut_high, pos)
+            extend(cut_low, cut_high, target)
+        else:
+            counts["arc"] += 1
+            if known and ("I" in values or "J" in values):
+                cx = values.get("I", 0.0) * scale + (0.0 if arc_absolute else pos["X"])
+                cy = values.get("J", 0.0) * scale + (0.0 if arc_absolute else pos["Y"])
+                radius = math.hypot(pos["X"] - cx, pos["Y"] - cy)
+                sweep = math.atan2(target["Y"] - cy, target["X"] - cx) - math.atan2(pos["Y"] - cy, pos["X"] - cx)
+                clockwise = motion == 2
+                if clockwise and sweep >= 0:
+                    sweep -= 2 * math.pi
+                if not clockwise and sweep <= 0:
+                    sweep += 2 * math.pi
+                distance = math.hypot(abs(sweep) * radius, target["Z"] - pos["Z"])
+                cut_len += distance
+            elif known:
+                warnings.append("Arc with R or without I/J measured as a chord")
+                distance = math.dist([pos[a] for a in "XYZ"], [target[a] for a in "XYZ"])
+                cut_len += distance
+            if pos["X"] is not None:
+                extend(cut_low, cut_high, pos)
+            extend(cut_low, cut_high, target)
+        if motion != 0 and feed and distance:
+            seconds += distance / feed * 60.0
+        pos = target
+    result = {"lines": len(lines), "units_declared": unit_note, "moves": counts,
+              "cutting_length_mm": round(cut_len, 3), "rapid_length_mm": round(rapid_len, 3),
+              "estimated_cutting_time_s": round(seconds, 1), "warnings": sorted(set(warnings))}
+    if len(low) == 3:
+        result["bounding_box_mm"] = {"min": [round(low[a], 4) for a in "XYZ"], "max": [round(high[a], 4) for a in "XYZ"]}
+    if len(cut_low) == 3:
+        result["cutting_bounding_box_mm"] = {"min": [round(cut_low[a], 4) for a in "XYZ"], "max": [round(cut_high[a], 4) for a in "XYZ"]}
+    if feeds:
+        result["feed_mm_min"] = {"min": round(min(feeds), 3), "max": round(max(feeds), 3)}
+    if speeds:
+        result["spindle_rpm"] = {"min": min(speeds), "max": max(speeds)}
+    return result
+
+
+def _output_path(path, overwrite):
+    from pathlib import Path as FsPath
+
+    if type(overwrite) is not bool:
+        raise BridgeError("invalid_arguments", "overwrite must be boolean")
+    if not isinstance(path, str) or not path:
+        raise BridgeError("invalid_arguments", f"An absolute path ending in one of {list(GCODE_SUFFIXES)} is required")
+    target = FsPath(path)
+    if not target.is_absolute() or target.suffix.lower() not in GCODE_SUFFIXES:
+        raise BridgeError("invalid_arguments", f"An absolute path ending in one of {list(GCODE_SUFFIXES)} is required")
+    target = target.resolve()
+    if not target.parent.is_dir() or (target.exists() and not target.is_file()):
+        raise BridgeError("invalid_arguments", "Existing parent directory and regular output file required")
+    if target.exists() and not overwrite:
+        raise BridgeError("file_exists", "Existing output requires overwrite=true")
+    return target
+
+
+def _post_text(job, post_name):
+    """G-code of the whole job from a shipped postprocessor, without editor dialogs and without writing files."""
+    from Path.Post.Processor import PostProcessorFactory
+
+    if str(job.PostProcessorOutputFile).strip():
+        raise BridgeError("precondition_failed", "The job has a PostProcessorOutputFile; clear it so the export cannot write elsewhere",
+                          [_reference(job)])
+    # FreeCAD keeps an operation in the job's list after a dressup wrapped it, and the postprocessor would export both: cut it twice.
+    # Newer FreeCAD captures the list when the processor is created, so the list is reduced before that and restored afterwards.
+    group = list(job.Operations.Group)
+    wrapped = [item.Base for item in group if _is_dressup(item)]
+    saved = job.PostProcessorArgs
+    try:
+        if wrapped:
+            job.Operations.Group = [item for item in group if item not in wrapped]
+        processor = PostProcessorFactory.get_post_processor(job, post_name)
+        if processor is None:
+            raise BridgeError("unsupported_feature", f"Postprocessor '{post_name}' could not be loaded", [_reference(job)])
+        module = getattr(processor, "script_module", None)
+        has_editor = (module is not None and hasattr(module, "SHOW_EDITOR")) or "show-editor" in (getattr(processor, "argument_defaults", None) or {})
+        if has_editor and "--no-show-editor" not in saved:
+            job.PostProcessorArgs = (saved + " --no-show-editor").strip()   # posts open a modal G-code editor in the GUI otherwise
+        sections = processor.export()
+    finally:
+        if wrapped:
+            job.Operations.Group = group
+        if job.PostProcessorArgs != saved:
+            job.PostProcessorArgs = saved
+    text = "\n".join(code for _name, code in (sections or []) if code)
+    return text, len(sections or [])
+
+
+def export_gcode(doc_name: str, job_name: str, path: str, overwrite: bool = False, post: str = None) -> dict:
+    """Post-process the job to G-code and write it atomically to an absolute path; returns the analysis of the written code."""
+    import os
+    import tempfile
+    from pathlib import Path as FsPath
+
+    job = _job(doc_name, job_name)
+    post_name = _check_post(post if post is not None else str(job.PostProcessor))
+    target = _output_path(path, overwrite)
+    verdict = check_job(doc_name, job_name)
+    if verdict["errors"]:
+        raise BridgeError("precondition_failed", "The job has errors; run cam_check and fix them before exporting", [_reference(job)])
+    _path()
+    try:
+        text, sections = _post_text(job, post_name)
+    except BridgeError:
+        raise
+    except Exception as error:   # noqa: BLE001 - postprocessor scripts raise arbitrary errors
+        raise BridgeError("operation_failed", f"Postprocessor '{post_name}' failed: {error}", [_reference(job)]) from error
+    if not any(token in text for token in ("G1", "G01", "G2", "G3", "G81", "G83")):
+        raise BridgeError("operation_failed", "The postprocessor produced no cutting moves", [_reference(job)])
+    analysis = _analyze_text(text)
+    try:
+        with tempfile.TemporaryDirectory(prefix="freecad-gcode-", dir=target.parent) as directory:
+            staged = FsPath(directory) / "out.gcode"
+            staged.write_text(text if text.endswith("\n") else text + "\n", encoding="utf-8", newline="\n")
+            try:
+                if overwrite:
+                    os.replace(staged, target)
+                else:
+                    os.link(staged, target)
+            except FileExistsError as error:
+                raise BridgeError("file_exists", "Output appeared during export; not overwritten") from error
+    except BridgeError:
+        raise
+    except Exception as error:   # noqa: BLE001
+        failure = BridgeError("file_write_failed", f"G-code export failed at {target}: {error}", [_reference(job)])
+        failure.bridge_state = "unknown"
+        raise failure from error
+    return {"reference": _reference(job), "path": str(target), "bytes": target.stat().st_size, "post": post_name, "sections": sections,
+            "analysis": analysis, "check": {"errors": verdict["errors"], "warnings": verdict["warnings_count"]},
+            "warnings": ["File export is not undoable.", "G-code is not machine-checked; verify it in a simulator and with a dry run before cutting."]
+            + [item["message"] for item in verdict["issues"] if item["severity"] == "warning"]}
+
+
+def analyze_gcode(path: str, doc_name: str = None) -> dict:
+    """Analyze an existing G-code file on the FreeCAD host (read-only): extents, depth range, feeds, speeds, cutting length, time estimate."""
+    from pathlib import Path as FsPath
+
+    if not isinstance(path, str) or not path:
+        raise BridgeError("invalid_arguments", f"An absolute path ending in one of {list(GCODE_SUFFIXES)} is required")
+    source = FsPath(path)
+    if not source.is_absolute() or source.suffix.lower() not in GCODE_SUFFIXES:
+        raise BridgeError("invalid_arguments", f"An absolute path ending in one of {list(GCODE_SUFFIXES)} is required")
+    source = source.resolve()
+    if not source.is_file():
+        raise BridgeError("file_not_found", f"'{source}' is not a file")
+    if source.stat().st_size > MAX_GCODE_BYTES:
+        raise BridgeError("limit_exceeded", f"G-code files above {MAX_GCODE_BYTES} bytes are not analyzed")
+    text = source.read_text(encoding="utf-8", errors="replace")
+    analysis = _analyze_text(text)
+    return {"path": str(source), "bytes": source.stat().st_size, "analysis": analysis,
+            "warnings": ["The analysis reads G-code text; it is not a simulation and the time estimate ignores rapids, acceleration and dwell."]}

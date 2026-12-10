@@ -848,8 +848,8 @@ class ToolsetTests(unittest.TestCase):
         code = ("import asyncio; from freecad_mcp import server; "
                 "print(sorted(t.name for t in asyncio.run(server.mcp.list_tools()) if t.name.startswith('cam_')), "
                 "len(asyncio.run(server.mcp.list_tools())))")
-        cam = "['cam_add_dressup', 'cam_create_job', 'cam_create_operation', 'cam_create_tool_controller', 'cam_delete', 'cam_edit_job', 'cam_edit_operation', 'cam_edit_tool_controller', 'cam_inspect']"
-        for toolsets, expected in (("all,cam", cam + " 209"), ("all", "[] 200"), ("all,bim,fem,procurement,cam", cam + " 247")):
+        cam = "['cam_add_dressup', 'cam_analyze_gcode', 'cam_check', 'cam_create_job', 'cam_create_operation', 'cam_create_tool_controller', 'cam_delete', 'cam_edit_job', 'cam_edit_operation', 'cam_edit_tool_controller', 'cam_export_gcode', 'cam_inspect']"
+        for toolsets, expected in (("all,cam", cam + " 212"), ("all", "[] 200"), ("all,bim,fem,procurement,cam", cam + " 250")):
             with self.subTest(toolsets=toolsets):
                 done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
                                       env={**os.environ, "FREECAD_MCP_TOOLSETS": toolsets, "PYTHONPATH": str(ROOT / "src")})
@@ -880,6 +880,13 @@ class ToolsetTests(unittest.TestCase):
             self.assertEqual((call.call_args.args[1], call.call_args.kwargs["kind"], call.call_args.kwargs["width_mm"]), ("add_dressup", "tags", 6.0))
             server.cam_edit_operation("D", "Profile", final_depth_mm=1.0)
             self.assertEqual((call.call_args.args[1], call.call_args.kwargs["final_depth_mm"]), ("edit_operation", 1.0))
+            server.cam_check("D", "Job")
+            call.assert_called_with("freecad_ai_bridge.cam_ops", "check_job", doc_name="D", job_name="Job")
+            server.cam_export_gcode("D", "Job", "C:/out/part.nc", overwrite=True)
+            self.assertEqual((call.call_args.args[1], call.call_args.kwargs["path"], call.call_args.kwargs["overwrite"], call.call_args.kwargs["post"]),
+                             ("export_gcode", "C:/out/part.nc", True, None))
+            server.cam_analyze_gcode("C:/out/part.nc")
+            call.assert_called_with("freecad_ai_bridge.cam_ops", "analyze_gcode", path="C:/out/part.nc")
             server.cam_delete("D", "Job")
             call.assert_called_with("freecad_ai_bridge.cam_ops", "preview_delete", doc_name="D", obj_name="Job")
             server.cam_delete("D", "Job", confirmed_objects=["Job", "Tools"])
@@ -899,6 +906,9 @@ class ToolsetTests(unittest.TestCase):
             "           ('cam_create_operation', {'doc_name': 'D', 'job_name': 'J', 'kind': 'adaptive', 'base': [{'object': 'B', 'subelements': ['Face1']}]}),\n"
             "           ('cam_create_operation', {'doc_name': 'D', 'job_name': 'J', 'kind': 'profile', 'base': []}),\n"
             "           ('cam_create_operation', {'doc_name': 'D', 'job_name': 'J', 'kind': 'profile', 'base': [{'object': 'B', 'subelements': ['Face1']}], 'step_down_mm': 0.0}),\n"
+            "           ('cam_export_gcode', {'doc_name': 'D', 'job_name': 'J', 'path': ''}),\n"
+            "           ('cam_export_gcode', {'doc_name': 'D', 'job_name': 'J', 'path': '/x.nc', 'overwrite': 'yes'}),\n"
+            "           ('cam_analyze_gcode', {}),\n"
             "           ('cam_add_dressup', {'doc_name': 'D', 'operation_name': 'O', 'kind': 'boundary'}),\n"
             "           ('cam_add_dressup', {'doc_name': 'D', 'operation_name': 'O', 'kind': 'tags', 'width_mm': 0.0}),\n"
             "           ('cam_edit_operation', {'doc_name': 'D', 'operation_name': 'O', 'side': 'Left'})]\n"

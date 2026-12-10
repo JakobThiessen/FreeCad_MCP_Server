@@ -9,6 +9,12 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-11 - Stufe 13d (CAM): Check, G-Code-Export, G-Code-Analyse
+
+- **Neu:** `cam_check`, `cam_export_gcode` (grbl; absoluter Pfad, no-clobber/overwrite, atomar; Analyse im Ergebnis), `cam_analyze_gcode`. `all,cam` 212 Tools, alle Toolsets 250, Default 200.
+- **Behoben (waehrend der Umsetzung):** Export haengte im GUI wegen modalem G-Code-Editor des Postprozessors (jetzt `--no-show-editor`); von Dressups umhuellte Operationen wurden doppelt exportiert (jetzt aus der Liste genommen und wiederhergestellt; 26.3.0 uebernimmt die Liste bei Erzeugung des Prozessors).
+- **Tests:** natives Gate und MCP-Gate gruen auf FreeCAD 1.1.4 und 26.3.0; Host 93/93; Regression `stage13a/14a/15a`, Smoke. Nicht gelaufen: native Gesamtsuite, `--stage12-only`, Linux. G-Code nicht simuliert und nicht an einer Maschine geprueft; C33 (Simulation) bewusst ausgeschlossen.
+
 ## 2026-12-11 - Stufe 13c Teil 2 (CAM): Engrave und Dressups
 
 - **Neu:** `cam_create_operation` kind `engrave`; `cam_add_dressup` (tags, ramp_entry, lead_in_out, dogbone); `cam_inspect` zeigt Dressups und `dressed_by`; `cam_delete` loescht Dressups, Basisoperation nimmt ihre Wrapper mit. `all,cam` 209 Tools, alle Toolsets 247, Default 200.

@@ -1,6 +1,7 @@
 """Run run_tests() inside the FreeCAD GUI Python environment."""
 
 import io
+import os
 import json
 import fnmatch
 import math
@@ -1700,6 +1701,77 @@ class FreeCADIntegrationTests(unittest.TestCase):
         left = call("inspect_job", job_name=job)["job"]["operations"]
         self.assertEqual([item["kind"] for item in left], ["engrave"])
 
+    def test_stage13d_cam_check_export_native(self):
+        """Stage 13d: cam check, G-code export (grbl) with analysis, no-clobber, analysis of a hand-written program."""
+        from freecad_ai_bridge.gui_executor import GuiExecutor
+        executor = GuiExecutor()
+
+        def call(function, **arguments):
+            return executor._execute_function("freecad_ai_bridge.cam_ops", function, json.dumps(dict(doc_name=self.doc.Name, **arguments)))
+
+        def failure(code, function, **arguments):
+            with self.assertRaises(ValueError) as caught:
+                call(function, **arguments)
+            self.assertEqual(caught.exception.code, code, str(caught.exception))
+
+        box = self.doc.addObject("Part::Box", "ExportBox")
+        box.Length, box.Width, box.Height = 60, 40, 10
+        self.doc.recompute()
+        job = call("create_job", model_names=[box.Name])["reference"]["object"]
+        empty = call("check_job", job_name=job)
+        self.assertFalse(empty["ok"])
+        self.assertIn("no_operations", [item["code"] for item in empty["issues"]])
+        failure("precondition_failed", "export_gcode", job_name=job, path=os.path.join(tempfile.gettempdir(), "never.nc"))
+        profile = call("create_operation", job_name=job, kind="profile", base=[{"object": box.Name, "subelements": ["Face5"]}], side="Outside")
+        zero = call("check_job", job_name=job)
+        self.assertTrue(zero["ok"])
+        self.assertTrue({"feed_zero", "spindle_speed_zero"} <= {item["code"] for item in zero["issues"]})
+        controller = call("inspect_job", job_name=job)["job"]["tool_controllers"][0]["reference"]["object"]
+        call("edit_tool_controller", controller_name=controller, spindle_speed_rpm=10000, horizontal_feed_mm_min=800, vertical_feed_mm_min=300)
+        tags = call("add_dressup", operation_name=profile["reference"]["object"], kind="tags")
+        checked = call("check_job", job_name=job)
+        self.assertTrue(checked["ok"] and checked["errors"] == 0)
+        self.assertIn("operation_wrapped", [item["code"] for item in checked["issues"]])
+
+        directory = tempfile.mkdtemp(prefix="cam13d-")
+        try:
+            target = os.path.join(directory, "plate.nc")
+            exported = call("export_gcode", job_name=job, path=target)
+            self.assertEqual((exported["post"], os.path.getsize(target) == exported["bytes"]), ("grbl", True))
+            analysis = exported["analysis"]
+            cut = analysis["cutting_bounding_box_mm"]
+            for actual, expected in zip(cut["min"][:2] + cut["max"][:2], [-2.5, -2.5, 62.5, 42.5]):
+                self.assertAlmostEqual(actual, expected, delta=0.05)
+            self.assertAlmostEqual(cut["min"][2], 0.0, delta=0.01)
+            self.assertEqual((analysis["feed_mm_min"]["max"], analysis["spindle_rpm"]["max"]), (800.0, 10000.0))
+            # the wrapped profile is not exported twice: G-code length matches the dressup toolpath length
+            self.assertAlmostEqual(analysis["cutting_length_mm"], tags["dressup"]["toolpath"]["cutting_length_mm"],
+                                   delta=0.05 * tags["dressup"]["toolpath"]["cutting_length_mm"])
+            self.assertGreater(analysis["estimated_cutting_time_s"], 0)
+            on_disk = call("analyze_gcode", path=target)
+            self.assertEqual(on_disk["analysis"]["cutting_length_mm"], analysis["cutting_length_mm"])
+            failure("file_exists", "export_gcode", job_name=job, path=target)
+            self.assertTrue(call("export_gcode", job_name=job, path=target, overwrite=True)["bytes"] > 0)
+            failure("invalid_arguments", "export_gcode", job_name=job, path="plate.nc")
+            failure("invalid_arguments", "export_gcode", job_name=job, path=os.path.join(directory, "plate.exe"))
+            failure("invalid_arguments", "export_gcode", job_name=job, path=os.path.join(directory, "x.nc"), post="nonexistent_post")
+            failure("invalid_arguments", "export_gcode", job_name=job, path=os.path.join(directory, "missing_dir", "x.nc"))
+            self.assertFalse(os.path.exists(os.path.join(directory, "x.nc")))
+            self.assertEqual([name for name in os.listdir(directory) if name != "plate.nc"], [])   # no staging leftovers
+
+            # hand-written program: square 10x20 at Z -1, inches, arcs, canned cycle
+            hand = os.path.join(directory, "hand.nc")
+            with open(hand, "w", encoding="utf-8") as sink:
+                sink.write("(test)\nG21 G90\nM3 S5000\nG0 X0 Y0 Z5\nG1 Z-1 F100\nG1 X10 F200\nG1 Y20\nG1 X0\nG1 Y0\n"
+                           "G2 X10 Y0 I5 J0\nG0 Z5\nG81 X30 Y30 Z-6 R2 F60\nG80\nM5\nM2\n")
+            parsed = call("analyze_gcode", path=hand)["analysis"]
+            expected = 10 + 20 + 10 + 20 + math.pi * 5 + 8       # square, half circle, cycle depth 2 -> -6
+            self.assertAlmostEqual(parsed["cutting_length_mm"], expected + 6, delta=0.01)   # + the 6 mm G1 plunge from Z5 to Z-1
+            self.assertEqual((parsed["cutting_bounding_box_mm"]["min"][2], parsed["spindle_rpm"]["max"]), (-6.0, 5000.0))
+            failure("file_not_found", "analyze_gcode", path=os.path.join(directory, "none.nc"))
+        finally:
+            shutil.rmtree(directory, ignore_errors=True)
+
     def test_stage13b_cam_job_native(self):
         """Stage 13b: job, stock, tool controllers, inspect, edit, undo/redo, reopen, isolation, delete (no toolpath yet)."""
         from freecad_ai_bridge.gui_executor import GuiExecutor
@@ -1878,7 +1950,7 @@ class FreeCADIntegrationTests(unittest.TestCase):
 
         caps = executor._execute_function("freecad_ai_bridge.operations", "get_capabilities", "{}")["cam_runtime"]
         self.assertIn("cam_create_job", caps["operations"])
-        self.assertEqual(caps["stage"], "13c")
+        self.assertEqual(caps["stage"], "13d")
 
     def test_stage15c_fem_mesh_native(self):
         """Stage 15c: Gmsh mesh of an analysis: counts, volume check, quality, regenerate, limits, timeout, undo/redo, reopen."""

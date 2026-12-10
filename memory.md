@@ -5,6 +5,8 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 
 ## Aktuelle Uebergabe
 
+**2026-12-11 Stufe 13d (CAM Check, G-Code-Export grbl, G-Code-Analyse) umgesetzt und geprueft:** `cam_check`, `cam_export_gcode`, `cam_analyze_gcode`; `all,cam` = 212 Tools, alle 250. Befunde (Editor-Hang im GUI, Doppelausgabe umhuellter Operationen) und Nachweise in [docs/CAM.md](docs/CAM.md). Simulation (C33) ausgeschlossen. Naechster Einstieg: 13e (Referenzaufgaben CA1-CA3 ueber MCP, `--stage12-only`, Linux, native Gesamtsuite).
+
 **2026-12-11 Stufe 13c Teil 2 (Engrave, Dressups tags/ramp_entry/lead_in_out/dogbone) umgesetzt und geprueft:** `cam_add_dressup`, Engrave in `cam_create_operation`; `all,cam` = 209 Tools, alle 247. Nachweise/Befunde in [docs/CAM.md](docs/CAM.md). 13c damit bis auf Boundary und C3-Operationen (Adaptive/Helix/Slot) abgedeckt. Naechster Einstieg: 13d (Check, Post/G-Code, Analyse); offen ausserdem native Gesamtsuite, `--stage12-only`, Linux.
 
 **2026-12-10 Stufe 13c Teil 1 (CAM Operationen Profile/Pocket/Face/Drilling) umgesetzt und geprueft (nicht committet):** `cam_create_operation`, `cam_edit_operation` (`all,cam` = 208 Tools, alle Toolsets 246), `cam_delete` fuer Operationen, Toolpath-Kennzahlen in `cam_inspect`. Nachweise und Befunde in [docs/CAM.md](docs/CAM.md). Offen in 13c: Engrave, Dressups, C3-Entscheidung; ausserdem native Gesamtsuite, `--stage12-only`, Linux. Naechster Einstieg: 13c Teil 2.

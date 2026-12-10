@@ -58,6 +58,25 @@ async def check_operations(mcp, doc, results):
     assert (await mcp.failure("cam_add_dressup", doc_name=doc, operation_name=operation, kind="ramp_entry"))["code"] == "precondition_failed"
     assert (await mcp.call("cam_add_dressup", doc_name=doc, operation_name=operation, kind="boundary")).is_error
     results["dressup_commands"] = tags["dressup"]["toolpath"]["commands"]
+    checked, _ = await mcp.data("cam_check", doc_name=doc, job_name=job)
+    assert checked["ok"] and {"feed_zero", "spindle_speed_zero", "operation_wrapped"} <= {item["code"] for item in checked["issues"]}, checked
+    controller = (await mcp.data("cam_inspect", doc_name=doc, job_name=job))[0]["job"]["tool_controllers"][0]["reference"]["object"]
+    await mcp.data("cam_edit_tool_controller", doc_name=doc, controller_name=controller, spindle_speed_rpm=10000,
+                   horizontal_feed_mm_min=800, vertical_feed_mm_min=300)
+    with tempfile.TemporaryDirectory(prefix="cam13d-gate-") as directory:
+        target = str(Path(directory) / "slab.nc")
+        exported, export_payload = await mcp.data("cam_export_gcode", doc_name=doc, job_name=job, path=target)
+        analysis = exported["analysis"]
+        cut = analysis["cutting_bounding_box_mm"]
+        assert abs(cut["min"][0] + 2.5) < 0.05 and abs(cut["max"][1] - 42.5) < 0.05 and abs(cut["min"][2] - 4.0) < 0.01, cut
+        assert analysis["feed_mm_min"]["max"] == 800.0 and analysis["spindle_rpm"]["max"] == 10000.0, analysis
+        assert any("not machine-checked" in warning for warning in export_payload["warnings"]), export_payload["warnings"]
+        assert (await mcp.failure("cam_export_gcode", doc_name=doc, job_name=job, path=target))["code"] == "file_exists"
+        assert (await mcp.failure("cam_export_gcode", doc_name=doc, job_name=job, path="relative.nc"))["code"] == "invalid_arguments"
+        again, _ = await mcp.data("cam_analyze_gcode", path=target)
+        assert again["analysis"]["cutting_length_mm"] == analysis["cutting_length_mm"], again
+        assert (await mcp.failure("cam_analyze_gcode", path=str(Path(directory) / "none.nc")))["code"] == "file_not_found"
+        results["gcode_cutting_length_mm"] = analysis["cutting_length_mm"]
     preview, _ = await mcp.data("cam_delete", doc_name=doc, obj_name=operation)
     assert tags["reference"]["object"] in preview["would_delete"], preview
     assert preview["kind"] == "operation" and operation in preview["would_delete"], preview
@@ -164,16 +183,17 @@ async def gate(base):
     try:
         async with ops.mcp_session(ROOT / "src", FREECAD_MCP_TOOLSETS="all,cam") as mcp:
             names = [tool.name for tool in (await mcp.session.list_tools()).tools]
-            assert len(names) == 209, len(names)
+            assert len(names) == 212, len(names)
             cam_tools = {"cam_create_job", "cam_inspect", "cam_edit_job", "cam_create_tool_controller", "cam_edit_tool_controller", "cam_delete",
-                         "cam_create_operation", "cam_edit_operation", "cam_add_dressup"}
+                         "cam_create_operation", "cam_edit_operation", "cam_add_dressup",
+                         "cam_check", "cam_export_gcode", "cam_analyze_gcode"}
             assert cam_tools == {name for name in names if name.startswith("cam_")}, names
             results["tools"] = len(names)
             await mcp.ok("connect", port=PORT)
             capabilities, _ = await mcp.data("get_capabilities")
             assert capabilities["features"]["raw_python_enabled"] is False
             cam = capabilities["cam_runtime"]
-            assert cam["stage"] in ("13b", "13c") and cam["usable"] is True and cam_tools <= set(cam["operations"]), cam
+            assert cam["stage"] in ("13b", "13c", "13d") and cam["usable"] is True and cam_tools <= set(cam["operations"]), cam
             doc = json.loads(await mcp.text("create_document", name="CamGate"))["name"]
             try:
                 doc = await check_job(mcp, doc, base, results)

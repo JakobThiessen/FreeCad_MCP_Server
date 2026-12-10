@@ -45,7 +45,7 @@ BOM/Properties (docs/BOM.md, M1/M2: `add_properties`, `remove_properties`, `set_
 und auf FreeCAD 1.1.4 geprueft; 26.3.0/Linux/Gesamtlauf siehe `memory.md`. M3/M4 nicht aktiviert.
 
 Stufe 13 (CAM, nur Fraesen 2.5D, opt-in Toolset `cam`) am 2026-12-10 vom Benutzer aktiviert: Plan und Vertrag in [docs/CAM.md](docs/CAM.md)
-(Teilstufen 13a-13e, Matrix C01-C33, Entscheidungen C1-C6). 13a (Vertrag/Laufzeitprobe, Ziel-Post GRBL) am 2026-12-10 umgesetzt und auf FreeCAD 1.1.4 und 26.3.0 (Windows) geprueft; 13b (Job, Stock, Werkzeugcontroller, 6 Tools) am 2026-12-10 umgesetzt und auf 1.1.4 und 26.3.0 geprueft; 13c Teil 1 (Operationen Profile/Pocket/Face/Drilling) am 2026-12-10 umgesetzt und geprueft; 13c Teil 2 (Engrave, Dressups) am 2026-12-11 umgesetzt und geprueft; 13d, 13e offen.
+(Teilstufen 13a-13e, Matrix C01-C33, Entscheidungen C1-C6). 13a (Vertrag/Laufzeitprobe, Ziel-Post GRBL) am 2026-12-10 umgesetzt und auf FreeCAD 1.1.4 und 26.3.0 (Windows) geprueft; 13b (Job, Stock, Werkzeugcontroller, 6 Tools) am 2026-12-10 umgesetzt und auf 1.1.4 und 26.3.0 geprueft; 13c Teil 1 (Operationen Profile/Pocket/Face/Drilling) am 2026-12-10 umgesetzt und geprueft; 13c Teil 2 (Engrave, Dressups) am 2026-12-11 umgesetzt und geprueft; 13d (Check, G-Code-Export, Analyse) am 2026-12-11 umgesetzt und geprueft; 13e offen.
 
 ## Wartungsplan W (2026-11-10)
 

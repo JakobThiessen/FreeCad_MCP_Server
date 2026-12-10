@@ -167,8 +167,10 @@ class GuiExecutor:
             if doc_name is None:
                 raise BridgeError("invalid_arguments", "An explicit document Name is required")
         if module == "freecad_ai_bridge.cam_ops":
-            mutates = function not in {"inspect_job", "preview_delete"}
-            if doc_name is None:
+            mutates = function not in {"inspect_job", "preview_delete", "check_job", "export_gcode", "analyze_gcode"}
+            if doc and function == "export_gcode" and (doc.HasPendingTransaction or FreeCAD.getActiveTransaction()):
+                raise BridgeError("transaction_conflict", "Cannot export during another caller's transaction", [{"document": doc.Name}])
+            if doc_name is None and function != "analyze_gcode":
                 raise BridgeError("invalid_arguments", "An explicit document Name is required")
         if module == "freecad_ai_bridge.mesh_ops":
             mutates = function != "inspect_mesh"

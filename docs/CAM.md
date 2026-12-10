@@ -73,10 +73,10 @@ Art: R lesen, W Dokument aendern, J Job/Prozess. Werkzeugnamen sind Vorschlaege.
 | C20 | Operation anlegen: Profile, Pocket, Face, Drilling, Engrave (Tiefen, Step-down, Step-over, Seite/Richtung) | CAM-Operationen | `cam_create_operation` (`kind`: profile, pocket, face, drilling; Engrave getestet; Adaptive/Helix/Slot nicht umgesetzt (C3 offen)) | W | getestet (1.1.4 und 26.3.0) fuer profile/pocket/face/drilling/engrave | 13c | Toolpath gueltig; Referenz per revisionsgeprueftem Flaechen-/Kantenverweis; veraltete Referenz -> Fehler |
 | C21 | Operation bearbeiten, listen, loeschen, Reihenfolge | Properties | `cam_edit_operation`, Loeschen ueber `cam_delete` | R/W | getestet | 13c | Wirkung im naechsten Lauf; Loeschvorschau |
 | C22 | Dressups (Tags, Ramp-Entry, Lead-in/out, Dogbone, Boundary) | CAM-Dressups | `cam_add_dressup` (`kind`: tags, ramp_entry, lead_in_out, dogbone; Boundary nicht angeboten) | W | teilweise (getestet 1.1.4 und 26.3.0) | 13c | je Dressup Bahnveraenderung messbar (Laenge/Punkte) |
-| C30 | Job pruefen (fehlendes Werkzeug, Stock, Tiefen ausserhalb Stock, leerer Toolpath) | Pruefregeln | `cam_check` | R | fehlt | 13d | Negativfaelle liefern verwertbare Liste; keine Dateien geschrieben |
-| C31 | Postprozessor waehlen (nur Name aus Liste), G-Code erzeugen/exportieren | Post | `cam_export_gcode` | J | fehlt | 13d | Datei no-clobber, atomar; unbekannter Post -> Fehler; Warnhinweis |
-| C32 | G-Code analysieren (BBox, Z-Bereich, Bahnlaenge, Zeit) | G-Code-Parser | `cam_analyze_gcode` | R | fehlt | 13d | gegen Soll-Geometrie und Handrechnung |
-| C33 | Simulation (Materialabtrag) headless, wenn moeglich | CAM-Simulation | optional | R/J | fehlt | 13d | in 13a pruefen, sonst bewusst ausgeschlossen |
+| C30 | Job pruefen (fehlendes Werkzeug, Stock, Tiefen ausserhalb Stock, leerer Toolpath) | Pruefregeln | `cam_check` | R | getestet (1.1.4 und 26.3.0) | 13d | Negativfaelle liefern verwertbare Liste; keine Dateien geschrieben |
+| C31 | Postprozessor waehlen (nur Name aus Liste), G-Code erzeugen/exportieren | Post | `cam_export_gcode` | J | getestet (grbl, 1.1.4 und 26.3.0) | 13d | Datei no-clobber, atomar; unbekannter Post -> Fehler; Warnhinweis |
+| C32 | G-Code analysieren (BBox, Z-Bereich, Bahnlaenge, Zeit) | G-Code-Parser | `cam_analyze_gcode` | R | getestet (1.1.4 und 26.3.0) | 13d | gegen Soll-Geometrie und Handrechnung |
+| C33 | Simulation (Materialabtrag) headless, wenn moeglich | CAM-Simulation | optional | R/J | ausgeschlossen (nicht umgesetzt) | 13d | in 13a pruefen, sonst bewusst ausgeschlossen |
 
 ## Referenzaufgaben (Entwurf, Zielwerte vor Umsetzung festlegen)
 
@@ -177,4 +177,18 @@ Toolpath-Kennzahlen (Befehle, Schnittlaenge, Min/Max nur der Schnittbewegungen; 
 4. Tags: 4 automatisch gesetzte Tags auf 1.1.4, 5 auf 26.3.0; Positionen sind nicht einstellbar (nur Breite, Hoehe, Winkel, Radius).
 5. Boundary-Dressup nicht angeboten (der Probelauf lieferte einen leeren Pfad); Dragknife/Array/AxisMap/ZCorrect ausserhalb des Umfangs.
 
-Naechster Einstieg: 13d (`cam_check`, Postprozessor/G-Code-Export, G-Code-Analyse, Simulation soweit moeglich); C3 (Adaptive/Helix/Slot) bleibt offen.
+
+
+**13d (2026-12-11), Windows, FreeCAD 1.1.4 und 26.3.0:** `cam_check`, `cam_export_gcode`, `cam_analyze_gcode`. Toolset `cam`: 12 Tools, `all,cam` 212, alle Toolsets 250, Default 200.
+- Natives Gate `test_stage13d_cam_check_export_native` (Check-Befunde, grbl-Export einer Platte mit Tags-Dressup: Schnitt-Bounding-Box X -2.5..62.5, Y -2.5..42.5, Z 0; Vorschub 800, Drehzahl 10000; keine Doppelausgabe; no-clobber, overwrite, Fehlerfaelle ohne Staging-Reste; handgerechnetes G-Code-Programm mit Kreisbogen und Bohrzyklus: Schnittlaenge und Tiefe) OK auf beiden Versionen. MCP-Gate `tests/stage13b_cam_job.py` (jetzt mit Export und Analyse) Exit 0 auf beiden; Host 93/93; Regression `stage13a/14a/15a`, Smoke Exit 0.
+- Nicht gelaufen: native Gesamtsuite, `--stage12-only`, Linux/WSL2. Der G-Code wurde in keinem Simulator und an keiner Maschine geprueft.
+
+**Befunde (13d)**
+1. **GUI-Hang:** Postprozessoren oeffnen im GUI-Prozess einen modalen G-Code-Editor (`SHOW_EDITOR`, auf 1.1.4 die Legacy-Skripte, auf 26.3.0 auch die neuen Posts); der Export haengt dann ohne Fehler. Der Export setzt deshalb temporaer `--no-show-editor` in `PostProcessorArgs` und stellt den Wert danach wieder her.
+2. **Doppelausgabe:** FreeCAD laesst eine von einem Dressup umhuellte Operation in der Operationsliste, der Postprozessor schneidet sie dann zweimal (gemessen: G-Code-Laenge ~ Summe beider Pfade). Der Export nimmt die umhuellten Basisoperationen waehrend des Exports aus der Liste (vor Erzeugung des Prozessors, denn 26.3.0 uebernimmt die Liste dort) und stellt sie danach wieder her.
+3. `get_post_processor(...).export()` liefert Abschnitte; die Dateiausgabe schreibt der Server selbst atomar (no-clobber, `os.link`); ein gesetztes `PostProcessorOutputFile` am Job wird abgelehnt, damit der Post nirgends sonst schreibt.
+4. `cam_check` fuehrt Fehler (kein Controller/keine Operation/leerer Toolpath/Post fehlt), Warnungen (Vorschub oder Drehzahl 0, Tiefen ausserhalb des Blocks) und Hinweise; Export wird bei Fehlern verweigert.
+5. Die G-Code-Analyse ist Textanalyse (G0-G3, G20/G21, G90/G91, Bohrzyklen): Zeit nur fuer Schnittbewegungen, ohne Eilgang, Beschleunigung und Verweilzeit.
+6. **C33 Simulation:** nicht umgesetzt; FreeCADs Materialabtragssimulation braucht die GUI-Simulationsansicht und liefert keinen headless pruefbaren Wert. Bewusst ausgeschlossen.
+
+Naechster Einstieg: 13e (Referenzaufgaben CA1-CA3 ueber den echten MCP-Transport, Negativfaelle, Gesamtlauf `--stage12-only`, Regression, Linux). Offen: C3 (Adaptive/Helix/Slot), Boundary-Dressup.

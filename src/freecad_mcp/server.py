@@ -3693,6 +3693,40 @@ def cam_add_dressup(
 
 
 @mcp.tool()
+def cam_check(doc_name: DrawingName, job_name: CamJobName) -> ContractResponse:
+    """Check a CAM job before export (read-only): missing tool controller or operations, zero spindle speed or feed, empty or invalid toolpaths,
+    depths outside the stock, unavailable postprocessor. Each issue has severity (error/warning/info), code, message and object; ok is false when an error exists.
+    Nothing is written. A passing check is not a machine-safety statement.
+    """
+    return _cam_call("check_job", doc_name=doc_name, job_name=job_name)
+
+
+@mcp.tool()
+def cam_export_gcode(
+        doc_name: DrawingName, job_name: CamJobName,
+        path: Annotated[str, Field(min_length=1, max_length=1024, description="Absolute output path on the FreeCAD host ending in .nc, .gcode, .ngc, .tap, .cnc or .txt; the parent directory must exist.")],
+        overwrite: Annotated[bool, Field(strict=True, description="Replace an existing file; default false refuses to overwrite.")] = False,
+        post: Annotated[str | None, Field(description="Postprocessor name from get_capabilities.cam_runtime.postprocessors; default: the job's postprocessor (grbl is the supported target).")] = None,
+) -> ContractResponse:
+    """Post-process a CAM job to G-code and write it atomically; the result holds the analysis of the written code (extents, depths, feeds, length, time).
+
+    Refused while cam_check reports errors. The file write is not undoable; the document is not changed. The G-code is not machine-checked: verify it in a
+    simulator and with a dry run before cutting. Needs the FreeCAD GUI session; legacy postprocessors run without their editor dialog.
+    """
+    return _cam_call("export_gcode", doc_name=doc_name, job_name=job_name, path=path, overwrite=overwrite, post=post)
+
+
+@mcp.tool()
+def cam_analyze_gcode(
+        path: Annotated[str, Field(min_length=1, max_length=1024, description="Absolute path of a G-code file on the FreeCAD host (.nc, .gcode, .ngc, .tap, .cnc, .txt; at most 8 MiB).")],
+) -> ContractResponse:
+    """Analyze a G-code file (read-only): lines, move counts, X/Y/Z extents of all and of cutting moves, feed and spindle ranges, cutting and rapid length and a rough
+    cutting-time estimate. Understands G0-G3, G20/G21, G90/G91, canned drilling cycles; it is a text analysis, not a simulation.
+    """
+    return _cam_call("analyze_gcode", path=path)
+
+
+@mcp.tool()
 def cam_delete(
         doc_name: DrawingName,
         obj_name: Annotated[DrawingName, Field(description="Internal Name of a CAM job, tool controller or operation.")],
