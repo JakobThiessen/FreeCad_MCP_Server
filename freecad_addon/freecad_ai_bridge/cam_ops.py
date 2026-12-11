@@ -945,7 +945,15 @@ def create_operation(doc_name: str, job_name: str, kind: str, base: list, contro
     module = importlib.import_module(_KIND_MODULES[kind])
     operation = None
     try:
-        operation = module.Create(label)
+        # With several controllers FreeCAD asks the user to choose one (or fails headless); only the wanted one is visible while it decides.
+        tools = list(job.Tools.Group)
+        try:
+            if len(tools) > 1:
+                job.Tools.Group = [controller]
+            operation = module.Create(label)
+        finally:
+            if job.Tools.Group != tools:
+                job.Tools.Group = tools
         operation.Base = [(clone, subs) for clone, subs in resolved]
         job.Proxy.addOperation(operation)
         operation.ToolController = controller

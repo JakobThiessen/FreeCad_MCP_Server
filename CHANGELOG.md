@@ -9,6 +9,12 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-11 - Stufe 13e (CAM): Referenzaufgaben CA1/CA2 ueber MCP (teilweise abgenommen)
+
+- **Tests:** neues Gate `tests/stage13e_cam_reference.py` (eigene GUI, `raw_python=false`, nur MCP-Tools): CA1 (Platte 100x60x10, Aussenkontur, Tasche, vier Bohrungen, G-Code-Export, Bearbeiten mit Undo/Redo, Speichern/Wiederoeffnen) und CA2 (Negativfaelle) Exit 0 auf FreeCAD 1.1.4 und 26.3.0. Host-Tests 93/93.
+- **Behoben:** `cam_create_operation` scheiterte bei mehreren Controllern im Job (FreeCAD `findToolController`: `tc` nicht gesetzt); waehrend der Anlage ist nur der gewaehlte Controller sichtbar, danach wird die Liste wiederhergestellt.
+- **Offen:** `--stage12-only` (1.1.4) lief bis 20/50 gruen, wurde dann durch Systemruhezustand abgebrochen (kein Abschluss); nativer Gesamtlauf, Linux/WSL2, CA3 nicht ausgefuehrt. 13e deshalb nicht als abgeschlossen markiert.
+
 ## 2026-12-11 - Stufe 13d (CAM): Check, G-Code-Export, G-Code-Analyse
 
 - **Neu:** `cam_check`, `cam_export_gcode` (grbl; absoluter Pfad, no-clobber/overwrite, atomar; Analyse im Ergebnis), `cam_analyze_gcode`. `all,cam` 212 Tools, alle Toolsets 250, Default 200.

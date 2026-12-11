@@ -1,0 +1,250 @@
+"""Stage 13e MCP live gate: CAM reference task CA1 (plate with contour, pocket, four holes) and negative cases CA2.
+
+Starts its own isolated FreeCAD GUI (private config, working-tree addon via -M, raw Python disabled) and an MCP host with
+FREECAD_MCP_TOOLSETS=all,cam. The model is built and machined only with MCP tools; no execute_python. The user's FreeCAD session is
+never touched; only the GUI started here is terminated, by its own PID.
+
+Usage (host venv):  .venv\\Scripts\\python.exe -B tests\\stage13e_cam_reference.py [--port 9982]
+Other runtime: set FREECAD_TEST_EXE to its FreeCAD GUI executable (e.g. C:\\FreeCAD_26.3\\bin\\FreeCAD.exe).
+"""
+
+import asyncio
+import json
+import os
+import re
+import sys
+import tempfile
+from pathlib import Path
+from types import SimpleNamespace
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
+
+import stage12c_operations as ops  # noqa: E402  (shared isolated-GUI and MCP client helpers)
+
+PORT = int(sys.argv[sys.argv.index("--port") + 1]) if "--port" in sys.argv else 9982
+HOLES = [(10.0, 10.0), (90.0, 10.0), (10.0, 50.0), (90.0, 50.0)]
+
+
+def near(actual, expected, tolerance=0.05):
+    assert abs(actual - expected) <= tolerance, (actual, expected)
+
+
+def plunge_positions(text):
+    """X/Y of every drilled-to-bottom position (plunge at constant X/Y or canned cycle ending at Z <= 0.01), rounded to 0.1 mm; the post expands cycles on 1.1.4 only."""
+    x = y = z = None
+    found = set()
+    for line in text.splitlines():
+        line = re.sub(r"\(.*?\)", "", line).split(";")[0]
+        values = {letter: float(number) for letter, number in re.findall(r"([XYZ])(-?\d+\.?\d*)", line)}
+        new_x, new_y, new_z = values.get("X", x), values.get("Y", y), values.get("Z", z)
+        if re.search(r"\bG8[1-9]\b", line) and {"X", "Y", "Z"} <= set(values) and values["Z"] <= 0.01:   # canned cycle kept by the post (26.3.0)
+            found.add((round(values["X"], 1), round(values["Y"], 1)))
+        if "Z" in values and "X" not in values and "Y" not in values and new_z is not None and new_z <= 0.01 and x is not None:
+            found.add((round(x, 1), round(y, 1)))
+        x, y, z = new_x, new_y, new_z
+    return found
+
+
+async def faces(mcp, doc, obj, **filters):
+    data, _ = await mcp.data("list_subelements", doc_name=doc, obj_name=obj, kind="face", filters=filters)
+    return [item["selection"]["subelement"] for item in data["items"]]
+
+
+async def build_plate(mcp, doc):
+    """100x60x10 plate, 40x20x4 pocket from the top, four 6 mm through holes; all by MCP modelling tools."""
+    plate = json.loads(await mcp.text("part_box", length=100, width=60, height=10, name="Plate", doc_name=doc))["name"]
+    pocket = json.loads(await mcp.text("part_box", length=40, width=20, height=4 + 1, x=30, y=20, z=6, name="PocketTool", doc_name=doc))["name"]
+    holes = []
+    for index, (x, y) in enumerate(HOLES):
+        holes.append(json.loads(await mcp.text("part_cylinder", radius=3, height=20, x=x, y=y, z=-5, name=f"Hole{index}", doc_name=doc))["name"])
+    cut = json.loads(await mcp.text("boolean_cut", base_name=plate, tool_name=pocket, name="PlateP", doc_name=doc))["name"]
+    for index, hole in enumerate(holes):
+        cut = json.loads(await mcp.text("boolean_cut", base_name=cut, tool_name=hole, name=f"PlateH{index}", doc_name=doc))["name"]
+    return cut
+
+
+async def ca1(mcp, base, results):
+    doc = json.loads(await mcp.text("create_document", name="CamCA1"))["name"]
+    part = await build_plate(mcp, doc)
+
+    # faces by geometry, not by number
+    bottom = await faces(mcp, doc, part, geometry_type="plane", normal=[0, 0, -1], position=[50, 30, 0], area={"min": 1000})
+    floor = await faces(mcp, doc, part, geometry_type="plane", normal=[0, 0, 1], position=[50, 30, 6])
+    walls = await faces(mcp, doc, part, geometry_type="cylinder", radius={"min": 2.9, "max": 3.1})
+    assert len(bottom) == 1 and len(floor) == 1 and len(walls) == 4, (bottom, floor, walls)
+
+    created, _ = await mcp.data("cam_create_job", doc_name=doc, model_names=[part], name="Plate job")
+    job = created["reference"]["object"]
+    mill, _ = await mcp.data("cam_inspect", doc_name=doc, job_name=job)
+    first = mill["job"]["tool_controllers"][0]["reference"]["object"]
+    await mcp.data("cam_edit_tool_controller", doc_name=doc, controller_name=first, spindle_speed_rpm=12000,
+                   horizontal_feed_mm_min=900, vertical_feed_mm_min=300, name="TC 5 mm mill")
+    drill, _ = await mcp.data("cam_create_tool_controller", doc_name=doc, job_name=job, tool_type="drill", diameter_mm=6,
+                              spindle_speed_rpm=4000, horizontal_feed_mm_min=300, vertical_feed_mm_min=120)
+    drill_name = drill["reference"]["object"]
+
+    contour, _ = await mcp.data("cam_create_operation", doc_name=doc, job_name=job, kind="profile", controller_name=first,
+                                base=[{"object": part, "subelements": bottom}], side="Outside", step_down_mm=5)
+    pocket_op, _ = await mcp.data("cam_create_operation", doc_name=doc, job_name=job, kind="pocket", controller_name=first,
+                                  base=[{"object": part, "subelements": floor}])
+    drilling, _ = await mcp.data("cam_create_operation", doc_name=doc, job_name=job, kind="drilling", controller_name=drill_name,
+                                 base=[{"object": part, "subelements": walls}])
+    path = contour["operation"]["toolpath"]
+    near(path["min_mm"][0], -2.5); near(path["max_mm"][0], 102.5); near(path["min_mm"][1], -2.5); near(path["max_mm"][1], 62.5)
+    near(path["min_mm"][2], 0.0, 0.01)
+    near(pocket_op["operation"]["toolpath"]["min_mm"][2], 6.0, 0.01)
+    contour_name = contour["reference"]["object"]
+
+    checked, _ = await mcp.data("cam_check", doc_name=doc, job_name=job)
+    assert checked["ok"] and checked["errors"] == 0, checked
+
+    with tempfile.TemporaryDirectory(prefix="cam13e-") as directory:
+        target = Path(directory) / "plate.nc"
+        exported, payload = await mcp.data("cam_export_gcode", doc_name=doc, job_name=job, path=str(target))
+        analysis = exported["analysis"]
+        cut = analysis["cutting_bounding_box_mm"]
+        near(cut["min"][0], -2.5); near(cut["max"][0], 102.5); near(cut["min"][1], -2.5); near(cut["max"][1], 62.5)
+        near(cut["min"][2], 0.0, 0.01)                       # the contour reaches the plate bottom; drill cycles end at Z 0 too
+        assert analysis["spindle_rpm"] == {"min": 4000.0, "max": 12000.0}, analysis["spindle_rpm"]
+        assert any("not machine-checked" in warning for warning in payload["warnings"]), payload["warnings"]
+        text = target.read_text(encoding="utf-8")
+        positions = plunge_positions(text)
+        assert set(HOLES) <= positions, (positions, HOLES, [l for l in text.splitlines() if "G8" in l or "X10.0" in l or "X10 " in l][:14])    # every hole of the model is drilled to the bottom
+        results["ca1_gcode"] = {"lines": analysis["lines"], "cutting_length_mm": analysis["cutting_length_mm"],
+                                "time_s": analysis["estimated_cutting_time_s"], "holes": sorted(positions)}
+
+        # edit: contour depth and an 8 mm mill take effect in the next run
+        bigger, _ = await mcp.data("cam_create_tool_controller", doc_name=doc, job_name=job, tool_type="endmill", diameter_mm=8,
+                                   spindle_speed_rpm=12000, horizontal_feed_mm_min=900, vertical_feed_mm_min=300)
+        edited, _ = await mcp.data("cam_edit_operation", doc_name=doc, operation_name=contour_name,
+                                   controller_name=bigger["reference"]["object"], final_depth_mm=3)
+        near(edited["operation"]["toolpath"]["min_mm"][0], -4.0); near(edited["operation"]["toolpath"]["min_mm"][2], 3.0, 0.01)
+        await mcp.ok("undo", doc_name=doc)
+        undone = (await mcp.data("cam_inspect", doc_name=doc, job_name=job))[0]["job"]["operations"][0]
+        near(undone["toolpath"]["min_mm"][0], -2.5)
+        assert undone["final_depth_mm"] == 0.0 and undone["tool_controller"] == first, undone
+        await mcp.ok("redo", doc_name=doc)
+        redone = (await mcp.data("cam_inspect", doc_name=doc, job_name=job))[0]["job"]["operations"][0]
+        assert redone["final_depth_mm"] == 3.0 and redone["tool_controller"] == bigger["reference"]["object"], redone
+        again = Path(directory) / "plate_8mm.nc"
+        second, _ = await mcp.data("cam_export_gcode", doc_name=doc, job_name=job, path=str(again))
+        near(second["analysis"]["cutting_bounding_box_mm"]["min"][0], -4.0)
+        assert second["analysis"]["cutting_bounding_box_mm"]["min"][2] >= 0.0 and second["bytes"] != exported["bytes"]
+
+        # save, close, reopen: the machining survives
+        saved = Path(directory) / "ca1.FCStd"
+        await mcp.data("save_document_safe", doc_name=doc, path=str(saved))
+        await mcp.data("close_document_safe", doc_name=doc)
+        reopened = json.loads(await mcp.text("open_document", path=str(saved)))["name"]
+        job_again, _ = await mcp.data("cam_inspect", doc_name=reopened, job_name=job)
+        kinds = [item["kind"] for item in job_again["job"]["operations"]]
+        assert kinds == ["profile", "pocket", "drilling"], kinds
+        near(job_again["job"]["operations"][0]["toolpath"]["min_mm"][0], -4.0)
+        results["ca1"] = {"operations": kinds, "reopened_document": reopened}
+        return reopened
+
+
+async def ca2(mcp, results):
+    doc = json.loads(await mcp.text("create_document", name="CamCA2"))["name"]
+    plate = json.loads(await mcp.text("part_box", length=60, width=40, height=10, name="Slab", doc_name=doc))["name"]
+    created, _ = await mcp.data("cam_create_job", doc_name=doc, model_names=[plate])
+    job = created["reference"]["object"]
+    controller = created["job"]["tool_controllers"][0]["reference"]["object"]
+    before = (await mcp.data("inspect_document", doc_name=doc))[0]["objects"]
+    face = [{"object": plate, "subelements": ["Face5"]}]
+    codes = {}
+
+    # empty job: check reports errors, export refused, no file
+    with tempfile.TemporaryDirectory(prefix="cam13e-neg-") as directory:
+        target = str(Path(directory) / "never.nc")
+        verdict, _ = await mcp.data("cam_check", doc_name=doc, job_name=job)
+        assert not verdict["ok"] and "no_operations" in {item["code"] for item in verdict["issues"]}, verdict
+        codes["empty_export"] = (await mcp.failure("cam_export_gcode", doc_name=doc, job_name=job, path=target))["code"]
+        assert not Path(target).exists()
+
+        # stale / invalid face reference, wrong geometry for the kind, unknown kind and post, bad depths
+        codes["stale_face"] = (await mcp.failure("cam_create_operation", doc_name=doc, job_name=job, kind="profile",
+                                                 base=[{"object": plate, "subelements": ["Face99"]}]))["code"]
+        codes["drilling_on_plane"] = (await mcp.failure("cam_create_operation", doc_name=doc, job_name=job, kind="drilling", base=face))["code"]
+        codes["depth_order"] = (await mcp.failure("cam_create_operation", doc_name=doc, job_name=job, kind="profile", base=face,
+                                                  start_depth_mm=1, final_depth_mm=2))["code"]
+        assert (await mcp.call("cam_create_operation", doc_name=doc, job_name=job, kind="adaptive", base=face)).is_error
+        codes["unknown_post"] = (await mcp.failure("cam_export_gcode", doc_name=doc, job_name=job, path=target, post="no_such_post"))["code"]
+        codes["unknown_job_post"] = (await mcp.failure("cam_create_job", doc_name=doc, model_names=[plate], post="no_such_post"))["code"]
+
+        # depth below the stock: the operation exists, cam_check warns
+        deep, _ = await mcp.data("cam_create_operation", doc_name=doc, job_name=job, kind="profile", base=face, side="Outside", final_depth_mm=-4)
+        verdict, _ = await mcp.data("cam_check", doc_name=doc, job_name=job)
+        assert "depth_below_stock" in {item["code"] for item in verdict["issues"]}, verdict
+
+        # no tool: delete the only controller after removing the operation, then an operation cannot be created
+        removed, _ = await mcp.data("cam_delete", doc_name=doc, obj_name=deep["reference"]["object"])
+        await mcp.data("cam_delete", doc_name=doc, obj_name=deep["reference"]["object"], confirmed_objects=removed["would_delete"])
+        gone, _ = await mcp.data("cam_delete", doc_name=doc, obj_name=controller)
+        await mcp.data("cam_delete", doc_name=doc, obj_name=controller, confirmed_objects=gone["would_delete"])
+        codes["no_tool"] = (await mcp.failure("cam_create_operation", doc_name=doc, job_name=job, kind="profile", base=face))["code"]
+        verdict, _ = await mcp.data("cam_check", doc_name=doc, job_name=job)
+        assert "no_tool_controller" in {item["code"] for item in verdict["issues"]}, verdict
+
+        # existing target is never overwritten; nothing but the target is left behind
+        extra, _ = await mcp.data("cam_create_tool_controller", doc_name=doc, job_name=job, spindle_speed_rpm=9000,
+                                  horizontal_feed_mm_min=600, vertical_feed_mm_min=200)
+        await mcp.data("cam_create_operation", doc_name=doc, job_name=job, kind="profile", base=face, side="Outside")
+        existing = Path(directory) / "exists.nc"
+        existing.write_text("keep me\n", encoding="utf-8")
+        codes["existing_target"] = (await mcp.failure("cam_export_gcode", doc_name=doc, job_name=job, path=str(existing)))["code"]
+        assert existing.read_text(encoding="utf-8") == "keep me\n"
+        assert sorted(entry.name for entry in Path(directory).iterdir()) == ["exists.nc"], list(Path(directory).iterdir())
+
+    # a second document is untouched by operations on the first
+    other = json.loads(await mcp.text("create_document", name="CamOther"))["name"]
+    try:
+        names = {item["reference"]["object"] for item in (await mcp.data("inspect_document", doc_name=other))[0]["objects"]}
+        assert names == set(), names
+        codes["foreign_job"] = (await mcp.failure("cam_inspect", doc_name=other, job_name=job))["code"]
+    finally:
+        await mcp.call("close_document_safe", doc_name=other, discard_changes=True)
+    assert before, before
+    expected = {"empty_export": "precondition_failed", "stale_face": "invalid_reference", "drilling_on_plane": "invalid_reference",
+                "depth_order": "invalid_arguments", "unknown_post": "invalid_arguments", "unknown_job_post": "invalid_arguments",
+                "no_tool": "precondition_failed", "existing_target": "file_exists"}
+    for key, code in expected.items():
+        assert codes[key] == code, (key, codes)
+    assert codes["foreign_job"] in ("object_not_found", "invalid_arguments", "document_not_found"), codes
+    results["ca2"] = codes
+    await mcp.call("close_document_safe", doc_name=doc, discard_changes=True)
+
+
+async def gate(base):
+    gui = ops.Gui("cam13e", SimpleNamespace(addon=ROOT / "freecad_addon"), PORT, base)
+    gui.start()
+    gui.wait_ready()
+    results = {}
+    try:
+        async with ops.mcp_session(ROOT / "src", FREECAD_MCP_TOOLSETS="all,cam") as mcp:
+            await mcp.ok("connect", port=PORT)
+            capabilities, _ = await mcp.data("get_capabilities")
+            assert capabilities["features"]["raw_python_enabled"] is False
+            assert capabilities["cam_runtime"]["usable"] is True, capabilities["cam_runtime"]
+            reopened = await ca1(mcp, base, results)
+            await mcp.call("close_document_safe", doc_name=reopened, discard_changes=True)
+            await ca2(mcp, results)
+            raw = await mcp.call("execute_python", code="result = 1")
+            assert raw.is_error, raw
+        results["success"] = True
+    finally:
+        gui.kill()
+    return results
+
+
+def main():
+    with tempfile.TemporaryDirectory(prefix="freecad-stage13e-") as directory:
+        results = asyncio.run(gate(Path(directory)))
+    print(json.dumps(results, indent=2))
+    assert results.get("success"), results
+
+
+if __name__ == "__main__":
+    main()
