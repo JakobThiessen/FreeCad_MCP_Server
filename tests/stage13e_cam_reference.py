@@ -184,6 +184,40 @@ async def ca3(mcp, results):
     await mcp.call("close_document_safe", doc_name=doc, discard_changes=True)
 
 
+async def c3(mcp, results):
+    """C3 operations over MCP: helical hole milling, adaptive pocket clearing and a slot on a plate; export and analysis."""
+    doc = json.loads(await mcp.text("create_document", name="CamC3"))["name"]
+    plate = json.loads(await mcp.text("part_box", length=60, width=40, height=10, name="Plate", doc_name=doc))["name"]
+    recess = json.loads(await mcp.text("part_box", length=20, width=15, height=5, x=30, y=12, z=6, name="Recess", doc_name=doc))["name"]
+    bore = json.loads(await mcp.text("part_cylinder", radius=5, height=20, x=15, y=20, z=-5, name="Bore", doc_name=doc))["name"]
+    cut = json.loads(await mcp.text("boolean_cut", base_name=plate, tool_name=recess, name="PlateR", doc_name=doc))["name"]
+    cut = json.loads(await mcp.text("boolean_cut", base_name=cut, tool_name=bore, name="PlateB", doc_name=doc))["name"]
+    floor = await faces(mcp, doc, cut, geometry_type="plane", normal=[0, 0, 1], position=[40, 19.5, 6])
+    wall = await faces(mcp, doc, cut, geometry_type="cylinder", radius={"min": 4.9, "max": 5.1})
+    assert len(floor) == 1 and len(wall) == 1, (floor, wall)
+    created, _ = await mcp.data("cam_create_job", doc_name=doc, model_names=[cut])
+    job = created["reference"]["object"]
+    mill = created["job"]["tool_controllers"][0]["reference"]["object"]
+    await mcp.data("cam_edit_tool_controller", doc_name=doc, controller_name=mill, spindle_speed_rpm=10000,
+                   horizontal_feed_mm_min=800, vertical_feed_mm_min=250)
+    entries = {}
+    for kind, sub in (("helix", wall), ("adaptive", floor), ("slot", floor)):
+        made, _ = await mcp.data("cam_create_operation", doc_name=doc, job_name=job, kind=kind, controller_name=mill,
+                                 base=[{"object": cut, "subelements": sub}])
+        assert made["operation"]["kind"] == kind and made["operation"]["toolpath"]["cutting_length_mm"] > 5, made
+        entries[kind] = made["operation"]["toolpath"]
+    assert entries["helix"]["min_mm"][2] <= 0.01 and 10 <= entries["helix"]["min_mm"][0] and entries["helix"]["max_mm"][0] <= 20, entries["helix"]
+    assert entries["adaptive"]["min_mm"][2] == 6.0 and 30 <= entries["adaptive"]["min_mm"][0] and entries["adaptive"]["max_mm"][0] <= 50, entries["adaptive"]
+    assert (await mcp.failure("cam_create_operation", doc_name=doc, job_name=job, kind="helix",
+                              base=[{"object": cut, "subelements": floor}]))["code"] == "invalid_reference"
+    with tempfile.TemporaryDirectory(prefix="cam13e-c3-") as directory:
+        target = Path(directory) / "c3.nc"
+        exported, _ = await mcp.data("cam_export_gcode", doc_name=doc, job_name=job, path=str(target))
+        assert exported["analysis"]["moves"]["arc"] > 0 and exported["analysis"]["cutting_length_mm"] > 100, exported["analysis"]
+        results["c3"] = {"toolpaths": entries, "lines": exported["analysis"]["lines"]}
+    await mcp.call("close_document_safe", doc_name=doc, discard_changes=True)
+
+
 async def ca2(mcp, results):
     doc = json.loads(await mcp.text("create_document", name="CamCA2"))["name"]
     plate = json.loads(await mcp.text("part_box", length=60, width=40, height=10, name="Slab", doc_name=doc))["name"]
@@ -208,7 +242,7 @@ async def ca2(mcp, results):
         codes["drilling_on_plane"] = (await mcp.failure("cam_create_operation", doc_name=doc, job_name=job, kind="drilling", base=face))["code"]
         codes["depth_order"] = (await mcp.failure("cam_create_operation", doc_name=doc, job_name=job, kind="profile", base=face,
                                                   start_depth_mm=1, final_depth_mm=2))["code"]
-        assert (await mcp.call("cam_create_operation", doc_name=doc, job_name=job, kind="adaptive", base=face)).is_error
+        assert (await mcp.call("cam_create_operation", doc_name=doc, job_name=job, kind="vcarve", base=face)).is_error
         codes["unknown_post"] = (await mcp.failure("cam_export_gcode", doc_name=doc, job_name=job, path=target, post="no_such_post"))["code"]
         codes["unknown_job_post"] = (await mcp.failure("cam_create_job", doc_name=doc, model_names=[plate], post="no_such_post"))["code"]
 
@@ -270,6 +304,7 @@ async def gate(base):
             await mcp.call("close_document_safe", doc_name=reopened, discard_changes=True)
             await ca2(mcp, results)
             await ca3(mcp, results)
+            await c3(mcp, results)
             raw = await mcp.call("execute_python", code="result = 1")
             assert raw.is_error, raw
         results["success"] = True

@@ -33,7 +33,11 @@ MAX_GCODE_BYTES = 8 * 1024 * 1024
 GCODE_SUFFIXES = (".nc", ".gcode", ".ngc", ".tap", ".cnc", ".txt")
 MAX_BASE_ENTRIES = 16
 MAX_SUBELEMENTS = 64
-OPERATION_KINDS = ("profile", "pocket", "face", "drilling", "engrave")
+OPERATION_KINDS = ("profile", "pocket", "face", "drilling", "engrave", "helix", "adaptive", "slot")
+_HOLE_KINDS = ("drilling", "helix")
+_SIDE_KINDS = ("profile", "adaptive")
+_DIRECTION_KINDS = ("profile", "pocket", "face", "helix")
+_STEP_OVER_KINDS = ("pocket", "face", "adaptive")
 DRESSUP_KINDS = ("tags", "ramp_entry", "lead_in_out", "dogbone")
 RAMP_METHODS = ("RampMethod1", "RampMethod2", "RampMethod3", "Helix")
 LEAD_STYLES = ("Arc", "Line", "Perpendicular", "Tangent", "Arc3d", "ArcZ", "Helix", "Line3d", "LineZ", "NoRetract", "Vertical")
@@ -733,7 +737,8 @@ def delete(doc_name: str, obj_name: str, confirmed_objects: list) -> dict:
 
 # --- operations (13c) ---------------------------------------------------------------------------------------------------------
 
-_KIND_MODULES = {"profile": "Path.Op.Profile", "pocket": "Path.Op.Pocket", "face": "Path.Op.MillFace", "drilling": "Path.Op.Drilling", "engrave": "Path.Op.Engrave"}
+_KIND_MODULES = {"profile": "Path.Op.Profile", "pocket": "Path.Op.Pocket", "face": "Path.Op.MillFace", "drilling": "Path.Op.Drilling", "engrave": "Path.Op.Engrave",
+                 "helix": "Path.Op.Helix", "adaptive": "Path.Op.Adaptive", "slot": "Path.Op.Slot"}
 
 
 def _kind_of(operation):
@@ -822,10 +827,10 @@ def _operation_summary(operation):
                "base": [{"object": entry[0].Name, "subelements": list(entry[1])} for entry in operation.Base]
                if getattr(operation, "Base", None) else [],
                "toolpath": _path_metrics(operation)}
-    for prop, key in (("StepDown", "step_down_mm"), ("StepOver", "step_over_percent"), ("PeckDepth", "peck_depth_mm")):
+    for prop, key in (("StepDown", "step_down_mm"), (_step_over_property(operation), "step_over_percent"), ("PeckDepth", "peck_depth_mm")):
         if hasattr(operation, prop):
             value = getattr(operation, prop)
-            summary[key] = float(value) if prop == "StepOver" else float(value.getValueAs("mm"))
+            summary[key] = float(value) if prop.startswith("StepOver") else float(value.getValueAs("mm"))
     for prop, key in (("Side", "side"), ("Direction", "direction")):
         if hasattr(operation, prop):
             summary[key] = str(getattr(operation, prop))
@@ -871,24 +876,28 @@ def _resolve_base(job, kind, base):
                 if match.group(1) != "Edge":
                     raise BridgeError("invalid_reference", f"engrave follows edges; '{sub}' is a face", [_reference(clone)])
                 continue
+            if kind == "slot" and match.group(1) == "Edge":
+                continue
             if match.group(1) != "Face":
                 raise BridgeError("invalid_reference", f"{kind} operations need faces, not '{sub}'", [_reference(clone)])
             surface = shape.Faces[int(match.group(2)) - 1].Surface.__class__.__name__
-            if kind == "drilling" and surface != "Cylinder":
-                raise BridgeError("invalid_reference", f"drilling needs cylindrical hole faces; '{sub}' is a {surface}", [_reference(clone)])
-            if kind in ("pocket", "face") and surface != "Plane":
+            if kind in _HOLE_KINDS and surface != "Cylinder":
+                raise BridgeError("invalid_reference", f"{kind} needs cylindrical hole faces; '{sub}' is a {surface}", [_reference(clone)])
+            if kind in ("pocket", "face", "adaptive", "slot") and surface != "Plane":
                 raise BridgeError("invalid_reference", f"{kind} needs planar faces; '{sub}' is a {surface}", [_reference(clone)])
         resolved.append((clone, list(subelements)))
     if total > MAX_SUBELEMENTS:
         raise BridgeError("invalid_arguments", f"at most {MAX_SUBELEMENTS} subelements in total")
+    if kind == "slot" and total != 1:
+        raise BridgeError("invalid_arguments", "slot takes exactly one planar face (cut along its longest direction) or one edge")
     return resolved
 
 
 def _check_operation_values(kind, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm):
-    if side is not None and (kind != "profile" or side not in PROFILE_SIDES):
-        raise BridgeError("invalid_arguments", f"side is only valid for profile operations and must be one of {list(PROFILE_SIDES)}")
-    if direction is not None and (kind not in ("profile", "pocket", "face") or direction not in PROFILE_DIRECTIONS):
-        raise BridgeError("invalid_arguments", f"direction must be one of {list(PROFILE_DIRECTIONS)} (profile, pocket, face)")
+    if side is not None and (kind not in _SIDE_KINDS or side not in PROFILE_SIDES):
+        raise BridgeError("invalid_arguments", f"side is only valid for profile and adaptive operations and must be one of {list(PROFILE_SIDES)}")
+    if direction is not None and (kind not in _DIRECTION_KINDS or direction not in PROFILE_DIRECTIONS):
+        raise BridgeError("invalid_arguments", f"direction must be one of {list(PROFILE_DIRECTIONS)} (profile, pocket, face, helix)")
     if step_down_mm is not None:
         _number(step_down_mm, "step_down_mm", 0, 1000)
         if kind == "drilling":
@@ -900,12 +909,17 @@ def _check_operation_values(kind, side, direction, step_down_mm, start_depth_mm,
         raise BridgeError("invalid_arguments", "start_depth_mm must be above final_depth_mm (absolute Z)")
     if step_over_percent is not None:
         _number(step_over_percent, "step_over_percent", 0, 100)
-        if kind not in ("pocket", "face"):
-            raise BridgeError("invalid_arguments", "step_over_percent applies to pocket and face operations")
+        if kind not in _STEP_OVER_KINDS:
+            raise BridgeError("invalid_arguments", "step_over_percent applies to pocket, face and adaptive operations")
     if peck_depth_mm is not None:
         _number(peck_depth_mm, "peck_depth_mm", 0, 1000)
         if kind != "drilling":
             raise BridgeError("invalid_arguments", "peck_depth_mm applies to drilling operations")
+
+
+def _step_over_property(operation):
+    """Adaptive calls it StepOverPercent on 26.x and StepOver on 1.1.x; the other operations use StepOver."""
+    return "StepOverPercent" if hasattr(operation, "StepOverPercent") else "StepOver"
 
 
 def _apply_operation_values(operation, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm):
@@ -920,7 +934,8 @@ def _apply_operation_values(operation, side, direction, step_down_mm, start_dept
     if direction is not None:
         operation.Direction = direction
     if step_over_percent is not None:
-        operation.StepOver = float(step_over_percent)
+        prop = _step_over_property(operation)
+        setattr(operation, prop, int(round(step_over_percent)) if isinstance(getattr(operation, prop), int) else float(step_over_percent))
     if peck_depth_mm is not None:
         operation.PeckEnabled = True
         operation.setExpression("PeckDepth", None)
@@ -930,7 +945,7 @@ def _apply_operation_values(operation, side, direction, step_down_mm, start_dept
 def create_operation(doc_name: str, job_name: str, kind: str, base: list, controller_name: str = None, name: str = None,
                      side: str = None, direction: str = None, step_down_mm: float = None, start_depth_mm: float = None,
                      final_depth_mm: float = None, step_over_percent: float = None, peck_depth_mm: float = None) -> dict:
-    """Create a profile, pocket, face or drilling operation on faces of the job's model and compute its toolpath (no G-code)."""
+    """Create a profile, pocket, face, drilling, engrave, helix, adaptive or slot operation on faces of the job's model and compute its toolpath (no G-code)."""
     import importlib
 
     job = _job(doc_name, job_name)

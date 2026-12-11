@@ -9,6 +9,12 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-11 - Stufe 13c Teil 3 (CAM): Helix, Adaptive, Slot (C3)
+
+- **Neu:** `cam_create_operation`/`cam_edit_operation` `kind` helix, adaptive (nur Clearing), slot; keine neuen Tools (212/250 unveraendert). Details in `docs/CAM.md`.
+- **Geaendert:** `kind="adaptive"` wird nicht mehr als ungueltig abgewiesen (Tests auf `vcarve` umgestellt); Step-over bei Adaptive property-versionsabhaengig (`StepOver` int auf 1.1.4, `StepOverPercent` auf 26.3.0).
+- **Tests:** natives Gate und MCP-Gate (`c3` in `stage13e_cam_reference.py`) gruen auf FreeCAD 1.1.4 und 26.3.0; Host-Tests gruen; `stage13b_cam_job.py` gruen auf beiden.
+
 ## 2026-12-11 - Stufe 13e (CAM): Referenzaufgaben CA1/CA2 ueber MCP (teilweise abgenommen)
 
 - **Tests:** neues Gate `tests/stage13e_cam_reference.py` (eigene GUI, `raw_python=false`, nur MCP-Tools): CA1 (Platte 100x60x10, Aussenkontur, Tasche, vier Bohrungen, G-Code-Export, Bearbeiten mit Undo/Redo, Speichern/Wiederoeffnen) und CA2 (Negativfaelle) Exit 0 auf FreeCAD 1.1.4 und 26.3.0. Host-Tests 93/93.

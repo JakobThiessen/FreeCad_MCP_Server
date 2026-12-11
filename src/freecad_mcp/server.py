@@ -3519,15 +3519,15 @@ CamDiameter = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt
 CamFlutes = Annotated[int | None, Field(strict=True, ge=1, le=32, description="Number of flutes 1..32.")]
 CamOrigin = Annotated[list[float] | None, Field(min_length=3, max_length=3, description="[x, y, z] in mm, global document coordinates.")]
 CamOperationName = Annotated[DrawingName, Field(description="Internal Name of a CAM operation returned by cam_create_operation or cam_inspect.")]
-CamOperationKind = Annotated[Literal["profile", "pocket", "face", "drilling", "engrave"], Field(
-    description="profile: contour of faces/edges (side Outside/Inside); pocket: clear planar faces; face: face-mill planar faces; drilling: cylindrical hole faces; engrave: follow Edge<n> subelements.")]
+CamOperationKind = Annotated[Literal["profile", "pocket", "face", "drilling", "engrave", "helix", "adaptive", "slot"], Field(
+    description="profile: contour of faces/edges (side Outside/Inside); pocket: clear planar faces; face: face-mill planar faces; drilling: cylindrical hole faces; engrave: follow Edge<n> subelements; helix: helical-mill cylindrical hole faces; adaptive: adaptive clearing of planar faces (constant tool load, Clearing only); slot: one planar face (cut along its longest direction) or one Edge<n>.")]
 CamBaseEntry = Annotated[dict[str, Any], Field(description='{"object": "<model object name>", "subelements": ["Face5", ...]}; subelements as returned by list_subelements/select_subelement (profile also accepts Edge<n>).')]
 CamDepth = Annotated[float | None, Field(strict=True, allow_inf_nan=False, ge=-100000, le=100000, description="Absolute Z in mm (document coordinates). Replaces the stock/face-derived default.")]
-CamStepDown = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1000, description="Step-down in mm per pass (>0, <=1000); not for drilling.")]
-CamStepOver = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=100, description="Step-over in percent of the tool diameter (pocket/face).")]
+CamStepDown = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1000, description="Step-down in mm per pass (>0, <=1000); not for drilling (use peck_depth_mm).")]
+CamStepOver = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=100, description="Step-over in percent of the tool diameter (pocket/face/adaptive).")]
 CamPeckDepth = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1000, description="Peck depth in mm; enables peck drilling (drilling only).")]
-CamSide = Annotated[Literal["Outside", "Inside"] | None, Field(description="Profile side relative to the contour (profile only).")]
-CamDirection = Annotated[Literal["CW", "CCW"] | None, Field(description="Cut direction (profile, pocket, face).")]
+CamSide = Annotated[Literal["Outside", "Inside"] | None, Field(description="Side relative to the contour (profile, adaptive).")]
+CamDirection = Annotated[Literal["CW", "CCW"] | None, Field(description="Cut direction (profile, pocket, face, helix).")]
 
 
 
@@ -3636,10 +3636,10 @@ def cam_create_operation(
         direction: CamDirection = None, step_down_mm: CamStepDown = None, start_depth_mm: CamDepth = None, final_depth_mm: CamDepth = None,
         step_over_percent: CamStepOver = None, peck_depth_mm: CamPeckDepth = None,
 ) -> ContractResponse:
-    """Create a 2.5D milling operation (profile, pocket, face, drilling) on faces of the job's model and compute its toolpath.
+    """Create a 2.5D milling operation (profile, pocket, face, drilling, engrave, helix, adaptive, slot) on faces of the job's model and compute its toolpath.
 
     base names model objects of the job and their Face<n> subelements; kind-specific geometry is checked (pocket/face: planar faces,
-    drilling: cylindrical faces). Depths are absolute Z in mm; without them the depth comes from the stock and the face. The result reports
+    drilling/helix: cylindrical faces; adaptive: planar faces; slot: exactly one planar face or one edge). Depths are absolute Z in mm; without them the depth comes from the stock and the face. The result reports
     toolpath metrics (commands, cutting length, Z/X/Y extent); no G-code is produced and nothing is machine-checked. An operation that yields
     no toolpath is rejected and not kept.
     """

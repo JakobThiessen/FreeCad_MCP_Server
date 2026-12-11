@@ -903,7 +903,7 @@ class ToolsetTests(unittest.TestCase):
             "           ('cam_create_tool_controller', {'doc_name': 'D', 'job_name': 'J', 'horizontal_feed_mm_min': 0.0}),\n"
             "           ('cam_edit_tool_controller', {'doc_name': 'D', 'controller_name': 'T', 'spindle_speed_rpm': 'fast'}),\n"
             "           ('cam_edit_tool_controller', {'doc_name': 'D', 'controller_name': 'T', 'tool_number': 0}),\n"
-            "           ('cam_create_operation', {'doc_name': 'D', 'job_name': 'J', 'kind': 'adaptive', 'base': [{'object': 'B', 'subelements': ['Face1']}]}),\n"
+            "           ('cam_create_operation', {'doc_name': 'D', 'job_name': 'J', 'kind': 'vcarve', 'base': [{'object': 'B', 'subelements': ['Face1']}]}),\n"
             "           ('cam_create_operation', {'doc_name': 'D', 'job_name': 'J', 'kind': 'profile', 'base': []}),\n"
             "           ('cam_create_operation', {'doc_name': 'D', 'job_name': 'J', 'kind': 'profile', 'base': [{'object': 'B', 'subelements': ['Face1']}], 'step_down_mm': 0.0}),\n"
             "           ('cam_export_gcode', {'doc_name': 'D', 'job_name': 'J', 'path': ''}),\n"

@@ -1555,7 +1555,7 @@ class FreeCADIntegrationTests(unittest.TestCase):
         drilling_name = drilling["reference"]["object"]
 
         # failures leave nothing behind
-        failure("invalid_arguments", "create_operation", job_name=job, kind="adaptive", base=[{"object": part.Name, "subelements": [top]}])
+        failure("invalid_arguments", "create_operation", job_name=job, kind="vcarve", base=[{"object": part.Name, "subelements": [top]}])
         failure("invalid_reference", "create_operation", job_name=job, kind="drilling", base=[{"object": part.Name, "subelements": [top]}])
         failure("invalid_reference", "create_operation", job_name=job, kind="pocket", base=[{"object": part.Name, "subelements": [wall]}])
         failure("invalid_reference", "create_operation", job_name=job, kind="pocket", base=[{"object": part.Name, "subelements": ["Face99"]}])
@@ -1619,6 +1619,76 @@ class FreeCADIntegrationTests(unittest.TestCase):
         self.assertTrue(set(op["reference"]["object"] for op in remaining["operations"]) <= set(full["would_delete"]))
         self.assertNotIn(part.Name, full["would_delete"])
         self.assertEqual(call("get_capabilities_probe" if False else "inspect_job", job_name=job)["job"]["reference"]["object"], job)
+
+    def test_stage13c3_cam_helix_adaptive_slot_native(self):
+        """Stage 13c part 3: helix (hole), adaptive clearing (pocket floor) and slot operations with measured toolpaths."""
+        from freecad_ai_bridge.gui_executor import GuiExecutor
+        executor = GuiExecutor()
+
+        def call(function, **arguments):
+            return executor._execute_function("freecad_ai_bridge.cam_ops", function,
+                json.dumps(dict(doc_name=self.doc.Name, **arguments)))
+
+        def failure(code, **arguments):
+            before = {obj.Name for obj in self.doc.Objects}
+            with self.assertRaises(ValueError) as caught:
+                call("create_operation", job_name=job, **arguments)
+            self.assertEqual(caught.exception.code, code, str(caught.exception))
+            self.assertEqual(before, {obj.Name for obj in self.doc.Objects})
+
+        box = self.doc.addObject("Part::Box", "PlateBox")
+        box.Length, box.Width, box.Height = 60, 40, 10
+        hole = self.doc.addObject("Part::Cylinder", "HoleTool")
+        hole.Radius, hole.Height = 5, 20
+        hole.Placement.Base = FreeCAD.Vector(15, 20, -5)
+        recess = self.doc.addObject("Part::Box", "RecessTool")
+        recess.Length, recess.Width, recess.Height = 20, 15, 4
+        recess.Placement.Base = FreeCAD.Vector(30, 12, 6)
+        first = self.doc.addObject("Part::Cut", "CutHole")
+        first.Base, first.Tool = box, hole
+        part = self.doc.addObject("Part::Cut", "CutPlate")
+        part.Base, part.Tool = first, recess
+        self.doc.recompute()
+        faces = part.Shape.Faces
+        floor = ["Face%d" % (i + 1) for i, face in enumerate(faces)
+                 if face.Surface.__class__.__name__ == "Plane" and abs(face.CenterOfMass.z - 6) < 1e-6 and abs(face.normalAt(0, 0).z) > 0.99][0]
+        wall = ["Face%d" % (i + 1) for i, face in enumerate(faces) if face.Surface.__class__.__name__ == "Cylinder"][0]
+        job = call("create_job", model_names=[part.Name])["reference"]["object"]
+
+        def make(kind, *subelements, **options):
+            return call("create_operation", job_name=job, kind=kind, base=[{"object": part.Name, "subelements": list(subelements)}], **options)
+
+        helix = make("helix", wall)
+        path = helix["operation"]["toolpath"]
+        self.assertEqual(helix["operation"]["kind"], "helix")
+        self.assertTrue(10.0 <= path["min_mm"][0] and path["max_mm"][0] <= 20.0 and 15.0 <= path["min_mm"][1] and path["max_mm"][1] <= 25.0, path)
+        self.assertAlmostEqual(path["min_mm"][2], 0.0, delta=0.01)
+        self.assertGreater(path["max_mm"][0] - path["min_mm"][0], 2.0)              # circular, not a single point
+        adaptive = make("adaptive", floor)
+        path = adaptive["operation"]["toolpath"]
+        self.assertEqual(adaptive["operation"]["kind"], "adaptive")
+        self.assertAlmostEqual(path["min_mm"][2], 6.0, delta=0.01)
+        self.assertTrue(30 <= path["min_mm"][0] and path["max_mm"][0] <= 50 and 12 <= path["min_mm"][1] and path["max_mm"][1] <= 27, path)
+        self.assertGreater(path["cutting_length_mm"], 100)
+        slot = make("slot", floor)
+        path = slot["operation"]["toolpath"]
+        self.assertEqual(slot["operation"]["kind"], "slot")
+        self.assertGreater(path["cutting_length_mm"], 5.0)
+        self.assertTrue(30 - 0.01 <= path["min_mm"][0] and path["max_mm"][0] <= 50 + 0.01, path)
+        edited = call("edit_operation", operation_name=adaptive["reference"]["object"], step_over_percent=40, side="Inside")
+        self.assertEqual(edited["operation"]["step_over_percent"], 40.0)
+        self.assertEqual([op["kind"] for op in call("inspect_job", job_name=job)["job"]["operations"]], ["helix", "adaptive", "slot"])
+        # kind-specific validation leaves nothing behind
+        failure("invalid_reference", kind="helix", base=[{"object": part.Name, "subelements": [floor]}])
+        failure("invalid_reference", kind="adaptive", base=[{"object": part.Name, "subelements": [wall]}])
+        failure("invalid_arguments", kind="slot", base=[{"object": part.Name, "subelements": [floor, floor]}])
+        failure("invalid_arguments", kind="helix", base=[{"object": part.Name, "subelements": [wall]}], peck_depth_mm=2)
+        failure("invalid_arguments", kind="slot", base=[{"object": part.Name, "subelements": [floor]}], step_over_percent=30)
+        # undo/redo of the last edit
+        self.doc.undo()
+        self.assertNotEqual(call("inspect_job", job_name=job)["job"]["operations"][1]["step_over_percent"], 40.0)
+        self.doc.redo()
+        self.assertEqual(call("inspect_job", job_name=job)["job"]["operations"][1]["step_over_percent"], 40.0)
 
     def test_stage13c_cam_dressups_native(self):
         """Stage 13c part 2: engrave and dressups (tags, ramp entry, lead in/out, dogbone), undo/redo, delete with dependents."""
