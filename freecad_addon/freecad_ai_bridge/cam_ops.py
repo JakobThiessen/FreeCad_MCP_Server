@@ -780,6 +780,7 @@ def _path_metrics(operation):
                 target[axis] = float(parameters[axis])
         cutting = name not in ("G0", "G00")
         if cutting and len(position) == 3 and len(target) == 3:
+            extremes = []
             if name in ("G1", "G01"):
                 length += math.dist([position[a] for a in "XYZ"], [target[a] for a in "XYZ"])
             else:
@@ -792,7 +793,16 @@ def _path_metrics(operation):
                 if not clockwise and sweep <= 0:
                     sweep += 2 * math.pi
                 length += math.hypot(abs(sweep) * radius, target["Z"] - position["Z"])
-            for point in (position, target):
+                start_angle = math.atan2(position["Y"] - centre[1], position["X"] - centre[0])
+                for quarter in range(4):          # axis extremes of the circle inside the swept angle (endpoints alone undershoot)
+                    offset = (quarter * math.pi / 2 - start_angle) % (2 * math.pi)
+                    if clockwise:
+                        offset = (2 * math.pi - offset) % (2 * math.pi)
+                    if 0 < offset < abs(sweep):
+                        extremes.append({"X": centre[0] + radius * math.cos(quarter * math.pi / 2),
+                                         "Y": centre[1] + radius * math.sin(quarter * math.pi / 2),
+                                         "Z": position["Z"] + (target["Z"] - position["Z"]) * offset / abs(sweep)})
+            for point in (position, target, *extremes):
                 for axis, value in point.items():
                     low[axis] = value if axis not in low else min(low[axis], value)
                     high[axis] = value if axis not in high else max(high[axis], value)
@@ -1346,6 +1356,16 @@ def _analyze_text(text):
                     sweep += 2 * math.pi
                 distance = math.hypot(abs(sweep) * radius, target["Z"] - pos["Z"])
                 cut_len += distance
+                start_angle = math.atan2(pos["Y"] - cy, pos["X"] - cx)
+                for quarter in range(4):          # axis extremes of the circle inside the swept angle (endpoints alone undershoot)
+                    offset = (quarter * math.pi / 2 - start_angle) % (2 * math.pi)
+                    if clockwise:
+                        offset = (2 * math.pi - offset) % (2 * math.pi)
+                    if 0 < offset < abs(sweep):
+                        point = {"X": cx + radius * math.cos(quarter * math.pi / 2), "Y": cy + radius * math.sin(quarter * math.pi / 2),
+                                 "Z": pos["Z"] + (target["Z"] - pos["Z"]) * offset / abs(sweep)}
+                        extend(low, high, point)
+                        extend(cut_low, cut_high, point)
             elif known:
                 warnings.append("Arc with R or without I/J measured as a chord")
                 distance = math.dist([pos[a] for a in "XYZ"], [target[a] for a in "XYZ"])

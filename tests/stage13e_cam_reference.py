@@ -146,6 +146,44 @@ async def ca1(mcp, base, results):
         return reopened
 
 
+async def ca3(mcp, results):
+    """CA3: flange from PartDesign (disc R50 x 10, four 6 mm bolt holes on R35); contour and drilling. Plausibility only."""
+    doc = json.loads(await mcp.text("create_document", name="CamCA3"))["name"]
+    body = json.loads(await mcp.text("partdesign_body", doc_name=doc, name="Flange"))["name"]
+    disc = json.loads(await mcp.text("create_sketch", doc_name=doc, name="DiscProfile", body_name=body))["name"]
+    await mcp.text("sketch_add_circle", doc_name=doc, sketch_name=disc, cx=0, cy=0, radius=50)
+    await mcp.text("partdesign_pad", doc_name=doc, sketch_name=disc, length=10, name="DiscPad")
+    bolts = json.loads(await mcp.text("create_sketch", doc_name=doc, name="BoltProfile", body_name=body, offset=10))["name"]
+    centers = [(35, 0), (-35, 0), (0, 35), (0, -35)]
+    for x, y in centers:
+        await mcp.text("sketch_add_circle", doc_name=doc, sketch_name=bolts, cx=x, cy=y, radius=3)
+    await mcp.text("partdesign_hole", doc_name=doc, sketch_name=bolts, diameter=6, depth=10, through_all=True, name="BoltHoles")
+    bottom = await faces(mcp, doc, body, geometry_type="plane", normal=[0, 0, -1])
+    walls = await faces(mcp, doc, body, geometry_type="cylinder", radius={"min": 2.9, "max": 3.1})
+    assert len(bottom) == 1 and len(walls) == 4, (bottom, walls)
+    created, _ = await mcp.data("cam_create_job", doc_name=doc, model_names=[body], name="Flange job")
+    job = created["reference"]["object"]
+    mill = created["job"]["tool_controllers"][0]["reference"]["object"]
+    await mcp.data("cam_edit_tool_controller", doc_name=doc, controller_name=mill, spindle_speed_rpm=12000,
+                   horizontal_feed_mm_min=900, vertical_feed_mm_min=300)
+    drill, _ = await mcp.data("cam_create_tool_controller", doc_name=doc, job_name=job, tool_type="drill", diameter_mm=6,
+                              spindle_speed_rpm=4000, horizontal_feed_mm_min=300, vertical_feed_mm_min=120)
+    contour, _ = await mcp.data("cam_create_operation", doc_name=doc, job_name=job, kind="profile", controller_name=mill,
+                                base=[{"object": body, "subelements": bottom}], side="Outside", step_down_mm=5)
+    near(contour["operation"]["toolpath"]["min_mm"][0], -52.5); near(contour["operation"]["toolpath"]["max_mm"][0], 52.5)
+    await mcp.data("cam_create_operation", doc_name=doc, job_name=job, kind="drilling", controller_name=drill["reference"]["object"],
+                   base=[{"object": body, "subelements": walls}])
+    with tempfile.TemporaryDirectory(prefix="cam13e-ca3-") as directory:
+        target = Path(directory) / "flange.nc"
+        exported, _ = await mcp.data("cam_export_gcode", doc_name=doc, job_name=job, path=str(target))
+        positions = plunge_positions(target.read_text(encoding="utf-8"))
+        assert {(float(x), float(y)) for x, y in centers} <= positions, (positions, centers)
+        cut = exported["analysis"]["cutting_bounding_box_mm"]
+        near(cut["min"][0], -52.5); near(cut["max"][1], 52.5); near(cut["min"][2], 0.0, 0.01)
+        results["ca3"] = {"lines": exported["analysis"]["lines"], "holes": sorted(positions)}
+    await mcp.call("close_document_safe", doc_name=doc, discard_changes=True)
+
+
 async def ca2(mcp, results):
     doc = json.loads(await mcp.text("create_document", name="CamCA2"))["name"]
     plate = json.loads(await mcp.text("part_box", length=60, width=40, height=10, name="Slab", doc_name=doc))["name"]
@@ -231,6 +269,7 @@ async def gate(base):
             reopened = await ca1(mcp, base, results)
             await mcp.call("close_document_safe", doc_name=reopened, discard_changes=True)
             await ca2(mcp, results)
+            await ca3(mcp, results)
             raw = await mcp.call("execute_python", code="result = 1")
             assert raw.is_error, raw
         results["success"] = True

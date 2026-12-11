@@ -5,7 +5,7 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 
 ## Aktuelle Uebergabe
 
-**2026-12-11 Stufe 13e (CAM Referenzaufgaben) teilweise geprueft:** `tests/stage13e_cam_reference.py` (CA1/CA2) gruen auf 1.1.4 und 26.3.0, Host 93/93; Fix Mehrfach-Controller in `cam_create_operation`. `--stage12-only` auf 1.1.4 bis 20/50 gruen, dann durch Ruhezustand abgebrochen. Naechster Einstieg: `--stage12-only` komplett wiederholen (ca. 100 min, Rechner wachhalten), nativer Gesamtlauf, Linux, danach 13e abschliessen. Details in [docs/CAM.md](docs/CAM.md).
+**2026-12-11 Stufe 13e (CAM Referenzaufgaben) teilweise geprueft:** `tests/stage13e_cam_reference.py` (CA1/CA2) gruen auf 1.1.4 und 26.3.0, Host 93/93; Fix Mehrfach-Controller in `cam_create_operation`. CA3 (Flansch) gruen auf beiden; Fix Bogen-Bounding-Box. `--stage12-only` bewusst erst am Ende der Implementierung (frueherer Lauf bis 20/50 gruen, durch Ruhezustand abgebrochen). Naechster Einstieg: Implementierungsluecken (C3 Adaptive/Helix/Slot, Boundary), dann Gesamtlauf, nativer Gesamtlauf, Linux, 13e abschliessen. Details in [docs/CAM.md](docs/CAM.md).
 
 **2026-12-11 Stufe 13d (CAM Check, G-Code-Export grbl, G-Code-Analyse) umgesetzt und geprueft:** `cam_check`, `cam_export_gcode`, `cam_analyze_gcode`; `all,cam` = 212 Tools, alle 250. Befunde (Editor-Hang im GUI, Doppelausgabe umhuellter Operationen) und Nachweise in [docs/CAM.md](docs/CAM.md). Simulation (C33) ausgeschlossen. Naechster Einstieg: 13e (Referenzaufgaben CA1-CA3 ueber MCP, `--stage12-only`, Linux, native Gesamtsuite).
 
