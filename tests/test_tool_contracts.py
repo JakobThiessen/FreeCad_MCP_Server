@@ -909,7 +909,7 @@ class ToolsetTests(unittest.TestCase):
             "           ('cam_export_gcode', {'doc_name': 'D', 'job_name': 'J', 'path': ''}),\n"
             "           ('cam_export_gcode', {'doc_name': 'D', 'job_name': 'J', 'path': '/x.nc', 'overwrite': 'yes'}),\n"
             "           ('cam_analyze_gcode', {}),\n"
-            "           ('cam_add_dressup', {'doc_name': 'D', 'operation_name': 'O', 'kind': 'boundary'}),\n"
+            "           ('cam_add_dressup', {'doc_name': 'D', 'operation_name': 'O', 'kind': 'drag_knife'}),\n"
             "           ('cam_add_dressup', {'doc_name': 'D', 'operation_name': 'O', 'kind': 'tags', 'width_mm': 0.0}),\n"
             "           ('cam_edit_operation', {'doc_name': 'D', 'operation_name': 'O', 'side': 'Left'})]\n"
             "    for name, arguments in bad:\n"

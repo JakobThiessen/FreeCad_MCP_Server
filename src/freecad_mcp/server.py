@@ -3683,7 +3683,7 @@ def cam_edit_operation(
 @mcp.tool()
 def cam_add_dressup(
         doc_name: DrawingName, operation_name: CamOperationName,
-        kind: Annotated[Literal["tags", "ramp_entry", "lead_in_out", "dogbone"], Field(description="tags: holding tags (profile only; 4 auto-placed tags); ramp_entry: ramped plunge; lead_in_out: lead-in/out moves; dogbone: corner reliefs (profile/pocket).")],
+        kind: Annotated[Literal["tags", "ramp_entry", "lead_in_out", "dogbone", "boundary"], Field(description="boundary: clip the toolpath to a rectangle region_mm (inside=false: keep the outside); tags: holding tags (profile only; 4 auto-placed tags); ramp_entry: ramped plunge; lead_in_out: lead-in/out moves; dogbone: corner reliefs (profile/pocket).")],
         width_mm: Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1000, description="Tag width in mm (tags).")] = None,
         height_mm: Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1000, description="Tag height in mm (tags).")] = None,
         angle_deg: Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=90, description="Tag flank angle or ramp angle in degrees (tags, ramp_entry).")] = None,
@@ -3695,16 +3695,18 @@ def cam_add_dressup(
         lead_out: Annotated[bool | None, Field(strict=True, description="Enable the lead-out (lead_in_out); default both on.")] = None,
         style: Annotated[Literal["Dogbone", "T-bone horizontal", "T-bone vertical", "T-bone long edge", "T-bone short edge"] | None, Field(description="Relief style (dogbone).")] = None,
         incision: Annotated[Literal["adaptive", "fixed", "custom"] | None, Field(description="Relief depth rule (dogbone).")] = None,
+        region_mm: Annotated[list[float] | None, Field(min_length=4, max_length=4, description="[x_min, y_min, x_max, y_max] in mm, document coordinates (boundary; required there).")] = None,
+        inside: Annotated[bool | None, Field(strict=True, description="boundary: true (default) keeps the toolpath inside region_mm, false keeps what lies outside.")] = None,
 ) -> ContractResponse:
     """Wrap a CAM operation (or another dressup) of a job into a dressup and compute its toolpath; option fields apply per kind.
 
     The dressup is a new object that follows its base; the base operation stays in the job and shows under dressed_by in cam_inspect.
-    To change a dressup delete it with cam_delete and add it again. Deleting an operation deletes the dressups that wrap it. Boundary and
-    drag-knife dressups are not offered. Nothing is machine-checked.
+    To change a dressup delete it with cam_delete and add it again. Deleting an operation deletes the dressups that wrap it. Drag-knife
+    dressups are not offered. Nothing is machine-checked.
     """
     return _cam_call("add_dressup", doc_name=doc_name, operation_name=operation_name, kind=kind, width_mm=width_mm, height_mm=height_mm,
                      angle_deg=angle_deg, radius_mm=radius_mm, method=method, style_in=style_in, style_out=style_out,
-                     lead_in=lead_in, lead_out=lead_out, style=style, incision=incision)
+                     lead_in=lead_in, lead_out=lead_out, style=style, incision=incision, region_mm=region_mm, inside=inside)
 
 
 @mcp.tool()

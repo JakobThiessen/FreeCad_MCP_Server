@@ -38,7 +38,7 @@ _HOLE_KINDS = ("drilling", "helix", "thread_mill")
 _SIDE_KINDS = ("profile", "adaptive")
 _DIRECTION_KINDS = ("profile", "pocket", "face", "helix", "deburr")
 _STEP_OVER_KINDS = ("pocket", "face", "adaptive")
-DRESSUP_KINDS = ("tags", "ramp_entry", "lead_in_out", "dogbone")
+DRESSUP_KINDS = ("tags", "ramp_entry", "lead_in_out", "dogbone", "boundary")
 RAMP_METHODS = ("RampMethod1", "RampMethod2", "RampMethod3", "Helix")
 LEAD_STYLES = ("Arc", "Line", "Perpendicular", "Tangent", "Arc3d", "ArcZ", "Helix", "Line3d", "LineZ", "NoRetract", "Vertical")
 DOGBONE_STYLES = ("Dogbone", "T-bone horizontal", "T-bone vertical", "T-bone long edge", "T-bone short edge")
@@ -1134,7 +1134,7 @@ def edit_operation(doc_name: str, operation_name: str, name: str = None, control
 # --- dressups (13c part 2) ----------------------------------------------------------------------------------------------------
 
 _DRESSUP_MODULES = {"tags": "Path.Dressup.Tags", "ramp_entry": "Path.Dressup.Gui.RampEntry", "lead_in_out": "Path.Dressup.Gui.LeadInOut",
-                    "dogbone": "Path.Dressup.DogboneII"}
+                    "dogbone": "Path.Dressup.DogboneII", "boundary": "Path.Dressup.Boundary"}
 
 
 def _is_dressup(obj):
@@ -1168,6 +1168,11 @@ def _dressup_summary(dressup):
             summary[key] = value if isinstance(value, bool) else str(value)
     if hasattr(dressup, "Positions"):
         summary["tag_count"] = len(dressup.Positions)
+    if _dressup_kind(dressup) == "boundary":
+        summary["inside"] = bool(dressup.Inside)
+        if dressup.Stock is not None:
+            box = dressup.Stock.Shape.BoundBox
+            summary["region_mm"] = [round(box.XMin, 4), round(box.YMin, 4), round(box.XMax, 4), round(box.YMax, 4)]
     return summary
 
 
@@ -1181,11 +1186,14 @@ def _entry_summary(obj):
     return summary
 
 
-def _check_dressup_values(kind, width_mm, height_mm, angle_deg, radius_mm, method, style_in, style_out, lead_in, lead_out, style, incision):
+def _check_dressup_values(kind, width_mm, height_mm, angle_deg, radius_mm, method, style_in, style_out, lead_in, lead_out, style, incision,
+                          region_mm=None, inside=None):
     allowed = {"tags": {"width_mm", "height_mm", "angle_deg", "radius_mm"}, "ramp_entry": {"angle_deg", "method"},
-               "lead_in_out": {"radius_mm", "style_in", "style_out", "lead_in", "lead_out"}, "dogbone": {"style", "incision"}}[kind]
+               "lead_in_out": {"radius_mm", "style_in", "style_out", "lead_in", "lead_out"}, "dogbone": {"style", "incision"},
+               "boundary": {"region_mm", "inside"}}[kind]
     given = {"width_mm": width_mm, "height_mm": height_mm, "angle_deg": angle_deg, "radius_mm": radius_mm, "method": method,
-             "style_in": style_in, "style_out": style_out, "lead_in": lead_in, "lead_out": lead_out, "style": style, "incision": incision}
+             "style_in": style_in, "style_out": style_out, "lead_in": lead_in, "lead_out": lead_out, "style": style, "incision": incision,
+             "region_mm": region_mm, "inside": inside}
     for key, value in given.items():
         if value is not None and key not in allowed:
             raise BridgeError("invalid_arguments", f"{key} does not apply to {kind} dressups; valid: {sorted(allowed)}")
@@ -1196,15 +1204,25 @@ def _check_dressup_values(kind, width_mm, height_mm, angle_deg, radius_mm, metho
                                 ("style", style, DOGBONE_STYLES), ("incision", incision, DOGBONE_INCISIONS)):
         if value is not None and value not in options:
             raise BridgeError("invalid_arguments", f"{key} must be one of {list(options)}")
-    for key, value in (("lead_in", lead_in), ("lead_out", lead_out)):
+    if kind == "boundary":
+        if not isinstance(region_mm, list) or len(region_mm) != 4:
+            raise BridgeError("invalid_arguments", "boundary needs region_mm = [x_min, y_min, x_max, y_max] in document coordinates (mm)")
+        for index, value in enumerate(region_mm):
+            _number(value, "region_mm", -100000, 100000, inclusive_low=True)
+        if not region_mm[2] > region_mm[0] or not region_mm[3] > region_mm[1]:
+            raise BridgeError("invalid_arguments", "region_mm needs x_max > x_min and y_max > y_min")
+    for key, value in (("lead_in", lead_in), ("lead_out", lead_out), ("inside", inside)):
         if value is not None and type(value) is not bool:
             raise BridgeError("invalid_arguments", f"{key} must be true or false")
 
 
 def add_dressup(doc_name: str, operation_name: str, kind: str, width_mm: float = None, height_mm: float = None, angle_deg: float = None,
                 radius_mm: float = None, method: str = None, style_in: str = None, style_out: str = None, lead_in: bool = None,
-                lead_out: bool = None, style: str = None, incision: str = None) -> dict:
-    """Wrap an operation (or another dressup) of a job into a dressup: tags, ramp_entry, lead_in_out or dogbone."""
+                lead_out: bool = None, style: str = None, incision: str = None, region_mm: list = None, inside: bool = None) -> dict:
+    """Wrap an operation (or another dressup) of a job into a dressup: tags, ramp_entry, lead_in_out, dogbone or boundary.
+
+    boundary limits the toolpath to a rectangle region_mm = [x_min, y_min, x_max, y_max] (document coordinates, over the full Z range);
+    inside=false keeps what lies outside the rectangle instead."""
     import importlib
 
     base = _object(doc_name, operation_name)
@@ -1212,7 +1230,8 @@ def add_dressup(doc_name: str, operation_name: str, kind: str, width_mm: float =
         raise BridgeError("invalid_arguments", f"'{operation_name}' is not a CAM operation or dressup", [_reference(base)])
     if kind not in DRESSUP_KINDS:
         raise BridgeError("invalid_arguments", f"kind must be one of {list(DRESSUP_KINDS)}")
-    _check_dressup_values(kind, width_mm, height_mm, angle_deg, radius_mm, method, style_in, style_out, lead_in, lead_out, style, incision)
+    _check_dressup_values(kind, width_mm, height_mm, angle_deg, radius_mm, method, style_in, style_out, lead_in, lead_out, style, incision,
+                          region_mm, inside)
     job = _job_of_operation(base)
     if job is None:
         raise BridgeError("precondition_failed", "The operation does not belong to a job", [_reference(base)])
@@ -1243,6 +1262,20 @@ def add_dressup(doc_name: str, operation_name: str, kind: str, width_mm: float =
         elif kind == "dogbone":
             dressup = module.Create(base)
             job.Proxy.addOperation(dressup, base)
+        elif kind == "boundary":
+            import Path.Main.Stock as stock_module
+
+            dressup = module.Create(base)   # also registers the dressup in the job; its default stock is the whole model
+            bounds = job.Stock.Shape.BoundBox
+            z_low, z_high = bounds.ZMin - 10.0, bounds.ZMax + 100.0   # a mask must reach past the cut depth, a cut exactly on its face counts as outside
+            mask = stock_module.CreateBox(job, FreeCAD.Vector(region_mm[2] - region_mm[0], region_mm[3] - region_mm[1], z_high - z_low))
+            mask.Placement.Base = FreeCAD.Vector(region_mm[0], region_mm[1], z_low)
+            previous = dressup.Stock
+            dressup.Stock = mask
+            if previous is not None:
+                document.removeObject(previous.Name)
+            if inside is not None:
+                dressup.Inside = inside
         else:
             dressup = document.addObject("Path::FeaturePython", "RampEntryDressup" if kind == "ramp_entry" else "LeadInOutDressup")
             import inspect

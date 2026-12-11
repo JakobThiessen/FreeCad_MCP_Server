@@ -9,6 +9,12 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-11 - Stufe 13c Teil 7 (CAM): Boundary-Dressup
+
+- **Neu:** `cam_add_dressup` `kind` boundary (`region_mm`, `inside`); keine neuen Tools (212/250). Maske wird mit dem Dressup geloescht.
+- **Geaendert:** `boundary` ist nicht mehr "nicht angeboten"; Tests mit ungueltiger Dressup-Art nutzen `drag_knife`.
+- **Tests:** nativ 9 CAM-Tests und MCP-Gate gruen auf 1.1.4 und 26.3.0; Host gruen.
+
 ## 2026-12-11 - Stufe 13c Teil 6 (CAM): Gewindefraesen
 
 - **Neu:** `kind` thread_mill (`pitch_mm`, `major_diameter_mm`, `minor_diameter_mm`, `passes`) und `tool_type` thread-mill; Innengewinde in Lochflaechen. Keine neuen Tools (212/250). Details und Grenzen in `docs/CAM.md`.

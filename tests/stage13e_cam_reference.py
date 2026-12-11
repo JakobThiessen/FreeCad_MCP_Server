@@ -252,6 +252,14 @@ async def c3(mcp, results):
     assert abs(thread["operation"]["minor_diameter_mm"] - 10.0) < 1e-3 and thread["operation"]["toolpath"]["cutting_length_mm"] > 30, thread
     assert (await mcp.failure("cam_create_operation", doc_name=doc, job_name=job, kind="thread_mill", controller_name=threader["reference"]["object"],
                               base=[{"object": cut, "subelements": wall}]))["code"] == "invalid_arguments"
+    # boundary dressup over MCP: a face-milling pass clipped to the left half of the plate (X 0..30)
+    facing, _ = await mcp.data("cam_create_operation", doc_name=doc, job_name=job, kind="face", controller_name=mill,
+                               base=[{"object": cut, "subelements": top}])
+    full_max = facing["operation"]["toolpath"]["max_mm"][0]
+    clipped, _ = await mcp.data("cam_add_dressup", doc_name=doc, operation_name=facing["reference"]["object"], kind="boundary",
+                                region_mm=[-5, -5, 30, 45])
+    assert clipped["dressup"]["dressup"] == "boundary" and clipped["dressup"]["toolpath"]["max_mm"][0] <= 30.01 < full_max, (clipped, full_max)
+    assert (await mcp.failure("cam_add_dressup", doc_name=doc, operation_name=clipped["reference"]["object"], kind="boundary"))["code"] == "invalid_arguments"
     with tempfile.TemporaryDirectory(prefix="cam13e-c3-") as directory:
         target = Path(directory) / "c3.nc"
         exported, _ = await mcp.data("cam_export_gcode", doc_name=doc, job_name=job, path=str(target))

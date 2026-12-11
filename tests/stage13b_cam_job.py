@@ -56,7 +56,7 @@ async def check_operations(mcp, doc, results):
     assert tags["dressup"]["tag_count"] >= 3 and tags["dressup"]["toolpath"]["commands"] > 0, tags
     assert (await mcp.failure("cam_add_dressup", doc_name=doc, operation_name=operation, kind="ramp_entry", width_mm=3))["code"] == "invalid_arguments"
     assert (await mcp.failure("cam_add_dressup", doc_name=doc, operation_name=operation, kind="ramp_entry"))["code"] == "precondition_failed"
-    assert (await mcp.call("cam_add_dressup", doc_name=doc, operation_name=operation, kind="boundary")).is_error
+    assert (await mcp.call("cam_add_dressup", doc_name=doc, operation_name=operation, kind="drag_knife")).is_error
     results["dressup_commands"] = tags["dressup"]["toolpath"]["commands"]
     checked, _ = await mcp.data("cam_check", doc_name=doc, job_name=job)
     assert checked["ok"] and {"feed_zero", "spindle_speed_zero", "operation_wrapped"} <= {item["code"] for item in checked["issues"]}, checked

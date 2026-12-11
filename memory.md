@@ -5,6 +5,8 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 
 ## Aktuelle Uebergabe
 
+**2026-12-11 Stufe 13c Teil 7 (Boundary-Dressup) umgesetzt und geprueft** auf 1.1.4 und 26.3.0. Noch offen von der Liste: weitere Posts, Aufspannung/Setups, Linux; am Ende `--stage12-only` komplett.
+
 **2026-12-11 Stufe 13c Teil 6 (Gewindefraesen thread_mill) umgesetzt und geprueft** auf 1.1.4 und 26.3.0. Noch offen von der Liste: weitere Posts, Boundary, Aufspannung/Setups, Linux; am Ende `--stage12-only` komplett.
 
 **2026-12-11 Stufe 13c Teil 5 (V-Carve, Deburr, v-bit/chamfer) umgesetzt und geprueft** auf 1.1.4 und 26.3.0. Noch offen von der Liste: Gewinde/Tapping, weitere Posts, Boundary, Aufspannung/Setups, Linux; am Ende `--stage12-only` komplett.

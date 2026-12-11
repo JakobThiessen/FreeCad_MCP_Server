@@ -1860,6 +1860,55 @@ class FreeCADIntegrationTests(unittest.TestCase):
         big = call("create_tool_controller", job_name=job, tool_type="thread-mill", diameter_mm=9)["reference"]["object"]
         failure("invalid_arguments", "create_operation", job_name=job, kind="thread_mill", controller_name=big, base=base, pitch_mm=1.5)
 
+    def test_stage13c7_cam_boundary_dressup_native(self):
+        """Stage 13c part 7: boundary dressup clips a toolpath to a rectangle (inside and outside), undo, delete without leftovers."""
+        from freecad_ai_bridge.gui_executor import GuiExecutor
+        executor = GuiExecutor()
+
+        def call(function, **arguments):
+            return executor._execute_function("freecad_ai_bridge.cam_ops", function,
+                json.dumps(dict(doc_name=self.doc.Name, **arguments)))
+
+        def failure(code, function, **arguments):
+            before = {obj.Name for obj in self.doc.Objects}
+            with self.assertRaises(ValueError) as caught:
+                call(function, **arguments)
+            self.assertEqual(caught.exception.code, code, str(caught.exception))
+            self.assertEqual(before, {obj.Name for obj in self.doc.Objects})
+
+        box = self.doc.addObject("Part::Box", "PlateBox")
+        box.Length, box.Width, box.Height = 60, 40, 10
+        self.doc.recompute()
+        top = ["Face%d" % (i + 1) for i, face in enumerate(box.Shape.Faces) if abs(face.CenterOfMass.z - 10) < 1e-6][0]
+        job = call("create_job", model_names=[box.Name])["reference"]["object"]
+        facing = call("create_operation", job_name=job, kind="face", base=[{"object": box.Name, "subelements": [top]}])
+        name = facing["reference"]["object"]
+        full = facing["operation"]["toolpath"]
+        self.assertAlmostEqual(full["max_mm"][0], 57.5, delta=0.1)
+        second = call("create_operation", job_name=job, kind="face", base=[{"object": box.Name, "subelements": [top]}])["reference"]["object"]
+        objects_before = {obj.Name for obj in self.doc.Objects}
+        clip = call("add_dressup", operation_name=name, kind="boundary", region_mm=[0, 0, 30, 40])
+        self.assertEqual(clip["dressup"]["dressup"], "boundary")
+        self.assertTrue(clip["dressup"]["inside"])
+        self.assertEqual(clip["dressup"]["region_mm"], [0.0, 0.0, 30.0, 40.0])
+        path = clip["dressup"]["toolpath"]
+        self.assertLessEqual(path["max_mm"][0], 30.01)
+        self.assertAlmostEqual(path["min_mm"][0], 2.5, delta=0.1)
+        outside = call("add_dressup", operation_name=second, kind="boundary", region_mm=[0, 0, 30, 40], inside=False)
+        self.assertFalse(outside["dressup"]["inside"])
+        path = outside["dressup"]["toolpath"]
+        self.assertGreaterEqual(path["min_mm"][0], 29.99)
+        self.assertAlmostEqual(path["max_mm"][0], 57.5, delta=0.1)
+        failure("invalid_arguments", "add_dressup", operation_name=second, kind="boundary")                                   # region missing
+        failure("invalid_arguments", "add_dressup", operation_name=second, kind="boundary", region_mm=[10, 10, 5, 20])        # empty rectangle
+        failure("invalid_arguments", "add_dressup", operation_name=second, kind="boundary", region_mm=[0, 0, 10])             # not four numbers
+        failure("invalid_arguments", "add_dressup", operation_name=second, kind="tags", region_mm=[0, 0, 10, 10])             # wrong kind
+        # delete both dressups: their mask stocks go with them
+        for item in (clip, outside):
+            plan = call("preview_delete", obj_name=item["reference"]["object"])
+            call("delete", obj_name=item["reference"]["object"], confirmed_objects=plan["would_delete"])
+        self.assertEqual({obj.Name for obj in self.doc.Objects}, objects_before)
+
     def test_stage13c_cam_dressups_native(self):
         """Stage 13c part 2: engrave and dressups (tags, ramp entry, lead in/out, dogbone), undo/redo, delete with dependents."""
         from freecad_ai_bridge.gui_executor import GuiExecutor
@@ -1913,7 +1962,7 @@ class FreeCADIntegrationTests(unittest.TestCase):
         self.assertEqual(sorted(entries[profile_name]["dressed_by"]), sorted([tag_name, lead["reference"]["object"], ramp["reference"]["object"], dog["reference"]["object"]]))
 
         # failures
-        failure("invalid_arguments", "add_dressup", operation_name=profile_name, kind="boundary")
+        failure("invalid_arguments", "add_dressup", operation_name=profile_name, kind="drag_knife")
         failure("invalid_arguments", "add_dressup", operation_name=profile_name, kind="ramp_entry", width_mm=3)
         failure("invalid_arguments", "add_dressup", operation_name=profile_name, kind="dogbone", style="Round")
         failure("invalid_arguments", "add_dressup", operation_name=job, kind="tags")
