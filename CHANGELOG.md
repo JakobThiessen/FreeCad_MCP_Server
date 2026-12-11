@@ -13,7 +13,8 @@ markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
 - **Tests:** `--stage12-only` auf Windows/FreeCAD 1.1.4: 48/50 Gates im Gesamtlauf bestanden, Abbruch am 3-h-Zeitlimit des Laeufers (kein Fehlschlag); die letzten zwei Gates (`stage12b_techdraw`, `stage12b_core`, Durchgang 2) einzeln und je zweimal bestanden. Damit alle 50 Gates abgedeckt, aber nicht in einem einzigen Lauf.
 - **Tests:** Linux/WSL2 (Ubuntu 24.04), FreeCAD 1.1.4 und 26.3.0: `stage13a`, `stage13b`, `stage13e`, `stage13f` (grbl, linuxcnc) Exit 0; native CAM-Tests, uebrige Posts und `--stage12-only` unter Linux nicht gelaufen.
-- **Offen:** nativer Gesamtlauf auf beiden Runtimes, Stage-12-Lauf auf 26.3.0.
+- **Tests:** nativer Gesamtlauf auf Windows: 109/109 auf FreeCAD 1.1.4 und 109/109 auf 26.3.0.
+- **Offen:** Stage-12-Lauf auf 26.3.0 nicht neu ausgefuehrt (zuletzt Release 1.2.x).
 
 ## 2026-12-11 - Stufe 13l (CAM): Operationen je Aufspannung, Fix mehrere Jobs
 
