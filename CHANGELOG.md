@@ -9,6 +9,12 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-11 - Stufe 13i (CAM): 3D-Oberflaeche (surface)
+
+- **Neu:** `kind` surface in `cam_create_operation`/`cam_edit_operation`, Parameter `sample_interval_mm`; keine neuen Tools. Umfang auf Wunsch des Benutzers um 3D-Fraesen mit Kugelfraeser erweitert (keine Mehrachsen).
+- **Nicht angeboten:** Waterline (braucht opencamlib, sonst leerer Pfad), Tapping (GRBL ohne G84), Simulation.
+- **Tests:** nativ 11 CAM-Tests, MCP-Gate und stage13b gruen auf 1.1.4 und 26.3.0.
+
 ## 2026-12-11 - Stufe 13h (CAM): Linux/WSL2
 
 - **Tests:** CAM-Gates 13a, 13b, 13e und 13f (grbl, linuxcnc) Exit 0 auf Ubuntu 24.04/WSL2 mit FreeCAD 1.1.4 und 26.3.0 (Stand `b0ceaa1`). Keine Code-Aenderung.

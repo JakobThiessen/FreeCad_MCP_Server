@@ -2037,6 +2037,51 @@ class FreeCADIntegrationTests(unittest.TestCase):
         finally:
             shutil.rmtree(directory, ignore_errors=True)
 
+    def test_stage13i_cam_surface_native(self):
+        """Stage 13i: 3D surface finishing of a dome with a ball-end tool: toolpath follows the dome, parameters, rollback, undo."""
+        from freecad_ai_bridge.gui_executor import GuiExecutor
+        executor = GuiExecutor()
+
+        def call(function, **arguments):
+            return executor._execute_function("freecad_ai_bridge.cam_ops", function, json.dumps(dict(doc_name=self.doc.Name, **arguments)))
+
+        def failure(code, function, **arguments):
+            before = {obj.Name for obj in self.doc.Objects}
+            with self.assertRaises(ValueError) as caught:
+                call(function, **arguments)
+            self.assertEqual(caught.exception.code, code, str(caught.exception))
+            self.assertEqual(before, {obj.Name for obj in self.doc.Objects})
+
+        dome = Part.makeBox(60, 60, 5).fuse(Part.makeSphere(20, FreeCAD.Vector(30, 30, 0)).common(Part.makeBox(60, 60, 40))).removeSplitter()
+        part = self.doc.addObject("Part::Feature", "Dome")
+        part.Shape = dome
+        self.doc.recompute()
+        sphere_faces = ["Face%d" % (i + 1) for i, face in enumerate(dome.Faces) if face.Surface.__class__.__name__ == "Sphere"]
+        self.assertEqual(len(sphere_faces), 1)
+        job = call("create_job", model_names=[part.Name])["reference"]["object"]
+        ball = call("create_tool_controller", job_name=job, tool_type="ballend", diameter_mm=6, spindle_speed_rpm=10000,
+                    horizontal_feed_mm_min=1000, vertical_feed_mm_min=300)["reference"]["object"]
+        base = [{"object": part.Name, "subelements": ["Face%d" % (i + 1) for i in range(len(dome.Faces))]}]
+        failure("invalid_arguments", "create_operation", job_name=job, kind="surface", base=base, controller_name=ball, sample_interval_mm=0.01)
+        failure("invalid_arguments", "create_operation", job_name=job, kind="pocket", base=base, sample_interval_mm=1.0)
+        failure("invalid_arguments", "create_operation", job_name=job, kind="waterline", base=base)
+        created = call("create_operation", job_name=job, kind="surface", base=base, controller_name=ball, step_over_percent=40, sample_interval_mm=1.0)
+        operation = created["operation"]
+        self.assertEqual((operation["kind"], operation["step_over_percent"], operation["sample_interval_mm"]), ("surface", 40.0, 1.0))
+        path = operation["toolpath"]
+        self.assertGreater(path["cutting_length_mm"], 300)
+        # the tool centre never goes below the dome: Z of the cutting moves reaches from the plate top (5) up to the sphere top (20)
+        cuts = [command for command in self.doc.getObject(created["reference"]["object"]).Path.Commands if command.Name in ("G1", "G01")]
+        zs = [command.Parameters["Z"] for command in cuts if "Z" in command.Parameters]
+        self.assertAlmostEqual(min(zs), 5.0, delta=0.05)
+        self.assertGreater(max(zs), 19.0)
+        self.assertLessEqual(max(zs), 20.01)
+        edited = call("edit_operation", operation_name=created["reference"]["object"], step_over_percent=70)
+        self.assertEqual(edited["operation"]["step_over_percent"], 70.0)
+        self.assertLess(edited["operation"]["toolpath"]["cutting_length_mm"], path["cutting_length_mm"])   # wider line spacing, fewer lines
+        self.doc.undo()
+        self.assertEqual(call("inspect_job", job_name=job)["job"]["operations"][0]["kind"], "surface")
+
     def test_stage13d_cam_check_export_native(self):
         """Stage 13d: cam check, G-code export (grbl) with analysis, no-clobber, analysis of a hand-written program."""
         from freecad_ai_bridge.gui_executor import GuiExecutor

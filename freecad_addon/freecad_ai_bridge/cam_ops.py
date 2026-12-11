@@ -33,11 +33,11 @@ MAX_GCODE_BYTES = 8 * 1024 * 1024
 GCODE_SUFFIXES = (".nc", ".gcode", ".ngc", ".tap", ".cnc", ".txt")
 MAX_BASE_ENTRIES = 16
 MAX_SUBELEMENTS = 64
-OPERATION_KINDS = ("profile", "pocket", "face", "drilling", "engrave", "helix", "adaptive", "slot", "vcarve", "deburr", "thread_mill")
+OPERATION_KINDS = ("profile", "pocket", "face", "drilling", "engrave", "helix", "adaptive", "slot", "vcarve", "deburr", "thread_mill", "surface")
 _HOLE_KINDS = ("drilling", "helix", "thread_mill")
 _SIDE_KINDS = ("profile", "adaptive")
 _DIRECTION_KINDS = ("profile", "pocket", "face", "helix", "deburr")
-_STEP_OVER_KINDS = ("pocket", "face", "adaptive")
+_STEP_OVER_KINDS = ("pocket", "face", "adaptive", "surface")
 DRESSUP_KINDS = ("tags", "ramp_entry", "lead_in_out", "dogbone", "boundary")
 RAMP_METHODS = ("RampMethod1", "RampMethod2", "RampMethod3", "Helix")
 LEAD_STYLES = ("Arc", "Line", "Perpendicular", "Tangent", "Arc3d", "ArcZ", "Helix", "Line3d", "LineZ", "NoRetract", "Vertical")
@@ -796,7 +796,7 @@ def delete(doc_name: str, obj_name: str, confirmed_objects: list) -> dict:
 
 _KIND_MODULES = {"profile": "Path.Op.Profile", "pocket": "Path.Op.Pocket", "face": "Path.Op.MillFace", "drilling": "Path.Op.Drilling", "engrave": "Path.Op.Engrave",
                  "helix": "Path.Op.Helix", "adaptive": "Path.Op.Adaptive", "slot": "Path.Op.Slot",
-                 "vcarve": "Path.Op.Vcarve", "deburr": "Path.Op.Deburr", "thread_mill": "Path.Op.ThreadMilling"}
+                 "vcarve": "Path.Op.Vcarve", "deburr": "Path.Op.Deburr", "thread_mill": "Path.Op.ThreadMilling", "surface": "Path.Op.Surface"}
 
 
 def _kind_of(operation):
@@ -887,7 +887,7 @@ def _operation_summary(operation):
                if getattr(operation, "Base", None) else [],
                "toolpath": _path_metrics(operation)}
     for prop, key in (("StepDown", "step_down_mm"), (_step_over_property(operation), "step_over_percent"), ("PeckDepth", "peck_depth_mm"),
-                      ("Width", "width_mm"), ("Pitch", "pitch_mm"), ("MajorDiameter", "major_diameter_mm"), ("MinorDiameter", "minor_diameter_mm")):
+                      ("Width", "width_mm"), ("SampleInterval", "sample_interval_mm"), ("Pitch", "pitch_mm"), ("MajorDiameter", "major_diameter_mm"), ("MinorDiameter", "minor_diameter_mm")):
         if hasattr(operation, prop):
             value = getattr(operation, prop)
             summary[key] = float(value) if prop.startswith("StepOver") else float(value.getValueAs("mm"))
@@ -958,7 +958,11 @@ def _resolve_base(job, kind, base):
 
 
 def _check_operation_values(kind, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm,
-                            operation_type=None, width_mm=None, thread=None):
+                            operation_type=None, width_mm=None, thread=None, sample_interval_mm=None):
+    if sample_interval_mm is not None:
+        _number(sample_interval_mm, "sample_interval_mm", 0.05, 10)
+        if kind != "surface":
+            raise BridgeError("invalid_arguments", "sample_interval_mm applies to surface operations")
     if thread:
         if kind != "thread_mill":
             raise BridgeError("invalid_arguments", "pitch_mm, major_diameter_mm, minor_diameter_mm and passes apply to thread_mill operations")
@@ -993,7 +997,7 @@ def _check_operation_values(kind, side, direction, step_down_mm, start_depth_mm,
     if step_over_percent is not None:
         _number(step_over_percent, "step_over_percent", 0, 100)
         if kind not in _STEP_OVER_KINDS:
-            raise BridgeError("invalid_arguments", "step_over_percent applies to pocket, face and adaptive operations")
+            raise BridgeError("invalid_arguments", "step_over_percent applies to pocket, face, adaptive and surface operations")
     if peck_depth_mm is not None:
         _number(peck_depth_mm, "peck_depth_mm", 0, 1000)
         if kind != "drilling":
@@ -1006,7 +1010,7 @@ def _step_over_property(operation):
 
 
 def _apply_operation_values(operation, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm,
-                            operation_type=None, width_mm=None, thread=None):
+                            operation_type=None, width_mm=None, thread=None, sample_interval_mm=None):
     """Depths and step-down are driven by expressions (stock/tool); a given value replaces the expression."""
     quantity = FreeCAD.Units.Quantity
     for prop, value in (("StartDepth", start_depth_mm), ("FinalDepth", final_depth_mm), ("StepDown", step_down_mm)):
@@ -1017,6 +1021,8 @@ def _apply_operation_values(operation, side, direction, step_down_mm, start_dept
         operation.OperationType = operation_type
     if width_mm is not None:
         operation.Width = quantity(f"{float(width_mm)!r} mm")
+    if sample_interval_mm is not None:
+        operation.SampleInterval = quantity(f"{float(sample_interval_mm)!r} mm")
     for key, prop in (("pitch_mm", "Pitch"), ("major_diameter_mm", "MajorDiameter"), ("minor_diameter_mm", "MinorDiameter")):
         if thread and key in thread:
             setattr(operation, prop, quantity(f"{float(thread[key])!r} mm"))
@@ -1039,11 +1045,14 @@ def create_operation(doc_name: str, job_name: str, kind: str, base: list, contro
                      side: str = None, direction: str = None, step_down_mm: float = None, start_depth_mm: float = None,
                      final_depth_mm: float = None, step_over_percent: float = None, peck_depth_mm: float = None,
                      operation_type: str = None, width_mm: float = None, pitch_mm: float = None, major_diameter_mm: float = None,
-                     minor_diameter_mm: float = None, passes: int = None) -> dict:
+                     minor_diameter_mm: float = None, passes: int = None, sample_interval_mm: float = None) -> dict:
     """Create a milling operation (see OPERATION_KINDS) on faces/edges of the job's model and compute its toolpath (no G-code).
 
     thread_mill: internal thread in cylindrical hole faces; pitch_mm is required, minor_diameter_mm defaults to the hole diameter and
-    major_diameter_mm to minor + 1.0825 * pitch (ISO 60 degree thread)."""
+    major_diameter_mm to minor + 1.0825 * pitch (ISO 60 degree thread).
+
+    surface: 3D finishing of freeform faces by planar raster scan (any face types; use a ball-end tool); sample_interval_mm is the point
+    spacing along a scan line, step_over_percent the line spacing. Waterline is not offered (it needs opencamlib, which FreeCAD does not ship)."""
     import importlib
 
     job = _job(doc_name, job_name)
@@ -1056,7 +1065,7 @@ def create_operation(doc_name: str, job_name: str, kind: str, base: list, contro
     if kind == "thread_mill" and "pitch_mm" not in thread:
         raise BridgeError("invalid_arguments", "thread_mill needs pitch_mm")
     _check_operation_values(kind, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm, operation_type, width_mm,
-                            thread)
+                            thread, sample_interval_mm)
     label = _label(name, f"{kind.capitalize()}")
     controllers = _controllers(job)
     if controller_name is not None:
@@ -1100,7 +1109,7 @@ def create_operation(doc_name: str, job_name: str, kind: str, base: list, contro
         job.Proxy.addOperation(operation)
         operation.ToolController = controller
         _apply_operation_values(operation, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm,
-                                operation_type, width_mm, thread)
+                                operation_type, width_mm, thread, sample_interval_mm)
         _settle(document)
         empty = operation.Path is None or len(operation.Path.Commands) == 0 or not operation.isValid()
     except Exception as error:   # noqa: BLE001 - CAM operations raise arbitrary errors
@@ -1125,17 +1134,17 @@ def edit_operation(doc_name: str, operation_name: str, name: str = None, control
                    side: str = None, direction: str = None, step_down_mm: float = None, start_depth_mm: float = None,
                    final_depth_mm: float = None, step_over_percent: float = None, peck_depth_mm: float = None,
                    operation_type: str = None, width_mm: float = None, pitch_mm: float = None, major_diameter_mm: float = None,
-                   minor_diameter_mm: float = None, passes: int = None) -> dict:
+                   minor_diameter_mm: float = None, passes: int = None, sample_interval_mm: float = None) -> dict:
     """Change label, tool controller, active flag, side/direction, depths, step-down/over or peck of an operation."""
     operation = _operation(doc_name, operation_name)
     kind = _kind_of(operation)
     fields = (name, controller_name, active, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm,
-              operation_type, width_mm, pitch_mm, major_diameter_mm, minor_diameter_mm, passes)
+              operation_type, width_mm, pitch_mm, major_diameter_mm, minor_diameter_mm, passes, sample_interval_mm)
     if all(value is None for value in fields):
         raise BridgeError("invalid_arguments", "Give at least one field to change")
     thread = {key: value for key, value in (("pitch_mm", pitch_mm), ("major_diameter_mm", major_diameter_mm),
                                             ("minor_diameter_mm", minor_diameter_mm), ("passes", passes)) if value is not None}
-    _check_operation_values(kind, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm, operation_type, width_mm, thread)
+    _check_operation_values(kind, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm, operation_type, width_mm, thread, sample_interval_mm)
     has_depths = hasattr(operation, "StartDepth") and hasattr(operation, "FinalDepth")
     if (start_depth_mm is not None or final_depth_mm is not None) and not has_depths:
         raise BridgeError("invalid_arguments", f"{kind} operations have no depth range; their depth follows from the tool and width", [_reference(operation)])
@@ -1159,7 +1168,7 @@ def edit_operation(doc_name: str, operation_name: str, name: str = None, control
     if active is not None:
         operation.Active = active
     _apply_operation_values(operation, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm,
-                            operation_type, width_mm, thread)
+                            operation_type, width_mm, thread, sample_interval_mm)
     _settle(operation.Document)
     return {"reference": _reference(operation), "operation": _operation_summary(operation), "warnings": [_DISCLAIMER]}
 

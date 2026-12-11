@@ -260,6 +260,12 @@ async def c3(mcp, results):
                                 region_mm=[-5, -5, 30, 45])
     assert clipped["dressup"]["dressup"] == "boundary" and clipped["dressup"]["toolpath"]["max_mm"][0] <= 30.01 < full_max, (clipped, full_max)
     assert (await mcp.failure("cam_add_dressup", doc_name=doc, operation_name=clipped["reference"]["object"], kind="boundary"))["code"] == "invalid_arguments"
+    # 3D surface finishing over MCP: raster scan of the plate's top face with the ball-end tool of the job's controller
+    surf, _ = await mcp.data("cam_create_operation", doc_name=doc, job_name=job, kind="surface", controller_name=mill,
+                             base=[{"object": cut, "subelements": top}], step_over_percent=50, sample_interval_mm=2)
+    assert surf["operation"]["kind"] == "surface" and surf["operation"]["toolpath"]["cutting_length_mm"] > 100, surf
+    assert (await mcp.call("cam_create_operation", doc_name=doc, job_name=job, kind="waterline", controller_name=mill,
+                           base=[{"object": cut, "subelements": top}])).is_error   # not offered: rejected by the schema
     # fixtures (setups) over MCP: two work offsets output the whole program twice
     edited, _ = await mcp.data("cam_edit_job", doc_name=doc, job_name=job, fixtures=["G54", "G55"])
     assert edited["job"]["fixtures"] == ["G54", "G55"], edited

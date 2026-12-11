@@ -3521,15 +3521,16 @@ CamDiameter = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt
 CamFlutes = Annotated[int | None, Field(strict=True, ge=1, le=32, description="Number of flutes 1..32.")]
 CamOrigin = Annotated[list[float] | None, Field(min_length=3, max_length=3, description="[x, y, z] in mm, global document coordinates.")]
 CamOperationName = Annotated[DrawingName, Field(description="Internal Name of a CAM operation returned by cam_create_operation or cam_inspect.")]
-CamOperationKind = Annotated[Literal["profile", "pocket", "face", "drilling", "engrave", "helix", "adaptive", "slot", "vcarve", "deburr", "thread_mill"], Field(
-    description="profile: contour of faces/edges (side Outside/Inside); pocket: clear planar faces; face: face-mill planar faces; drilling: cylindrical hole faces; engrave: follow Edge<n> subelements; helix: helical-mill cylindrical hole faces; adaptive: adaptive clearing of planar faces (constant tool load, Clearing only); slot: one planar face (cut along its longest direction) or one Edge<n>; vcarve: engrave planar faces with a V-bit/chamfer tool (depth from the tool angle); deburr: chamfer the edges/faces' outline with width_mm (V-bit or chamfer tool); thread_mill: internal thread in cylindrical hole faces with a thread-mill tool (pitch_mm required).")]
+CamOperationKind = Annotated[Literal["profile", "pocket", "face", "drilling", "engrave", "helix", "adaptive", "slot", "vcarve", "deburr", "thread_mill", "surface"], Field(
+    description="profile: contour of faces/edges (side Outside/Inside); pocket: clear planar faces; face: face-mill planar faces; drilling: cylindrical hole faces; engrave: follow Edge<n> subelements; helix: helical-mill cylindrical hole faces; adaptive: adaptive clearing of planar faces (constant tool load, Clearing only); slot: one planar face (cut along its longest direction) or one Edge<n>; vcarve: engrave planar faces with a V-bit/chamfer tool (depth from the tool angle); deburr: chamfer the edges/faces' outline with width_mm (V-bit or chamfer tool); thread_mill: internal thread in cylindrical hole faces with a thread-mill tool (pitch_mm required); surface: 3D raster finishing of any (freeform) faces, use a ball-end tool (waterline is not offered).")]
 CamBaseEntry = Annotated[dict[str, Any], Field(description='{"object": "<model object name>", "subelements": ["Face5", ...]}; subelements as returned by list_subelements/select_subelement (profile also accepts Edge<n>).')]
 CamDepth = Annotated[float | None, Field(strict=True, allow_inf_nan=False, ge=-100000, le=100000, description="Absolute Z in mm (document coordinates). Replaces the stock/face-derived default.")]
 CamStepDown = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1000, description="Step-down in mm per pass (>0, <=1000); not for drilling (use peck_depth_mm).")]
-CamStepOver = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=100, description="Step-over in percent of the tool diameter (pocket/face/adaptive).")]
+CamStepOver = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=100, description="Step-over in percent of the tool diameter (pocket/face/adaptive/surface).")]
 CamPeckDepth = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1000, description="Peck depth in mm; enables peck drilling (drilling only).")]
 CamOperationType = Annotated[Literal["Clearing", "Profiling"] | None, Field(description="Adaptive strategy: Clearing (default, clears the face area) or Profiling (cuts the contour; side Outside/Inside). Adaptive operations only.")]
 CamWidth = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1000, description="Chamfer width in mm (deburr only).")]
+CamSampleInterval = Annotated[float | None, Field(strict=True, allow_inf_nan=False, ge=0.05, le=10, description="Point spacing in mm along a scan line (surface only; smaller = finer and slower, default 1).")]
 CamPitch = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1000, description="Thread pitch in mm (thread_mill; required on creation).")]
 CamThreadDiameter = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1000, description="Thread diameter in mm (thread_mill): minor defaults to the hole diameter, major to minor + 1.0825*pitch.")]
 CamThreadPasses = Annotated[int | None, Field(strict=True, ge=1, le=20, description="Number of radial passes (thread_mill).")]
@@ -3648,7 +3649,7 @@ def cam_create_operation(
         name: Annotated[DrawingName | None, Field(description="Label of the operation.")] = None, side: CamSide = None,
         direction: CamDirection = None, step_down_mm: CamStepDown = None, start_depth_mm: CamDepth = None, final_depth_mm: CamDepth = None,
         step_over_percent: CamStepOver = None, peck_depth_mm: CamPeckDepth = None, operation_type: CamOperationType = None, width_mm: CamWidth = None,
-        pitch_mm: CamPitch = None, major_diameter_mm: CamThreadDiameter = None, minor_diameter_mm: CamThreadDiameter = None, passes: CamThreadPasses = None,
+        pitch_mm: CamPitch = None, major_diameter_mm: CamThreadDiameter = None, minor_diameter_mm: CamThreadDiameter = None, passes: CamThreadPasses = None, sample_interval_mm: CamSampleInterval = None,
 ) -> ContractResponse:
     """Create a 2.5D milling operation (profile, pocket, face, drilling, engrave, helix, adaptive, slot, vcarve, deburr) on faces of the job's model and compute its toolpath.
 
@@ -3661,7 +3662,7 @@ def cam_create_operation(
                      name=name, side=side, direction=direction, step_down_mm=step_down_mm, start_depth_mm=start_depth_mm,
                      final_depth_mm=final_depth_mm, step_over_percent=step_over_percent, peck_depth_mm=peck_depth_mm,
                      operation_type=operation_type, width_mm=width_mm, pitch_mm=pitch_mm, major_diameter_mm=major_diameter_mm,
-                     minor_diameter_mm=minor_diameter_mm, passes=passes)
+                     minor_diameter_mm=minor_diameter_mm, passes=passes, sample_interval_mm=sample_interval_mm)
 
 
 @mcp.tool()
@@ -3671,7 +3672,7 @@ def cam_edit_operation(
         active: Annotated[bool | None, Field(strict=True, description="Disable or enable the operation in the job.")] = None,
         side: CamSide = None, direction: CamDirection = None, step_down_mm: CamStepDown = None, start_depth_mm: CamDepth = None,
         final_depth_mm: CamDepth = None, step_over_percent: CamStepOver = None, peck_depth_mm: CamPeckDepth = None, operation_type: CamOperationType = None, width_mm: CamWidth = None,
-        pitch_mm: CamPitch = None, major_diameter_mm: CamThreadDiameter = None, minor_diameter_mm: CamThreadDiameter = None, passes: CamThreadPasses = None,
+        pitch_mm: CamPitch = None, major_diameter_mm: CamThreadDiameter = None, minor_diameter_mm: CamThreadDiameter = None, passes: CamThreadPasses = None, sample_interval_mm: CamSampleInterval = None,
 ) -> ContractResponse:
     """Change an operation and recompute its toolpath; at least one field is required.
 
@@ -3681,7 +3682,7 @@ def cam_edit_operation(
                      active=active, side=side, direction=direction, step_down_mm=step_down_mm, start_depth_mm=start_depth_mm,
                      final_depth_mm=final_depth_mm, step_over_percent=step_over_percent, peck_depth_mm=peck_depth_mm,
                      operation_type=operation_type, width_mm=width_mm, pitch_mm=pitch_mm, major_diameter_mm=major_diameter_mm,
-                     minor_diameter_mm=minor_diameter_mm, passes=passes)
+                     minor_diameter_mm=minor_diameter_mm, passes=passes, sample_interval_mm=sample_interval_mm)
 
 
 @mcp.tool()
