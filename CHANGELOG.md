@@ -9,6 +9,10 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-11 - Stufe 13h (CAM): Linux/WSL2
+
+- **Tests:** CAM-Gates 13a, 13b, 13e und 13f (grbl, linuxcnc) Exit 0 auf Ubuntu 24.04/WSL2 mit FreeCAD 1.1.4 und 26.3.0 (Stand `b0ceaa1`). Keine Code-Aenderung.
+
 ## 2026-12-11 - Stufe 13g (CAM): Aufspannung/Setups
 
 - **Neu:** `fixtures` (G54..G59) und `order_output_by` in `cam_create_job`/`cam_edit_job`, `order_output_by` in `cam_inspect`; keine neuen Tools.

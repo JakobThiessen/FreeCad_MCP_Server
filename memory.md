@@ -5,6 +5,8 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 
 ## Aktuelle Uebergabe
 
+**2026-12-11 Stufe 13h (Linux/WSL2):** CAM-Gates 13a/13b/13e/13f gruen auf beiden Versionen (`~/repo130`, Skript `~/run_cam_linux.sh <squashfs-root> <label>`). Offen: `--stage12-only` komplett (Windows 1.1.4), nativer Gesamtlauf, 13e abschliessen.
+
 **2026-12-11 Stufe 13g (Aufspannung/Fixtures) umgesetzt und geprueft** (1.1.4 und 26.3.0). Offen: Linux/WSL2, am Ende `--stage12-only` komplett + nativer Gesamtlauf, 13e abschliessen.
 
 **2026-12-11 Stufe 13f (Postprozessoren) geprueft:** 6 Posts verifiziert (siehe docs/CAM.md); Rest mit Warnung. Offen: Aufspannung/Setups, Linux/WSL2, am Ende `--stage12-only` komplett + nativer Gesamtlauf.
