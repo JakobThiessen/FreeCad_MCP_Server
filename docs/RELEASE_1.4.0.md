@@ -32,13 +32,14 @@ Tool counts: 200 default, 213 with `all,cam`, 251 with all opt-in sets (`all,bim
 | FreeCAD 1.1.4 and 26.3.0, Windows | native suite | **109/109** each |
 | Windows | host tests | **93/93** |
 | FreeCAD 1.1.4 and 26.3.0, Windows | CAM gates 13a, 13b, 13e (reference tasks CA1-CA3), 13f (per postprocessor) | all passed |
+| FreeCAD 1.1.4 and 26.3.0, Linux (WSL2, Ubuntu 24.04) | `--stage12-only` | **50/50** each (1 h 07 min / 1 h 13 min) |
 | FreeCAD 1.1.4 and 26.3.0, Linux (WSL2, Ubuntu 24.04) | native suite | **109/109** each |
 | FreeCAD 1.1.4 and 26.3.0, Linux (WSL2) | CAM gates 13a, 13b, 13e, 13f (all verified postprocessors: 6 on 1.1.4, 10 on 26.3.0) | all passed |
 
 ## Known limits
 
 - Not implemented: waterline (needs opencamlib), tapping, simulation, rotary/multi-axis, probing, machine connection. No real-machine check (C33).
-- `--stage12-only` was not rerun on FreeCAD 26.3.0 for this release (last full run with 1.2.x); the Stage 12 gates do not use the `cam` toolset.
+- `--stage12-only` was not rerun on FreeCAD 26.3.0 under Windows for this release (last full run with 1.2.x); it passed 50/50 on 26.3.0 under Linux.
 - The effect of the output order with several tools was not evaluated. Selecting only part of a dome's faces limits the surface path to those faces.
 - Native Linux machines, Flatpak and macOS are untested. Results of the FEM tools are solver observations, not a strength approval.
 
