@@ -5,6 +5,8 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 
 ## Aktuelle Uebergabe
 
+**2026-12-11 Stufe 13c Teil 6 (Gewindefraesen thread_mill) umgesetzt und geprueft** auf 1.1.4 und 26.3.0. Noch offen von der Liste: weitere Posts, Boundary, Aufspannung/Setups, Linux; am Ende `--stage12-only` komplett.
+
 **2026-12-11 Stufe 13c Teil 5 (V-Carve, Deburr, v-bit/chamfer) umgesetzt und geprueft** auf 1.1.4 und 26.3.0. Noch offen von der Liste: Gewinde/Tapping, weitere Posts, Boundary, Aufspannung/Setups, Linux; am Ende `--stage12-only` komplett.
 
 **2026-12-11 Stufe 13c Teil 4 (Werkzeug aendern, Adaptive Profiling) umgesetzt und geprueft:** `cam_edit_tool_controller` (`diameter_mm`, `flutes`) und `operation_type`; gruen (nativ 4/4, MCP-Gate, Host) auf 1.1.4 und 26.3.0. Native Gesamtsuite zuvor 103/103 auf beiden. `--stage12-only` nach 12/50 abgebrochen (Benutzerwunsch), steht am Ende aus. Naechste Wunschliste (Benutzer): V-Carve/Deburr, Gewinde/Tapping, weitere Posts, Boundary, Aufspannung, Linux. Details in [docs/CAM.md](docs/CAM.md).

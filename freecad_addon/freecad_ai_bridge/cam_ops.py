@@ -23,7 +23,7 @@ OPERATIONS = ("cam_create_job", "cam_inspect", "cam_edit_job", "cam_create_tool_
               "cam_create_operation", "cam_edit_operation", "cam_add_dressup",
               "cam_check", "cam_export_gcode", "cam_analyze_gcode")
 STOCK_KINDS = ("from_base", "box", "cylinder")
-TOOL_TYPES = ("endmill", "ballend", "bullnose", "drill", "chamfer", "v-bit")   # shape id "vbit" fails on 1.1.4 (Flutes None); "v-bit" (90 deg) and "chamfer" (60 deg) work on both
+TOOL_TYPES = ("endmill", "ballend", "bullnose", "drill", "chamfer", "v-bit", "thread-mill")   # shape id "vbit" fails on 1.1.4 (Flutes None); "v-bit" (90 deg) and "chamfer" (60 deg) work on both
 SPINDLE_DIRECTIONS = ("Forward", "Reverse", "None")
 MAX_JOBS = 16
 MAX_MODELS = 16
@@ -33,8 +33,8 @@ MAX_GCODE_BYTES = 8 * 1024 * 1024
 GCODE_SUFFIXES = (".nc", ".gcode", ".ngc", ".tap", ".cnc", ".txt")
 MAX_BASE_ENTRIES = 16
 MAX_SUBELEMENTS = 64
-OPERATION_KINDS = ("profile", "pocket", "face", "drilling", "engrave", "helix", "adaptive", "slot", "vcarve", "deburr")
-_HOLE_KINDS = ("drilling", "helix")
+OPERATION_KINDS = ("profile", "pocket", "face", "drilling", "engrave", "helix", "adaptive", "slot", "vcarve", "deburr", "thread_mill")
+_HOLE_KINDS = ("drilling", "helix", "thread_mill")
 _SIDE_KINDS = ("profile", "adaptive")
 _DIRECTION_KINDS = ("profile", "pocket", "face", "helix", "deburr")
 _STEP_OVER_KINDS = ("pocket", "face", "adaptive")
@@ -763,7 +763,7 @@ def delete(doc_name: str, obj_name: str, confirmed_objects: list) -> dict:
 
 _KIND_MODULES = {"profile": "Path.Op.Profile", "pocket": "Path.Op.Pocket", "face": "Path.Op.MillFace", "drilling": "Path.Op.Drilling", "engrave": "Path.Op.Engrave",
                  "helix": "Path.Op.Helix", "adaptive": "Path.Op.Adaptive", "slot": "Path.Op.Slot",
-                 "vcarve": "Path.Op.Vcarve", "deburr": "Path.Op.Deburr"}
+                 "vcarve": "Path.Op.Vcarve", "deburr": "Path.Op.Deburr", "thread_mill": "Path.Op.ThreadMilling"}
 
 
 def _kind_of(operation):
@@ -854,10 +854,12 @@ def _operation_summary(operation):
                if getattr(operation, "Base", None) else [],
                "toolpath": _path_metrics(operation)}
     for prop, key in (("StepDown", "step_down_mm"), (_step_over_property(operation), "step_over_percent"), ("PeckDepth", "peck_depth_mm"),
-                      ("Width", "width_mm")):
+                      ("Width", "width_mm"), ("Pitch", "pitch_mm"), ("MajorDiameter", "major_diameter_mm"), ("MinorDiameter", "minor_diameter_mm")):
         if hasattr(operation, prop):
             value = getattr(operation, prop)
             summary[key] = float(value) if prop.startswith("StepOver") else float(value.getValueAs("mm"))
+    if hasattr(operation, "Passes") and _kind_of(operation) == "thread_mill":
+        summary["passes"] = int(operation.Passes)
     for prop, key in (("Side", "side"), ("Direction", "direction"), ("OperationType", "operation_type")):
         if hasattr(operation, prop):
             summary[key] = str(getattr(operation, prop))
@@ -923,7 +925,17 @@ def _resolve_base(job, kind, base):
 
 
 def _check_operation_values(kind, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm,
-                            operation_type=None, width_mm=None):
+                            operation_type=None, width_mm=None, thread=None):
+    if thread:
+        if kind != "thread_mill":
+            raise BridgeError("invalid_arguments", "pitch_mm, major_diameter_mm, minor_diameter_mm and passes apply to thread_mill operations")
+        for key in ("pitch_mm", "major_diameter_mm", "minor_diameter_mm"):
+            if key in thread:
+                _number(thread[key], key, 0, 1000)
+        if "passes" in thread and (type(thread["passes"]) is not int or not 1 <= thread["passes"] <= 20):
+            raise BridgeError("invalid_arguments", "passes must be an integer 1..20")
+        if "major_diameter_mm" in thread and "minor_diameter_mm" in thread and not thread["major_diameter_mm"] > thread["minor_diameter_mm"]:
+            raise BridgeError("invalid_arguments", "major_diameter_mm must be larger than minor_diameter_mm")
     if kind == "deburr" and (start_depth_mm is not None or final_depth_mm is not None):
         raise BridgeError("invalid_arguments", "deburr has no depth range; its depth follows from the tool angle and width_mm")
     if width_mm is not None:
@@ -961,7 +973,7 @@ def _step_over_property(operation):
 
 
 def _apply_operation_values(operation, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm,
-                            operation_type=None, width_mm=None):
+                            operation_type=None, width_mm=None, thread=None):
     """Depths and step-down are driven by expressions (stock/tool); a given value replaces the expression."""
     quantity = FreeCAD.Units.Quantity
     for prop, value in (("StartDepth", start_depth_mm), ("FinalDepth", final_depth_mm), ("StepDown", step_down_mm)):
@@ -972,6 +984,11 @@ def _apply_operation_values(operation, side, direction, step_down_mm, start_dept
         operation.OperationType = operation_type
     if width_mm is not None:
         operation.Width = quantity(f"{float(width_mm)!r} mm")
+    for key, prop in (("pitch_mm", "Pitch"), ("major_diameter_mm", "MajorDiameter"), ("minor_diameter_mm", "MinorDiameter")):
+        if thread and key in thread:
+            setattr(operation, prop, quantity(f"{float(thread[key])!r} mm"))
+    if thread and "passes" in thread:
+        operation.Passes = int(thread["passes"])
     if side is not None:
         operation.Side = side
     if direction is not None:
@@ -988,8 +1005,12 @@ def _apply_operation_values(operation, side, direction, step_down_mm, start_dept
 def create_operation(doc_name: str, job_name: str, kind: str, base: list, controller_name: str = None, name: str = None,
                      side: str = None, direction: str = None, step_down_mm: float = None, start_depth_mm: float = None,
                      final_depth_mm: float = None, step_over_percent: float = None, peck_depth_mm: float = None,
-                     operation_type: str = None, width_mm: float = None) -> dict:
-    """Create a profile, pocket, face, drilling, engrave, helix, adaptive or slot operation on faces of the job's model and compute its toolpath (no G-code)."""
+                     operation_type: str = None, width_mm: float = None, pitch_mm: float = None, major_diameter_mm: float = None,
+                     minor_diameter_mm: float = None, passes: int = None) -> dict:
+    """Create a milling operation (see OPERATION_KINDS) on faces/edges of the job's model and compute its toolpath (no G-code).
+
+    thread_mill: internal thread in cylindrical hole faces; pitch_mm is required, minor_diameter_mm defaults to the hole diameter and
+    major_diameter_mm to minor + 1.0825 * pitch (ISO 60 degree thread)."""
     import importlib
 
     job = _job(doc_name, job_name)
@@ -997,7 +1018,12 @@ def create_operation(doc_name: str, job_name: str, kind: str, base: list, contro
         raise BridgeError("invalid_arguments", f"kind must be one of {list(OPERATION_KINDS)}")
     if len(job.Operations.Group) >= MAX_OPERATIONS:
         raise BridgeError("limit_exceeded", f"A job holds at most {MAX_OPERATIONS} operations")
-    _check_operation_values(kind, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm, operation_type, width_mm)
+    thread = {key: value for key, value in (("pitch_mm", pitch_mm), ("major_diameter_mm", major_diameter_mm),
+                                            ("minor_diameter_mm", minor_diameter_mm), ("passes", passes)) if value is not None}
+    if kind == "thread_mill" and "pitch_mm" not in thread:
+        raise BridgeError("invalid_arguments", "thread_mill needs pitch_mm")
+    _check_operation_values(kind, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm, operation_type, width_mm,
+                            thread)
     label = _label(name, f"{kind.capitalize()}")
     controllers = _controllers(job)
     if controller_name is not None:
@@ -1011,6 +1037,18 @@ def create_operation(doc_name: str, job_name: str, kind: str, base: list, contro
     if kind == "vcarve" and not hasattr(controller.Tool, "CuttingEdgeAngle"):
         raise BridgeError("precondition_failed", "vcarve needs a V-bit or chamfer tool (tool_type 'v-bit' or 'chamfer')", [_reference(controller)])
     resolved = _resolve_base(job, kind, base)
+    if kind == "thread_mill":
+        if not hasattr(controller.Tool, "Crest"):
+            raise BridgeError("precondition_failed", "thread_mill needs a thread mill tool (tool_type 'thread-mill')", [_reference(controller)])
+        clone, subs = resolved[0]
+        hole = 2.0 * float(clone.Shape.Faces[int(subs[0][4:]) - 1].Surface.Radius)
+        thread.setdefault("minor_diameter_mm", round(hole, 4))
+        thread.setdefault("major_diameter_mm", round(thread["minor_diameter_mm"] + 1.0825 * thread["pitch_mm"], 4))
+        if not thread["major_diameter_mm"] > thread["minor_diameter_mm"]:
+            raise BridgeError("invalid_arguments", "major_diameter_mm must be larger than minor_diameter_mm")
+        if float(controller.Tool.Diameter.getValueAs("mm")) >= thread["minor_diameter_mm"]:
+            raise BridgeError("invalid_arguments", "the thread mill is not smaller than the thread's minor diameter; use a smaller tool",
+                              [_reference(controller)])
     _path()
     document = job.Document
     module = importlib.import_module(_KIND_MODULES[kind])
@@ -1029,7 +1067,7 @@ def create_operation(doc_name: str, job_name: str, kind: str, base: list, contro
         job.Proxy.addOperation(operation)
         operation.ToolController = controller
         _apply_operation_values(operation, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm,
-                                operation_type, width_mm)
+                                operation_type, width_mm, thread)
         _settle(document)
         empty = operation.Path is None or len(operation.Path.Commands) == 0 or not operation.isValid()
     except Exception as error:   # noqa: BLE001 - CAM operations raise arbitrary errors
@@ -1053,15 +1091,18 @@ def _discard(operation):
 def edit_operation(doc_name: str, operation_name: str, name: str = None, controller_name: str = None, active: bool = None,
                    side: str = None, direction: str = None, step_down_mm: float = None, start_depth_mm: float = None,
                    final_depth_mm: float = None, step_over_percent: float = None, peck_depth_mm: float = None,
-                   operation_type: str = None, width_mm: float = None) -> dict:
+                   operation_type: str = None, width_mm: float = None, pitch_mm: float = None, major_diameter_mm: float = None,
+                   minor_diameter_mm: float = None, passes: int = None) -> dict:
     """Change label, tool controller, active flag, side/direction, depths, step-down/over or peck of an operation."""
     operation = _operation(doc_name, operation_name)
     kind = _kind_of(operation)
     fields = (name, controller_name, active, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm,
-              operation_type, width_mm)
+              operation_type, width_mm, pitch_mm, major_diameter_mm, minor_diameter_mm, passes)
     if all(value is None for value in fields):
         raise BridgeError("invalid_arguments", "Give at least one field to change")
-    _check_operation_values(kind, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm, operation_type, width_mm)
+    thread = {key: value for key, value in (("pitch_mm", pitch_mm), ("major_diameter_mm", major_diameter_mm),
+                                            ("minor_diameter_mm", minor_diameter_mm), ("passes", passes)) if value is not None}
+    _check_operation_values(kind, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm, operation_type, width_mm, thread)
     has_depths = hasattr(operation, "StartDepth") and hasattr(operation, "FinalDepth")
     if (start_depth_mm is not None or final_depth_mm is not None) and not has_depths:
         raise BridgeError("invalid_arguments", f"{kind} operations have no depth range; their depth follows from the tool and width", [_reference(operation)])
@@ -1085,7 +1126,7 @@ def edit_operation(doc_name: str, operation_name: str, name: str = None, control
     if active is not None:
         operation.Active = active
     _apply_operation_values(operation, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm,
-                            operation_type, width_mm)
+                            operation_type, width_mm, thread)
     _settle(operation.Document)
     return {"reference": _reference(operation), "operation": _operation_summary(operation), "warnings": [_DISCLAIMER]}
 

@@ -9,6 +9,11 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-11 - Stufe 13c Teil 6 (CAM): Gewindefraesen
+
+- **Neu:** `kind` thread_mill (`pitch_mm`, `major_diameter_mm`, `minor_diameter_mm`, `passes`) und `tool_type` thread-mill; Innengewinde in Lochflaechen. Keine neuen Tools (212/250). Details und Grenzen in `docs/CAM.md`.
+- **Tests:** nativ 8 CAM-Tests und MCP-Gate gruen auf 1.1.4 und 26.3.0; Host gruen.
+
 ## 2026-12-11 - Stufe 13c Teil 5 (CAM): V-Carve, Deburr, V-Bit/Chamfer-Werkzeuge
 
 - **Neu:** `kind` vcarve und deburr (`width_mm`); `tool_type` chamfer und v-bit; `cutting_angle_deg` in der Tool-Zusammenfassung. Keine neuen Tools (212/250).

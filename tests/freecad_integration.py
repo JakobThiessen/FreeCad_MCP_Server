@@ -1807,6 +1807,59 @@ class FreeCADIntegrationTests(unittest.TestCase):
         self.doc.undo()
         self.assertEqual(len(call("inspect_job", job_name=job)["job"]["operations"]), 2)
 
+    def test_stage13c6_cam_thread_mill_native(self):
+        """Stage 13c part 6: internal thread milling in a hole face with a thread-mill tool."""
+        from freecad_ai_bridge.gui_executor import GuiExecutor
+        executor = GuiExecutor()
+
+        def call(function, **arguments):
+            return executor._execute_function("freecad_ai_bridge.cam_ops", function,
+                json.dumps(dict(doc_name=self.doc.Name, **arguments)))
+
+        def failure(code, function, **arguments):
+            before = {obj.Name for obj in self.doc.Objects}
+            with self.assertRaises(ValueError) as caught:
+                call(function, **arguments)
+            self.assertEqual(caught.exception.code, code, str(caught.exception))
+            self.assertEqual(before, {obj.Name for obj in self.doc.Objects})
+
+        box = self.doc.addObject("Part::Box", "PlateBox")
+        box.Length, box.Width, box.Height = 60, 40, 10
+        hole = self.doc.addObject("Part::Cylinder", "HoleTool")
+        hole.Radius, hole.Height = 4.25, 20
+        hole.Placement.Base = FreeCAD.Vector(30, 20, -5)
+        part = self.doc.addObject("Part::Cut", "CutPlate")
+        part.Base, part.Tool = box, hole
+        self.doc.recompute()
+        wall = ["Face%d" % (i + 1) for i, face in enumerate(part.Shape.Faces) if face.Surface.__class__.__name__ == "Cylinder"][0]
+        job = call("create_job", model_names=[part.Name])["reference"]["object"]
+        endmill = call("inspect_job", job_name=job)["job"]["tool_controllers"][0]["reference"]["object"]
+        mill = call("create_tool_controller", job_name=job, tool_type="thread-mill", diameter_mm=5, spindle_speed_rpm=8000,
+                    horizontal_feed_mm_min=300, vertical_feed_mm_min=100)["reference"]["object"]
+        base = [{"object": part.Name, "subelements": [wall]}]
+        thread = call("create_operation", job_name=job, kind="thread_mill", controller_name=mill, base=base, pitch_mm=1.5, passes=2)
+        op = thread["operation"]
+        self.assertEqual(op["kind"], "thread_mill")
+        self.assertEqual((op["pitch_mm"], op["passes"]), (1.5, 2))
+        self.assertAlmostEqual(op["minor_diameter_mm"], 8.5, places=3)                    # default: the hole diameter
+        self.assertAlmostEqual(op["major_diameter_mm"], 8.5 + 1.0825 * 1.5, places=3)      # ISO 60 degree thread
+        path = op["toolpath"]
+        self.assertGreater(path["cutting_length_mm"], 30.0)
+        self.assertTrue(path["min_mm"][0] > 30 - 6 and path["max_mm"][0] < 30 + 6, path)    # helix inside the hole around X 30
+        finer = call("edit_operation", operation_name=thread["reference"]["object"], pitch_mm=1.0, passes=3)
+        self.assertEqual((finer["operation"]["pitch_mm"], finer["operation"]["passes"]), (1.0, 3))
+        self.doc.undo()
+        self.assertEqual(call("inspect_job", job_name=job)["job"]["operations"][0]["pitch_mm"], 1.5)
+        self.doc.redo()
+        self.assertEqual(call("inspect_job", job_name=job)["job"]["operations"][0]["pitch_mm"], 1.0)
+        failure("invalid_arguments", "create_operation", job_name=job, kind="thread_mill", controller_name=mill, base=base)       # no pitch
+        failure("precondition_failed", "create_operation", job_name=job, kind="thread_mill", controller_name=endmill, base=base, pitch_mm=1.5)
+        failure("invalid_arguments", "create_operation", job_name=job, kind="profile", pitch_mm=1.5, base=base)
+        failure("invalid_arguments", "create_operation", job_name=job, kind="thread_mill", controller_name=mill, base=base, pitch_mm=1.5,
+                major_diameter_mm=8.0, minor_diameter_mm=8.5)
+        big = call("create_tool_controller", job_name=job, tool_type="thread-mill", diameter_mm=9)["reference"]["object"]
+        failure("invalid_arguments", "create_operation", job_name=job, kind="thread_mill", controller_name=big, base=base, pitch_mm=1.5)
+
     def test_stage13c_cam_dressups_native(self):
         """Stage 13c part 2: engrave and dressups (tags, ramp entry, lead in/out, dogbone), undo/redo, delete with dependents."""
         from freecad_ai_bridge.gui_executor import GuiExecutor

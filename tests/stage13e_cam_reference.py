@@ -243,6 +243,15 @@ async def c3(mcp, results):
                               base=[{"object": cut, "subelements": top}]))["code"] == "precondition_failed"
     assert (await mcp.failure("cam_create_operation", doc_name=doc, job_name=job, kind="deburr", controller_name=vbit["reference"]["object"],
                               final_depth_mm=-1, base=[{"object": cut, "subelements": top}]))["code"] == "invalid_arguments"
+    # internal thread milling over MCP: the 10 mm bore of the plate (hole faces r 5) with a 4 mm thread mill
+    threader, _ = await mcp.data("cam_create_tool_controller", doc_name=doc, job_name=job, tool_type="thread-mill", diameter_mm=4,
+                                 spindle_speed_rpm=8000, horizontal_feed_mm_min=300, vertical_feed_mm_min=100)
+    thread, _ = await mcp.data("cam_create_operation", doc_name=doc, job_name=job, kind="thread_mill", controller_name=threader["reference"]["object"],
+                               pitch_mm=1.5, passes=2, base=[{"object": cut, "subelements": wall}])
+    assert thread["operation"]["kind"] == "thread_mill" and thread["operation"]["pitch_mm"] == 1.5, thread
+    assert abs(thread["operation"]["minor_diameter_mm"] - 10.0) < 1e-3 and thread["operation"]["toolpath"]["cutting_length_mm"] > 30, thread
+    assert (await mcp.failure("cam_create_operation", doc_name=doc, job_name=job, kind="thread_mill", controller_name=threader["reference"]["object"],
+                              base=[{"object": cut, "subelements": wall}]))["code"] == "invalid_arguments"
     with tempfile.TemporaryDirectory(prefix="cam13e-c3-") as directory:
         target = Path(directory) / "c3.nc"
         exported, _ = await mcp.data("cam_export_gcode", doc_name=doc, job_name=job, path=str(target))
