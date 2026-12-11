@@ -55,7 +55,10 @@ KNOWN_OPERATION_MODULES = (
     "Vcarve", "Helix", "Slot", "Deburr", "Adaptive", "ThreadMilling", "Flute", "Surface", "Waterline", "RotarySurface",
     "Custom", "Probe",
 )
-TARGET_POST = "grbl"   # user decision C2 (2026-12-10); other shipped posts are only listed
+TARGET_POST = "grbl"   # user decision C2 (2026-12-10)
+# Posts whose export was checked with tests/stage13f_cam_posts.py (contour, pocket and four holes: cutting box, hole positions, mm, spindle speeds)
+# on both FreeCAD 1.1.4 and 26.3.0 (2026-12-11). Other shipped posts export too, but the result carries a warning that they are unverified.
+VERIFIED_POSTS = ("grbl", "linuxcnc", "mach3_mach4", "fanuc", "centroid", "smoothie")
 
 _CACHE: dict | None = None
 
@@ -145,6 +148,7 @@ def _probe_runtime(refresh: bool = False) -> dict:
         "postprocessors": posts,
         "target_postprocessor": TARGET_POST,
         "target_postprocessor_available": TARGET_POST in posts,
+        "verified_postprocessors": [name for name in VERIFIED_POSTS if name in posts],
         "problems": problems,
         "notice": "Toolpaths and G-code are observations about the modelled job, not machine-checked.",
     }
@@ -1624,6 +1628,7 @@ def export_gcode(doc_name: str, job_name: str, path: str, overwrite: bool = Fals
     return {"reference": _reference(job), "path": str(target), "bytes": target.stat().st_size, "post": post_name, "sections": sections,
             "analysis": analysis, "check": {"errors": verdict["errors"], "warnings": verdict["warnings_count"]},
             "warnings": ["File export is not undoable.", "G-code is not machine-checked; verify it in a simulator and with a dry run before cutting."]
+            + ([] if post_name in VERIFIED_POSTS else [f"Postprocessor '{post_name}' is not verified by this server (verified: {list(VERIFIED_POSTS)}); check the G-code dialect for your controller."])
             + [item["message"] for item in verdict["issues"] if item["severity"] == "warning"]}
 
 

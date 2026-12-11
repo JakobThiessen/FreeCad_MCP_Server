@@ -9,6 +9,12 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-11 - Stufe 13f (CAM): Postprozessoren
+
+- **Neu:** `cam_runtime.verified_postprocessors` (grbl, linuxcnc, mach3_mach4, fanuc, centroid, smoothie); `cam_export_gcode` mit anderen Posts fuegt die Warnung "not verified" hinzu. Gate `tests/stage13f_cam_posts.py`.
+- **Befund:** `generic` leer auf 1.1.4, `marlin` ohne Spindeldrehzahl auf 1.1.4; `haas`/`masso_g3` nur 26.3.0.
+- **Tests:** 20 Gate-Laeufe (10 Posts x 2 Versionen), 9 native CAM-Tests, 13a/13b-Gates und Host-Contracts gruen.
+
 ## 2026-12-11 - Stufe 13c Teil 7 (CAM): Boundary-Dressup
 
 - **Neu:** `cam_add_dressup` `kind` boundary (`region_mm`, `inside`); keine neuen Tools (212/250). Maske wird mit dem Dressup geloescht.

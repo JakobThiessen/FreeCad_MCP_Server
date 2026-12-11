@@ -2048,6 +2048,13 @@ class FreeCADIntegrationTests(unittest.TestCase):
             self.assertFalse(os.path.exists(os.path.join(directory, "x.nc")))
             self.assertEqual([name for name in os.listdir(directory) if name != "plate.nc"], [])   # no staging leftovers
 
+            # other shipped posts: verified ones export without a warning, the others carry one
+            for post, verified in (("linuxcnc", True), ("marlin", False)):
+                other = call("export_gcode", job_name=job, path=os.path.join(directory, post + ".nc"), post=post)
+                self.assertEqual(other["post"], post)
+                self.assertGreater(other["analysis"]["cutting_length_mm"], 10)
+                self.assertEqual(any("not verified" in warning for warning in other["warnings"]), not verified, other["warnings"])
+
             # hand-written program: square 10x20 at Z -1, inches, arcs, canned cycle
             hand = os.path.join(directory, "hand.nc")
             with open(hand, "w", encoding="utf-8") as sink:
