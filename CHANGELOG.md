@@ -9,9 +9,9 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
-## 2026-12-11 - Release 1.4.0 vorbereitet (CAM, nicht getaggt)
+## 2026-12-11 - Release 1.4.0 veroeffentlicht (CAM, Tag v1.4.0 auf 1cc5eb5)
 
-- **Geaendert:** Paketversion 1.4.0 (`pyproject.toml`), README-Statuszeilen, Toolset-Abschnitt `cam`, Checkliste und Wheel-Hinweise (EN/DE), neuer Text [docs/RELEASE_1.4.0.md](docs/RELEASE_1.4.0.md), `docs/CAM.md`-Kopfzeile. Bridge-API unveraendert 0.11.0, 200 Standard-Tools unveraendert. Commit/Tag/Push erst auf Benutzerauftrag.
+- **Geaendert:** Paketversion 1.4.0 (`pyproject.toml`), README-Statuszeilen, Toolset-Abschnitt `cam`, Checkliste und Wheel-Hinweise (EN/DE), neuer Text [docs/RELEASE_1.4.0.md](docs/RELEASE_1.4.0.md), `docs/CAM.md`-Kopfzeile. Bridge-API unveraendert 0.11.0, 200 Standard-Tools unveraendert. Veroeffentlicht auf Benutzerauftrag: Tag `v1.4.0`, GitHub-Release mit Wheel, sdist und SHA256SUMS.txt.
 - **Tests:** Host 93/93, Wheel 1.4.0 baut; Stage 12 auf Windows/1.1.4 siehe Eintrag unten, auf Windows/26.3.0 nicht neu gelaufen. Linux/WSL2 (Stand 4216972, Release-Texte danach): native Suite 109/109 und `--stage12-only` 50/50 auf FreeCAD 1.1.4 (1 h 07) und 26.3.0 (1 h 13), alle verifizierten Posts (6 auf 1.1.4, 10 auf 26.3.0) gruen.
 
 ## 2026-12-11 - Gesamtlaeufe nach CAM 13l (Stand 539899f)
