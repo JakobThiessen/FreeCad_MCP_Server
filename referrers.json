@@ -363,5 +363,27 @@
       "referrer": "DuckDuckGo",
       "uniques": 1
     }
+  ],
+  "2026-12-11": [
+    {
+      "count": 27,
+      "referrer": "github.com",
+      "uniques": 4
+    },
+    {
+      "count": 8,
+      "referrer": "Google",
+      "uniques": 7
+    },
+    {
+      "count": 2,
+      "referrer": "search.brave.com",
+      "uniques": 1
+    },
+    {
+      "count": 1,
+      "referrer": "DuckDuckGo",
+      "uniques": 1
+    }
   ]
 }
