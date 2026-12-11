@@ -9,6 +9,11 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-11 - Stufe 13k (CAM): Dressups bearbeiten
+
+- **Neu:** Tool `cam_edit_dressup` (CAM 13 Tools; 213 mit `all,cam`, 251 mit allen Toolsets, Default unveraendert 200). `cam_add_dressup` verweist darauf statt auf Loeschen und Neuanlegen.
+- **Tests:** native CAM-Tests (11), MCP-Gates 13b/13e auf 1.1.4 und 26.3.0, Host-Contracts gruen.
+
 ## 2026-12-11 - Stufe 13j (CAM): Posts je FreeCAD-Version
 
 - **Geaendert:** `cam_runtime.verified_postprocessors` zaehlt auf FreeCAD 26.x zusaetzlich generic, marlin, haas, masso_g3; die Exportwarnung nennt die Liste der aktuellen Version. Tests 13a/13d gruen auf 1.1.4 und 26.3.0.

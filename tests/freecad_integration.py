@@ -1899,6 +1899,21 @@ class FreeCADIntegrationTests(unittest.TestCase):
         path = outside["dressup"]["toolpath"]
         self.assertGreaterEqual(path["min_mm"][0], 29.99)
         self.assertAlmostEqual(path["max_mm"][0], 57.5, delta=0.1)
+        # edit the boundary dressup: widen the region, flip inside/outside, reject wrong fields without changing anything
+        masks_before = {obj.Name for obj in self.doc.Objects}
+        widened = call("edit_dressup", dressup_name=clip["reference"]["object"], region_mm=[0, 0, 45, 40])
+        self.assertEqual(widened["dressup"]["region_mm"], [0.0, 0.0, 45.0, 40.0])
+        self.assertLessEqual(widened["dressup"]["toolpath"]["max_mm"][0], 45.01)
+        self.assertGreater(widened["dressup"]["toolpath"]["max_mm"][0], 40.0)
+        self.assertEqual(len({obj.Name for obj in self.doc.Objects}), len(masks_before))      # the old mask was replaced, not kept
+        flipped = call("edit_dressup", dressup_name=clip["reference"]["object"], inside=False)
+        self.assertFalse(flipped["dressup"]["inside"])
+        self.assertGreaterEqual(flipped["dressup"]["toolpath"]["min_mm"][0], 44.99)
+        call("edit_dressup", dressup_name=clip["reference"]["object"], inside=True)
+        failure("invalid_arguments", "edit_dressup", dressup_name=clip["reference"]["object"])                                # nothing to change
+        failure("invalid_arguments", "edit_dressup", dressup_name=clip["reference"]["object"], width_mm=3)                   # tag option on a boundary
+        failure("invalid_arguments", "edit_dressup", dressup_name=clip["reference"]["object"], region_mm=[5, 5, 2, 9])       # empty rectangle
+        failure("invalid_arguments", "edit_dressup", dressup_name=second)                                                    # not a dressup
         failure("invalid_arguments", "add_dressup", operation_name=second, kind="boundary")                                   # region missing
         failure("invalid_arguments", "add_dressup", operation_name=second, kind="boundary", region_mm=[10, 10, 5, 20])        # empty rectangle
         failure("invalid_arguments", "add_dressup", operation_name=second, kind="boundary", region_mm=[0, 0, 10])             # not four numbers
@@ -1945,6 +1960,13 @@ class FreeCADIntegrationTests(unittest.TestCase):
         self.assertAlmostEqual(tags["dressup"]["width_mm"], 8.0, places=3)
         self.assertGreater(tags["dressup"]["toolpath"]["commands"], base_commands)
         tag_name = tags["reference"]["object"]
+        wider = call("edit_dressup", dressup_name=tag_name, width_mm=12, height_mm=3)
+        self.assertAlmostEqual(wider["dressup"]["width_mm"], 12.0, places=3)
+        self.assertAlmostEqual(wider["dressup"]["height_mm"], 3.0, places=3)
+        self.assertEqual(wider["dressup"]["tag_count"], tags["dressup"]["tag_count"])
+        with self.assertRaises(ValueError) as wrong:
+            call("edit_dressup", dressup_name=tag_name, style="Dogbone")                      # dogbone option on a tags dressup
+        self.assertEqual(wrong.exception.code, "invalid_arguments")
         lead = call("add_dressup", operation_name=profile_name, kind="lead_in_out", radius_mm=3, style_in="Arc", style_out="Arc")
         self.assertEqual((lead["dressup"]["dressup"], lead["dressup"]["lead_in"], lead["dressup"]["lead_out"]), ("lead_in_out", True, True))
         self.assertTrue(lead["dressup"]["valid"] and lead["dressup"]["toolpath"]["commands"] > 0)

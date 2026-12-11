@@ -20,7 +20,7 @@ from freecad_ai_bridge.document_ops import _document, _object, _reference
 STAGE = "13d"
 STATUS = "check_export_analysis"
 OPERATIONS = ("cam_create_job", "cam_inspect", "cam_edit_job", "cam_create_tool_controller", "cam_edit_tool_controller", "cam_delete",
-              "cam_create_operation", "cam_edit_operation", "cam_add_dressup",
+              "cam_create_operation", "cam_edit_operation", "cam_add_dressup", "cam_edit_dressup",
               "cam_check", "cam_export_gcode", "cam_analyze_gcode")
 STOCK_KINDS = ("from_base", "box", "cylinder")
 TOOL_TYPES = ("endmill", "ballend", "bullnose", "drill", "chamfer", "v-bit", "thread-mill")   # shape id "vbit" fails on 1.1.4 (Flutes None); "v-bit" (90 deg) and "chamfer" (60 deg) work on both
@@ -1363,6 +1363,58 @@ def add_dressup(doc_name: str, operation_name: str, kind: str, width_mm: float =
         _discard(dressup)
         raise BridgeError("operation_failed", f"The {kind} dressup produced no toolpath", [_reference(base)])
     return {"reference": _reference(dressup), "dressup": _dressup_summary(dressup), "warnings": [_DISCLAIMER]}
+
+
+def edit_dressup(doc_name: str, dressup_name: str, width_mm: float = None, height_mm: float = None, angle_deg: float = None,
+                 radius_mm: float = None, method: str = None, style_in: str = None, style_out: str = None, lead_in: bool = None,
+                 lead_out: bool = None, style: str = None, incision: str = None, region_mm: list = None, inside: bool = None) -> dict:
+    """Change the options of an existing dressup (same fields and per-kind rules as add_dressup); at least one field is required.
+
+    A boundary dressup gets a new mask when region_mm changes. If the new values leave an empty toolpath the dressup stays as edited
+    and a warning says so; undo restores the previous state."""
+    dressup = _object(doc_name, dressup_name)
+    if not _is_dressup(dressup):
+        raise BridgeError("invalid_arguments", f"'{dressup_name}' is not a CAM dressup", [_reference(dressup)])
+    kind = _dressup_kind(dressup)
+    if kind not in DRESSUP_KINDS:
+        raise BridgeError("unsupported_feature", f"Dressups of type '{kind}' cannot be edited", [_reference(dressup)])
+    fields = (width_mm, height_mm, angle_deg, radius_mm, method, style_in, style_out, lead_in, lead_out, style, incision, region_mm, inside)
+    if all(value is None for value in fields):
+        raise BridgeError("invalid_arguments", "Give at least one field to change")
+    _check_dressup_values(kind, width_mm, height_mm, angle_deg, radius_mm, method, style_in, style_out, lead_in, lead_out, style, incision,
+                          region_mm if region_mm is not None else [0, 0, 1, 1], inside) if kind == "boundary" else \
+        _check_dressup_values(kind, width_mm, height_mm, angle_deg, radius_mm, method, style_in, style_out, lead_in, lead_out, style, incision,
+                              region_mm, inside)
+    _path()
+    document = dressup.Document
+    quantity = FreeCAD.Units.Quantity
+    if kind == "boundary" and region_mm is not None:
+        import Path.Main.Stock as stock_module
+
+        job = _job_of_operation(dressup)
+        bounds = job.Stock.Shape.BoundBox
+        z_low, z_high = bounds.ZMin - 10.0, bounds.ZMax + 100.0
+        mask = stock_module.CreateBox(job, FreeCAD.Vector(region_mm[2] - region_mm[0], region_mm[3] - region_mm[1], z_high - z_low))
+        mask.Placement.Base = FreeCAD.Vector(region_mm[0], region_mm[1], z_low)
+        previous = dressup.Stock
+        dressup.Stock = mask
+        if previous is not None:
+            document.removeObject(previous.Name)
+    for prop, value, unit in (("Width", width_mm, "mm"), ("Height", height_mm, "mm"), ("Radius", radius_mm, "mm"), ("Angle", angle_deg, "deg")):
+        if value is not None and not (kind == "lead_in_out" and prop == "Radius"):
+            setattr(dressup, prop, quantity(f"{float(value)!r} {unit}"))
+    if kind == "lead_in_out" and radius_mm is not None:
+        dressup.RadiusIn = quantity(f"{float(radius_mm)!r} mm")
+        dressup.RadiusOut = quantity(f"{float(radius_mm)!r} mm")
+    for prop, value in (("Method", method), ("StyleIn", style_in), ("StyleOut", style_out), ("LeadIn", lead_in), ("LeadOut", lead_out),
+                        ("Style", style), ("Incision", incision), ("Inside", inside)):
+        if value is not None:
+            setattr(dressup, prop, value)
+    _settle(document)
+    warnings = [_DISCLAIMER]
+    if dressup.Path is None or len(dressup.Path.Commands) == 0 or not dressup.isValid():
+        warnings.append("The dressup now produces no toolpath; change the values again or undo.")
+    return {"reference": _reference(dressup), "dressup": _dressup_summary(dressup), "warnings": warnings}
 
 
 # --- check, G-code export and analysis (13d) ----------------------------------------------------------------------------------

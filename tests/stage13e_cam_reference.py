@@ -260,6 +260,9 @@ async def c3(mcp, results):
                                 region_mm=[-5, -5, 30, 45])
     assert clipped["dressup"]["dressup"] == "boundary" and clipped["dressup"]["toolpath"]["max_mm"][0] <= 30.01 < full_max, (clipped, full_max)
     assert (await mcp.failure("cam_add_dressup", doc_name=doc, operation_name=clipped["reference"]["object"], kind="boundary"))["code"] == "invalid_arguments"
+    moved, _ = await mcp.data("cam_edit_dressup", doc_name=doc, dressup_name=clipped["reference"]["object"], region_mm=[-5, -5, 40, 45])
+    assert moved["dressup"]["region_mm"] == [-5.0, -5.0, 40.0, 45.0] and 30.0 < moved["dressup"]["toolpath"]["max_mm"][0] <= 40.01, moved
+    assert (await mcp.failure("cam_edit_dressup", doc_name=doc, dressup_name=clipped["reference"]["object"]))["code"] == "invalid_arguments"
     # 3D surface finishing over MCP: raster scan of the plate's top face with the ball-end tool of the job's controller
     surf, _ = await mcp.data("cam_create_operation", doc_name=doc, job_name=job, kind="surface", controller_name=mill,
                              base=[{"object": cut, "subelements": top}], step_over_percent=50, sample_interval_mm=2)
