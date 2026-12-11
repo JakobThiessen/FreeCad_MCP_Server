@@ -41,7 +41,7 @@ An MCP server that connects Claude (and other AI assistants) directly to a runni
 - Collision and contact checks are static; there is no continuous collision or safety guarantee. Valid CAD geometry is no statement about strength or manufacturability.
 - Free Python execution is disabled in normal mode.
 
-**Status:** Version 1.3.0 (Bridge API 0.11.0), reference runtime FreeCAD 1.1.4; FreeCAD 26.3.0 is also verified (Windows; Linux/WSL2 with 1.1.4 for this release). New in 1.3.0: custom properties and bill of materials (`add_properties`, `assembly_*_bom`, ...; 200 default tools; opt-in toolset `procurement`). CAM is not activated; BIM/Arch (core 14a-14e) and FEM (15b-15e: analysis, Gmsh mesh, CalculiX solve job, results; linear static only) are available as opt-in toolsets. Update the addon and the MCP package together and restart MCP; the user installation is not changed automatically.
+**Status:** Version 1.4.0 (Bridge API 0.11.0), reference runtime FreeCAD 1.1.4; FreeCAD 26.3.0 is also verified (Windows; Linux/WSL2 with 1.1.4 for this release). New in 1.4.0: CAM milling as the opt-in toolset `cam` (13 `cam_*` tools: job, tool controllers, 2.5D operations plus 3D surface finish, dressups, G-code export; GRBL target; 200 default tools unchanged). Since 1.3.0: custom properties and bill of materials (`add_properties`, `assembly_*_bom`, ...; opt-in toolset `procurement`). BIM/Arch (core 14a-14e) and FEM (15b-15e: analysis, Gmsh mesh, CalculiX solve job, results; linear static only) are available as opt-in toolsets. Update the addon and the MCP package together and restart MCP; the user installation is not changed automatically.
 Details: [CHANGELOG.md](CHANGELOG.md), [docs/CONTRACTS.md](docs/CONTRACTS.md), [docs/COVERAGE.md](docs/COVERAGE.md), [memory.md](memory.md); remaining limits: [Open items](#open-items-and-roadmap).
 
 ## FreeCAD versions
@@ -133,6 +133,7 @@ mechanism carries further optional domains as separate sets. Details and accepta
 Results are solver observations, not a strength approval. Details and acceptance: [docs/FEM.md](docs/FEM.md).
 `FREECAD_MCP_TOOLSETS=all,procurement` adds 3 procurement tools on top of the 200 (203 in total; `procurement` alone = 75 tools: `core` plus 3; all opt-in sets together `all,bim,fem,procurement` = 238):
 BOM check, totals and copy into a Spreadsheet (see "Custom properties and bill of materials" below, [docs/BOM.md](docs/BOM.md)).
+`FREECAD_MCP_TOOLSETS=all,cam` adds 13 CAM tools (213 in total; `cam` alone = 85 tools; all opt-in sets together `all,bim,fem,procurement,cam` = 251): milling jobs with fixtures (G54-G59), tool controllers, 2.5D operations (profile, pocket, face, drilling, helix, adaptive, slot, V-carve, deburr, thread milling, engrave) plus 3D surface finishing with a ball-end mill, dressups (tags, ramp, lead in/out, dogbone, boundary, ...), check and GRBL-targeted G-code export. Postprocessors verified per FreeCAD version are listed in `get_capabilities` (`cam_runtime.verified_postprocessors`); other posts export with a warning. Not implemented: waterline, tapping, simulation, multi-axis, machine connection. Generated G-code is **not machine-checked**. Details and acceptance: [docs/CAM.md](docs/CAM.md).
 `FREECAD_MCP_TIMEOUT_SECONDS` (0.1..3600, default 30) sets the transport timeout of the MCP process; after a timeout the
 outcome is unknown (no automatic retry); after GUI loss old job IDs are `unknown`.
 `FREECAD_MCP_GUI_TIMEOUT_SECONDS` (1..3600, default 30; set in the FreeCAD GUI process) raises the addon's wait limit for a synchronous GUI call, e.g. large `execute_batch` calls on slow machines; invalid values fall back to 30.
@@ -175,7 +176,7 @@ freecad-mcp print-config             # prints the claude_desktop_config.json ent
 ```
 
 > **PyPI status:** the package is not published yet. Until it is, install from a clone or a built wheel:
-> `pipx install .` (repository root) or `pipx install <path to freecad_mcp_server-1.3.0-py3-none-any.whl>`.
+> `pipx install .` (repository root) or `pipx install <path to freecad_mcp_server-1.4.0-py3-none-any.whl>`.
 
 - `install-addon` writes to `%APPDATA%\FreeCAD\v1-1\Mod\FreecadAIBridge` (Windows, FreeCAD 1.1); on Linux it uses `~/.local/share/FreeCAD/v1-1/Mod/FreecadAIBridge` if exactly one existing FreeCAD `v1-1` folder is found (verified with the AppImage, see [Linux](#linux); macOS paths are unverified), otherwise pass `--target`. Use `--target <Mod folder>` for another location, `--dry-run` to preview, `--force` to reinstall an identical copy or replace a foreign folder. An existing copy is replaced; the SHA-256 of the old and new addon is reported and the copy is verified. It warns if FreeCAD is running; restart FreeCAD afterwards.
 - `doctor` compares the packaged addon, the installed copy and (if FreeCAD is running) the loaded bridge (`get_capabilities.bridge_install`), and reports Bridge API 0.11.0, the `mcp` SDK and the FreeCAD version. Options: `--target`, `--host`, `--port`, `--json`. Exit code 1 on mismatch or missing addon; a missing bridge connection is only a warning.
@@ -287,7 +288,7 @@ Claude calls:
 8. screenshot(view="isometric")
 ```
 
-## Available tools (200 by default; +23 BIM tools with `FREECAD_MCP_TOOLSETS=all,bim`; +12 FEM tools with `all,fem`; +3 procurement tools with `all,procurement`)
+## Available tools (200 by default; +23 BIM tools with `FREECAD_MCP_TOOLSETS=all,bim`; +12 FEM tools with `all,fem`; +3 procurement tools with `all,procurement`; +13 CAM tools with `all,cam`)
 
 ### Custom properties and bill of materials (6 + 3 opt-in)
 
@@ -608,7 +609,7 @@ Changes per step: [CHANGELOG.md](CHANGELOG.md).
 
 ### Optional later stages (only on explicit request)
 
-- [ ] Stage 13: CAM (fixtures, tools, operations, toolpaths, postprocessors)
+- [x] Stage 13: CAM milling (13a-13l, opt-in toolset `cam`, GRBL target; 2026-12-10/11: job/fixtures, tool controllers, 2.5D operations, 3D surface, dressups, check, G-code export and analysis; verified on FreeCAD 1.1.4 and 26.3.0 on Windows and Linux/WSL2; waterline, tapping, simulation and real-machine checks not done)
 - [x] Stage 14: BIM/Arch core 14a-14e (2026-12-03: opt-in toolset `bim`, IFC4 export/inspect/import; railings, curtain walls, equipment and specialist parts remain open as 14x)
 - [x] Stage 15: FEM (opt-in toolset `fem`, linear static only, CalculiX + Gmsh): 15a runtime probe, 15b analysis setup, 15c Gmsh mesh, 15d solver job and 15e results done (2026-12-03/04; full stage 12 rerun 50/50 on the 15e state on 2026-12-04, FA1-FA3 passed; result colouring M41 not implemented)
 - [x] BOM/properties M1/M2 plus check, totals, spreadsheet copy, JSON export and bulk set (2026-12-08, opt-in toolset `procurement`; verified on FreeCAD 1.1.4/Windows: host, native suite, BOM gate, 14a/15a-15d; released as 1.3.0 (stage 12 50/50 on 1.1.4; 26.3.0 Windows and Linux 1.1.4 gates passed); M11 TechDraw BOM and XLSX not implemented, see [docs/BOM.md](docs/BOM.md))

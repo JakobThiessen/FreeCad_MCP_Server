@@ -1,7 +1,6 @@
 # CAM: Abdeckungsmatrix und Abnahmevertrag (Stufe 13)
 
-Stand: 2026-12-10. **Status: Stufe 13 vom Benutzer aktiviert (2026-12-10); 13a (Vertrag + Laufzeitprobe) umgesetzt und geprueft
-(C01/C02 getestet, siehe Nachweisstatus); 13b-13e nicht begonnen. Jede andere Matrixzeile ist `fehlt`, bis eine Teilstufe sie abnimmt.**
+Stand: 2026-12-11. **Status: Stufe 13 vom Benutzer aktiviert (2026-12-10); 13a-13l umgesetzt und geprueft (Windows, FreeCAD 1.1.4 und 26.3.0; Linux/WSL2: MCP-Gates). Nicht umgesetzt: Waterline, Tapping, Simulation, echte Maschine (C33). Release 1.4.0 vorbereitet. Die Abschnitte unten halten den jeweiligen Stand je Teilstufe fest; der Matrixstand steht im Nachweisstatus.**
 Entscheidungen des Benutzers (2026-12-10): CAM wird aktiviert; Plan mit 13a als Start; **C2: Zielsteuerung GRBL**. Weitere Fragen siehe "Offene Entscheidungen" (C1, C3-C6).
 Grundlage: [AGENTS.md](../AGENTS.md), [FEM.md](FEM.md) und [BIM.md](BIM.md) (Toolset-Muster), [CONTRACTS.md](CONTRACTS.md), [memory.md](../memory.md).
 

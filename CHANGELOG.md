@@ -9,6 +9,11 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-11 - Release 1.4.0 vorbereitet (CAM, nicht getaggt)
+
+- **Geaendert:** Paketversion 1.4.0 (`pyproject.toml`), README-Statuszeilen, Toolset-Abschnitt `cam`, Checkliste und Wheel-Hinweise (EN/DE), neuer Text [docs/RELEASE_1.4.0.md](docs/RELEASE_1.4.0.md), `docs/CAM.md`-Kopfzeile. Bridge-API unveraendert 0.11.0, 200 Standard-Tools unveraendert. Commit/Tag/Push erst auf Benutzerauftrag.
+- **Tests:** Host 93/93, Wheel 1.4.0 baut; Stage 12 auf 1.1.4 siehe Eintrag unten, auf 26.3.0 nicht neu gelaufen.
+
 ## 2026-12-11 - Gesamtlaeufe nach CAM 13l (Stand 539899f)
 
 - **Tests:** `--stage12-only` auf Windows/FreeCAD 1.1.4: 48/50 Gates im Gesamtlauf bestanden, Abbruch am 3-h-Zeitlimit des Laeufers (kein Fehlschlag); die letzten zwei Gates (`stage12b_techdraw`, `stage12b_core`, Durchgang 2) einzeln und je zweimal bestanden. Damit alle 50 Gates abgedeckt, aber nicht in einem einzigen Lauf.
