@@ -260,6 +260,11 @@ async def c3(mcp, results):
                                 region_mm=[-5, -5, 30, 45])
     assert clipped["dressup"]["dressup"] == "boundary" and clipped["dressup"]["toolpath"]["max_mm"][0] <= 30.01 < full_max, (clipped, full_max)
     assert (await mcp.failure("cam_add_dressup", doc_name=doc, operation_name=clipped["reference"]["object"], kind="boundary"))["code"] == "invalid_arguments"
+    # fixtures (setups) over MCP: two work offsets output the whole program twice
+    edited, _ = await mcp.data("cam_edit_job", doc_name=doc, job_name=job, fixtures=["G54", "G55"])
+    assert edited["job"]["fixtures"] == ["G54", "G55"], edited
+    assert (await mcp.failure("cam_edit_job", doc_name=doc, job_name=job, fixtures=["G54", "G54"]))["code"] == "invalid_arguments"
+    await mcp.data("cam_edit_job", doc_name=doc, job_name=job, fixtures=["G54"])
     with tempfile.TemporaryDirectory(prefix="cam13e-c3-") as directory:
         target = Path(directory) / "c3.nc"
         exported, _ = await mcp.data("cam_export_gcode", doc_name=doc, job_name=job, path=str(target))

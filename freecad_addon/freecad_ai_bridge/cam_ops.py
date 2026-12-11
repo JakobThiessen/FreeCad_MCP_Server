@@ -364,7 +364,7 @@ def _warnings(job):
 def _job_summary(job):
     models = [_reference(member) for member in job.Model.Group]
     return {"reference": _reference(job), "label": job.Label, "models": models, "stock": _stock_summary(job),
-            "postprocessor": str(job.PostProcessor), "fixtures": [str(item) for item in job.Fixtures],
+            "postprocessor": str(job.PostProcessor), "fixtures": [str(item) for item in job.Fixtures], "order_output_by": str(job.OrderOutputBy),
             "geometry_tolerance_mm": float(job.GeometryTolerance.getValueAs("mm")), **_heights(job),
             "tool_controllers": [_controller_summary(controller) for controller in _controllers(job)],
             "operations": [_entry_summary(op) for op in job.Operations.Group]}
@@ -445,6 +445,27 @@ def _apply_stock(job, kind, values):
     return new_stock
 
 
+FIXTURES = ("G54", "G55", "G56", "G57", "G58", "G59")
+OUTPUT_ORDERS = ("Fixture", "Tool", "Operation")
+
+
+def _check_setup(fixtures, order_output_by):
+    """Validate work offsets (setups) and output order before anything is created or changed."""
+    if fixtures is not None:
+        if not isinstance(fixtures, list) or not 1 <= len(fixtures) <= len(FIXTURES) or len(set(fixtures)) != len(fixtures) \
+                or any(item not in FIXTURES for item in fixtures):
+            raise BridgeError("invalid_arguments", f"fixtures must be 1..{len(FIXTURES)} different work offsets from {list(FIXTURES)}")
+    if order_output_by is not None and order_output_by not in OUTPUT_ORDERS:
+        raise BridgeError("invalid_arguments", f"order_output_by must be one of {list(OUTPUT_ORDERS)}")
+
+
+def _apply_setup(job, fixtures, order_output_by):
+    if fixtures is not None:
+        job.Fixtures = list(fixtures)
+    if order_output_by is not None:
+        job.OrderOutputBy = order_output_by
+
+
 def _set_heights(job, clearance, safe):
     sheet = job.SetupSheet
     if clearance is not None:
@@ -456,12 +477,16 @@ def _set_heights(job, clearance, safe):
 def create_job(doc_name: str, model_names: list, name: str = "Job", post: str = "grbl", stock_kind: str = "from_base",
                margin_mm: float = None, length_mm: float = None, width_mm: float = None, height_mm: float = None,
                radius_mm: float = None, origin_mm: list = None, clearance_height_offset_mm: float = None,
-               safe_height_offset_mm: float = None) -> dict:
-    """Create a CAM job for one or more model objects with stock, postprocessor and the default tool controller."""
+               safe_height_offset_mm: float = None, fixtures: list = None, order_output_by: str = None) -> dict:
+    """Create a CAM job for one or more model objects with stock, postprocessor and the default tool controller.
+
+    fixtures are the work offsets (setups) G54..G59 the program is output for, once each, in this order; order_output_by groups the
+    output by Fixture, Tool or Operation."""
     job_module, _stock_module, _controller_module, _toolbit = _path()
     document = _document(doc_name)
     label = _label(name, "Job")
     post = _check_post(post)
+    _check_setup(fixtures, order_output_by)
     values = _stock_arguments(stock_kind, margin_mm, length_mm, width_mm, height_mm, radius_mm, origin_mm)
     models = _model_objects(doc_name, model_names)
     if sum(1 for obj in document.Objects if _is_job(obj)) >= MAX_JOBS:
@@ -472,6 +497,7 @@ def create_job(doc_name: str, model_names: list, name: str = "Job", post: str = 
     if stock_kind != "from_base" or values["margin_mm"] != 1.0:   # the job's default stock is from-base with 1 mm margin
         _apply_stock(job, stock_kind, values)
     _set_heights(job, clearance_height_offset_mm, safe_height_offset_mm)
+    _apply_setup(job, fixtures, order_output_by)
     _settle(document)
     return {"reference": _reference(job), "job": _job_summary(job), "warnings": [_DISCLAIMER, *_warnings(job)]}
 
@@ -484,17 +510,19 @@ def inspect_job(doc_name: str, job_name: str) -> dict:
 
 def edit_job(doc_name: str, job_name: str, name: str = None, post: str = None, stock_kind: str = None, margin_mm: float = None,
              length_mm: float = None, width_mm: float = None, height_mm: float = None, radius_mm: float = None,
-             origin_mm: list = None, clearance_height_offset_mm: float = None, safe_height_offset_mm: float = None) -> dict:
-    """Change label, postprocessor, stock or height offsets of a job; at least one field is required."""
+             origin_mm: list = None, clearance_height_offset_mm: float = None, safe_height_offset_mm: float = None,
+             fixtures: list = None, order_output_by: str = None) -> dict:
+    """Change label, postprocessor, stock, height offsets, work offsets (fixtures) or output order of a job; at least one field is required."""
     job = _job(doc_name, job_name)
     stock_fields = (margin_mm, length_mm, width_mm, height_mm, radius_mm, origin_mm)
     if stock_kind is None and any(value is not None for value in stock_fields):
         raise BridgeError("invalid_arguments", "stock_kind is required when stock values are given")
-    if all(value is None for value in (name, post, stock_kind, clearance_height_offset_mm, safe_height_offset_mm)):
+    if all(value is None for value in (name, post, stock_kind, clearance_height_offset_mm, safe_height_offset_mm, fixtures, order_output_by)):
         raise BridgeError("invalid_arguments", "Give at least one field to change")
     values = _stock_arguments(stock_kind, margin_mm, length_mm, width_mm, height_mm, radius_mm, origin_mm) if stock_kind is not None else None
     label = _label(name, None) if name is not None else None
     post = _check_post(post) if post is not None else None
+    _check_setup(fixtures, order_output_by)
     if label is not None:
         job.Label = label
     if post is not None:
@@ -502,6 +530,7 @@ def edit_job(doc_name: str, job_name: str, name: str = None, post: str = None, s
     if stock_kind is not None:
         _apply_stock(job, stock_kind, values)
     _set_heights(job, clearance_height_offset_mm, safe_height_offset_mm)
+    _apply_setup(job, fixtures, order_output_by)
     _settle(job.Document)
     return {"reference": _reference(job), "job": _job_summary(job), "warnings": [_DISCLAIMER, *_warnings(job)]}
 

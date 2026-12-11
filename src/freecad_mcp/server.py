@@ -3510,6 +3510,8 @@ CamControllerName = Annotated[DrawingName, Field(description="Internal Name of a
 CamStockKind = Annotated[Literal["from_base", "box", "cylinder"], Field(
     description="from_base: model bounding box plus margin_mm on every side (default 1 mm); box: length_mm x width_mm x height_mm at origin_mm (default: model bbox minimum); cylinder: radius_mm x height_mm, axis Z, base centre at origin_mm (default: bbox centre XY, bbox minimum Z).")]
 CamLength = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=100000, description="Length in mm (>0, <=100000).")]
+CamFixtures = Annotated[list[Literal["G54", "G55", "G56", "G57", "G58", "G59"]] | None, Field(min_length=1, max_length=6, description="Work offsets (setups/fixtures) the program is output for, each once and in this order, e.g. ['G54', 'G55'] repeats the whole toolpath per offset (one clamping each). Default ['G54'].")]
+CamOutputOrder = Annotated[Literal["Fixture", "Tool", "Operation"] | None, Field(description="How the output is grouped: Fixture (per work offset), Tool (per tool controller) or Operation. Default Fixture.")]
 CamHeightOffset = Annotated[float | None, Field(strict=True, allow_inf_nan=False, ge=0, le=10000, description="Height offset in mm (>=0, <=10000) used by operations created afterwards; existing operations keep their values.")]
 CamFeed = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=100000, description="Feed rate in mm/min (>0, <=100000).")]
 CamSpindleSpeed = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1e6, description="Spindle speed in 1/min (>0, <=1e6).")]
@@ -3555,18 +3557,19 @@ def cam_create_job(
         stock_kind: CamStockKind = "from_base", margin_mm: Annotated[float | None, Field(strict=True, allow_inf_nan=False, ge=0, le=1000, description="Stock margin in mm for from_base (default 1).")] = None,
         length_mm: CamLength = None, width_mm: CamLength = None, height_mm: CamLength = None, radius_mm: CamLength = None,
         origin_mm: CamOrigin = None, clearance_height_offset_mm: CamHeightOffset = None, safe_height_offset_mm: CamHeightOffset = None,
+        fixtures: CamFixtures = None, order_output_by: CamOutputOrder = None,
 ) -> ContractResponse:
     """Create a CAM job (FreeCAD CAM workbench, units mm) for model objects with stock, postprocessor and one default tool controller.
 
     Setup only: no operation, toolpath or G-code yet; the default controller is a 5 mm endmill with spindle speed and feeds 0 and
-    is reported with a warning until set (cam_edit_tool_controller). The job machines a clone of each model; later model changes
+    is reported with a warning until set (cam_edit_tool_controller). Several fixtures output the program once per work offset (setups). The job machines a clone of each model; later model changes
     propagate on recompute. Heights are offsets above the stock top that new operations inherit. Errors: invalid_arguments
     (stock values, post), invalid_reference (model without geometry), limit_exceeded (16 jobs per document), unsupported_feature.
     """
     return _cam_call("create_job", doc_name=doc_name, model_names=model_names, name=name, post=post, stock_kind=stock_kind,
                      margin_mm=margin_mm, length_mm=length_mm, width_mm=width_mm, height_mm=height_mm, radius_mm=radius_mm,
                      origin_mm=origin_mm, clearance_height_offset_mm=clearance_height_offset_mm,
-                     safe_height_offset_mm=safe_height_offset_mm)
+                     safe_height_offset_mm=safe_height_offset_mm, fixtures=fixtures, order_output_by=order_output_by)
 
 
 @mcp.tool()
@@ -3586,8 +3589,9 @@ def cam_edit_job(
         margin_mm: Annotated[float | None, Field(strict=True, allow_inf_nan=False, ge=0, le=1000, description="Stock margin in mm for from_base.")] = None,
         length_mm: CamLength = None, width_mm: CamLength = None, height_mm: CamLength = None, radius_mm: CamLength = None,
         origin_mm: CamOrigin = None, clearance_height_offset_mm: CamHeightOffset = None, safe_height_offset_mm: CamHeightOffset = None,
+        fixtures: CamFixtures = None, order_output_by: CamOutputOrder = None,
 ) -> ContractResponse:
-    """Change label, postprocessor, stock or height offsets of a job; at least one field is required.
+    """Change label, postprocessor, stock, height offsets, fixtures (work offsets) or output order of a job; at least one field is required.
 
     Stock values need stock_kind. Height offsets apply to operations created afterwards. Invalid values are rejected before any change.
     To delete a job use cam_delete.
@@ -3595,7 +3599,7 @@ def cam_edit_job(
     return _cam_call("edit_job", doc_name=doc_name, job_name=job_name, name=name, post=post, stock_kind=stock_kind,
                      margin_mm=margin_mm, length_mm=length_mm, width_mm=width_mm, height_mm=height_mm, radius_mm=radius_mm,
                      origin_mm=origin_mm, clearance_height_offset_mm=clearance_height_offset_mm,
-                     safe_height_offset_mm=safe_height_offset_mm)
+                     safe_height_offset_mm=safe_height_offset_mm, fixtures=fixtures, order_output_by=order_output_by)
 
 
 @mcp.tool()

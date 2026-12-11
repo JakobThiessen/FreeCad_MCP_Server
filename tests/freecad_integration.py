@@ -1990,6 +1990,53 @@ class FreeCADIntegrationTests(unittest.TestCase):
         left = call("inspect_job", job_name=job)["job"]["operations"]
         self.assertEqual([item["kind"] for item in left], ["engrave"])
 
+    def test_stage13g_cam_fixtures_native(self):
+        """Stage 13g: fixtures (work offsets G54..G59) and output order on the job: validation, undo, one program part per setup."""
+        from freecad_ai_bridge.gui_executor import GuiExecutor
+        executor = GuiExecutor()
+        directory = tempfile.mkdtemp(prefix="cam-fixtures-")
+
+        def call(function, **arguments):
+            return executor._execute_function("freecad_ai_bridge.cam_ops", function, json.dumps(dict(doc_name=self.doc.Name, **arguments)))
+
+        def failure(code, function, **arguments):
+            with self.assertRaises(ValueError) as caught:
+                call(function, **arguments)
+            self.assertEqual(caught.exception.code, code, str(caught.exception))
+
+        try:
+            box = self.doc.addObject("Part::Box", "FixBox")
+            box.Length, box.Width, box.Height = 60, 40, 10
+            self.doc.recompute()
+            top = ["Face%d" % (i + 1) for i, face in enumerate(box.Shape.Faces) if abs(face.CenterOfMass.z - 10) < 1e-6][0]
+            failure("invalid_arguments", "create_job", model_names=[box.Name], fixtures=["G54", "G54"])
+            failure("invalid_arguments", "create_job", model_names=[box.Name], fixtures=["G60"])
+            failure("invalid_arguments", "create_job", model_names=[box.Name], fixtures=[])
+            failure("invalid_arguments", "create_job", model_names=[box.Name], order_output_by="Sheet")
+            self.assertEqual([obj for obj in self.doc.Objects if obj.Name.startswith("Job")], [])   # nothing left behind
+            created = call("create_job", model_names=[box.Name], fixtures=["G54", "G55"], order_output_by="Tool")
+            job = created["reference"]["object"]
+            self.assertEqual((created["job"]["fixtures"], created["job"]["order_output_by"]), (["G54", "G55"], "Tool"))
+            call("edit_tool_controller", controller_name=created["job"]["tool_controllers"][0]["reference"]["object"],
+                 spindle_speed_rpm=8000, horizontal_feed_mm_min=600, vertical_feed_mm_min=200)
+            call("create_operation", job_name=job, kind="face", base=[{"object": box.Name, "subelements": [top]}])
+            double = call("export_gcode", job_name=job, path=os.path.join(directory, "two.nc"))
+            text = open(os.path.join(directory, "two.nc"), encoding="utf-8").read()
+            offsets = [line.split()[0] for line in text.splitlines() if line.strip() in ("G54", "G55")]
+            self.assertEqual(offsets, ["G54", "G55"])
+            single = call("edit_job", job_name=job, fixtures=["G54"], order_output_by="Fixture")
+            self.assertEqual((single["job"]["fixtures"], single["job"]["order_output_by"]), (["G54"], "Fixture"))
+            once = call("export_gcode", job_name=job, path=os.path.join(directory, "one.nc"))
+            self.assertAlmostEqual(double["analysis"]["cutting_length_mm"], 2 * once["analysis"]["cutting_length_mm"], delta=0.5)
+            failure("invalid_arguments", "edit_job", job_name=job, fixtures=["G54", "G58", "G58"])
+            self.assertEqual(call("inspect_job", job_name=job)["job"]["fixtures"], ["G54"])      # a rejected edit changes nothing
+            self.doc.undo()                                                                       # the edit of fixtures/order is one undo step
+            self.assertEqual(list(self.doc.getObject(job).Fixtures), ["G54", "G55"])
+            self.doc.redo()
+            self.assertEqual(list(self.doc.getObject(job).Fixtures), ["G54"])
+        finally:
+            shutil.rmtree(directory, ignore_errors=True)
+
     def test_stage13d_cam_check_export_native(self):
         """Stage 13d: cam check, G-code export (grbl) with analysis, no-clobber, analysis of a hand-written program."""
         from freecad_ai_bridge.gui_executor import GuiExecutor

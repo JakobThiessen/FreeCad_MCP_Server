@@ -9,6 +9,12 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-11 - Stufe 13g (CAM): Aufspannung/Setups
+
+- **Neu:** `fixtures` (G54..G59) und `order_output_by` in `cam_create_job`/`cam_edit_job`, `order_output_by` in `cam_inspect`; keine neuen Tools.
+- **Tests:** natives Gate `test_stage13g_cam_fixtures_native` (10 CAM-Tests), MCP-Gate und stage13b gruen auf 1.1.4 und 26.3.0.
+- **Offen:** unterschiedliche Operationen je Aufspannung; Wirkung von `order_output_by` bei mehreren Werkzeugen nicht ausgewertet.
+
 ## 2026-12-11 - Stufe 13f (CAM): Postprozessoren
 
 - **Neu:** `cam_runtime.verified_postprocessors` (grbl, linuxcnc, mach3_mach4, fanuc, centroid, smoothie); `cam_export_gcode` mit anderen Posts fuegt die Warnung "not verified" hinzu. Gate `tests/stage13f_cam_posts.py`.
