@@ -1555,7 +1555,7 @@ class FreeCADIntegrationTests(unittest.TestCase):
         drilling_name = drilling["reference"]["object"]
 
         # failures leave nothing behind
-        failure("invalid_arguments", "create_operation", job_name=job, kind="vcarve", base=[{"object": part.Name, "subelements": [top]}])
+        failure("invalid_arguments", "create_operation", job_name=job, kind="thread", base=[{"object": part.Name, "subelements": [top]}])
         failure("invalid_reference", "create_operation", job_name=job, kind="drilling", base=[{"object": part.Name, "subelements": [top]}])
         failure("invalid_reference", "create_operation", job_name=job, kind="pocket", base=[{"object": part.Name, "subelements": [wall]}])
         failure("invalid_reference", "create_operation", job_name=job, kind="pocket", base=[{"object": part.Name, "subelements": ["Face99"]}])
@@ -1754,6 +1754,58 @@ class FreeCADIntegrationTests(unittest.TestCase):
                 base=[{"object": part.Name, "subelements": [floor]}])
         failure("invalid_arguments", "create_operation", job_name=job, kind="adaptive", operation_type="Roughing",
                 base=[{"object": part.Name, "subelements": [floor]}])
+
+    def test_stage13c5_cam_vcarve_deburr_native(self):
+        """Stage 13c part 5: V-bit/chamfer tools, vcarve on a planar face and deburr of a face outline and an edge."""
+        from freecad_ai_bridge.gui_executor import GuiExecutor
+        executor = GuiExecutor()
+
+        def call(function, **arguments):
+            return executor._execute_function("freecad_ai_bridge.cam_ops", function,
+                json.dumps(dict(doc_name=self.doc.Name, **arguments)))
+
+        def failure(code, function, **arguments):
+            before = {obj.Name for obj in self.doc.Objects}
+            with self.assertRaises(ValueError) as caught:
+                call(function, **arguments)
+            self.assertEqual(caught.exception.code, code, str(caught.exception))
+            self.assertEqual(before, {obj.Name for obj in self.doc.Objects})
+
+        box = self.doc.addObject("Part::Box", "PlateBox")
+        box.Length, box.Width, box.Height = 60, 40, 10
+        self.doc.recompute()
+        faces = box.Shape.Faces
+        top = ["Face%d" % (i + 1) for i, face in enumerate(faces) if abs(face.CenterOfMass.z - 10) < 1e-6][0]
+        edge = "Edge%d" % (1 + [i for i, e in enumerate(box.Shape.Edges) if abs(e.CenterOfMass.z - 10) < 1e-6][0])
+        job = call("create_job", model_names=[box.Name])["reference"]["object"]
+        endmill = call("inspect_job", job_name=job)["job"]["tool_controllers"][0]["reference"]["object"]
+        vbit = call("create_tool_controller", job_name=job, tool_type="v-bit", diameter_mm=8, spindle_speed_rpm=10000,
+                    horizontal_feed_mm_min=600, vertical_feed_mm_min=200)
+        self.assertEqual(vbit["controller"]["tool"]["cutting_angle_deg"], 90.0)
+        chamfer = call("create_tool_controller", job_name=job, tool_type="chamfer", diameter_mm=6, spindle_speed_rpm=10000,
+                       horizontal_feed_mm_min=600, vertical_feed_mm_min=200)
+        self.assertEqual(chamfer["controller"]["tool"]["cutting_angle_deg"], 60.0)
+        vname, cname = vbit["reference"]["object"], chamfer["reference"]["object"]
+        carve = call("create_operation", job_name=job, kind="vcarve", controller_name=vname, base=[{"object": box.Name, "subelements": [top]}])
+        self.assertEqual(carve["operation"]["kind"], "vcarve")
+        self.assertGreater(carve["operation"]["toolpath"]["cutting_length_mm"], 20.0)
+        deburr = call("create_operation", job_name=job, kind="deburr", controller_name=cname, width_mm=1.5, direction="CCW",
+                      base=[{"object": box.Name, "subelements": [top]}])
+        self.assertEqual(deburr["operation"]["kind"], "deburr")
+        self.assertEqual(deburr["operation"]["width_mm"], 1.5)
+        path = deburr["operation"]["toolpath"]
+        self.assertTrue(path["min_mm"][0] <= 0.5 and path["max_mm"][0] >= 59.5, path)          # runs along the outline of the face
+        wider = call("edit_operation", operation_name=deburr["reference"]["object"], width_mm=2.5)
+        self.assertEqual(wider["operation"]["width_mm"], 2.5)
+        call("create_operation", job_name=job, kind="deburr", controller_name=cname, base=[{"object": box.Name, "subelements": [edge]}])
+        failure("precondition_failed", "create_operation", job_name=job, kind="vcarve", controller_name=endmill,
+                base=[{"object": box.Name, "subelements": [top]}])
+        failure("invalid_arguments", "create_operation", job_name=job, kind="profile", width_mm=1.0,
+                base=[{"object": box.Name, "subelements": [top]}])
+        failure("invalid_reference", "create_operation", job_name=job, kind="vcarve", controller_name=vname,
+                base=[{"object": box.Name, "subelements": [edge]}])
+        self.doc.undo()
+        self.assertEqual(len(call("inspect_job", job_name=job)["job"]["operations"]), 2)
 
     def test_stage13c_cam_dressups_native(self):
         """Stage 13c part 2: engrave and dressups (tags, ramp entry, lead in/out, dogbone), undo/redo, delete with dependents."""

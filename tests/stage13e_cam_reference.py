@@ -227,6 +227,22 @@ async def c3(mcp, results):
     assert (await mcp.data("cam_inspect", doc_name=doc, job_name=job))[0]["job"]["tool_controllers"][0]["tool"]["diameter_mm"] == old_diameter
     await mcp.ok("redo", doc_name=doc)
     assert (await mcp.call("cam_edit_tool_controller", doc_name=doc, controller_name=mill, diameter_mm=0.0)).is_error   # schema rejects it
+    # V-bit/chamfer tools with vcarve and deburr (chamfer width) over MCP
+    top = await faces(mcp, doc, cut, geometry_type="plane", normal=[0, 0, 1], area={"min": 1500})
+    assert len(top) == 1, top
+    vbit, _ = await mcp.data("cam_create_tool_controller", doc_name=doc, job_name=job, tool_type="v-bit", diameter_mm=8,
+                             spindle_speed_rpm=10000, horizontal_feed_mm_min=600, vertical_feed_mm_min=200)
+    assert vbit["controller"]["tool"]["cutting_angle_deg"] == 90.0, vbit
+    carve, _ = await mcp.data("cam_create_operation", doc_name=doc, job_name=job, kind="vcarve", controller_name=vbit["reference"]["object"],
+                              base=[{"object": cut, "subelements": top}])
+    assert carve["operation"]["kind"] == "vcarve" and carve["operation"]["toolpath"]["cutting_length_mm"] > 20, carve
+    deburr, _ = await mcp.data("cam_create_operation", doc_name=doc, job_name=job, kind="deburr", controller_name=vbit["reference"]["object"],
+                               width_mm=1.0, base=[{"object": cut, "subelements": top}])
+    assert deburr["operation"]["kind"] == "deburr" and deburr["operation"]["width_mm"] == 1.0, deburr
+    assert (await mcp.failure("cam_create_operation", doc_name=doc, job_name=job, kind="vcarve", controller_name=mill,
+                              base=[{"object": cut, "subelements": top}]))["code"] == "precondition_failed"
+    assert (await mcp.failure("cam_create_operation", doc_name=doc, job_name=job, kind="deburr", controller_name=vbit["reference"]["object"],
+                              final_depth_mm=-1, base=[{"object": cut, "subelements": top}]))["code"] == "invalid_arguments"
     with tempfile.TemporaryDirectory(prefix="cam13e-c3-") as directory:
         target = Path(directory) / "c3.nc"
         exported, _ = await mcp.data("cam_export_gcode", doc_name=doc, job_name=job, path=str(target))
@@ -259,7 +275,7 @@ async def ca2(mcp, results):
         codes["drilling_on_plane"] = (await mcp.failure("cam_create_operation", doc_name=doc, job_name=job, kind="drilling", base=face))["code"]
         codes["depth_order"] = (await mcp.failure("cam_create_operation", doc_name=doc, job_name=job, kind="profile", base=face,
                                                   start_depth_mm=1, final_depth_mm=2))["code"]
-        assert (await mcp.call("cam_create_operation", doc_name=doc, job_name=job, kind="vcarve", base=face)).is_error
+        assert (await mcp.call("cam_create_operation", doc_name=doc, job_name=job, kind="thread", base=face)).is_error
         codes["unknown_post"] = (await mcp.failure("cam_export_gcode", doc_name=doc, job_name=job, path=target, post="no_such_post"))["code"]
         codes["unknown_job_post"] = (await mcp.failure("cam_create_job", doc_name=doc, model_names=[plate], post="no_such_post"))["code"]
 

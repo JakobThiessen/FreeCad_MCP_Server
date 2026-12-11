@@ -3519,14 +3519,15 @@ CamDiameter = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt
 CamFlutes = Annotated[int | None, Field(strict=True, ge=1, le=32, description="Number of flutes 1..32.")]
 CamOrigin = Annotated[list[float] | None, Field(min_length=3, max_length=3, description="[x, y, z] in mm, global document coordinates.")]
 CamOperationName = Annotated[DrawingName, Field(description="Internal Name of a CAM operation returned by cam_create_operation or cam_inspect.")]
-CamOperationKind = Annotated[Literal["profile", "pocket", "face", "drilling", "engrave", "helix", "adaptive", "slot"], Field(
-    description="profile: contour of faces/edges (side Outside/Inside); pocket: clear planar faces; face: face-mill planar faces; drilling: cylindrical hole faces; engrave: follow Edge<n> subelements; helix: helical-mill cylindrical hole faces; adaptive: adaptive clearing of planar faces (constant tool load, Clearing only); slot: one planar face (cut along its longest direction) or one Edge<n>.")]
+CamOperationKind = Annotated[Literal["profile", "pocket", "face", "drilling", "engrave", "helix", "adaptive", "slot", "vcarve", "deburr"], Field(
+    description="profile: contour of faces/edges (side Outside/Inside); pocket: clear planar faces; face: face-mill planar faces; drilling: cylindrical hole faces; engrave: follow Edge<n> subelements; helix: helical-mill cylindrical hole faces; adaptive: adaptive clearing of planar faces (constant tool load, Clearing only); slot: one planar face (cut along its longest direction) or one Edge<n>; vcarve: engrave planar faces with a V-bit/chamfer tool (depth from the tool angle); deburr: chamfer the edges/faces' outline with width_mm (V-bit or chamfer tool).")]
 CamBaseEntry = Annotated[dict[str, Any], Field(description='{"object": "<model object name>", "subelements": ["Face5", ...]}; subelements as returned by list_subelements/select_subelement (profile also accepts Edge<n>).')]
 CamDepth = Annotated[float | None, Field(strict=True, allow_inf_nan=False, ge=-100000, le=100000, description="Absolute Z in mm (document coordinates). Replaces the stock/face-derived default.")]
 CamStepDown = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1000, description="Step-down in mm per pass (>0, <=1000); not for drilling (use peck_depth_mm).")]
 CamStepOver = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=100, description="Step-over in percent of the tool diameter (pocket/face/adaptive).")]
 CamPeckDepth = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1000, description="Peck depth in mm; enables peck drilling (drilling only).")]
 CamOperationType = Annotated[Literal["Clearing", "Profiling"] | None, Field(description="Adaptive strategy: Clearing (default, clears the face area) or Profiling (cuts the contour; side Outside/Inside). Adaptive operations only.")]
+CamWidth = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1000, description="Chamfer width in mm (deburr only).")]
 CamSide = Annotated[Literal["Outside", "Inside"] | None, Field(description="Side relative to the contour (profile, adaptive).")]
 CamDirection = Annotated[Literal["CW", "CCW"] | None, Field(description="Cut direction (profile, pocket, face, helix).")]
 
@@ -3597,7 +3598,7 @@ def cam_edit_job(
 @mcp.tool()
 def cam_create_tool_controller(
         doc_name: DrawingName, job_name: CamJobName,
-        tool_type: Annotated[Literal["endmill", "ballend", "bullnose", "drill"], Field(description="Tool bit shape; the tool lives in the document (no tool library file is read or written).")] = "endmill",
+        tool_type: Annotated[Literal["endmill", "ballend", "bullnose", "drill", "chamfer", "v-bit"], Field(description="Tool bit shape (chamfer 60 deg and v-bit 90 deg for vcarve/deburr); the tool lives in the document (no tool library file is read or written).")] = "endmill",
         diameter_mm: CamDiameter = 6.0, flutes: CamFlutes = None, name: Annotated[DrawingName | None, Field(description="Label of the controller (default 'TC: <diameter>mm <type>').")] = None,
         tool_number: CamToolNumber = None, spindle_speed_rpm: CamSpindleSpeed = None, spindle_direction: CamSpindleDirection = None,
         horizontal_feed_mm_min: CamFeed = None, vertical_feed_mm_min: CamFeed = None,
@@ -3639,9 +3640,9 @@ def cam_create_operation(
         controller_name: Annotated[DrawingName | None, Field(description="Tool controller of the same job; default: the job's first controller.")] = None,
         name: Annotated[DrawingName | None, Field(description="Label of the operation.")] = None, side: CamSide = None,
         direction: CamDirection = None, step_down_mm: CamStepDown = None, start_depth_mm: CamDepth = None, final_depth_mm: CamDepth = None,
-        step_over_percent: CamStepOver = None, peck_depth_mm: CamPeckDepth = None, operation_type: CamOperationType = None,
+        step_over_percent: CamStepOver = None, peck_depth_mm: CamPeckDepth = None, operation_type: CamOperationType = None, width_mm: CamWidth = None,
 ) -> ContractResponse:
-    """Create a 2.5D milling operation (profile, pocket, face, drilling, engrave, helix, adaptive, slot) on faces of the job's model and compute its toolpath.
+    """Create a 2.5D milling operation (profile, pocket, face, drilling, engrave, helix, adaptive, slot, vcarve, deburr) on faces of the job's model and compute its toolpath.
 
     base names model objects of the job and their Face<n> subelements; kind-specific geometry is checked (pocket/face: planar faces,
     drilling/helix: cylindrical faces; adaptive: planar faces; slot: exactly one planar face or one edge). Depths are absolute Z in mm; without them the depth comes from the stock and the face. The result reports
@@ -3651,7 +3652,7 @@ def cam_create_operation(
     return _cam_call("create_operation", doc_name=doc_name, job_name=job_name, kind=kind, base=base, controller_name=controller_name,
                      name=name, side=side, direction=direction, step_down_mm=step_down_mm, start_depth_mm=start_depth_mm,
                      final_depth_mm=final_depth_mm, step_over_percent=step_over_percent, peck_depth_mm=peck_depth_mm,
-                     operation_type=operation_type)
+                     operation_type=operation_type, width_mm=width_mm)
 
 
 @mcp.tool()
@@ -3660,7 +3661,7 @@ def cam_edit_operation(
         controller_name: Annotated[DrawingName | None, Field(description="Another tool controller of the same job.")] = None,
         active: Annotated[bool | None, Field(strict=True, description="Disable or enable the operation in the job.")] = None,
         side: CamSide = None, direction: CamDirection = None, step_down_mm: CamStepDown = None, start_depth_mm: CamDepth = None,
-        final_depth_mm: CamDepth = None, step_over_percent: CamStepOver = None, peck_depth_mm: CamPeckDepth = None, operation_type: CamOperationType = None,
+        final_depth_mm: CamDepth = None, step_over_percent: CamStepOver = None, peck_depth_mm: CamPeckDepth = None, operation_type: CamOperationType = None, width_mm: CamWidth = None,
 ) -> ContractResponse:
     """Change an operation and recompute its toolpath; at least one field is required.
 
@@ -3669,7 +3670,7 @@ def cam_edit_operation(
     return _cam_call("edit_operation", doc_name=doc_name, operation_name=operation_name, name=name, controller_name=controller_name,
                      active=active, side=side, direction=direction, step_down_mm=step_down_mm, start_depth_mm=start_depth_mm,
                      final_depth_mm=final_depth_mm, step_over_percent=step_over_percent, peck_depth_mm=peck_depth_mm,
-                     operation_type=operation_type)
+                     operation_type=operation_type, width_mm=width_mm)
 
 
 @mcp.tool()

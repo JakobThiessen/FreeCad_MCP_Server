@@ -9,6 +9,12 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-11 - Stufe 13c Teil 5 (CAM): V-Carve, Deburr, V-Bit/Chamfer-Werkzeuge
+
+- **Neu:** `kind` vcarve und deburr (`width_mm`); `tool_type` chamfer und v-bit; `cutting_angle_deg` in der Tool-Zusammenfassung. Keine neuen Tools (212/250).
+- **Behoben:** Operationen ohne Tiefenbereich (Deburr) liessen `cam_inspect`/`cam_check`/`cam_edit_operation` an fehlendem `FinalDepth` scheitern.
+- **Tests:** nativ 7 CAM-Tests und MCP-Gate gruen auf 1.1.4 und 26.3.0; Host gruen.
+
 ## 2026-12-11 - Stufe 13c Teil 4 (CAM): Werkzeug aendern, Adaptive Profiling
 
 - **Neu:** `cam_edit_tool_controller` mit `diameter_mm` und `flutes` (Ersatz-Bit in einem Undo-Schritt); `operation_type` (Clearing/Profiling) fuer adaptive in `cam_create_operation`/`cam_edit_operation`. Keine neuen Tools (212/250).
