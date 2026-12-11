@@ -5,6 +5,8 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 
 ## Aktuelle Uebergabe
 
+**2026-12-11 Gesamtlaeufe (Stand 539899f):** `--stage12-only` Windows/FreeCAD 1.1.4 bestanden: 48/50 Gates im Gesamtlauf (Zeitlimit 3 h erreicht, kein Fehlschlag; 50 Gates dauern >3 h), die zwei fehlenden Gates (Durchgang 2: `stage12b_techdraw`, `stage12b_core`) einzeln mit `--stage12b-techdraw-only` und `--stage12b-core-only` je zweimal in frischer GUI bestanden. Linux/WSL2: 13a, 13b, 13e, 13f grbl und linuxcnc Exit 0 auf 1.1.4 und 26.3.0 (Stand 539899f, inkl. 13i-13l). Offen: nativer Gesamtlauf beider Runtimes, 26.3.0-Stage-12-Lauf, 13e formal abschliessen (C33 Simulation/echte Maschine ausgeschlossen).
+
 **2026-12-11 Stufe 13l:** Mehr-Job-Fehler in `create_operation` behoben (`parentJob`); Setups = ein Job je Aufspannung. Alle von der Benutzerliste erledigt. Offen: Gesamtlaeufe (`--stage12-only` 1.1.4, nativer Gesamtlauf beide, Linux-Nachlauf 13i-13l), 13e abschliessen.
 
 **2026-12-11 Stufe 13j/13k:** Posts je Version verifiziert (26.x: +generic, marlin, haas, masso_g3); `cam_edit_dressup` neu (213 Tools mit `all,cam`). Offen: Operationen je Aufspannung, Gesamtlaeufe, Linux-Nachlauf fuer surface/edit_dressup.
