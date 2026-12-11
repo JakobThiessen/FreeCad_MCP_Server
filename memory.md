@@ -5,6 +5,8 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 
 ## Aktuelle Uebergabe
 
+**2026-12-11 Stufe 13l:** Mehr-Job-Fehler in `create_operation` behoben (`parentJob`); Setups = ein Job je Aufspannung. Alle von der Benutzerliste erledigt. Offen: Gesamtlaeufe (`--stage12-only` 1.1.4, nativer Gesamtlauf beide, Linux-Nachlauf 13i-13l), 13e abschliessen.
+
 **2026-12-11 Stufe 13j/13k:** Posts je Version verifiziert (26.x: +generic, marlin, haas, masso_g3); `cam_edit_dressup` neu (213 Tools mit `all,cam`). Offen: Operationen je Aufspannung, Gesamtlaeufe, Linux-Nachlauf fuer surface/edit_dressup.
 
 **2026-12-11 Stufe 13i (3D surface) umgesetzt und geprueft** (1.1.4/26.3.0, Windows). Waterline/Tapping/Simulation bewusst nicht. Naechste Punkte laut Benutzer: haas/masso_g3 einstufen, Dressups bearbeiten, Operationen je Aufspannung; danach Gesamtlaeufe, Linux-Nachlauf fuer surface.

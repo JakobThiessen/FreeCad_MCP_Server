@@ -1108,7 +1108,7 @@ def create_operation(doc_name: str, job_name: str, kind: str, base: list, contro
         try:
             if len(tools) > 1:
                 job.Tools.Group = [controller]
-            operation = module.Create(label)
+            operation = module.Create(label, parentJob=job)   # without it FreeCAD finds no job as soon as the document holds several
         finally:
             if job.Tools.Group != tools:
                 job.Tools.Group = tools

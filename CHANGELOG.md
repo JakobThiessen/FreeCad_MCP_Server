@@ -9,6 +9,12 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-11 - Stufe 13l (CAM): Operationen je Aufspannung, Fix mehrere Jobs
+
+- **Behoben:** `cam_create_operation` schlug mit mehr als einem Job im Dokument fehl (FreeCAD: "No job associated"); Ursache: Create ohne `parentJob`. Fix fuer alle Operationsarten.
+- **Doku:** Setups mit unterschiedlichen Operationen = ein Job je Aufspannung (eigenes Fixture, eigene Datei).
+- **Tests:** erweitertes 13g-Gate, 11 native CAM-Tests, MCP-Gate auf 1.1.4 und 26.3.0 gruen.
+
 ## 2026-12-11 - Stufe 13k (CAM): Dressups bearbeiten
 
 - **Neu:** Tool `cam_edit_dressup` (CAM 13 Tools; 213 mit `all,cam`, 251 mit allen Toolsets, Default unveraendert 200). `cam_add_dressup` verweist darauf statt auf Loeschen und Neuanlegen.

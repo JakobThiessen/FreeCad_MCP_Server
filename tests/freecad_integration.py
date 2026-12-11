@@ -2056,6 +2056,19 @@ class FreeCADIntegrationTests(unittest.TestCase):
             self.assertEqual(list(self.doc.getObject(job).Fixtures), ["G54", "G55"])
             self.doc.redo()
             self.assertEqual(list(self.doc.getObject(job).Fixtures), ["G54"])
+            # different operations per setup: one job per clamping, each with its own work offset and its own G-code file
+            second = call("create_job", model_names=[box.Name], name="Setup2", fixtures=["G55"])
+            job2 = second["reference"]["object"]
+            call("edit_tool_controller", controller_name=second["job"]["tool_controllers"][0]["reference"]["object"],
+                 spindle_speed_rpm=8000, horizontal_feed_mm_min=600, vertical_feed_mm_min=200)
+            bottom = ["Face%d" % (i + 1) for i, face in enumerate(box.Shape.Faces) if abs(face.CenterOfMass.z) < 1e-6][0]
+            profile2 = call("create_operation", job_name=job2, kind="profile", side="Outside", base=[{"object": box.Name, "subelements": [bottom]}])
+            call("add_dressup", operation_name=profile2["reference"]["object"], kind="tags", width_mm=6)      # dressups work in the second job too
+            call("export_gcode", job_name=job2, path=os.path.join(directory, "setup2.nc"))
+            text2 = open(os.path.join(directory, "setup2.nc"), encoding="utf-8").read()
+            self.assertEqual([line for line in text2.splitlines() if line.strip() in ("G54", "G55")], ["G55"])
+            self.assertEqual([line for line in text.splitlines() if line.strip() in ("G54", "G55")], ["G54", "G55"])   # job 1 untouched
+            self.assertGreater(call("inspect_job", job_name=job2)["job"]["operations"][0]["toolpath"]["cutting_length_mm"], 100)
         finally:
             shutil.rmtree(directory, ignore_errors=True)
 
