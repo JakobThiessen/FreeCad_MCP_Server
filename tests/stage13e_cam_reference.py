@@ -210,6 +210,23 @@ async def c3(mcp, results):
     assert entries["adaptive"]["min_mm"][2] == 6.0 and 30 <= entries["adaptive"]["min_mm"][0] and entries["adaptive"]["max_mm"][0] <= 50, entries["adaptive"]
     assert (await mcp.failure("cam_create_operation", doc_name=doc, job_name=job, kind="helix",
                               base=[{"object": cut, "subelements": floor}]))["code"] == "invalid_reference"
+    # adaptive profiling runs around the face; the tool edit (diameter, flutes) changes the toolpaths and is one undo step
+    prof, _ = await mcp.data("cam_create_operation", doc_name=doc, job_name=job, kind="adaptive", operation_type="Profiling", side="Outside",
+                             controller_name=mill, base=[{"object": cut, "subelements": floor}])
+    assert prof["operation"]["operation_type"] == "Profiling" and prof["operation"]["toolpath"]["min_mm"][0] < 30, prof["operation"]
+    assert (await mcp.failure("cam_create_operation", doc_name=doc, job_name=job, kind="slot", operation_type="Profiling",
+                              base=[{"object": cut, "subelements": floor}]))["code"] == "invalid_arguments"
+    before = (await mcp.data("cam_inspect", doc_name=doc, job_name=job))[0]["job"]
+    old_diameter = before["tool_controllers"][0]["tool"]["diameter_mm"]
+    edited, _ = await mcp.data("cam_edit_tool_controller", doc_name=doc, controller_name=mill, diameter_mm=old_diameter + 3, flutes=3)
+    assert edited["controller"]["tool"]["diameter_mm"] == old_diameter + 3 and edited["controller"]["tool"]["flutes"] == 3, edited
+    after = (await mcp.data("cam_inspect", doc_name=doc, job_name=job))[0]["job"]
+    changed = [a["toolpath"]["cutting_length_mm"] != b["toolpath"]["cutting_length_mm"] for a, b in zip(after["operations"], before["operations"])]
+    assert any(changed), (before["operations"], after["operations"])
+    await mcp.ok("undo", doc_name=doc)
+    assert (await mcp.data("cam_inspect", doc_name=doc, job_name=job))[0]["job"]["tool_controllers"][0]["tool"]["diameter_mm"] == old_diameter
+    await mcp.ok("redo", doc_name=doc)
+    assert (await mcp.call("cam_edit_tool_controller", doc_name=doc, controller_name=mill, diameter_mm=0.0)).is_error   # schema rejects it
     with tempfile.TemporaryDirectory(prefix="cam13e-c3-") as directory:
         target = Path(directory) / "c3.nc"
         exported, _ = await mcp.data("cam_export_gcode", doc_name=doc, job_name=job, path=str(target))

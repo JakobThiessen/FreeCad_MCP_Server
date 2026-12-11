@@ -9,6 +9,12 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-11 - Stufe 13c Teil 4 (CAM): Werkzeug aendern, Adaptive Profiling
+
+- **Neu:** `cam_edit_tool_controller` mit `diameter_mm` und `flutes` (Ersatz-Bit in einem Undo-Schritt); `operation_type` (Clearing/Profiling) fuer adaptive in `cam_create_operation`/`cam_edit_operation`. Keine neuen Tools (212/250).
+- **Geaendert:** der Hinweis "Bit nicht editierbar" entfaellt; nur der Typ bleibt unveraenderlich.
+- **Tests:** natives Gate und MCP-Gate gruen auf FreeCAD 1.1.4 und 26.3.0; Host-Tests gruen. `--stage12-only` auf Wunsch nach 12/50 bestandenen Gates abgebrochen, Gesamtlauf steht aus.
+
 ## 2026-12-11 - Stufe 13c Teil 3 (CAM): Helix, Adaptive, Slot (C3)
 
 - **Neu:** `cam_create_operation`/`cam_edit_operation` `kind` helix, adaptive (nur Clearing), slot; keine neuen Tools (212/250 unveraendert). Details in `docs/CAM.md`.

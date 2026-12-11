@@ -45,6 +45,7 @@ DOGBONE_STYLES = ("Dogbone", "T-bone horizontal", "T-bone vertical", "T-bone lon
 DOGBONE_INCISIONS = ("adaptive", "fixed", "custom")
 PROFILE_SIDES = ("Outside", "Inside")
 PROFILE_DIRECTIONS = ("CW", "CCW")
+ADAPTIVE_TYPES = ("Clearing", "Profiling")
 _DISCLAIMER = "Toolpath preview only, not G-code and not machine-checked; simulate and verify before cutting."
 
 # Operation modules the contract may later wrap. The probe reports which of them exist in the running FreeCAD
@@ -590,25 +591,46 @@ def create_tool_controller(doc_name: str, job_name: str, tool_type: str = "endmi
 
 def edit_tool_controller(doc_name: str, controller_name: str, name: str = None, tool_number: int = None,
                          spindle_speed_rpm: float = None, spindle_direction: str = None,
-                         horizontal_feed_mm_min: float = None, vertical_feed_mm_min: float = None) -> dict:
-    """Change label, tool number, spindle and feeds of an existing tool controller; at least one field is required.
+                         horizontal_feed_mm_min: float = None, vertical_feed_mm_min: float = None,
+                         diameter_mm: float = None, flutes: int = None) -> dict:
+    """Change label, tool number, spindle, feeds and the tool's diameter/flutes of a tool controller; at least one field is required.
 
-    The tool bit itself (type, diameter, flutes) cannot be edited: FreeCAD rebuilds the bit body on such a change in a separate
-    undo step, so create a new controller with the wanted tool and delete the old one (cam_delete) instead."""
+    Diameter and flutes cannot be changed on the attached bit (FreeCAD rebuilds the bit body in a separate undo step). They are applied
+    by building a replacement bit with the new values, pointing the controller at it and removing the old bit in the same transaction,
+    so one undo restores the old tool. Operations using the controller are recomputed with the new tool."""
     controller = _controller(doc_name, controller_name)
-    fields = (name, tool_number, spindle_speed_rpm, spindle_direction, horizontal_feed_mm_min, vertical_feed_mm_min)
+    fields = (name, tool_number, spindle_speed_rpm, spindle_direction, horizontal_feed_mm_min, vertical_feed_mm_min, diameter_mm, flutes)
     if all(value is None for value in fields):
         raise BridgeError("invalid_arguments", "Give at least one field to change")
     horizontal = _feed(horizontal_feed_mm_min, "horizontal_feed_mm_min") if horizontal_feed_mm_min is not None else None
     vertical = _feed(vertical_feed_mm_min, "vertical_feed_mm_min") if vertical_feed_mm_min is not None else None
     label = _label(name, None) if name is not None else None
     _check_spindle(spindle_speed_rpm, spindle_direction)
+    _check_tool_values(diameter_mm, flutes)
+    replacement = None
+    if diameter_mm is not None or flutes is not None:
+        old_tool = controller.Tool
+        try:
+            replacement = _bit_from_dict(old_tool.Proxy.to_dict(), diameter_mm, flutes)   # built first: a failure changes nothing
+        except BridgeError:
+            raise
+        except Exception as error:   # noqa: BLE001 - tool bit internals differ between FreeCAD versions
+            raise BridgeError("operation_failed", f"The tool could not be rebuilt with the new values: {error}", [_reference(controller)]) from error
     if tool_number is not None:
         if type(tool_number) is not int or not 1 <= tool_number <= 9999:
             raise BridgeError("invalid_arguments", "tool_number must be an integer 1..9999")
         job = _job_of_controller(controller)
         if job is not None and tool_number in _tool_numbers(job, exclude=controller):
             raise BridgeError("invalid_arguments", f"tool_number {tool_number} is already used in this job", [_reference(controller)])
+    if replacement is not None:   # old bit and the helper objects only it owns go first (same order as cam_delete), then the new bit
+        document = controller.Document
+        old_name = old_tool.Name
+        names = [old_name] + sorted(item.Name for item in _closure([old_tool], set()) if item is not old_tool)
+        controller.Tool = None
+        for object_name in names:
+            if document.getObject(object_name) is not None:
+                document.removeObject(object_name)
+        controller.Tool = replacement.attach_to_doc(document)
     if label is not None:
         controller.Label = label
     if tool_number is not None:
@@ -831,7 +853,7 @@ def _operation_summary(operation):
         if hasattr(operation, prop):
             value = getattr(operation, prop)
             summary[key] = float(value) if prop.startswith("StepOver") else float(value.getValueAs("mm"))
-    for prop, key in (("Side", "side"), ("Direction", "direction")):
+    for prop, key in (("Side", "side"), ("Direction", "direction"), ("OperationType", "operation_type")):
         if hasattr(operation, prop):
             summary[key] = str(getattr(operation, prop))
     return summary
@@ -893,7 +915,10 @@ def _resolve_base(job, kind, base):
     return resolved
 
 
-def _check_operation_values(kind, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm):
+def _check_operation_values(kind, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm,
+                            operation_type=None):
+    if operation_type is not None and (kind != "adaptive" or operation_type not in ADAPTIVE_TYPES):
+        raise BridgeError("invalid_arguments", f"operation_type applies to adaptive operations only and must be one of {list(ADAPTIVE_TYPES)}")
     if side is not None and (kind not in _SIDE_KINDS or side not in PROFILE_SIDES):
         raise BridgeError("invalid_arguments", f"side is only valid for profile and adaptive operations and must be one of {list(PROFILE_SIDES)}")
     if direction is not None and (kind not in _DIRECTION_KINDS or direction not in PROFILE_DIRECTIONS):
@@ -922,13 +947,16 @@ def _step_over_property(operation):
     return "StepOverPercent" if hasattr(operation, "StepOverPercent") else "StepOver"
 
 
-def _apply_operation_values(operation, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm):
+def _apply_operation_values(operation, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm,
+                            operation_type=None):
     """Depths and step-down are driven by expressions (stock/tool); a given value replaces the expression."""
     quantity = FreeCAD.Units.Quantity
     for prop, value in (("StartDepth", start_depth_mm), ("FinalDepth", final_depth_mm), ("StepDown", step_down_mm)):
         if value is not None:
             operation.setExpression(prop, None)
             setattr(operation, prop, quantity(f"{float(value)!r} mm"))
+    if operation_type is not None:
+        operation.OperationType = operation_type
     if side is not None:
         operation.Side = side
     if direction is not None:
@@ -944,7 +972,8 @@ def _apply_operation_values(operation, side, direction, step_down_mm, start_dept
 
 def create_operation(doc_name: str, job_name: str, kind: str, base: list, controller_name: str = None, name: str = None,
                      side: str = None, direction: str = None, step_down_mm: float = None, start_depth_mm: float = None,
-                     final_depth_mm: float = None, step_over_percent: float = None, peck_depth_mm: float = None) -> dict:
+                     final_depth_mm: float = None, step_over_percent: float = None, peck_depth_mm: float = None,
+                     operation_type: str = None) -> dict:
     """Create a profile, pocket, face, drilling, engrave, helix, adaptive or slot operation on faces of the job's model and compute its toolpath (no G-code)."""
     import importlib
 
@@ -953,7 +982,7 @@ def create_operation(doc_name: str, job_name: str, kind: str, base: list, contro
         raise BridgeError("invalid_arguments", f"kind must be one of {list(OPERATION_KINDS)}")
     if len(job.Operations.Group) >= MAX_OPERATIONS:
         raise BridgeError("limit_exceeded", f"A job holds at most {MAX_OPERATIONS} operations")
-    _check_operation_values(kind, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm)
+    _check_operation_values(kind, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm, operation_type)
     label = _label(name, f"{kind.capitalize()}")
     controllers = _controllers(job)
     if controller_name is not None:
@@ -982,7 +1011,8 @@ def create_operation(doc_name: str, job_name: str, kind: str, base: list, contro
         operation.Base = [(clone, subs) for clone, subs in resolved]
         job.Proxy.addOperation(operation)
         operation.ToolController = controller
-        _apply_operation_values(operation, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm)
+        _apply_operation_values(operation, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm,
+                                operation_type)
         _settle(document)
         empty = operation.Path is None or len(operation.Path.Commands) == 0 or not operation.isValid()
     except Exception as error:   # noqa: BLE001 - CAM operations raise arbitrary errors
@@ -1005,14 +1035,16 @@ def _discard(operation):
 
 def edit_operation(doc_name: str, operation_name: str, name: str = None, controller_name: str = None, active: bool = None,
                    side: str = None, direction: str = None, step_down_mm: float = None, start_depth_mm: float = None,
-                   final_depth_mm: float = None, step_over_percent: float = None, peck_depth_mm: float = None) -> dict:
+                   final_depth_mm: float = None, step_over_percent: float = None, peck_depth_mm: float = None,
+                   operation_type: str = None) -> dict:
     """Change label, tool controller, active flag, side/direction, depths, step-down/over or peck of an operation."""
     operation = _operation(doc_name, operation_name)
     kind = _kind_of(operation)
-    fields = (name, controller_name, active, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm)
+    fields = (name, controller_name, active, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm,
+              operation_type)
     if all(value is None for value in fields):
         raise BridgeError("invalid_arguments", "Give at least one field to change")
-    _check_operation_values(kind, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm)
+    _check_operation_values(kind, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm, operation_type)
     start = start_depth_mm if start_depth_mm is not None else float(operation.StartDepth.getValueAs("mm"))
     final = final_depth_mm if final_depth_mm is not None else float(operation.FinalDepth.getValueAs("mm"))
     if (start_depth_mm is not None or final_depth_mm is not None) and not start > final:
@@ -1032,7 +1064,8 @@ def edit_operation(doc_name: str, operation_name: str, name: str = None, control
         operation.ToolController = controller
     if active is not None:
         operation.Active = active
-    _apply_operation_values(operation, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm)
+    _apply_operation_values(operation, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm,
+                            operation_type)
     _settle(operation.Document)
     return {"reference": _reference(operation), "operation": _operation_summary(operation), "warnings": [_DISCLAIMER]}
 

@@ -3526,6 +3526,7 @@ CamDepth = Annotated[float | None, Field(strict=True, allow_inf_nan=False, ge=-1
 CamStepDown = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1000, description="Step-down in mm per pass (>0, <=1000); not for drilling (use peck_depth_mm).")]
 CamStepOver = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=100, description="Step-over in percent of the tool diameter (pocket/face/adaptive).")]
 CamPeckDepth = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1000, description="Peck depth in mm; enables peck drilling (drilling only).")]
+CamOperationType = Annotated[Literal["Clearing", "Profiling"] | None, Field(description="Adaptive strategy: Clearing (default, clears the face area) or Profiling (cuts the contour; side Outside/Inside). Adaptive operations only.")]
 CamSide = Annotated[Literal["Outside", "Inside"] | None, Field(description="Side relative to the contour (profile, adaptive).")]
 CamDirection = Annotated[Literal["CW", "CCW"] | None, Field(description="Cut direction (profile, pocket, face, helix).")]
 
@@ -3617,15 +3618,19 @@ def cam_edit_tool_controller(
         doc_name: DrawingName, controller_name: CamControllerName, name: Annotated[DrawingName | None, Field(description="New Label.")] = None,
         tool_number: CamToolNumber = None, spindle_speed_rpm: CamSpindleSpeed = None,
         spindle_direction: CamSpindleDirection = None, horizontal_feed_mm_min: CamFeed = None, vertical_feed_mm_min: CamFeed = None,
+        diameter_mm: Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=500, description="New tool diameter in mm (replaces the tool bit).")] = None,
+        flutes: CamFlutes = None,
 ) -> ContractResponse:
-    """Change label, tool number, spindle and feeds of a tool controller; at least one field is required.
+    """Change label, tool number, spindle, feeds, tool diameter and flutes of a tool controller; at least one field is required.
 
-    The change takes effect in the next toolpath computation. A tool number already used in the same job is rejected. The tool bit
-    (type, diameter, flutes) cannot be edited: create a new controller with cam_create_tool_controller and delete the old one with cam_delete.
+    A tool number already used in the same job is rejected. Changing diameter or flutes builds a replacement tool bit and removes the old one
+    in the same undo step; operations using the controller are recomputed with the new tool, so their toolpaths change. The tool type cannot
+    be changed: create a new controller with cam_create_tool_controller and delete the old one with cam_delete.
     """
     return _cam_call("edit_tool_controller", doc_name=doc_name, controller_name=controller_name, name=name, tool_number=tool_number,
                      spindle_speed_rpm=spindle_speed_rpm, spindle_direction=spindle_direction,
-                     horizontal_feed_mm_min=horizontal_feed_mm_min, vertical_feed_mm_min=vertical_feed_mm_min)
+                     horizontal_feed_mm_min=horizontal_feed_mm_min, vertical_feed_mm_min=vertical_feed_mm_min,
+                     diameter_mm=diameter_mm, flutes=flutes)
 
 
 @mcp.tool()
@@ -3634,7 +3639,7 @@ def cam_create_operation(
         controller_name: Annotated[DrawingName | None, Field(description="Tool controller of the same job; default: the job's first controller.")] = None,
         name: Annotated[DrawingName | None, Field(description="Label of the operation.")] = None, side: CamSide = None,
         direction: CamDirection = None, step_down_mm: CamStepDown = None, start_depth_mm: CamDepth = None, final_depth_mm: CamDepth = None,
-        step_over_percent: CamStepOver = None, peck_depth_mm: CamPeckDepth = None,
+        step_over_percent: CamStepOver = None, peck_depth_mm: CamPeckDepth = None, operation_type: CamOperationType = None,
 ) -> ContractResponse:
     """Create a 2.5D milling operation (profile, pocket, face, drilling, engrave, helix, adaptive, slot) on faces of the job's model and compute its toolpath.
 
@@ -3645,7 +3650,8 @@ def cam_create_operation(
     """
     return _cam_call("create_operation", doc_name=doc_name, job_name=job_name, kind=kind, base=base, controller_name=controller_name,
                      name=name, side=side, direction=direction, step_down_mm=step_down_mm, start_depth_mm=start_depth_mm,
-                     final_depth_mm=final_depth_mm, step_over_percent=step_over_percent, peck_depth_mm=peck_depth_mm)
+                     final_depth_mm=final_depth_mm, step_over_percent=step_over_percent, peck_depth_mm=peck_depth_mm,
+                     operation_type=operation_type)
 
 
 @mcp.tool()
@@ -3654,7 +3660,7 @@ def cam_edit_operation(
         controller_name: Annotated[DrawingName | None, Field(description="Another tool controller of the same job.")] = None,
         active: Annotated[bool | None, Field(strict=True, description="Disable or enable the operation in the job.")] = None,
         side: CamSide = None, direction: CamDirection = None, step_down_mm: CamStepDown = None, start_depth_mm: CamDepth = None,
-        final_depth_mm: CamDepth = None, step_over_percent: CamStepOver = None, peck_depth_mm: CamPeckDepth = None,
+        final_depth_mm: CamDepth = None, step_over_percent: CamStepOver = None, peck_depth_mm: CamPeckDepth = None, operation_type: CamOperationType = None,
 ) -> ContractResponse:
     """Change an operation and recompute its toolpath; at least one field is required.
 
@@ -3662,7 +3668,8 @@ def cam_edit_operation(
     """
     return _cam_call("edit_operation", doc_name=doc_name, operation_name=operation_name, name=name, controller_name=controller_name,
                      active=active, side=side, direction=direction, step_down_mm=step_down_mm, start_depth_mm=start_depth_mm,
-                     final_depth_mm=final_depth_mm, step_over_percent=step_over_percent, peck_depth_mm=peck_depth_mm)
+                     final_depth_mm=final_depth_mm, step_over_percent=step_over_percent, peck_depth_mm=peck_depth_mm,
+                     operation_type=operation_type)
 
 
 @mcp.tool()

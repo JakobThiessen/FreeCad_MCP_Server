@@ -1690,6 +1690,71 @@ class FreeCADIntegrationTests(unittest.TestCase):
         self.doc.redo()
         self.assertEqual(call("inspect_job", job_name=job)["job"]["operations"][1]["step_over_percent"], 40.0)
 
+    def test_stage13c4_cam_tool_edit_and_adaptive_profiling_native(self):
+        """Stage 13c part 4: tool diameter/flutes edit (replacement bit, one undo step) and adaptive profiling."""
+        from freecad_ai_bridge.gui_executor import GuiExecutor
+        executor = GuiExecutor()
+
+        def call(function, **arguments):
+            return executor._execute_function("freecad_ai_bridge.cam_ops", function,
+                json.dumps(dict(doc_name=self.doc.Name, **arguments)))
+
+        def failure(code, function, **arguments):
+            before = {obj.Name for obj in self.doc.Objects}
+            with self.assertRaises(ValueError) as caught:
+                call(function, **arguments)
+            self.assertEqual(caught.exception.code, code, str(caught.exception))
+            self.assertEqual(before, {obj.Name for obj in self.doc.Objects})
+
+        box = self.doc.addObject("Part::Box", "PlateBox")
+        box.Length, box.Width, box.Height = 60, 40, 10
+        recess = self.doc.addObject("Part::Box", "RecessTool")
+        recess.Length, recess.Width, recess.Height = 30, 20, 4
+        recess.Placement.Base = FreeCAD.Vector(15, 10, 6)
+        part = self.doc.addObject("Part::Cut", "CutPlate")
+        part.Base, part.Tool = box, recess
+        self.doc.recompute()
+        faces = part.Shape.Faces
+        pick = lambda z: ["Face%d" % (i + 1) for i, face in enumerate(faces)
+                          if face.Surface.__class__.__name__ == "Plane" and abs(face.CenterOfMass.z - z) < 1e-6 and abs(face.normalAt(0, 0).z) > 0.99][0]
+        floor, bottom = pick(6), pick(0)
+        job = call("create_job", model_names=[part.Name])["reference"]["object"]
+        controller = call("inspect_job", job_name=job)["job"]["tool_controllers"][0]["reference"]["object"]
+        profile = call("create_operation", job_name=job, kind="profile", base=[{"object": part.Name, "subelements": [bottom]}], side="Outside")
+        before = profile["operation"]["toolpath"]["min_mm"][0]
+        tools_before = sorted(obj.Name for obj in self.doc.Objects if hasattr(obj, "ShapeType") or obj.Name.startswith("Endmill") or "ToolBit" in obj.Name)
+        edited = call("edit_tool_controller", controller_name=controller, diameter_mm=8, flutes=3)
+        self.assertAlmostEqual(edited["controller"]["tool"]["diameter_mm"], 8.0)
+        self.assertEqual(edited["controller"]["tool"]["flutes"], 3)
+        after = call("inspect_job", job_name=job)["job"]["operations"][0]["toolpath"]["min_mm"][0]
+        self.assertAlmostEqual(before, -2.5, delta=0.05)
+        self.assertAlmostEqual(after, -4.0, delta=0.05)                    # the operation now uses the 8 mm tool
+        self.assertEqual(len([o for o in self.doc.Objects if o.TypeId == "Part::FeaturePython" and hasattr(o, "Diameter")]) , 1)   # old bit removed
+        self.doc.undo()                                                      # one step restores the old tool
+        self.doc.recompute()
+        restored = call("inspect_job", job_name=job)["job"]
+        self.assertAlmostEqual(restored["tool_controllers"][0]["tool"]["diameter_mm"], 5.0)
+        self.assertAlmostEqual(restored["operations"][0]["toolpath"]["min_mm"][0], -2.5, delta=0.05)
+        self.doc.redo()
+        self.assertAlmostEqual(call("inspect_job", job_name=job)["job"]["tool_controllers"][0]["tool"]["diameter_mm"], 8.0)
+        failure("invalid_arguments", "edit_tool_controller", controller_name=controller, diameter_mm=0)
+        failure("invalid_arguments", "edit_tool_controller", controller_name=controller, flutes=0)
+        # adaptive profiling
+        clearing = call("create_operation", job_name=job, kind="adaptive", base=[{"object": part.Name, "subelements": [floor]}])
+        self.assertEqual(clearing["operation"]["operation_type"], "Clearing")
+        profiling = call("create_operation", job_name=job, kind="adaptive", operation_type="Profiling", side="Outside",
+                         base=[{"object": part.Name, "subelements": [floor]}])
+        self.assertEqual(profiling["operation"]["operation_type"], "Profiling")
+        path = profiling["operation"]["toolpath"]
+        self.assertTrue(path["min_mm"][0] < 15 and path["max_mm"][0] > 45 and path["min_mm"][1] < 10 and path["max_mm"][1] > 30, path)   # runs around the face
+        self.assertGreater(clearing["operation"]["toolpath"]["min_mm"][0], 15 - 1e-6)                                                   # clearing stays inside
+        switched = call("edit_operation", operation_name=profiling["reference"]["object"], operation_type="Clearing")
+        self.assertEqual(switched["operation"]["operation_type"], "Clearing")
+        failure("invalid_arguments", "create_operation", job_name=job, kind="pocket", operation_type="Profiling",
+                base=[{"object": part.Name, "subelements": [floor]}])
+        failure("invalid_arguments", "create_operation", job_name=job, kind="adaptive", operation_type="Roughing",
+                base=[{"object": part.Name, "subelements": [floor]}])
+
     def test_stage13c_cam_dressups_native(self):
         """Stage 13c part 2: engrave and dressups (tags, ramp entry, lead in/out, dogbone), undo/redo, delete with dependents."""
         from freecad_ai_bridge.gui_executor import GuiExecutor
