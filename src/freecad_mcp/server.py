@@ -3728,7 +3728,7 @@ def cam_export_gcode(
         doc_name: DrawingName, job_name: CamJobName,
         path: Annotated[str, Field(min_length=1, max_length=1024, description="Absolute output path on the FreeCAD host ending in .nc, .gcode, .ngc, .tap, .cnc or .txt; the parent directory must exist.")],
         overwrite: Annotated[bool, Field(strict=True, description="Replace an existing file; default false refuses to overwrite.")] = False,
-        post: Annotated[str | None, Field(description="Postprocessor name from get_capabilities.cam_runtime.postprocessors; default: the job's postprocessor. Verified on both FreeCAD versions: grbl (target), linuxcnc, mach3_mach4, fanuc, centroid, smoothie (get_capabilities.cam_runtime.verified_postprocessors); other shipped posts export with a warning.")] = None,
+        post: Annotated[str | None, Field(description="Postprocessor name from get_capabilities.cam_runtime.postprocessors; default: the job's postprocessor. Verified: grbl (target), linuxcnc, mach3_mach4, fanuc, centroid, smoothie, plus generic, marlin, haas, masso_g3 on FreeCAD 26.x (get_capabilities.cam_runtime.verified_postprocessors); other shipped posts export with a warning.")] = None,
 ) -> ContractResponse:
     """Post-process a CAM job to G-code and write it atomically; the result holds the analysis of the written code (extents, depths, feeds, length, time).
 

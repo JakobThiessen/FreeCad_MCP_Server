@@ -9,6 +9,10 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-11 - Stufe 13j (CAM): Posts je FreeCAD-Version
+
+- **Geaendert:** `cam_runtime.verified_postprocessors` zaehlt auf FreeCAD 26.x zusaetzlich generic, marlin, haas, masso_g3; die Exportwarnung nennt die Liste der aktuellen Version. Tests 13a/13d gruen auf 1.1.4 und 26.3.0.
+
 ## 2026-12-11 - Stufe 13i (CAM): 3D-Oberflaeche (surface)
 
 - **Neu:** `kind` surface in `cam_create_operation`/`cam_edit_operation`, Parameter `sample_interval_mm`; keine neuen Tools. Umfang auf Wunsch des Benutzers um 3D-Fraesen mit Kugelfraeser erweitert (keine Mehrachsen).

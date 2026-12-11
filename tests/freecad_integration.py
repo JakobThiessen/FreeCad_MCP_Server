@@ -2140,8 +2140,8 @@ class FreeCADIntegrationTests(unittest.TestCase):
             self.assertFalse(os.path.exists(os.path.join(directory, "x.nc")))
             self.assertEqual([name for name in os.listdir(directory) if name != "plate.nc"], [])   # no staging leftovers
 
-            # other shipped posts: verified ones export without a warning, the others carry one
-            for post, verified in (("linuxcnc", True), ("marlin", False)):
+            # other shipped posts: verified ones export without a warning, the others carry one (marlin is verified on 26.x only)
+            for post, verified in (("linuxcnc", True), ("marlin", int(FreeCAD.Version()[0]) >= 26)):
                 other = call("export_gcode", job_name=job, path=os.path.join(directory, post + ".nc"), post=post)
                 self.assertEqual(other["post"], post)
                 self.assertGreater(other["analysis"]["cutting_length_mm"], 10)

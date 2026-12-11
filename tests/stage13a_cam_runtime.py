@@ -45,6 +45,9 @@ async def gate(base):
             assert all(cam["modules"].values()), cam["modules"]
             assert "Profile" in cam["operation_modules"] and "Drilling" in cam["operation_modules"], cam["operation_modules"]
             assert cam["target_postprocessor"] == "grbl" and cam["target_postprocessor_available"] is True, cam
+            verified = set(cam["verified_postprocessors"])
+            assert {"grbl", "linuxcnc", "mach3_mach4", "fanuc", "centroid", "smoothie"} <= verified, cam
+            assert ("haas" in cam["postprocessors"]) == ("haas" in verified) == ("marlin" in verified), cam   # 26.x ships haas and verifies marlin
             assert "grbl" in cam["postprocessors"] and "endmill" in cam["toolbit_shapes"], cam
             assert cam["problems"] == [], cam
             results["cam_runtime"] = {"freecad": capabilities["freecad_version"][:3], "operations": len(cam["operation_modules"]),
