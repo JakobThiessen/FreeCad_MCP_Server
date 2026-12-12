@@ -1300,5 +1300,67 @@
       "title": "/tree/traffic-data",
       "uniques": 1
     }
+  ],
+  "2026-12-12": [
+    {
+      "count": 108,
+      "path": "/JakobThiessen/FreeCad_MCP_Server",
+      "title": "Overview",
+      "uniques": 33
+    },
+    {
+      "count": 25,
+      "path": "/JakobThiessen/FreeCad_MCP_Server/pulls",
+      "title": "/pulls",
+      "uniques": 3
+    },
+    {
+      "count": 23,
+      "path": "/JakobThiessen/FreeCad_MCP_Server/graphs/traffic",
+      "title": "/graphs/traffic",
+      "uniques": 1
+    },
+    {
+      "count": 22,
+      "path": "/JakobThiessen/FreeCad_MCP_Server/pulse",
+      "title": "/pulse",
+      "uniques": 2
+    },
+    {
+      "count": 15,
+      "path": "/JakobThiessen/FreeCad_MCP_Server/pull/3",
+      "title": "/pull/3",
+      "uniques": 4
+    },
+    {
+      "count": 4,
+      "path": "/JakobThiessen/FreeCad_MCP_Server/releases",
+      "title": "/releases",
+      "uniques": 2
+    },
+    {
+      "count": 3,
+      "path": "/JakobThiessen/FreeCad_MCP_Server/issues",
+      "title": "/issues",
+      "uniques": 2
+    },
+    {
+      "count": 3,
+      "path": "/JakobThiessen/FreeCad_MCP_Server/releases/tag/v1.2.1",
+      "title": "/releases/tag/v1.2.1",
+      "uniques": 2
+    },
+    {
+      "count": 2,
+      "path": "/JakobThiessen/FreeCad_MCP_Server/blob/main/README.de.md",
+      "title": "/blob/main/README.de.md",
+      "uniques": 2
+    },
+    {
+      "count": 2,
+      "path": "/JakobThiessen/FreeCad_MCP_Server/releases/tag/v1.2.0",
+      "title": "/releases/tag/v1.2.0",
+      "uniques": 2
+    }
   ]
 }
