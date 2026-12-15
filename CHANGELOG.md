@@ -9,6 +9,11 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-15 - Sponsoring: FUNDING.yml, PayPal-Badge aus der README entfernt
+
+- **Neu:** `.github/FUNDING.yml` (Sponsor-Button, Link `custom` auf die bisherige PayPal-Adresse).
+- **Geaendert:** PayPal-Badge in `README.md` und `README.de.md` entfernt. Reine Doku-/Repo-Aenderung, kein Code, keine Tests noetig.
+
 ## 2026-12-11 - Release 1.4.0 veroeffentlicht (CAM, Tag v1.4.0 auf 1cc5eb5)
 
 - **Geaendert:** Paketversion 1.4.0 (`pyproject.toml`), README-Statuszeilen, Toolset-Abschnitt `cam`, Checkliste und Wheel-Hinweise (EN/DE), neuer Text [docs/RELEASE_1.4.0.md](docs/RELEASE_1.4.0.md), `docs/CAM.md`-Kopfzeile. Bridge-API unveraendert 0.11.0, 200 Standard-Tools unveraendert. Veroeffentlicht auf Benutzerauftrag: Tag `v1.4.0`, GitHub-Release mit Wheel, sdist und SHA256SUMS.txt.
