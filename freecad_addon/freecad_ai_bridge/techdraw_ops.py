@@ -828,11 +828,23 @@ def _resolve_component(by_label, name):
     return candidates[0], None
 
 
-def _row_point(assembly, rows_by_index, index):
+def _view_explosion(view, assembly):
+    """{component Name: Vector} when the view shows the assembly itself ({}) or an MCP exploded view of it; else None."""
+    from freecad_ai_bridge.assembly_ops import _stored_offsets
+
+    if assembly in list(view.Source):
+        return {}
+    for source in view.Source:
+        if "MCPExplodedAssembly" in source.PropertiesList and source.MCPExplodedAssembly == assembly.Name:
+            return _stored_offsets(source)
+    return None
+
+
+def _row_point(assembly, rows_by_index, index, offsets=None):
     """(component, global bounding-box center, None) or (None, None, reason) of a BOM row, following nested Indexes
     ('3.1' = row '3' links a sub-assembly whose link '1' is searched there). Link placements compose from the top assembly."""
     parts = index.split(".")
-    current, transform = assembly, FreeCAD.Placement()
+    current, transform, shift = assembly, FreeCAD.Placement(), FreeCAD.Vector(0, 0, 0)
     for depth in range(len(parts)):
         prefix = ".".join(parts[:depth + 1])
         row = rows_by_index.get(prefix)
@@ -841,8 +853,11 @@ def _row_point(assembly, rows_by_index, index):
         component, reason = _resolve_component(_components_by_label(current), row["name"])
         if component is None:
             return None, None, reason
+        if depth == 0 and offsets:
+            shift = offsets.get(component.Name, shift)  # exploded view: the top-level component carries its nested parts along
         if depth == len(parts) - 1:
-            return component, transform.multVec(component.Shape.BoundBox.Center) if depth else component.Shape.BoundBox.Center, None
+            point = transform.multVec(component.Shape.BoundBox.Center) if depth else component.Shape.BoundBox.Center
+            return component, point + shift, None
         linked = component.LinkedObject
         if linked.TypeId != "Assembly::AssemblyObject":
             return None, None, "not_an_assembly"
@@ -922,9 +937,11 @@ def _layout_bubbles(view, anchors, radius, paper):
 
 
 def _check_view_has_assembly(view, assembly):
-    if assembly not in list(view.Source):
-        raise BridgeError("not_in_view", f"View '{view.Name}' does not show assembly '{assembly.Name}' as a source",
+    offsets = _view_explosion(view, assembly)
+    if offsets is None:
+        raise BridgeError("not_in_view", f"View '{view.Name}' does not show assembly '{assembly.Name}' (or an exploded view of it) as a source",
                           [_reference(view), _reference(assembly)])
+    return offsets
 
 
 def create_balloons(doc_name: str, page_name: str, view_name: str, bom_name: str, items: list = None,
@@ -958,7 +975,7 @@ def create_balloons(doc_name: str, page_name: str, view_name: str, bom_name: str
         raise BridgeError("invalid_arguments", "level must be 'top' or 'detail'")
     bom, top, nested = _bom_top_rows(document, bom_name, refresh)
     assembly = _bom_assembly(document, bom, assembly_name)
-    _check_view_has_assembly(view, assembly)
+    explosion = _check_view_has_assembly(view, assembly)
     labeled_rows = top + nested if level == "detail" else top
     by_index = {row["index"]: row for row in labeled_rows}
     all_by_index = {row["index"]: row for row in top + nested}
@@ -998,7 +1015,7 @@ def create_balloons(doc_name: str, page_name: str, view_name: str, bom_name: str
             vector = FreeCAD.Vector(*[_number(value, "anchor") for value in point])
             component = None
         else:
-            component, vector, reason = _row_point(assembly, all_by_index, index)
+            component, vector, reason = _row_point(assembly, all_by_index, index, explosion)
             if component is None:
                 unmatched.append({"index": index, "name": row["name"], "reason": reason})
                 continue
@@ -1085,10 +1102,10 @@ def update_bom_annotations(doc_name: str, page_name: str, bom_name: str, refresh
             view, assembly = bal.SourceView, document.getObject(bal.MCPAssembly)
             candidates = rows_by_name["." in bal.MCPBomIndex].get(bal.MCPBomName, [])
             reason = ("ambiguous_name" if len(candidates) > 1 else "row_removed" if not candidates else
-                      "assembly_missing" if assembly is None else "not_in_view" if assembly not in list(view.Source) else None)
+                      "assembly_missing" if assembly is None else "not_in_view" if _view_explosion(view, assembly) is None else None)
             component = None
             if reason is None:
-                component, point, reason = _row_point(assembly, all_by_index, candidates[0]["index"])
+                component, point, reason = _row_point(assembly, all_by_index, candidates[0]["index"], _view_explosion(view, assembly))
             if reason is not None:
                 orphaned.append({"balloon": bal.Name, "index": bal.MCPBomIndex, "name": bal.MCPBomName, "reason": reason})
                 continue

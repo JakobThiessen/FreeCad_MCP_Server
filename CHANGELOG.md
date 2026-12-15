@@ -9,6 +9,17 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-15 - Massenkennwerte, Explosionsansicht, Varianten/Parameterstudie (4 neue Tools, Default 207)
+
+**Neu**
+- `get_mass_properties` (geometry_ops, read-only): Volumen, Flaeche, Schwerpunkt, Bounding Box je Objekt; mit Dichte (`density_kg_m3`, `densities`) Masse, Traegheitstensor (kg*mm^2, um den Schwerpunkt) und Hauptmomente/-achsen; Gesamtwert mehrerer Objekte per Steinerschem Satz. Nur geschlossene Solids (`unsupported_geometry` sonst), Ueberlappungen werden doppelt gezaehlt (Warnung), keine Festigkeitsaussage.
+- `assembly_create_exploded_view` / `assembly_update_exploded_view` (assembly_ops): Explosionsansicht als statisches `Part::Feature` (Modi radial, axis, manual); Baugruppe/Gelenke bleiben unveraendert. `techdraw_create_balloons`/`techdraw_update_bom_annotations` akzeptieren die Explosionsansicht als View-Quelle (Ankerpunkte folgen den Offsets).
+- `run_parameter_study` (document_ops): Parameter (Spreadsheet-Zelle/Alias oder Objekteigenschaft, Zahlen oder Werte mit Einheit), Modus grid/zip, Ausgaben (Formmasse oder numerische Eigenschaft); jeder Lauf wird neu berechnet und validiert, Fehlerlaeufe werden gemeldet; die Studie laeuft in einer zurueckgerollten Transaktion (`restored`), optional `apply_run` als eigener Undo-Schritt.
+
+**Geaendert**: Toolzahlen +4 (Default 207, `all,procurement` 210, `all,bim` 230, `all,fem` 219, `all,cam` 220, alle Opt-ins 258). Keine Migration.
+
+**Tests**: native `test_mass_properties_native`, `test_exploded_view_native`, `test_parameter_study_native` gruen auf FreeCAD 1.1.4 und 26.3.0 (Windows); Host 96/96. Kein Stage-12-Lauf (bewusst zurueckgestellt).
+
 ## 2026-12-15 - BOM M11 Nachtrag: Positionsnummern auf verschachtelten Ebenen (`level="detail"`)
 
 - **Neu:** `techdraw_create_balloons` Parameter `level` (`top` Default, `detail` = auch Zeilen der Unterbaugruppen wie `3.1`); `techdraw_update_bom_annotations` fuehrt verschachtelte Balloons nach. Anker ueber verkettete Link-Platzierungen (`_row_point`). Tool-Anzahl unveraendert (203).

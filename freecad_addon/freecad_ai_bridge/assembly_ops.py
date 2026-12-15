@@ -499,6 +499,156 @@ DEFAULT_BOM_COLUMNS = ["Index", "Name", "Quantity", ".PartNumber", ".Manufacture
 CSV_DELIMITERS = {"comma": ",", "semicolon": ";", "tab": "\t"}
 CSV_ENCODINGS = {"utf-8": "utf-8", "utf-8-sig": "utf-8-sig"}
 MAX_BOM_ROWS = 5000
+
+EXPLODE_MODES = ("radial", "axis", "manual")
+EXPLODE_MAX_OFFSET = 1e5
+_EXPLODED_PROPERTIES = ("MCPExplodedAssembly", "MCPExplodedSpec", "MCPExplodedOffsets")
+
+
+def _stored_offsets(feature):
+    """{component Name: Vector} of an MCP exploded-view feature, or None when the object is none."""
+    if feature is None or "MCPExplodedOffsets" not in feature.PropertiesList:
+        return None
+    return {name: FreeCAD.Vector(*value) for name, value in json.loads(feature.MCPExplodedOffsets).items()}
+
+
+def _explodable(assembly):
+    items = []
+    for child in assembly.Group:
+        if _is_component(child) and getattr(child, "LinkedObject", None) is not None:
+            shape = getattr(child, "Shape", None)
+            if shape is not None and not shape.isNull():
+                items.append((child, shape.BoundBox.Center))
+    if not items:
+        raise BridgeError("empty_assembly", f"Assembly '{assembly.Name}' has no components with a shape", [_reference(assembly)])
+    return items
+
+
+def _reference(obj):
+    return {"document": obj.Document.Name, "object": obj.Name}
+
+
+def _explode_spec(mode, factor, distance, axis, offsets):
+    if mode not in EXPLODE_MODES:
+        raise BridgeError("invalid_arguments", f"mode must be one of {EXPLODE_MODES}")
+    for label, value, low, high in (("factor", factor, 0, 10), ("distance", distance, 0, EXPLODE_MAX_OFFSET)):
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not low < value <= high:
+            raise BridgeError("invalid_arguments", f"{label} must be a finite number within ({low}, {high}]")
+    spec = {"mode": mode, "factor": float(factor), "distance": float(distance), "axis": None, "offsets": None}
+    if mode == "axis":
+        vector = _vector(axis, "axis") if axis is not None else None
+        if vector is None or vector.Length < 1e-9:
+            raise BridgeError("invalid_arguments", "mode 'axis' needs a non-zero axis [x, y, z]")
+        vector.normalize()
+        spec["axis"] = [vector.x, vector.y, vector.z]
+    elif axis is not None:
+        raise BridgeError("invalid_arguments", "axis is only used with mode 'axis'")
+    if mode == "manual":
+        if not isinstance(offsets, dict) or not offsets:
+            raise BridgeError("invalid_arguments", "mode 'manual' needs offsets {component Name: [dx, dy, dz]}")
+        spec["offsets"] = {}
+        for key, value in offsets.items():
+            vector = _vector(value, f"offsets[{key}]")
+            if vector.Length > EXPLODE_MAX_OFFSET:
+                raise BridgeError("invalid_arguments", f"offsets[{key}] must not exceed {EXPLODE_MAX_OFFSET:g} mm")
+            spec["offsets"][str(key)] = [vector.x, vector.y, vector.z]
+    elif offsets is not None:
+        raise BridgeError("invalid_arguments", "offsets are only used with mode 'manual'")
+    return spec
+
+
+def _explode_offsets(assembly, spec):
+    items = _explodable(assembly)
+    names = {child.Name for child, _ in items}
+    box = FreeCAD.BoundBox()
+    for child, _ in items:
+        box.add(child.Shape.BoundBox)
+    center = box.Center
+    offsets = {child.Name: FreeCAD.Vector(0, 0, 0) for child, _ in items}
+    if spec["mode"] == "radial":
+        for child, point in items:
+            offsets[child.Name] = (point - center) * spec["factor"]
+    elif spec["mode"] == "axis":
+        axis = FreeCAD.Vector(*spec["axis"])
+        ranked = sorted(items, key=lambda item: (round(item[1].dot(axis), 9), item[0].Name))
+        for rank, (child, _) in enumerate(ranked):
+            offsets[child.Name] = axis * ((rank - (len(ranked) - 1) / 2) * spec["distance"])
+    else:
+        unknown = sorted(set(spec["offsets"]) - names)
+        if unknown:
+            raise BridgeError("invalid_reference", f"Not components of '{assembly.Name}': {unknown}", [_reference(assembly)])
+        for key, value in spec["offsets"].items():
+            offsets[key] = FreeCAD.Vector(*value)
+    return items, offsets
+
+
+def _exploded_shape(items, offsets):
+    import Part
+
+    shapes = []
+    for child, _ in items:
+        shape = child.Shape.copy()
+        shape.translate(offsets[child.Name])
+        shapes.append(shape)
+    return Part.makeCompound(shapes)
+
+
+def _exploded_data(feature, offsets, assembly):
+    box = feature.Shape.BoundBox
+    return {"reference": _reference(feature), "name": feature.Name, "assembly": _reference(assembly),
+            "offsets_mm": {name: [value.x, value.y, value.z] for name, value in offsets.items()},
+            "components": len(offsets), "bounding_box_mm": {"min": [box.XMin, box.YMin, box.ZMin], "max": [box.XMax, box.YMax, box.ZMax]},
+            "spec": json.loads(feature.MCPExplodedSpec),
+            "warnings": ["Static snapshot of the component shapes at the exploded positions; the assembly placements and joints are not changed. "
+                         "Use assembly_update_exploded_view after the assembly changed."]}
+
+
+def create_exploded_view(doc_name: str, assembly_name: str, mode: str = "radial", factor: float = 0.5, distance: float = 30.0,
+                         axis: list = None, offsets: dict = None, name: str = "Exploded") -> dict:
+    """Create an exploded view of the top-level components as a static Part feature (usable as a TechDraw source).
+
+    mode radial: every component moves away from the assembly center by factor x its distance from it; axis: components
+    are ordered along the axis and spaced by distance mm; manual: explicit {component Name: [dx, dy, dz]} offsets in mm.
+    """
+    document = _document(doc_name)
+    assembly = _assembly(document, assembly_name)
+    if not isinstance(name, str) or not name.strip() or len(name) > 128:
+        raise BridgeError("invalid_arguments", "A feature Name of 1..128 characters is required")
+    spec = _explode_spec(mode, factor, distance, axis, offsets)
+    items, computed = _explode_offsets(assembly, spec)
+    feature = document.addObject("Part::Feature", name)
+    feature.Shape = _exploded_shape(items, computed)
+    store = {key: [value.x, value.y, value.z] for key, value in computed.items()}
+    for prop, value in zip(_EXPLODED_PROPERTIES, (assembly.Name, json.dumps(spec), json.dumps(store))):
+        feature.addProperty("App::PropertyString", prop, "MCP")
+        setattr(feature, prop, value)
+        feature.setEditorMode(prop, 1)
+    document.recompute()
+    return _exploded_data(feature, computed, assembly)
+
+
+def update_exploded_view(doc_name: str, exploded_name: str) -> dict:
+    """Recompute an MCP exploded view from the current assembly state with its stored mode and parameters."""
+    document = _document(doc_name)
+    feature = _object(document, exploded_name)
+    if feature.TypeId != "Part::Feature" or "MCPExplodedAssembly" not in feature.PropertiesList:
+        raise BridgeError("invalid_reference", f"Object '{exploded_name}' is not an MCP exploded view", [_reference(feature)])
+    assembly = document.getObject(feature.MCPExplodedAssembly)
+    if assembly is None:
+        raise BridgeError("drawing_reference_lost", "The assembly of this exploded view was removed", [_reference(feature)])
+    spec = json.loads(feature.MCPExplodedSpec)
+    old = json.loads(feature.MCPExplodedOffsets)
+    items, computed = _explode_offsets(assembly, spec)
+    feature.Shape = _exploded_shape(items, computed)
+    feature.MCPExplodedOffsets = json.dumps({key: [value.x, value.y, value.z] for key, value in computed.items()})
+    document.recompute()
+    data = _exploded_data(feature, computed, assembly)
+    data["moved"] = sorted(key for key, value in computed.items()
+                           if key not in old or FreeCAD.Vector(*old[key]).distanceToPoint(value) > 1e-6)
+    data["removed_components"] = sorted(set(old) - set(computed))
+    return data
+
+
 _CELL_RANGE = re.compile(r"([A-Z]{1,2})([1-9][0-9]*)\Z")
 
 

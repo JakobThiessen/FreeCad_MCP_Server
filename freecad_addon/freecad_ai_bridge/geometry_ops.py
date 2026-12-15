@@ -374,6 +374,141 @@ def check_interference(first: dict, second: dict, contact_tolerance: float = 0.0
             "revision": _revisions.token(left[0]), "warnings": ["Static discrete state only; no continuous collision or manufacturing safety assurance."]}
 
 
+MASS_OBJECT_LIMIT = 50
+MASS_DENSITY_MAX = 30000.0  # kg/m^3 (osmium is about 22590)
+
+
+def _solid_inertia(solids):
+    """(center of mass, unit-density inertia tensor in mm^5 about it) of solids; per-solid values combined by the parallel-axis theorem."""
+    volumes = [float(solid.Volume) for solid in solids]
+    total = sum(volumes)
+    centers = [solid.CenterOfMass for solid in solids]
+    center = [sum(v * c[axis] for v, c in zip(volumes, centers)) / total for axis in range(3)]
+    tensor = [[0.0] * 3 for _ in range(3)]
+    for solid, volume, solid_center in zip(solids, volumes, centers):
+        matrix = solid.MatrixOfInertia  # about the solid's own center of mass
+        local = [[matrix.A11, matrix.A12, matrix.A13], [matrix.A21, matrix.A22, matrix.A23], [matrix.A31, matrix.A32, matrix.A33]]
+        r = [solid_center[axis] - center[axis] for axis in range(3)]
+        square = sum(value * value for value in r)
+        for i in range(3):
+            for j in range(3):
+                tensor[i][j] += local[i][j] + volume * ((square if i == j else 0.0) - r[i] * r[j])
+    return FreeCAD.Vector(*center), tensor
+
+
+def _principal_axes(tensor):
+    """Eigenvalues (ascending) and unit eigenvectors of a symmetric 3x3 tensor by Jacobi rotations."""
+    a = [list(map(float, row)) for row in tensor]
+    v = [[1.0 if i == j else 0.0 for j in range(3)] for i in range(3)]
+    for _ in range(60):
+        p, q = max(((0, 1), (0, 2), (1, 2)), key=lambda pair: abs(a[pair[0]][pair[1]]))
+        if abs(a[p][q]) < 1e-15 * (abs(a[p][p]) + abs(a[q][q]) + 1e-300):
+            break
+        theta = (a[q][q] - a[p][p]) / (2 * a[p][q])
+        t = math.copysign(1.0, theta) / (abs(theta) + math.sqrt(theta * theta + 1))
+        c = 1 / math.sqrt(t * t + 1)
+        sn = t * c
+        for k in range(3):
+            akp, akq = a[k][p], a[k][q]
+            a[k][p], a[k][q] = c * akp - sn * akq, sn * akp + c * akq
+        for k in range(3):
+            apk, aqk = a[p][k], a[q][k]
+            a[p][k], a[q][k] = c * apk - sn * aqk, sn * apk + c * aqk
+        for k in range(3):
+            vkp, vkq = v[k][p], v[k][q]
+            v[k][p], v[k][q] = c * vkp - sn * vkq, sn * vkp + c * vkq
+    order = sorted(range(3), key=lambda i: a[i][i])
+    return [a[i][i] for i in order], [[v[k][i] for k in range(3)] for i in order]
+
+
+def _mass_item(document, name, density):
+    obj = document.getObject(name)
+    if obj is None:
+        _fail("object_not_found", f"Object '{name}' is not in '{document.Name}'", document.Name, name)
+    shape = getattr(obj, "Shape", None)
+    if shape is None or shape.isNull():
+        _fail("unsupported_geometry", "The object has no shape", document.Name, name)
+    if not shape.Solids or any(not solid.isClosed() for solid in shape.Solids) \
+            or len(shape.Faces) != sum(len(solid.Faces) for solid in shape.Solids):
+        _fail("unsupported_geometry", "Mass properties need whole objects made of closed solids only", document.Name, name)
+    volume = float(sum(solid.Volume for solid in shape.Solids))
+    if not volume > 0:
+        _fail("invalid_geometry", "The solids have zero or negative volume", document.Name, name)
+    center, unit = _solid_inertia(shape.Solids)
+    item = {"reference": {"document": document.Name, "object": obj.Name}, "label": obj.Label, "solids": len(shape.Solids),
+            "volume_mm3": volume, "area_mm2": float(shape.Area), "center_of_mass_mm": [center.x, center.y, center.z],
+            "bounding_box_mm": {"min": [shape.BoundBox.XMin, shape.BoundBox.YMin, shape.BoundBox.ZMin],
+                                "max": [shape.BoundBox.XMax, shape.BoundBox.YMax, shape.BoundBox.ZMax]},
+            "density_kg_m3": density}
+    if density is not None:
+        factor = density * 1e-9  # kg/mm^3
+        item["mass_kg"] = volume * factor
+        item["inertia_kg_mm2"] = [[value * factor for value in row] for row in unit]
+        moments, axes = _principal_axes(item["inertia_kg_mm2"])
+        item["principal_moments_kg_mm2"], item["principal_axes"] = moments, axes
+    return item
+
+
+def get_mass_properties(doc_name: str, obj_names: list, density_kg_m3: float = None, densities: dict = None,
+                        combine: bool = True) -> dict:
+    """Volume, area, center of mass and (with a density) mass and inertia of whole solid objects, document-global mm.
+
+    Density in kg/m^3 per object (densities) or one default (density_kg_m3); mass = volume x density, inertia tensor about
+    the center of mass in the global axes in kg*mm^2. combine adds the total over all objects (parallel-axis theorem).
+    """
+    if not isinstance(doc_name, str) or not doc_name.strip():
+        _fail("invalid_arguments", "An explicit document Name is required")
+    document = FreeCAD.listDocuments().get(doc_name)
+    if document is None:
+        _fail("document_not_found", "Document is not open", doc_name)
+    if not isinstance(obj_names, list) or not 1 <= len(obj_names) <= MASS_OBJECT_LIMIT \
+            or any(not isinstance(name, str) or not name.strip() for name in obj_names) or len(set(obj_names)) != len(obj_names):
+        _fail("invalid_arguments", f"Select 1..{MASS_OBJECT_LIMIT} unique object Names", doc_name)
+    if not isinstance(combine, bool):
+        _fail("invalid_arguments", "combine must be boolean", doc_name)
+    densities = {} if densities is None else densities
+    if not isinstance(densities, dict) or set(densities) - set(obj_names):
+        _fail("invalid_arguments", "densities must be an object keyed by the requested object Names", doc_name)
+
+    def checked(value, label):
+        value = _number(value, label)
+        if not 0 < value <= MASS_DENSITY_MAX:
+            _fail("invalid_arguments", f"{label} must be within (0, {MASS_DENSITY_MAX}] kg/m^3", doc_name)
+        return value
+
+    default = None if density_kg_m3 is None else checked(density_kg_m3, "density_kg_m3")
+    items = []
+    for name in obj_names:
+        density = checked(densities[name], f"densities[{name}]") if name in densities else default
+        items.append(_mass_item(document, name, density))
+    warnings = ["Solids that overlap (or an assembly listed together with its parts) are counted twice; no manufacturing or "
+                "strength assurance."]
+    result = {"reference": {"document": document.Name}, "objects": items, "units": {
+        "length": "mm", "volume": "mm^3", "area": "mm^2", "mass": "kg", "density": "kg/m^3", "inertia": "kg*mm^2"},
+        "references": [item["reference"] for item in items], "warnings": warnings}
+    if combine and len(items) > 1:
+        volume = sum(item["volume_mm3"] for item in items)
+        total = {"volume_mm3": volume, "objects": len(items)}
+        if all(item["density_kg_m3"] is not None for item in items):
+            mass = sum(item["mass_kg"] for item in items)
+            center = [sum(item["mass_kg"] * item["center_of_mass_mm"][axis] for item in items) / mass for axis in range(3)]
+            tensor = [[0.0] * 3 for _ in range(3)]
+            for item in items:
+                r = [item["center_of_mass_mm"][axis] - center[axis] for axis in range(3)]
+                square = sum(value * value for value in r)
+                for i in range(3):
+                    for j in range(3):
+                        tensor[i][j] += item["inertia_kg_mm2"][i][j] + item["mass_kg"] * ((square if i == j else 0.0) - r[i] * r[j])
+            total.update({"mass_kg": mass, "center_of_mass_mm": center, "inertia_kg_mm2": tensor})
+        else:
+            total["center_of_volume_mm"] = [sum(item["volume_mm3"] * item["center_of_mass_mm"][axis] for item in items) / volume
+                                            for axis in range(3)]
+            warnings.append("Mass, center of mass and inertia of the total need a density for every object; only volume and "
+                            "center of volume are given.")
+        result["total"] = total
+    return result
+
+
 def _gui_document(doc_name):
     if not isinstance(doc_name, str) or not doc_name.strip():
         _fail("invalid_arguments", "An explicit document Name is required")

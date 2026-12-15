@@ -5981,6 +5981,355 @@ class FreeCADIntegrationTests(unittest.TestCase):
             finally:
                 FreeCAD.closeDocument(doc.Name)
 
+    def test_mass_properties_native(self):
+        """get_mass_properties: volume/COM/mass/inertia against closed formulas, parallel axis, assembly, errors."""
+        doc = FreeCAD.newDocument("MassNative")
+        try:
+            call = self._property_bom_caller(doc)
+
+            def mass(**arguments):
+                return call("get_mass_properties", module="geometry_ops", **arguments)
+
+            def rejected(code, **arguments):
+                with self.assertRaises(ValueError) as caught:
+                    mass(**arguments)
+                self.assertEqual(caught.exception.code, code, (arguments, str(caught.exception)))
+
+            first = doc.addObject("Part::Box", "BoxA")
+            first.Length, first.Width, first.Height = 10, 20, 30
+            first.Placement.Base = FreeCAD.Vector(100, 0, 0)
+            second = doc.addObject("Part::Box", "BoxB")
+            second.Length, second.Width, second.Height = 10, 20, 30
+            second.Placement.Base = FreeCAD.Vector(200, 50, 0)
+            cylinder = doc.addObject("Part::Cylinder", "Rod")
+            cylinder.Radius, cylinder.Height = 5, 40
+            plane = doc.addObject("Part::Plane", "Sheet")
+            doc.recompute()
+            if doc.HasPendingTransaction:
+                doc.commitTransaction()
+            density = 7850.0
+            m_box = 6000.0 * 1e-9 * density
+
+            single = mass(obj_names=["BoxA"], density_kg_m3=density)
+            item = single["objects"][0]
+            self.assertAlmostEqual(item["volume_mm3"], 6000.0, places=6)
+            self.assertAlmostEqual(item["area_mm2"], 2200.0, places=6)
+            self.assertEqual([round(v, 9) for v in item["center_of_mass_mm"]], [105.0, 10.0, 15.0])
+            self.assertAlmostEqual(item["mass_kg"], m_box, places=9)
+            inertia = item["inertia_kg_mm2"]
+            for axis, (b, c) in enumerate(((20, 30), (10, 30), (10, 20))):
+                self.assertAlmostEqual(inertia[axis][axis], m_box / 12 * (b * b + c * c), delta=1e-6 * m_box * 1000)
+            self.assertAlmostEqual(inertia[0][1], 0.0, delta=1e-9)
+            self.assertEqual(sorted(round(v, 6) for v in item["principal_moments_kg_mm2"]),
+                             sorted(round(m_box / 12 * (b * b + c * c), 6) for b, c in ((20, 30), (10, 30), (10, 20))))
+            self.assertNotIn("total", single)
+
+            # the cylinder: Izz = m r^2 / 2, Ixx = m (3 r^2 + h^2) / 12
+            rod = mass(obj_names=["Rod"], density_kg_m3=2700)["objects"][0]
+            m_rod = math.pi * 25 * 40 * 1e-9 * 2700
+            self.assertAlmostEqual(rod["mass_kg"], m_rod, places=9)
+            self.assertAlmostEqual(rod["inertia_kg_mm2"][2][2], m_rod * 25 / 2, delta=1e-6 * m_rod * 100)
+            self.assertAlmostEqual(rod["inertia_kg_mm2"][0][0], m_rod * (3 * 25 + 1600) / 12, delta=1e-6 * m_rod * 1000)
+
+            # two boxes: total mass, COM and inertia by the parallel-axis theorem about the common COM (+-50, +-25, 0)
+            both = mass(obj_names=["BoxA", "BoxB"], density_kg_m3=density)["total"]
+            self.assertAlmostEqual(both["mass_kg"], 2 * m_box, places=9)
+            self.assertEqual([round(v, 9) for v in both["center_of_mass_mm"]], [155.0, 35.0, 15.0])
+            ixx = 2 * (m_box / 12 * (400 + 900) + m_box * 625)
+            iyy = 2 * (m_box / 12 * (100 + 900) + m_box * 2500)
+            izz = 2 * (m_box / 12 * (100 + 400) + m_box * (2500 + 625))
+            ixy = -2 * m_box * (50 * 25)  # product of inertia: sum(-m rx ry) with (rx, ry) = (-50, -25) and (50, 25)
+            for got, want in ((both["inertia_kg_mm2"][0][0], ixx), (both["inertia_kg_mm2"][1][1], iyy), (both["inertia_kg_mm2"][2][2], izz),
+                              (both["inertia_kg_mm2"][0][1], ixy), (both["inertia_kg_mm2"][1][0], ixy)):
+                self.assertAlmostEqual(got, want, delta=1e-6 * abs(want) + 1e-9)
+
+            # per-object densities override the default; combine=false suppresses the total
+            mixed = mass(obj_names=["BoxA", "BoxB"], density_kg_m3=density, densities={"BoxB": 2700}, combine=True)
+            self.assertAlmostEqual(mixed["total"]["mass_kg"], 6000e-9 * (density + 2700), places=9)
+            self.assertNotIn("total", mass(obj_names=["BoxA", "BoxB"], density_kg_m3=density, combine=False))
+
+            # geometry only: no mass keys; total gives the center of volume and a warning
+            bare = mass(obj_names=["BoxA", "BoxB"])
+            self.assertNotIn("mass_kg", bare["objects"][0])
+            self.assertEqual([round(v, 9) for v in bare["total"]["center_of_volume_mm"]], [155.0, 35.0, 15.0])
+            self.assertTrue(any("density for every object" in text for text in bare["warnings"]))
+
+            # an assembly as one object: two links of BoxA, volume 2 x 6000 and its center
+            asm_module = "assembly_ops"
+            assembly = call("create_assembly", module=asm_module, name="MassAsm")["name"]
+            for label, x in (("L1", 0), ("L2", 40)):
+                call("add_component", module=asm_module, assembly_name=assembly, source_document=doc.Name, source_object="BoxA",
+                     name=label, position=[x, 0, 0])
+            whole = mass(obj_names=[assembly], density_kg_m3=density)["objects"][0]
+            self.assertAlmostEqual(whole["volume_mm3"], 12000.0, places=5)
+            self.assertAlmostEqual(whole["mass_kg"], 2 * m_box, places=9)
+            self.assertAlmostEqual(whole["center_of_mass_mm"][0], 125.0, delta=1e-6)  # BoxA sits at x=100; links at 0 and 40: (105 + 145) / 2
+
+            before = {obj.Name for obj in doc.Objects}
+            undo = doc.UndoCount
+            rejected("object_not_found", obj_names=["Nope"])
+            rejected("unsupported_geometry", obj_names=["Sheet"], density_kg_m3=density)
+            rejected("invalid_arguments", obj_names=["BoxA"], density_kg_m3=0)
+            rejected("invalid_arguments", obj_names=["BoxA"], density_kg_m3=-5)
+            rejected("invalid_arguments", obj_names=["BoxA"], density_kg_m3=40000)
+            rejected("invalid_arguments", obj_names=["BoxA"], density_kg_m3=True)
+            rejected("invalid_arguments", obj_names=["BoxA"], densities={"BoxB": 100})
+            rejected("invalid_arguments", obj_names=["BoxA", "BoxA"])
+            rejected("invalid_arguments", obj_names=[])
+            rejected("invalid_arguments", obj_names=["BoxA"], combine="yes")
+            rejected("invalid_arguments", obj_names=["N%d" % k for k in range(51)])
+            self.assertEqual((before, undo), ({obj.Name for obj in doc.Objects}, doc.UndoCount))
+        finally:
+            FreeCAD.closeDocument(doc.Name)
+
+    def test_exploded_view_native(self):
+        """Exploded view: radial/axis/manual offsets, static snapshot, update, errors, undo and balloons on the exploded view."""
+        doc = FreeCAD.newDocument("ExplodedNative")
+        try:
+            call = self._property_bom_caller(doc)
+
+            def asm(function, **arguments):
+                return call(function, module="assembly_ops", **arguments)
+
+            def draw(function, **arguments):
+                return call(function, module="techdraw_ops", **arguments)
+
+            def rejected(code, function, module="assembly_ops", **arguments):
+                before, undo = {obj.Name for obj in doc.Objects}, doc.UndoCount
+                with self.assertRaises(ValueError) as caught:
+                    call(function, module=module, **arguments)
+                self.assertEqual(caught.exception.code, code, (function, arguments, str(caught.exception)))
+                self.assertEqual((before, undo), ({obj.Name for obj in doc.Objects}, doc.UndoCount), arguments)
+                self.assertFalse(doc.HasPendingTransaction)
+
+            def settle():
+                for _ in range(3):
+                    if doc.HasPendingTransaction:
+                        doc.commitTransaction()
+                    if FreeCAD.getActiveTransaction():
+                        FreeCAD.closeActiveTransaction()
+
+            for label in ("PartA", "PartB", "PartC"):
+                box = doc.addObject("Part::Box", label)
+                box.Length = box.Width = box.Height = 10
+            doc.recompute()
+            settle()
+            main = asm("create_assembly", name="ExpAsm")["name"]
+            for link, source, x in (("CA", "PartA", 0), ("CB", "PartB", 40), ("CC", "PartC", 80)):
+                asm("add_component", assembly_name=main, source_document=doc.Name, source_object=source, name=link, position=[x, 0, 0])
+            placements = {name: doc.getObject(name).Placement.Base.x for name in ("CA", "CB", "CC")}
+            empty = asm("create_assembly", name="EmptyAsm")["name"]
+            settle()
+
+            undo = doc.UndoCount
+            radial = asm("create_exploded_view", assembly_name=main, mode="radial", factor=0.5)
+            self.assertEqual(doc.UndoCount, undo + 1)
+            self.assertEqual({k: [round(v, 6) for v in value] for k, value in radial["offsets_mm"].items()},
+                             {"CA": [-20.0, 0.0, 0.0], "CB": [0.0, 0.0, 0.0], "CC": [20.0, 0.0, 0.0]})
+            feature = doc.getObject(radial["name"])
+            self.assertAlmostEqual(feature.Shape.Volume, 3000.0, places=6)
+            self.assertAlmostEqual(feature.Shape.BoundBox.XMin, -20.0, places=6)
+            self.assertAlmostEqual(feature.Shape.BoundBox.XMax, 110.0, places=6)
+            self.assertEqual({name: doc.getObject(name).Placement.Base.x for name in ("CA", "CB", "CC")}, placements)  # assembly untouched
+            self.assertTrue(radial["warnings"])
+
+            along = asm("create_exploded_view", assembly_name=main, mode="axis", axis=[2, 0, 0], distance=30, name="AxisExp")
+            self.assertEqual({k: [round(v, 6) for v in value] for k, value in along["offsets_mm"].items()},
+                             {"CA": [-30.0, 0.0, 0.0], "CB": [0.0, 0.0, 0.0], "CC": [30.0, 0.0, 0.0]})
+            manual = asm("create_exploded_view", assembly_name=main, mode="manual", offsets={"CB": [0, 0, 25]}, name="ManualExp")
+            self.assertEqual(manual["offsets_mm"]["CB"], [0.0, 0.0, 25.0])
+            self.assertEqual(manual["offsets_mm"]["CA"], [0.0, 0.0, 0.0])
+            self.assertAlmostEqual(doc.getObject(manual["name"]).Shape.BoundBox.ZMax, 35.0, places=6)
+            settle()
+
+            # update: moving CB changes only its offset
+            asm("set_component_pose", assembly_name=main, component_name="CB", position=[60, 0, 0], rotation=[0, 0, 0])
+            settle()
+            updated = asm("update_exploded_view", exploded_name=radial["name"])
+            self.assertEqual((updated["moved"], updated["removed_components"]), (["CB"], []))
+            self.assertAlmostEqual(updated["offsets_mm"]["CB"][0], 10.0, places=6)
+            settle()
+            asm("set_component_pose", assembly_name=main, component_name="CB", position=[40, 0, 0], rotation=[0, 0, 0])
+            settle()
+            asm("update_exploded_view", exploded_name=radial["name"])
+            settle()
+
+            # undo of a creation removes exactly the feature
+            extra = asm("create_exploded_view", assembly_name=main, name="Gone")["name"]
+            doc.undo()
+            settle()
+            self.assertIsNone(doc.getObject(extra))
+            doc.redo()
+            settle()
+            asm("update_exploded_view", exploded_name=extra)
+            settle()
+
+            # errors leave nothing behind
+            rejected("invalid_arguments", "create_exploded_view", assembly_name=main, mode="spiral")
+            rejected("invalid_arguments", "create_exploded_view", assembly_name=main, mode="axis")
+            rejected("invalid_arguments", "create_exploded_view", assembly_name=main, mode="axis", axis=[0, 0, 0])
+            rejected("invalid_arguments", "create_exploded_view", assembly_name=main, mode="radial", axis=[1, 0, 0])
+            rejected("invalid_arguments", "create_exploded_view", assembly_name=main, mode="radial", offsets={"CA": [1, 0, 0]})
+            rejected("invalid_arguments", "create_exploded_view", assembly_name=main, mode="manual")
+            rejected("invalid_arguments", "create_exploded_view", assembly_name=main, factor=0)
+            rejected("invalid_arguments", "create_exploded_view", assembly_name=main, distance=-1)
+            rejected("invalid_arguments", "create_exploded_view", assembly_name=main, mode="manual", offsets={"CA": [1e9, 0, 0]})
+            rejected("invalid_reference", "create_exploded_view", assembly_name=main, mode="manual", offsets={"Nope": [1, 0, 0]})
+            rejected("empty_assembly", "create_exploded_view", assembly_name=empty)
+            rejected("invalid_reference", "update_exploded_view", exploded_name="PartA")
+
+            # balloons on the exploded view: anchors at the exploded component centers
+            bom = asm("create_bom", name="ExpBOM", assembly_name=main, columns=["Index", "Name", "Quantity"])["name"]
+            page = draw("create_page", template="ISO/A3_Landscape_TD.svg")["name"]
+            draw("create_view", page_name=page, source_names=[radial["name"]], direction=[0, -1, 0], x=150, y=150, name="ExpFront")
+            draw("create_view", page_name=page, source_names=[main], direction=[0, -1, 0], x=330, y=150, name="PlainFront")
+            settle()
+            balloons = draw("create_balloons", page_name=page, view_name="ExpFront", bom_name=bom)
+            by_index = {item["index"]: item for item in balloons["balloons"]}
+            self.assertEqual(sorted(by_index), ["1", "2", "3"])
+            # exploded bbox x -20..110 (center 45), z 0..10 (center 5); component centers x -15, 45, 105
+            for index, x in (("1", -15), ("2", 45), ("3", 105)):
+                self.assertAlmostEqual(by_index[index]["anchor_mm"][0], 150 + x - 45, delta=1e-6)
+                self.assertAlmostEqual(by_index[index]["anchor_mm"][1], 150.0, delta=1e-6)
+            plain = draw("create_balloons", page_name=page, view_name="PlainFront", bom_name=bom, name="Plain")
+            self.assertAlmostEqual({item["index"]: item for item in plain["balloons"]}["1"]["anchor_mm"][0], 330 + 5 - 45, delta=1e-6)
+
+            # the assembly changes; update_exploded_view then update_bom_annotations moves the anchors, bubbles stay
+            settle()
+            asm("set_component_pose", assembly_name=main, component_name="CC", position=[100, 0, 0], rotation=[0, 0, 0])
+            settle()
+            asm("update_exploded_view", exploded_name=radial["name"])
+            settle()
+            before = {item["index"]: item["bubble_mm"] for item in draw("update_page", page_name=page)["balloons"] if item["view"]["object"] == "ExpFront"}
+            settle()
+            synced = draw("update_bom_annotations", page_name=page, bom_name=bom)
+            self.assertEqual(synced["orphaned"], [])
+            after = {item["index"]: item for item in draw("update_page", page_name=page)["balloons"] if item["view"]["object"] == "ExpFront"}
+            self.assertEqual({k: v["bubble_mm"] for k, v in after.items()}, before)
+        finally:
+            FreeCAD.closeDocument(doc.Name)
+
+    def test_parameter_study_native(self):
+        """run_parameter_study: grid/zip runs against closed formulas, rollback of the document, failing runs, apply, errors."""
+        doc = FreeCAD.newDocument("StudyNative")
+        try:
+            call = self._property_bom_caller(doc)
+
+            def study(**arguments):
+                return call("run_parameter_study", **arguments)
+
+            def rejected(code, **arguments):
+                before, undo = {obj.Name for obj in doc.Objects}, doc.UndoCount
+                with self.assertRaises(ValueError) as caught:
+                    study(**arguments)
+                self.assertEqual(caught.exception.code, code, (arguments, str(caught.exception)))
+                self.assertEqual((before, undo), ({obj.Name for obj in doc.Objects}, doc.UndoCount), arguments)
+                self.assertFalse(doc.HasPendingTransaction)
+
+            def settle():
+                for _ in range(3):
+                    if doc.HasPendingTransaction:
+                        doc.commitTransaction()
+                    if FreeCAD.getActiveTransaction():
+                        FreeCAD.closeActiveTransaction()
+
+            sheet = doc.addObject("Spreadsheet::Sheet", "Params")
+            sheet.set("A1", "Width")
+            sheet.set("B1", "20")
+            sheet.setAlias("B1", "width")
+            sheet.set("A2", "Height")
+            sheet.set("B2", "10")
+            sheet.setAlias("B2", "height")
+            box = doc.addObject("Part::Box", "Block")
+            box.Width = 10
+            box.setExpression("Length", "Params.width")
+            box.setExpression("Height", "Params.height")
+            rod = doc.addObject("Part::Cylinder", "Pin")
+            rod.Height = 40
+            doc.recompute()
+            settle()
+            self.assertAlmostEqual(box.Shape.Volume, 2000.0, places=6)
+            undo = doc.UndoCount
+
+            # grid: 3 widths x 2 heights, sheet alias parameters; volume = w * 10 * h, bbox and center of mass follow
+            result = study(parameters=[{"object": "Params", "alias": "width", "values": [10, 20, 30]},
+                                       {"object": "Params", "alias": "height", "values": [5, 10]}],
+                           outputs=[{"object": "Block", "metric": "volume_mm3"}, {"object": "Block", "metric": "bbox_x_mm"},
+                                    {"object": "Block", "metric": "center_of_mass_x_mm", "label": "cx"}])
+            self.assertEqual((result["runs_total"], result["restored"], result["applied"]), (6, True, None))
+            self.assertEqual([(run["values"]["Params.width"], run["values"]["Params.height"]) for run in result["runs"]],
+                             [(10, 5), (10, 10), (20, 5), (20, 10), (30, 5), (30, 10)])
+            for run in result["runs"]:
+                width, height = run["values"]["Params.width"], run["values"]["Params.height"]
+                self.assertIsNone(run["error"])
+                self.assertAlmostEqual(run["results"]["Block.volume_mm3"], width * 10 * height, places=6)
+                self.assertAlmostEqual(run["results"]["Block.bbox_x_mm"], width, places=6)
+                self.assertAlmostEqual(run["results"]["cx"], width / 2, places=6)
+            self.assertAlmostEqual(result["baseline"]["Block.volume_mm3"], 2000.0, places=6)
+            self.assertEqual((sheet.getContents("B1"), sheet.getContents("B2"), doc.UndoCount, doc.HasPendingTransaction), ("20", "10", undo, False))
+            self.assertAlmostEqual(box.Shape.Volume, 2000.0, places=6)
+
+            # zip with an object property and units: volume = pi r^2 h
+            zipped = study(parameters=[{"object": "Pin", "property": "Radius", "values": ["5 mm", 10, "2 cm"], "label": "r"}],
+                           outputs=[{"object": "Pin", "metric": "volume_mm3", "label": "V"}, {"object": "Pin", "property": "Radius", "label": "radius"}],
+                           mode="zip")
+            self.assertEqual([round(run["results"]["V"], 4) for run in zipped["runs"]],
+                             [round(math.pi * r * r * 40, 4) for r in (5, 10, 20)])
+            self.assertEqual([run["results"]["radius"] for run in zipped["runs"]], [5.0, 10.0, 20.0])
+            self.assertTrue(zipped["restored"])
+
+            # failing runs are reported, the study continues and the document is restored
+            failing = study(parameters=[{"object": "Params", "cell": "B1", "values": [10, "=1/0", 15]}, ],
+                            outputs=[{"object": "Block", "metric": "volume_mm3"}])
+            self.assertEqual([run["error"] is None for run in failing["runs"]], [True, False, True])
+            self.assertIn(failing["runs"][1]["error"]["code"], {"recompute_failed", "assignment_failed"})
+            self.assertAlmostEqual(failing["runs"][2]["results"]["Block.volume_mm3"], 15 * 10 * 10, places=6)
+            self.assertTrue(failing["restored"] and failing["warnings"])
+            bad_unit = study(parameters=[{"object": "Pin", "property": "Radius", "values": ["5 s", 7]}], outputs=[{"object": "Pin", "metric": "volume_mm3"}])
+            self.assertEqual([run["error"] is None for run in bad_unit["runs"]], [False, True])
+            self.assertEqual((sheet.getContents("B1"), doc.UndoCount), ("20", undo))
+
+            # apply_run keeps one run as an own undoable step
+            applied = study(parameters=[{"object": "Params", "alias": "width", "values": [10, 30]}],
+                            outputs=[{"object": "Block", "metric": "volume_mm3"}], apply_run=1)
+            self.assertEqual(applied["applied"], 1)
+            self.assertEqual((sheet.getContents("B1"), doc.UndoCount), ("30", undo + 1))
+            self.assertAlmostEqual(box.Shape.Volume, 3000.0, places=6)
+            doc.undo()
+            settle()
+            doc.recompute()
+            settle()
+            self.assertEqual(sheet.getContents("B1"), "20")
+
+            # errors leave nothing behind
+            one = [{"object": "Params", "alias": "width", "values": [10, 20, 30]}]
+            out = [{"object": "Block", "metric": "volume_mm3"}]
+            rejected("object_not_found", parameters=[{"object": "Nope", "property": "Length", "values": [1]}], outputs=out)
+            rejected("object_not_found", parameters=one, outputs=[{"object": "Nope", "metric": "volume_mm3"}])
+            rejected("property_not_found", parameters=[{"object": "Pin", "property": "Nope", "values": [1]}], outputs=out)
+            rejected("property_not_found", parameters=one, outputs=[{"object": "Block", "property": "Nope"}])
+            rejected("invalid_alias", parameters=[{"object": "Params", "alias": "missing", "values": [1]}], outputs=out)
+            rejected("invalid_arguments", parameters=[{"object": "Params", "values": [1]}], outputs=out)
+            rejected("invalid_arguments", parameters=[{"object": "Pin", "cell": "B1", "values": [1]}], outputs=out)
+            rejected("invalid_arguments", parameters=one, outputs=out, mode="diagonal")
+            rejected("invalid_arguments", parameters=one + [{"object": "Params", "alias": "height", "values": [1, 2]}], outputs=out, mode="zip")
+            rejected("invalid_arguments", parameters=one + [{"object": "Params", "alias": "width", "values": [1]}], outputs=out)
+            rejected("invalid_arguments", parameters=[{"object": "Params", "alias": "width", "values": []}], outputs=out)
+            rejected("invalid_arguments", parameters=one, outputs=[{"object": "Block", "metric": "mass"}])
+            rejected("invalid_arguments", parameters=one, outputs=[{"object": "Block"}])
+            rejected("invalid_arguments", parameters=one, outputs=out, apply_run=3)
+            rejected("invalid_arguments", parameters=one, outputs=out, max_runs=0)
+            rejected("limit_exceeded", parameters=one, outputs=out, max_runs=2)
+            doc.openTransaction("foreign")
+            try:
+                with self.assertRaises(ValueError) as caught:
+                    study(parameters=one, outputs=out)
+                self.assertEqual(caught.exception.code, "transaction_conflict")
+            finally:
+                doc.abortTransaction()
+        finally:
+            FreeCAD.closeDocument(doc.Name)
+
 
 def _cell_name(column, row):
     return "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[column] + str(row)

@@ -498,6 +498,22 @@ def measure_angle(first: GeometryTarget, second: GeometryTarget) -> ContractResp
 
 
 @mcp.tool()
+def get_mass_properties(doc_name: InternalName,
+        obj_names: Annotated[list[InternalName], Field(min_length=1, max_length=50, description="Whole objects made of closed solids (parts, bodies, assemblies, links).")],
+        density_kg_m3: Annotated[float | None, Field(gt=0, le=30000, allow_inf_nan=False, description="Default density in kg/m^3 (steel about 7850, aluminium 2700, PLA 1250); null = geometry only.")] = None,
+        densities: Annotated[dict[InternalName, Annotated[float, Field(gt=0, le=30000, allow_inf_nan=False)]] | None, Field(
+            description="Per-object density in kg/m^3 keyed by object Name; overrides the default.")] = None,
+        combine: Annotated[bool, Field(strict=True, description="true: also give the total over all objects (mass, center of mass, inertia).")] = True) -> ContractResponse:
+    """Volume, area, center of mass, mass and inertia (about the center of mass, global axes, kg*mm^2) of whole solid objects.
+
+    Mass and inertia need a density; without one only the geometry is returned. Document-global mm. Read-only.
+    Errors: object_not_found, unsupported_geometry (no closed solids), invalid_geometry, invalid_arguments. Not a strength assurance.
+    """
+    return _geometry_call("get_mass_properties", doc_name=doc_name, obj_names=obj_names, density_kg_m3=density_kg_m3,
+                          densities=densities, combine=combine)
+
+
+@mcp.tool()
 def check_interference(first: GeometryTarget, second: GeometryTarget,
                        contact_tolerance: Annotated[float, Field(strict=True, ge=0, allow_inf_nan=False,
                            description="Distance <= this mm threshold is within contact tolerance; default 0.001 mm.")] = 0.001,
@@ -648,6 +664,61 @@ def set_properties_bulk(
     Every entry is validated first; any rejection (property_read_only, invalid_enum, invalid_unit, expression_driven, ...) leaves all objects unchanged.
     """
     return _document_call("set_properties_bulk", doc_name=doc_name, items=[item.model_dump() for item in items])
+
+
+StudyValue = Annotated[int | float | str, Field(description="A number or a string with unit such as '20 mm'.")]
+
+
+class StudyParameter(BaseModel):
+    """One parameter of a study: a Spreadsheet cell/alias or an object property with the values to try."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    object: InternalName
+    property: Annotated[str | None, Field(default=None, min_length=1, max_length=128, description="Object property (not for Spreadsheets).")] = None
+    cell: Annotated[str | None, Field(default=None, pattern=r"^[A-Z]{1,2}[1-9][0-9]{0,4}$", description="Spreadsheet cell such as B2.")] = None
+    alias: Annotated[str | None, Field(default=None, pattern=r"^[A-Za-z_][A-Za-z0-9_]*$", description="Spreadsheet alias (alternative to cell).")] = None
+    values: Annotated[list[StudyValue], Field(min_length=1, max_length=200, description="Values to try (numbers or strings with unit).")]
+    label: Annotated[str | None, Field(default=None, min_length=1, max_length=96, description="Result column name; default Object.property or Sheet.alias.")] = None
+
+    def payload(self):
+        return {key: value for key, value in self.model_dump().items() if value is not None}
+
+
+StudyMetric = Literal["volume_mm3", "area_mm2", "bbox_x_mm", "bbox_y_mm", "bbox_z_mm",
+                      "center_of_mass_x_mm", "center_of_mass_y_mm", "center_of_mass_z_mm"]
+
+
+class StudyOutput(BaseModel):
+    """One result quantity: a shape metric or a numeric object property."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    object: InternalName
+    metric: Annotated[StudyMetric | None, Field(default=None, description="Shape metric in global mm (solids needed for volume/center of mass).")] = None
+    property: Annotated[str | None, Field(default=None, min_length=1, max_length=128, description="Numeric property (Quantity values are read in their base unit).")] = None
+    label: Annotated[str | None, Field(default=None, min_length=1, max_length=96, description="Result column name.")] = None
+
+    def payload(self):
+        return {key: value for key, value in self.model_dump().items() if value is not None}
+
+
+@mcp.tool()
+def run_parameter_study(
+    doc_name: InternalName,
+    parameters: Annotated[list[StudyParameter], Field(min_length=1, max_length=8, description="1..8 parameters, each with a values list.")],
+    outputs: Annotated[list[StudyOutput], Field(min_length=1, max_length=24, description="1..24 result quantities read after every run.")],
+    mode: Annotated[Literal["grid", "zip"], Field(description="grid = all combinations; zip = element-wise (equal-length lists).")] = "grid",
+    max_runs: Annotated[int, Field(strict=True, ge=1, le=200, description="Upper limit of runs; more combinations fail with limit_exceeded.")] = 100,
+    apply_run: Annotated[int | None, Field(strict=True, ge=0, description="Keep the parameter values of this run index afterwards (own undoable step); null = restore.")] = None,
+) -> ContractResponse:
+    """Parametric study / variants: set parameter values, recompute, read result quantities, repeat; the document is restored afterwards.
+
+    Each run assigns the values (typed, like set_properties / set_spreadsheet_cells), recomputes, validates and reads the outputs; a
+    failing run is reported in run.error and does not stop the study. The study runs in a rolled-back transaction; `baseline` holds the
+    results before the first run and `restored` confirms the rollback. Errors: limit_exceeded, property_not_found, invalid_alias,
+    transaction_conflict, invalid_arguments.
+    """
+    return _document_call("run_parameter_study", doc_name=doc_name, parameters=[item.payload() for item in parameters],
+                          outputs=[item.payload() for item in outputs], mode=mode, max_runs=max_runs, apply_run=apply_run)
 
 
 PropertyType = Literal["string", "bool", "integer", "float", "enumeration"]
@@ -3088,6 +3159,36 @@ def assembly_check_collisions(
     """Check every component pair for static contact and positive intersection volume."""
     return _assembly_call("check_collisions", doc_name=doc_name, assembly_name=assembly_name,
                           contact_tolerance=contact_tolerance, volume_tolerance=volume_tolerance)
+
+
+@mcp.tool()
+def assembly_create_exploded_view(
+    doc_name: Annotated[str, Field(strict=True, min_length=1, pattern=r"\S", description="Assembly owner document Name.")],
+    assembly_name: Annotated[str, Field(strict=True, min_length=1, pattern=r"\S", description="Native Assembly object Name.")],
+    mode: Annotated[Literal["radial", "axis", "manual"], Field(description="radial: away from the assembly center; axis: spaced along an axis; manual: explicit offsets.")] = "radial",
+    factor: Annotated[float, Field(gt=0, le=10, allow_inf_nan=False, description="Mode radial: offset = factor x (component center - assembly center).")] = 0.5,
+    distance: Annotated[float, Field(gt=0, le=100000, allow_inf_nan=False, description="Mode axis: spacing in mm between neighbouring components along the axis.")] = 30.0,
+    axis: Annotated[list[Annotated[float, Field(allow_inf_nan=False)]] | None, Field(min_length=3, max_length=3, description="Mode axis only: direction [x, y, z] (document-global).")] = None,
+    offsets: Annotated[dict[Annotated[str, Field(min_length=1)], Annotated[list[Annotated[float, Field(allow_inf_nan=False)]], Field(min_length=3, max_length=3)]] | None, Field(
+        description="Mode manual only: {component Name: [dx, dy, dz]} in mm; unlisted components stay.")] = None,
+    name: Annotated[str, Field(strict=True, min_length=1, max_length=128, pattern=r"\S", description="Name of the new exploded-view feature.")] = "Exploded",
+) -> ContractResponse:
+    """Create an exploded view of the top-level components as a static Part feature (use it as a TechDraw view source).
+
+    The assembly placements and joints stay unchanged; the feature is a snapshot, refresh it with assembly_update_exploded_view.
+    Errors: empty_assembly, invalid_reference (unknown component in offsets), invalid_arguments.
+    """
+    return _assembly_call("create_exploded_view", doc_name=doc_name, assembly_name=assembly_name, mode=mode, factor=factor,
+                          distance=distance, axis=axis, offsets=offsets, name=name)
+
+
+@mcp.tool()
+def assembly_update_exploded_view(
+    doc_name: Annotated[str, Field(strict=True, min_length=1, pattern=r"\S", description="Owner document Name.")],
+    exploded_name: Annotated[str, Field(strict=True, min_length=1, pattern=r"\S", description="Name of an exploded-view feature made by assembly_create_exploded_view.")],
+) -> ContractResponse:
+    """Recompute an exploded view from the current assembly state with its stored mode and parameters; reports moved and removed components."""
+    return _assembly_call("update_exploded_view", doc_name=doc_name, exploded_name=exploded_name)
 
 
 BomDoc = Annotated[str, Field(strict=True, min_length=1, pattern=r"\S", description="Owner document Name.")]

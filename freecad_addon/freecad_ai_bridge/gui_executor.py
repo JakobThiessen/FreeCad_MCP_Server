@@ -194,7 +194,8 @@ class GuiExecutor:
         if module == "freecad_ai_bridge.document_ops":
             mutates = function not in {"inspect_document", "activate_document", "get_properties",
                                        "save_document_safe", "close_document_safe", "get_expressions",
-                                       "read_spreadsheet", "get_dependencies", "preview_delete"}
+                                       "read_spreadsheet", "get_dependencies", "preview_delete",
+                                       "run_parameter_study"}  # the study manages its own rolled-back transaction
             if doc_name is None:
                 raise BridgeError("invalid_arguments", "An explicit document Name is required")
             if doc and function in {"save_document_safe", "close_document_safe", "activate_document"} and doc.HasPendingTransaction:

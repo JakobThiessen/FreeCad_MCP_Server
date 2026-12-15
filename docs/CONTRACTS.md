@@ -1315,3 +1315,9 @@ stammen aus PR 3 von calebcsimmons; die Umsetzung hier ist ein Nachbau (Matrix, 
 
 Pruefkriterien: [ACCEPTANCE.md](ACCEPTANCE.md). Aktueller Abnahmestatus und
 reproduzierbare Testbefehle stehen in [memory.md](../memory.md).
+
+## Massenkennwerte, Explosionsansicht, Parameterstudie (2026-12-15)
+
+- `get_mass_properties(doc_name, obj_names[1..50], density_kg_m3?, densities?, combine=true)`: nur geschlossene Solids; Einheiten mm, mm^2, mm^3, kg, kg*mm^2 (Tensor um den Schwerpunkt), Dichte in kg/m^3 (0 < d <= 30000). `total` bei mehreren Objekten (Masse/Schwerpunkt/Tensor nur mit Dichte fuer alle). Fehler: `object_not_found`, `unsupported_geometry`, `invalid_geometry`, `invalid_arguments`.
+- `assembly_create_exploded_view(doc_name, assembly_name, mode=radial|axis|manual, factor, distance, axis, offsets, name)`: erzeugt ein `Part::Feature` mit Properties `MCPExploded*`; `offsets_mm` je Komponente im Ergebnis; `assembly_update_exploded_view` berechnet mit gespeicherten Parametern neu (`moved`, `removed_components`). Fehler: `empty_assembly`, `invalid_reference`, `invalid_arguments`, `drawing_reference_lost`.
+- `run_parameter_study(doc_name, parameters[1..8], outputs[1..24], mode=grid|zip, max_runs<=200, apply_run?)`: Laeufe `runs[].values/results/error`, `baseline`, `restored`, `applied`. Ein Fehlerlauf bricht die Studie nicht ab. Fehler: `limit_exceeded`, `property_not_found`, `invalid_alias`, `transaction_conflict`, `invalid_arguments`.

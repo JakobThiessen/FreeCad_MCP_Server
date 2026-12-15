@@ -116,6 +116,57 @@ class ToolContractTests(unittest.TestCase):
                     asyncio.run(server.mcp.call_tool("techdraw_create_bom_table", arguments))
                 call.assert_not_called()
 
+    def test_mass_exploded_and_study_schemas_and_forwarding(self):
+        def forward(tool, arguments, module, function, **expected):
+            with patch.object(server._conn, "call_function", return_value={}) as call:
+                asyncio.run(server.mcp.call_tool(tool, arguments))
+                call.assert_called_once_with(f"freecad_ai_bridge.{module}", function, **expected)
+
+        def reject(tool, arguments):
+            with self.subTest(tool=tool, arguments=arguments), patch.object(server._conn, "call_function") as call:
+                with self.assertRaises(Exception):
+                    asyncio.run(server.mcp.call_tool(tool, arguments))
+                call.assert_not_called()
+
+        forward("get_mass_properties", dict(doc_name="D", obj_names=["A", "B"], density_kg_m3=7850, densities={"A": 2700}, combine=False),
+                "geometry_ops", "get_mass_properties", doc_name="D", obj_names=["A", "B"], density_kg_m3=7850,
+                densities={"A": 2700}, combine=False)
+        forward("get_mass_properties", dict(doc_name="D", obj_names=["A"]), "geometry_ops", "get_mass_properties", doc_name="D",
+                obj_names=["A"], density_kg_m3=None, densities=None, combine=True)
+        for arguments in (dict(doc_name="D", obj_names=[]), dict(doc_name="D", obj_names=["A"] * 0), dict(doc_name="D", obj_names=[f"O{i}" for i in range(51)]),
+                          dict(doc_name="D", obj_names=["A"], density_kg_m3=0), dict(doc_name="D", obj_names=["A"], density_kg_m3=30001),
+                          dict(doc_name="D", obj_names=["A"], combine="yes"), dict(doc_name=" ", obj_names=["A"])):
+            reject("get_mass_properties", arguments)
+
+        forward("assembly_create_exploded_view", dict(doc_name="D", assembly_name="Asm"), "assembly_ops", "create_exploded_view",
+                doc_name="D", assembly_name="Asm", mode="radial", factor=0.5, distance=30.0, name="Exploded")  # None arguments are dropped by _assembly_call
+        forward("assembly_create_exploded_view", dict(doc_name="D", assembly_name="Asm", mode="manual", offsets={"L": [0, 0, 5]}, name="E2"),
+                "assembly_ops", "create_exploded_view", doc_name="D", assembly_name="Asm", mode="manual", factor=0.5, distance=30.0,
+                offsets={"L": [0, 0, 5]}, name="E2")
+        forward("assembly_update_exploded_view", dict(doc_name="D", exploded_name="E"), "assembly_ops", "update_exploded_view",
+                doc_name="D", exploded_name="E")
+        base = dict(doc_name="D", assembly_name="Asm")
+        for arguments in (dict(base, mode="spiral"), dict(base, factor=0), dict(base, factor=11), dict(base, distance=0), dict(base, axis=[1, 0]),
+                          dict(base, offsets={"L": [1, 2]}), dict(base, name=" "), dict(base, factor=float("nan"))):
+            reject("assembly_create_exploded_view", arguments)
+        reject("assembly_update_exploded_view", dict(doc_name="D", exploded_name=" "))
+
+        parameters = [dict(object="Params", alias="w", values=[10, 20.5, "30 mm"]), dict(object="Pin", property="Radius", values=[1], label="r")]
+        outputs = [dict(object="Block", metric="volume_mm3"), dict(object="Block", property="Length", label="len")]
+        forward("run_parameter_study", dict(doc_name="D", parameters=parameters, outputs=outputs, mode="zip", max_runs=10, apply_run=0),
+                "document_ops", "run_parameter_study", doc_name="D", parameters=parameters, outputs=outputs, mode="zip", max_runs=10, apply_run=0)
+        forward("run_parameter_study", dict(doc_name="D", parameters=parameters[:1], outputs=outputs[:1]), "document_ops", "run_parameter_study",
+                doc_name="D", parameters=parameters[:1], outputs=outputs[:1], mode="grid", max_runs=100, apply_run=None)
+        one = dict(object="P", property="X", values=[1])
+        out = dict(object="B", metric="volume_mm3")
+        for arguments in (dict(doc_name="D", parameters=[], outputs=[out]), dict(doc_name="D", parameters=[one], outputs=[]),
+                          dict(doc_name="D", parameters=[one] * 9, outputs=[out]), dict(doc_name="D", parameters=[dict(one, values=[])], outputs=[out]),
+                          dict(doc_name="D", parameters=[dict(one, extra=1)], outputs=[out]), dict(doc_name="D", parameters=[one], outputs=[dict(object="B", metric="mass")]),
+                          dict(doc_name="D", parameters=[dict(one, cell="b2")], outputs=[out]), dict(doc_name="D", parameters=[one], outputs=[out], mode="diagonal"),
+                          dict(doc_name="D", parameters=[one], outputs=[out], max_runs=0), dict(doc_name="D", parameters=[one], outputs=[out], max_runs=201),
+                          dict(doc_name="D", parameters=[one], outputs=[out], apply_run=-1), dict(doc_name="D", parameters=[dict(one, values=[True])], outputs=[out])):
+            reject("run_parameter_study", arguments)
+
     def test_m4b_balloon_schemas_and_forwarding(self):
         with patch.object(server._conn, "call_function", return_value={
                 "reference": {"document": "Doc", "object": "View"}, "warnings": ["w"]}) as call:
@@ -367,7 +418,7 @@ class ToolContractTests(unittest.TestCase):
                 "print(sorted(t.name for t in asyncio.run(server.mcp.list_tools()) if t.name.startswith('procurement_')), "
                 "len(asyncio.run(server.mcp.list_tools())))")
         tools = "['procurement_bom_to_spreadsheet', 'procurement_check_bom', 'procurement_summarize_bom']"
-        for toolsets, expected in (("all,procurement", tools + " 206"), ("all", "[] 203"), ("all,bim,fem,procurement", tools + " 241")):
+        for toolsets, expected in (("all,procurement", tools + " 210"), ("all", "[] 207"), ("all,bim,fem,procurement", tools + " 245")):
             with self.subTest(toolsets=toolsets):
                 done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
                                       env={**os.environ, "FREECAD_MCP_TOOLSETS": toolsets, "PYTHONPATH": str(ROOT / "src")})
@@ -872,7 +923,7 @@ class ToolsetTests(unittest.TestCase):
         self.assertEqual(schema.enabled_toolsets("all,bim"), everything | {"bim"})
         self.assertEqual(schema.enabled_toolsets("bim"), frozenset({"core", "bim"}))
         names = [tool.name for tool in asyncio.run(server.mcp.list_tools())]
-        self.assertEqual(len(names), 203)  # default exposes every tool
+        self.assertEqual(len(names), 207)  # default exposes every tool
         for name in names:
             self.assertIn(schema.toolset_of(name), schema.TOOLSETS)
         self.assertEqual(schema.toolset_of("boolean_cut"), "part")
@@ -885,9 +936,9 @@ class ToolsetTests(unittest.TestCase):
         code = ("import asyncio; from freecad_mcp import server; "
                 "print(sorted(t.name for t in asyncio.run(server.mcp.list_tools()) if t.name.startswith('bim_')), "
                 "len(asyncio.run(server.mcp.list_tools())))")
-        for toolsets, expected in (("all,bim", "['bim_create_axes', 'bim_create_axis_system', 'bim_create_grid', 'bim_create_opening', 'bim_create_roof', 'bim_create_schedule', 'bim_create_section_plane', 'bim_create_section_view', 'bim_create_space', 'bim_create_stairs', 'bim_create_structure', 'bim_create_structure_element', 'bim_create_wall', 'bim_edit_element', 'bim_export_ifc', 'bim_import_ifc', 'bim_inspect', 'bim_inspect_ifc', 'bim_quantities', 'bim_set_containment', 'bim_set_hosting', 'bim_set_ifc', 'bim_set_material'] 226"),
-                                   ("bim", "'bim_set_material'] 95"),
-                                   ("all", "[] 203")):
+        for toolsets, expected in (("all,bim", "['bim_create_axes', 'bim_create_axis_system', 'bim_create_grid', 'bim_create_opening', 'bim_create_roof', 'bim_create_schedule', 'bim_create_section_plane', 'bim_create_section_view', 'bim_create_space', 'bim_create_stairs', 'bim_create_structure', 'bim_create_structure_element', 'bim_create_wall', 'bim_edit_element', 'bim_export_ifc', 'bim_import_ifc', 'bim_inspect', 'bim_inspect_ifc', 'bim_quantities', 'bim_set_containment', 'bim_set_hosting', 'bim_set_ifc', 'bim_set_material'] 230"),
+                                   ("bim", "'bim_set_material'] 97"),
+                                   ("all", "[] 207")):
             with self.subTest(toolsets=toolsets):
                 done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
                                       env={**os.environ, "FREECAD_MCP_TOOLSETS": toolsets, "PYTHONPATH": str(ROOT / "src")})
@@ -899,7 +950,7 @@ class ToolsetTests(unittest.TestCase):
                 "print(sorted(t.name for t in asyncio.run(server.mcp.list_tools()) if t.name.startswith('fem_')), "
                 "len(asyncio.run(server.mcp.list_tools())))")
         fem = "['fem_add_constraint', 'fem_cancel_solve', 'fem_check', 'fem_create_analysis', 'fem_create_mesh', 'fem_edit_constraint', 'fem_get_results', 'fem_inspect', 'fem_mesh_info', 'fem_set_material', 'fem_solve', 'fem_solve_status']"
-        for toolsets, expected in (("all,fem", fem + " 215"), ("all,bim,fem", fem + " 238"), ("all", "[] 203"), ("all,bim", "[] 226")):
+        for toolsets, expected in (("all,fem", fem + " 219"), ("all,bim,fem", fem + " 242"), ("all", "[] 207"), ("all,bim", "[] 230")):
             with self.subTest(toolsets=toolsets):
                 done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
                                       env={**os.environ, "FREECAD_MCP_TOOLSETS": toolsets, "PYTHONPATH": str(ROOT / "src")})
@@ -911,7 +962,7 @@ class ToolsetTests(unittest.TestCase):
                 "print(sorted(t.name for t in asyncio.run(server.mcp.list_tools()) if t.name.startswith('cam_')), "
                 "len(asyncio.run(server.mcp.list_tools())))")
         cam = "['cam_add_dressup', 'cam_analyze_gcode', 'cam_check', 'cam_create_job', 'cam_create_operation', 'cam_create_tool_controller', 'cam_delete', 'cam_edit_dressup', 'cam_edit_job', 'cam_edit_operation', 'cam_edit_tool_controller', 'cam_export_gcode', 'cam_inspect']"
-        for toolsets, expected in (("all,cam", cam + " 216"), ("all", "[] 203"), ("all,bim,fem,procurement,cam", cam + " 254")):
+        for toolsets, expected in (("all,cam", cam + " 220"), ("all", "[] 207"), ("all,bim,fem,procurement,cam", cam + " 258")):
             with self.subTest(toolsets=toolsets):
                 done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
                                       env={**os.environ, "FREECAD_MCP_TOOLSETS": toolsets, "PYTHONPATH": str(ROOT / "src")})

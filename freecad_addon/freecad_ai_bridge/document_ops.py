@@ -407,6 +407,205 @@ PRESETS = {
     },
 }
 
+STUDY_MAX_RUNS = 200
+STUDY_MAX_PARAMETERS = 8
+STUDY_MAX_OUTPUTS = 24
+STUDY_METRICS = ("volume_mm3", "area_mm2", "bbox_x_mm", "bbox_y_mm", "bbox_z_mm",
+                 "center_of_mass_x_mm", "center_of_mass_y_mm", "center_of_mass_z_mm")
+
+
+def _study_parameters(document, parameters, mode):
+    if not isinstance(parameters, list) or not 1 <= len(parameters) <= STUDY_MAX_PARAMETERS:
+        raise BridgeError("invalid_arguments", f"parameters must contain 1..{STUDY_MAX_PARAMETERS} entries")
+    prepared, labels = [], set()
+    for entry in parameters:
+        if not isinstance(entry, dict) or not {"object", "values"} <= set(entry) or set(entry) - {"object", "property", "cell", "alias", "values", "label"}:
+            raise BridgeError("invalid_arguments", "Each parameter needs object, values and property (or cell/alias for a Spreadsheet)")
+        obj = _object(document.Name, entry["object"])
+        values = entry["values"]
+        if not isinstance(values, list) or not 1 <= len(values) <= STUDY_MAX_RUNS or any(
+                isinstance(value, bool) or not (isinstance(value, (int, float, str))) or (isinstance(value, float) and not math.isfinite(value))
+                or (isinstance(value, str) and not 1 <= len(value) <= 64) for value in values):
+            raise BridgeError("invalid_arguments", f"values must be 1..{STUDY_MAX_RUNS} finite numbers or strings (e.g. '20 mm')")
+        if obj.TypeId == "Spreadsheet::Sheet":
+            if ("cell" in entry) == ("alias" in entry) or "property" in entry:
+                raise BridgeError("invalid_arguments", "A Spreadsheet parameter needs exactly one of cell or alias")
+            cell = _cell(entry["cell"]) if "cell" in entry else obj.getCellFromAlias(str(entry["alias"]))
+            if not cell:
+                raise BridgeError("invalid_alias", f"Alias '{entry['alias']}' does not exist in '{obj.Name}'", [_reference(obj)])
+            target, default = ("cell", cell), f"{obj.Name}.{entry.get('alias', cell)}"
+        else:
+            if "property" not in entry or "cell" in entry or "alias" in entry or not isinstance(entry["property"], str):
+                raise BridgeError("invalid_arguments", "A non-Spreadsheet parameter needs property")
+            if entry["property"] not in obj.PropertiesList:
+                raise BridgeError("property_not_found", f"'{obj.Name}' has no property '{entry['property']}'", [_reference(obj)])
+            target, default = ("property", entry["property"]), f"{obj.Name}.{entry['property']}"
+        label = entry.get("label", default)
+        if not isinstance(label, str) or not label.strip() or len(label) > 96 or label in labels:
+            raise BridgeError("invalid_arguments", "Parameter labels must be unique non-empty strings")
+        labels.add(label)
+        prepared.append({"object": obj, "target": target, "values": list(values), "label": label})
+    lengths = {len(item["values"]) for item in prepared}
+    if mode == "zip" and len(lengths) != 1:
+        raise BridgeError("invalid_arguments", "mode 'zip' needs equally long values lists")
+    return prepared
+
+
+def _study_outputs(document, outputs):
+    if not isinstance(outputs, list) or not 1 <= len(outputs) <= STUDY_MAX_OUTPUTS:
+        raise BridgeError("invalid_arguments", f"outputs must contain 1..{STUDY_MAX_OUTPUTS} entries")
+    prepared, labels = [], set()
+    for entry in outputs:
+        if not isinstance(entry, dict) or "object" not in entry or set(entry) - {"object", "metric", "property", "label"} \
+                or ("metric" in entry) == ("property" in entry):
+            raise BridgeError("invalid_arguments", "Each output needs object and exactly one of metric or property")
+        obj = _object(document.Name, entry["object"])
+        if "metric" in entry:
+            if entry["metric"] not in STUDY_METRICS:
+                raise BridgeError("invalid_arguments", f"metric must be one of {STUDY_METRICS}")
+            if getattr(obj, "Shape", None) is None:
+                raise BridgeError("unsupported_geometry", f"'{obj.Name}' has no shape", [_reference(obj)])
+            kind, name = "metric", entry["metric"]
+        else:
+            if not isinstance(entry["property"], str) or entry["property"] not in obj.PropertiesList:
+                raise BridgeError("property_not_found", f"'{obj.Name}' has no property '{entry['property']}'", [_reference(obj)])
+            kind, name = "property", entry["property"]
+        label = entry.get("label", f"{obj.Name}.{name}")
+        if not isinstance(label, str) or not label.strip() or len(label) > 96 or label in labels:
+            raise BridgeError("invalid_arguments", "Output labels must be unique non-empty strings")
+        labels.add(label)
+        prepared.append({"object": obj, "kind": kind, "name": name, "label": label})
+    return prepared
+
+
+def _study_read(output):
+    obj = output["object"]
+    if output["kind"] == "property":
+        value = getattr(obj, output["name"])
+        value = getattr(value, "Value", value)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise BridgeError("unsupported_property", f"Property '{output['name']}' of '{obj.Name}' is not numeric", [_reference(obj)])
+        return float(value)
+    shape = obj.Shape
+    if shape.isNull():
+        raise BridgeError("unsupported_geometry", f"'{obj.Name}' has an empty shape", [_reference(obj)])
+    metric = output["name"]
+    if metric == "area_mm2":
+        return float(shape.Area)
+    if metric.startswith("bbox_"):
+        box = shape.BoundBox
+        return float({"x": box.XLength, "y": box.YLength, "z": box.ZLength}[metric[5]])
+    if not shape.Solids:
+        raise BridgeError("unsupported_geometry", f"'{obj.Name}' has no solids for {metric}", [_reference(obj)])
+    if metric == "volume_mm3":
+        return float(sum(solid.Volume for solid in shape.Solids))
+    from freecad_ai_bridge.geometry_ops import _solid_inertia
+
+    center, _ = _solid_inertia(shape.Solids)
+    return float({"x": center.x, "y": center.y, "z": center.z}[metric[15]])
+
+
+def _study_value(obj, name, value):
+    """Quantity properties accept a plain number (in the property's current unit) or a string with unit ('20 mm')."""
+    if obj.getTypeIdOfProperty(name) not in _QUANTITIES:
+        return value
+    unit = _unit(getattr(obj, name))
+    if isinstance(value, str):
+        try:
+            quantity = FreeCAD.Units.Quantity(value)
+            number = quantity.getValueAs(unit)
+        except Exception as error:
+            raise BridgeError("invalid_unit", f"Cannot read '{value}' as a quantity in {unit}", [_reference(obj)]) from error
+        value = float(number)
+    return {"value": float(value), "unit": unit}
+
+
+def _study_assign(document, parameters, values):
+    for item, value in zip(parameters, values):
+        kind, name = item["target"]
+        obj = item["object"]
+        if kind == "cell":
+            obj.set(name, str(value))
+        else:
+            _assign_values(obj, _decode_values(obj, {name: _study_value(obj, name, value)}))
+    document.recompute()
+    _validate_document(document)
+
+
+def run_parameter_study(doc_name: str, parameters: list, outputs: list, mode: str = "grid", max_runs: int = 100,
+                        apply_run: int = None) -> dict:
+    """Evaluate output quantities for sets of parameter values; the document is restored afterwards.
+
+    parameters: Spreadsheet cell/alias or object property with a values list; mode grid = all combinations, zip = element-wise.
+    Every run assigns, recomputes and validates; failed runs are reported, not fatal. The whole study runs in a transaction that
+    is rolled back (baseline restored). apply_run keeps the values of one run (own undoable step).
+    """
+    document = _document(doc_name)
+    if mode not in ("grid", "zip"):
+        raise BridgeError("invalid_arguments", "mode must be 'grid' or 'zip'")
+    if isinstance(max_runs, bool) or not isinstance(max_runs, int) or not 1 <= max_runs <= STUDY_MAX_RUNS:
+        raise BridgeError("invalid_arguments", f"max_runs must be an integer within 1..{STUDY_MAX_RUNS}")
+    if document.HasPendingTransaction or FreeCAD.getActiveTransaction():
+        raise BridgeError("transaction_conflict", "Document has an open transaction owned by another caller", [{"document": document.Name}])
+    parameters = _study_parameters(document, parameters, mode)
+    outputs = _study_outputs(document, outputs)
+    import itertools
+
+    combos = list(itertools.product(*[item["values"] for item in parameters])) if mode == "grid" \
+        else list(zip(*[item["values"] for item in parameters]))
+    if len(combos) > max_runs:
+        raise BridgeError("limit_exceeded", f"{len(combos)} runs exceed max_runs={max_runs}")
+    if apply_run is not None and (isinstance(apply_run, bool) or not isinstance(apply_run, int) or not 0 <= apply_run < len(combos)):
+        raise BridgeError("invalid_arguments", f"apply_run must be an index within 0..{len(combos) - 1}")
+
+    def evaluate():
+        result = {}
+        for output in outputs:
+            try:
+                result[output["label"]] = _study_read(output)
+            except BridgeError as error:
+                result[output["label"]] = {"error": error.code, "message": str(error)}
+        return result
+
+    document.recompute()
+    baseline = evaluate()
+    runs = []
+    document.UndoMode = 1
+    document.openTransaction("MCP: parameter_study")
+    try:
+        for index, combo in enumerate(combos):
+            entry = {"index": index, "values": {item["label"]: value for item, value in zip(parameters, combo)}}
+            try:
+                _study_assign(document, parameters, combo)
+                entry["results"], entry["error"] = evaluate(), None
+            except BridgeError as error:
+                entry["results"], entry["error"] = None, {"code": error.code, "message": str(error)}
+            except Exception as error:  # FreeCAD raises plain exceptions for rejected values/expressions
+                entry["results"], entry["error"] = None, {"code": "assignment_failed", "message": str(error)}
+            runs.append(entry)
+    finally:
+        document.abortTransaction()
+        document.recompute()
+    restored = evaluate() == baseline
+    applied = None
+    if apply_run is not None:
+        if runs[apply_run]["error"] is not None:
+            raise BridgeError("invalid_arguments", f"Run {apply_run} failed and cannot be applied: {runs[apply_run]['error']['message']}")
+        from freecad_ai_bridge.transactions import document_transaction
+
+        with document_transaction(document, "MCP: parameter_study apply"):
+            _study_assign(document, parameters, combos[apply_run])
+        applied = apply_run
+    warnings = [] if restored else ["The baseline results differ after the rollback; check the document before continuing."]
+    if any(run["error"] for run in runs):
+        warnings.append(f"{sum(1 for run in runs if run['error'])} of {len(runs)} runs failed; see run.error.")
+    return {"reference": {"document": document.Name}, "mode": mode, "runs_total": len(runs),
+            "parameters": [{"label": item["label"], "object": item["object"].Name, "target": item["target"][1],
+                            "values": item["values"]} for item in parameters],
+            "outputs": [output["label"] for output in outputs], "baseline": baseline, "runs": runs,
+            "restored": restored, "applied": applied, "warnings": warnings}
+
+
 
 def _property_definition(obj, entry, names, default_group):
     """Validate one property definition; returns (name, TypeId, group, doc, choices)."""
