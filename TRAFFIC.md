@@ -1,6 +1,6 @@
 # Traffic history
 
-Updated: 2026-12-14 19:10 UTC
+Updated: 2026-12-15 23:02 UTC
 
 - **Clones** since 2026-11-06: 1176 total, 628 sum of daily uniques
 - **Views** since 2026-11-06: 566 total, 98 sum of daily uniques
@@ -9,7 +9,7 @@ Updated: 2026-12-14 19:10 UTC
 
 | Release | Asset | Downloads |
 |---|---|---|
-| v1.4.0 | freecad_mcp_server-1.4.0-py3-none-any.whl | 2 |
+| v1.4.0 | freecad_mcp_server-1.4.0-py3-none-any.whl | 3 |
 | v1.4.0 | freecad_mcp_server-1.4.0.tar.gz | 1 |
 | v1.4.0 | SHA256SUMS.txt | 2 |
 | v1.3.0 | freecad_mcp_server-1.3.0-py3-none-any.whl | 2 |
