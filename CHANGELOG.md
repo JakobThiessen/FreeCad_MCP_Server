@@ -9,6 +9,12 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-15 - BOM M4c: Abnahme Positionsnummern/Stueckliste (Bildkontrolle, Linux)
+
+- **Tests:** Bildkontrolle einer A3-Zeichnung (Front/Iso, Nummern, Tabelle) per SVG-Render ohne Befund; Linux/WSL2 (Ubuntu 24.04): `bom_m4_techdraw_gate.py` und native `test_m4*` gruen auf FreeCAD 1.1.4 und 26.3.0.
+- **Doku:** BOM.md (M4c-Abschnitt, Grenzen: dichte/gekreuzte Leader bei nahen Ankern, keine Verdeckungspruefung), M11 jetzt "getestet".
+- **Offen:** `--stage12-only` und Gesamtlaeufe auf Benutzerentscheidung zurueckgestellt (spaeter nach weiteren Funktionen); Release nur auf Auftrag.
+
 ## 2026-12-15 - BOM M4b: Positionsnummern auf der Zeichnung (`techdraw_create_balloons`, `techdraw_update_bom_annotations`)
 
 - **Neu:** `techdraw_create_balloons` (native `DrawViewBalloon` je oberster BOM-Zeile, Text = Index, Anker am projizierten Bounding-Box-Mittelpunkt der ersten Komponente, Auto-Layout der Blasen auf einem Rahmen um die Ansicht oder je Index in `positions`) und `techdraw_update_bom_annotations` (BOM + Tabellen aktualisieren, Anker/Nummern der MCP-Balloons nachfuehren, Blasen bleiben, entfallene Zeilen als `orphaned`). `techdraw_inspect_page` listet `balloons`; Kennungen `MCPBomIndex/MCPBomName/MCPBomSource/MCPViewName/MCPAssembly`.

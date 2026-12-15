@@ -2,7 +2,7 @@
 
 Stand: 2026-12-08, Matrixstatus, Plan M11 und M4a 2026-12-15. **Status: M1 (Properties), M2 (Kern-BOM) und M3 (Pruefung, Summen, Spreadsheet, JSON; opt-in `procurement`) auf FreeCAD 1.1.4 umgesetzt und geprueft (Windows).**
 Offen: Lauf auf 26.3.0 und Linux, Gesamtlauf `--stage12-only` auf dem Endstand (siehe "Nachweis und offene Punkte"), Release 1.3.0 nur auf Auftrag.
-M4 (XLSX, TechDraw-Stueckliste M11) ist nicht umgesetzt. **Plan fuer M11 (Teilstufen M4a-M4c) am 2026-12-15 vorgelegt; D1-D5 wie vorgeschlagen bestaetigt; M4a (Tabelle) und M4b (Positionsnummern) am 2026-12-15 umgesetzt und auf FreeCAD 1.1.4 und 26.3.0 (Windows) geprueft**, siehe "M4: TechDraw-Stueckliste (M11)"; M4c nur auf Auftrag.
+M4 (XLSX, TechDraw-Stueckliste M11) ist nicht umgesetzt. **Plan fuer M11 (Teilstufen M4a-M4c) am 2026-12-15 vorgelegt; D1-D5 wie vorgeschlagen bestaetigt; M4a (Tabelle), M4b (Positionsnummern) und M4c (Bildkontrolle, Linux) am 2026-12-15 umgesetzt und geprueft; `--stage12-only` bewusst zurueckgestellt (Gesamtlauf erst am Ende)**, siehe "M4: TechDraw-Stueckliste (M11)".
 Der Benutzer hat die Umsetzung am 2026-12-08 beauftragt (Nachbau von PR 3 mit den Vorschlaegen E1/E5 unten als Standard).
 Grundlage: [AGENTS.md](../AGENTS.md), [COVERAGE.md](COVERAGE.md), [ACCEPTANCE.md](ACCEPTANCE.md),
 [CONTRACTS.md](CONTRACTS.md), [memory.md](../memory.md).
@@ -49,7 +49,7 @@ auf FreeCAD 26.3, `export_bom` ohne Transaktionspruefung.
 | M08 | BOM in ein Spreadsheet-Objekt schreiben (parametrisch, vorhandene Spreadsheet-Werkzeuge) | W | neu | getestet (`procurement_bom_to_spreadsheet`) | M3 | opt-in `procurement` |
 | M09 | Summen: Gesamtmasse (Dichte x Volumen), Kostensumme (Preis x Menge) je Baugruppe | R | neu | teilweise (Kosten/numerische Spalten; keine Dichte x Volumen) | M3 | opt-in `procurement` |
 | M10 | XLSX/JSON-Ausgabe | F | neu | teilweise (JSON getestet, XLSX fehlt) | M3 (JSON), M4 (XLSX, Abhaengigkeit pruefen) | opt-in `procurement` |
-| M11 | Stueckliste/Positionsnummern auf der technischen Zeichnung (TechDraw) | W | neu | teilweise (M4a Tabelle, M4b Positionsnummern getestet 1.1.4/26.3.0; M4c fehlt) | M4a-M4c | Default (TechDraw) |
+| M11 | Stueckliste/Positionsnummern auf der technischen Zeichnung (TechDraw) | W | neu | getestet (M4a-M4c, 1.1.4/26.3.0 Windows und Linux; Stage-12-Gesamtlauf zurueckgestellt) | M4a-M4c | Default (TechDraw) |
 | M12 | Zuschnittlisten, Verbindungselemente-Kataloge | - | Idee | ausgeschlossen (Nische) | - | - |
 
 Teilstufen: **M1** Properties (M01-M03), **M2** Kern-BOM (M04-M06), **M3** Auswertung und Pruefung (M07-M10 ohne XLSX),
@@ -250,4 +250,11 @@ Instanzen ein Balloon (Standard). Die Sichtbarkeit (verdeckt/sichtbar) wird nich
   Nach dem BOM-Refresh wird die Baugruppe (Ansichtsquelle) beruehrt; sie wird jetzt direkt danach neu berechnet, sonst meldet die Seitenpruefung `geometry_not_ready`.
 - **Nachweis:** nativ `test_m4b_techdraw_balloons_native` (Anker analytisch bei Massstab 1/0,5 und Rotation 0/90, Export-SVG Punkte/Blasen, Fehlerfaelle ohne Reste, fremde Transaktion, Undo/Redo, Update folgt dem Modell, umbenannte Zeile -> orphaned, veraltete Nummer -> renumbered,
   Speichern/Oeffnen, verlorener Quellbezug) auf 1.1.4 und 26.3.0 gruen; MCP-Gate `tests/bom_m4_techdraw_gate.py` (`check_m4b`) auf beiden gruen; Host 95/95; native Gesamtsuite 111/111 auf 1.1.4.
-- **Offen (M4c):** Bildkontrolle mit Screenshot, Linux/WSL2, `--stage12-only`; Balloons auf verschachtelten Ebenen (`level=detail`) und Mehrfachinstanzen je Index sind nicht umgesetzt.
+- **Offen:** Balloons auf verschachtelten Ebenen (`level=detail`) und Mehrfachinstanzen je Index sind nicht umgesetzt.
+
+### M4c Abnahme (2026-12-15)
+
+- **Bildkontrolle (Kriterium 7):** A3-Zeichnung mit Front- und Isoansicht einer Baugruppe (Platte, 2 Schrauben, Scheibe), Positionsnummern und BOM-Tabelle, SVG-Export mit Headless-Edge gerendert und angesehen: Nummern 1-3 und Tabelle korrekt, Leader-Punkte auf den Bauteilen, alles im Papier. (Ein Qt-Offscreen-Render zeigte die Blasentexte als Quadrate: Fontartefakt des Renderers, das SVG enthaelt die Texte.)
+- **Bekannte Grenzen:** liegen zwei Anker fast aufeinander (Scheibe und Platte in der Frontansicht), kreuzen sich die Leader und die Blasen stehen dicht; Leader koennen Geometrie kreuzen (keine Verdeckungspruefung). Abhilfe: `positions`/`anchors`.
+- **Linux/WSL2 (Kriterium 8, Teil 1):** Ubuntu 24.04, Kopie ~/repo140; `bom_m4_techdraw_gate.py` Exit 0 und native `test_m4*` (2 Tests) gruen auf 1.1.4 und 26.3.0.
+- **Zurueckgestellt:** `--stage12-only` und weitere Gesamtlaeufe auf Benutzerentscheidung erst nach der Implementierung weiterer Funktionen; bis dahin nur Kurztests (Host, nativ M4, Gate, Zaehl-Gates).
