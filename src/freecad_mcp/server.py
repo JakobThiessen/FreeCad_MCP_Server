@@ -2883,6 +2883,48 @@ def techdraw_create_bom_table(doc_name: DrawingName, page_name: DrawingName,
 
 
 @mcp.tool()
+def techdraw_create_balloons(doc_name: DrawingName, page_name: DrawingName,
+        view_name: Annotated[DrawingName, Field(description="Model view on the page that shows the assembly (the assembly must be one of its sources).")],
+        bom_name: Annotated[DrawingName, Field(description="Assembly::BomObject whose Index/Name columns define the position numbers.")],
+        items: Annotated[list[Annotated[str, Field(strict=True, min_length=1, max_length=16)]] | None, Field(
+            min_length=1, max_length=100, description="Top-level BOM Index texts such as ['1','2']; null = every top-level row. Nested rows ('3.1') are not supported.")] = None,
+        assembly_name: Annotated[DrawingName | None, Field(description="Assembly Name; null = the assembly owning the BOM (BomGroup).")] = None,
+        positions: Annotated[dict[str, Annotated[list[Annotated[float, Field(allow_inf_nan=False)]], Field(min_length=2, max_length=2)]] | None, Field(
+            description="Optional bubble centers in paper mm (from bottom left) keyed by Index; others are placed automatically on a frame around the view.")] = None,
+        anchors: Annotated[dict[str, Annotated[list[Annotated[float, Field(allow_inf_nan=False)]], Field(min_length=3, max_length=3)]] | None, Field(
+            description="Optional global [x,y,z] mm anchor points keyed by Index; default = bounding-box center of the row's first component.")] = None,
+        shape: Annotated[Literal["Circular", "None", "Triangle", "Inspection", "Hexagon", "Square", "Rectangle", "Line"], Field(description="Bubble shape.")] = "Circular",
+        end_type: Annotated[Literal["Filled arrow", "Open arrow", "Tick", "Dot", "Open circle", "Fork", "Filled triangle", "None"], Field(description="Leader end at the anchor.")] = "Dot",
+        shape_scale: Annotated[float, Field(ge=0.2, le=5, allow_inf_nan=False, description="Bubble size factor (1 = about 12.6 mm diameter).")] = 1.0,
+        refresh: Annotated[bool, Field(strict=True, description="true: update the BOM from the current model first (outside the undo history).")] = True,
+        name: DrawingName = "Balloon") -> ContractResponse:
+    """Place native position-number balloons (text = BOM Index) anchored at the assembly components on a model view; one undoable step.
+
+    One balloon per Index at the first component of that row. Rows whose component cannot be found are listed in `unmatched`,
+    bubbles that find no room on the paper in `unplaced`; nothing is created for them. Occlusion is not checked.
+    Errors: not_in_view, balloon_exists, empty_bom, column_missing, limit_exceeded, transaction_conflict, invalid_arguments.
+    """
+    return _techdraw_call("create_balloons", doc_name=doc_name, page_name=page_name, view_name=view_name, bom_name=bom_name,
+                          items=items, assembly_name=assembly_name, positions=positions, anchors=anchors, shape=shape,
+                          end_type=end_type, shape_scale=shape_scale, refresh=refresh, name=name)
+
+
+@mcp.tool()
+def techdraw_update_bom_annotations(doc_name: DrawingName, page_name: DrawingName,
+        bom_name: Annotated[DrawingName, Field(description="Assembly::BomObject whose tables and MCP balloons on the page are updated.")],
+        refresh: Annotated[bool, Field(strict=True, description="true: update the BOM from the current model first (outside the undo history).")] = True,
+        relayout: Annotated[bool, Field(strict=True, description="true: also re-place all bubbles of the BOM's balloons automatically.")] = False,
+        ) -> ContractResponse:
+    """Refresh the BOM, recompute its tables and re-anchor/renumber the MCP balloons of that BOM on a page; one undoable step.
+
+    Balloons follow their BOM Name (Index text and anchor are updated, the bubble stays unless relayout). Balloons whose
+    component or row vanished are kept and listed in `orphaned`; rows without a balloon are listed in `rows_without_balloon`.
+    """
+    return _techdraw_call("update_bom_annotations", doc_name=doc_name, page_name=page_name, bom_name=bom_name,
+                          refresh=refresh, relayout=relayout)
+
+
+@mcp.tool()
 def techdraw_update_page(doc_name: DrawingName, page_name: DrawingName) -> ContractResponse:
     """Recompute the page document and verify projected views and persistent source references."""
     return _techdraw_call("update_page", doc_name=doc_name, page_name=page_name)

@@ -116,6 +116,43 @@ class ToolContractTests(unittest.TestCase):
                     asyncio.run(server.mcp.call_tool("techdraw_create_bom_table", arguments))
                 call.assert_not_called()
 
+    def test_m4b_balloon_schemas_and_forwarding(self):
+        with patch.object(server._conn, "call_function", return_value={
+                "reference": {"document": "Doc", "object": "View"}, "warnings": ["w"]}) as call:
+            response = server.techdraw_create_balloons("Doc", "Page", "View", "BOM")
+            self.assertEqual((response.status, response.warnings), ("success", ["w"]))
+            call.assert_called_once_with("freecad_ai_bridge.techdraw_ops", "create_balloons", doc_name="Doc", page_name="Page",
+                                         view_name="View", bom_name="BOM", shape="Circular", end_type="Dot", shape_scale=1.0,
+                                         refresh=True, name="Balloon")
+        with patch.object(server._conn, "call_function", return_value={}) as call:
+            asyncio.run(server.mcp.call_tool("techdraw_create_balloons", dict(
+                doc_name="Doc", page_name="Page", view_name="V", bom_name="B", items=["1", "2"], assembly_name="Asm",
+                positions={"1": [10, 20]}, anchors={"2": [1, 2, 3]}, shape="Hexagon", end_type="Tick", shape_scale=2,
+                refresh=False, name="N")))
+            call.assert_called_once_with("freecad_ai_bridge.techdraw_ops", "create_balloons", doc_name="Doc", page_name="Page",
+                                         view_name="V", bom_name="B", items=["1", "2"], assembly_name="Asm",
+                                         positions={"1": [10, 20]}, anchors={"2": [1, 2, 3]}, shape="Hexagon", end_type="Tick",
+                                         shape_scale=2, refresh=False, name="N")
+        with patch.object(server._conn, "call_function", return_value={}) as call:
+            server.techdraw_update_bom_annotations("Doc", "Page", "BOM", relayout=True)
+            call.assert_called_once_with("freecad_ai_bridge.techdraw_ops", "update_bom_annotations", doc_name="Doc",
+                                         page_name="Page", bom_name="BOM", refresh=True, relayout=True)
+        base = dict(doc_name="Doc", page_name="Page", view_name="V", bom_name="B")
+        for arguments in (dict(base, items=[]), dict(base, items=[1]), dict(base, items=["1"] * 101), dict(base, shape="Star"),
+                          dict(base, end_type="Arrow"), dict(base, shape_scale=0.19), dict(base, shape_scale=5.1),
+                          dict(base, refresh="yes"), dict(base, positions={"1": [1]}), dict(base, anchors={"1": [1, 2]}),
+                          dict(base, positions={"1": [float("inf"), 1]}), {k: v for k, v in base.items() if k != "view_name"}):
+            with self.subTest(arguments=arguments), patch.object(server._conn, "call_function") as call:
+                with self.assertRaises(Exception):
+                    asyncio.run(server.mcp.call_tool("techdraw_create_balloons", arguments))
+                call.assert_not_called()
+        for arguments in (dict(doc_name="Doc", page_name="Page", bom_name="B", relayout="yes"),
+                          dict(doc_name="Doc", page_name="Page", bom_name=" "), dict(doc_name="Doc", page_name="Page")):
+            with self.subTest(arguments=arguments), patch.object(server._conn, "call_function") as call:
+                with self.assertRaises(Exception):
+                    asyncio.run(server.mcp.call_tool("techdraw_update_bom_annotations", arguments))
+                call.assert_not_called()
+
     def test_stage10a_schemas_forwarding_and_errors(self):
         with patch.object(server._conn, "call_function", return_value={
                 "reference": {"document": "Doc", "object": "Page"}, "paper_mm": [297, 210]}) as call:
@@ -330,7 +367,7 @@ class ToolContractTests(unittest.TestCase):
                 "print(sorted(t.name for t in asyncio.run(server.mcp.list_tools()) if t.name.startswith('procurement_')), "
                 "len(asyncio.run(server.mcp.list_tools())))")
         tools = "['procurement_bom_to_spreadsheet', 'procurement_check_bom', 'procurement_summarize_bom']"
-        for toolsets, expected in (("all,procurement", tools + " 204"), ("all", "[] 201"), ("all,bim,fem,procurement", tools + " 239")):
+        for toolsets, expected in (("all,procurement", tools + " 206"), ("all", "[] 203"), ("all,bim,fem,procurement", tools + " 241")):
             with self.subTest(toolsets=toolsets):
                 done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
                                       env={**os.environ, "FREECAD_MCP_TOOLSETS": toolsets, "PYTHONPATH": str(ROOT / "src")})
@@ -835,7 +872,7 @@ class ToolsetTests(unittest.TestCase):
         self.assertEqual(schema.enabled_toolsets("all,bim"), everything | {"bim"})
         self.assertEqual(schema.enabled_toolsets("bim"), frozenset({"core", "bim"}))
         names = [tool.name for tool in asyncio.run(server.mcp.list_tools())]
-        self.assertEqual(len(names), 201)  # default exposes every tool
+        self.assertEqual(len(names), 203)  # default exposes every tool
         for name in names:
             self.assertIn(schema.toolset_of(name), schema.TOOLSETS)
         self.assertEqual(schema.toolset_of("boolean_cut"), "part")
@@ -848,9 +885,9 @@ class ToolsetTests(unittest.TestCase):
         code = ("import asyncio; from freecad_mcp import server; "
                 "print(sorted(t.name for t in asyncio.run(server.mcp.list_tools()) if t.name.startswith('bim_')), "
                 "len(asyncio.run(server.mcp.list_tools())))")
-        for toolsets, expected in (("all,bim", "['bim_create_axes', 'bim_create_axis_system', 'bim_create_grid', 'bim_create_opening', 'bim_create_roof', 'bim_create_schedule', 'bim_create_section_plane', 'bim_create_section_view', 'bim_create_space', 'bim_create_stairs', 'bim_create_structure', 'bim_create_structure_element', 'bim_create_wall', 'bim_edit_element', 'bim_export_ifc', 'bim_import_ifc', 'bim_inspect', 'bim_inspect_ifc', 'bim_quantities', 'bim_set_containment', 'bim_set_hosting', 'bim_set_ifc', 'bim_set_material'] 224"),
+        for toolsets, expected in (("all,bim", "['bim_create_axes', 'bim_create_axis_system', 'bim_create_grid', 'bim_create_opening', 'bim_create_roof', 'bim_create_schedule', 'bim_create_section_plane', 'bim_create_section_view', 'bim_create_space', 'bim_create_stairs', 'bim_create_structure', 'bim_create_structure_element', 'bim_create_wall', 'bim_edit_element', 'bim_export_ifc', 'bim_import_ifc', 'bim_inspect', 'bim_inspect_ifc', 'bim_quantities', 'bim_set_containment', 'bim_set_hosting', 'bim_set_ifc', 'bim_set_material'] 226"),
                                    ("bim", "'bim_set_material'] 95"),
-                                   ("all", "[] 201")):
+                                   ("all", "[] 203")):
             with self.subTest(toolsets=toolsets):
                 done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
                                       env={**os.environ, "FREECAD_MCP_TOOLSETS": toolsets, "PYTHONPATH": str(ROOT / "src")})
@@ -862,7 +899,7 @@ class ToolsetTests(unittest.TestCase):
                 "print(sorted(t.name for t in asyncio.run(server.mcp.list_tools()) if t.name.startswith('fem_')), "
                 "len(asyncio.run(server.mcp.list_tools())))")
         fem = "['fem_add_constraint', 'fem_cancel_solve', 'fem_check', 'fem_create_analysis', 'fem_create_mesh', 'fem_edit_constraint', 'fem_get_results', 'fem_inspect', 'fem_mesh_info', 'fem_set_material', 'fem_solve', 'fem_solve_status']"
-        for toolsets, expected in (("all,fem", fem + " 213"), ("all,bim,fem", fem + " 236"), ("all", "[] 201"), ("all,bim", "[] 224")):
+        for toolsets, expected in (("all,fem", fem + " 215"), ("all,bim,fem", fem + " 238"), ("all", "[] 203"), ("all,bim", "[] 226")):
             with self.subTest(toolsets=toolsets):
                 done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
                                       env={**os.environ, "FREECAD_MCP_TOOLSETS": toolsets, "PYTHONPATH": str(ROOT / "src")})
@@ -874,7 +911,7 @@ class ToolsetTests(unittest.TestCase):
                 "print(sorted(t.name for t in asyncio.run(server.mcp.list_tools()) if t.name.startswith('cam_')), "
                 "len(asyncio.run(server.mcp.list_tools())))")
         cam = "['cam_add_dressup', 'cam_analyze_gcode', 'cam_check', 'cam_create_job', 'cam_create_operation', 'cam_create_tool_controller', 'cam_delete', 'cam_edit_dressup', 'cam_edit_job', 'cam_edit_operation', 'cam_edit_tool_controller', 'cam_export_gcode', 'cam_inspect']"
-        for toolsets, expected in (("all,cam", cam + " 214"), ("all", "[] 201"), ("all,bim,fem,procurement,cam", cam + " 252")):
+        for toolsets, expected in (("all,cam", cam + " 216"), ("all", "[] 203"), ("all,bim,fem,procurement,cam", cam + " 254")):
             with self.subTest(toolsets=toolsets):
                 done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
                                       env={**os.environ, "FREECAD_MCP_TOOLSETS": toolsets, "PYTHONPATH": str(ROOT / "src")})

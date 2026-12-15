@@ -183,8 +183,9 @@ class GuiExecutor:
             if doc and function == "export_model" and (doc.HasPendingTransaction or FreeCAD.getActiveTransaction()):
                 raise BridgeError("transaction_conflict", "Cannot export during another caller's transaction", [{"document": doc.Name}])
         if module == "freecad_ai_bridge.techdraw_ops":
-            # create_bom_table refreshes the BOM outside the undo history, then opens its own transaction
-            mutates = function not in {"list_templates", "list_geometry", "inspect_page", "export_page", "create_bom_table"}
+            # the BOM tools refresh the BOM outside the undo history, then open their own transaction
+            mutates = function not in {"list_templates", "list_geometry", "inspect_page", "export_page", "create_bom_table",
+                                       "create_balloons", "update_bom_annotations"}
             if function != "list_templates" and doc_name is None:
                 raise BridgeError("invalid_arguments", "An explicit document Name is required")
             if doc and function == "export_page" and (doc.HasPendingTransaction or FreeCAD.getActiveTransaction()):

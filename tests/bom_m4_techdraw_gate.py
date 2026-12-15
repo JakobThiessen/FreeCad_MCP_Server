@@ -27,6 +27,7 @@ import stage12c_operations as ops  # noqa: E402  (shared isolated-GUI and MCP cl
 
 PORT = int(sys.argv[sys.argv.index("--port") + 1]) if "--port" in sys.argv else 9984
 TABLE_TOOL = "techdraw_create_bom_table"
+BALLOON_TOOLS = ("techdraw_create_balloons", "techdraw_update_bom_annotations")
 SPECIAL = 'Ä,"x" <y>'
 
 
@@ -65,18 +66,21 @@ async def gate(base):
         # toolsets: the table tool belongs to the default techdraw set, not to core
         async with ops.mcp_session(ROOT / "src") as host:
             names = await tool_names(host)
-            assert len(names) == 201 and TABLE_TOOL in names, len(names)
+            assert len(names) == 203 and TABLE_TOOL in names and set(BALLOON_TOOLS) <= set(names), len(names)
             results["default_tools"] = len(names)
         async with ops.mcp_session(ROOT / "src", FREECAD_MCP_TOOLSETS="core") as host:
-            assert TABLE_TOOL not in await tool_names(host)
+            core = await tool_names(host)
+            assert TABLE_TOOL not in core and not set(BALLOON_TOOLS) & set(core)
         async with ops.mcp_session(ROOT / "src", FREECAD_MCP_TOOLSETS="techdraw") as host:
-            assert TABLE_TOOL in await tool_names(host)
+            draw = await tool_names(host)
+            assert TABLE_TOOL in draw and set(BALLOON_TOOLS) <= set(draw)
         async with ops.mcp_session(ROOT / "src") as mcp:
             await mcp.ok("connect", port=PORT)
             capabilities, _ = await mcp.data("get_capabilities")
             assert capabilities["features"]["raw_python_enabled"] is False
             assert capabilities["bridge_api_version"] == "0.11.0", capabilities["bridge_api_version"]
             await check_m4a(mcp, results, base)
+            await check_m4b(mcp, results, base)
             raw = await mcp.call("execute_python", code="result = 1")
             assert raw.is_error, raw
         results["success"] = True
@@ -186,6 +190,91 @@ async def check_m4a(mcp, results, base):
         for name in (doc, reopened):
             if name:
                 await mcp.call("close_document_safe", doc_name=name, discard_changes=True)
+
+
+def svg_dots_and_bubbles(path):
+    """(kind, x, y) of leader dots (~1.75 mm) and circular bubbles (8-13.6 mm) in a TechDraw SVG export; paper mm, Y up."""
+    found = []
+
+    def walk(element, matrix):
+        transform = element.attrib.get("transform")
+        if transform:
+            a, b, c, d, e, f = (float(v) for v in re.findall(r"[-0-9.eE]+", transform))
+            A, B, C, D, E, F = matrix
+            matrix = (A * a + C * b, B * a + D * b, A * c + C * d, B * c + D * d, A * e + C * f + E, B * e + D * f + F)
+        if element.tag.endswith("}path") and "d" in element.attrib:
+            numbers = [float(v) for v in re.findall(r"[-0-9.eE]+", element.attrib["d"])]
+            points = [((matrix[0] * x + matrix[2] * y + matrix[4]) / 10, 297 - (matrix[1] * x + matrix[3] * y + matrix[5]) / 10)
+                      for x, y in zip(numbers[0::2], numbers[1::2])]
+            xs, ys = [q[0] for q in points], [q[1] for q in points]
+            width, height = max(xs) - min(xs), max(ys) - min(ys)
+            if abs(width - height) < 0.3 and len(points) >= 4:
+                kind = "dot" if 1.5 < width < 2.6 else "bubble" if 8.0 < width < 13.6 else None
+                if kind:
+                    found.append((kind, (max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2))
+        for child in element:
+            walk(child, matrix)
+
+    walk(ElementTree.parse(path).getroot(), (1, 0, 0, 1, 0, 0))
+    return found
+
+
+async def check_m4b(mcp, results, base):
+    doc = json.loads(await mcp.text("create_document", name="BalloonGate"))["name"]
+    directory = Path(base) / "balloons"
+    directory.mkdir()
+    try:
+        parts = {}
+        for name, dims in (("Plate", (60, 10, 10)), ("Bolt", (10, 10, 20))):
+            parts[name] = json.loads(await mcp.text("part_box", length=dims[0], width=dims[1], height=dims[2], name=name, doc_name=doc))["name"]
+        assembly, _ = await mcp.data("assembly_create", doc_name=doc, name="Vise")
+        for label, source, x in (("P1", "Plate", 0), ("B1", "Bolt", 80), ("B2", "Bolt", 110)):
+            await mcp.data("assembly_add_component", doc_name=doc, assembly_name=assembly["name"], source_document=doc,
+                           source_object=parts[source], name=label, position=[x, 0, 0])
+        bom, _ = await mcp.data("assembly_create_bom", doc_name=doc, name="ViseBOM", assembly_name=assembly["name"],
+                                columns=["Index", "Name", "Quantity"])
+        page, _ = await mcp.data("techdraw_create_page", doc_name=doc, template="ISO/A3_Landscape_TD.svg")
+        await mcp.data("techdraw_create_view", doc_name=doc, page_name=page["name"], source_names=[assembly["name"]],
+                       direction=[0, -1, 0], x=150, y=150, name="Front")
+        balloons, _ = await mcp.data("techdraw_create_balloons", doc_name=doc, page_name=page["name"], view_name="Front", bom_name=bom["name"])
+        assert sorted(item["index"] for item in balloons["balloons"]) == ["1", "2"], balloons
+        assert not balloons["unmatched"] and not balloons["unplaced"], balloons
+        # bounding-box centers in the front view (x right, z up): the assembly bbox center is (60, 10) at paper (150, 150)
+        centers = {"1": (30, 5), "2": (85, 10)}
+        for item in balloons["balloons"]:
+            expected = (150 + centers[item["index"]][0] - 60, 150 + centers[item["index"]][1] - 10)
+            assert abs(item["anchor_mm"][0] - expected[0]) < 1e-6 and abs(item["anchor_mm"][1] - expected[1]) < 1e-6, (item, expected)
+        svg = directory / "balloons.svg"
+        await mcp.data("techdraw_export_page", doc_name=doc, page_name=page["name"], path=str(svg), format="svg")
+        drawn = svg_dots_and_bubbles(svg)
+        for item in balloons["balloons"]:
+            dots = [q for q in drawn if q[0] == "dot" and math.hypot(q[1] - item["anchor_mm"][0], q[2] - item["anchor_mm"][1]) < 0.35]
+            discs = [q for q in drawn if q[0] == "bubble" and math.hypot(q[1] - item["bubble_mm"][0], q[2] - item["bubble_mm"][1]) < 0.35]
+            assert (len(dots), len(discs)) == (1, 1), (item, drawn)
+        # errors leave nothing behind; one undo removes all balloons
+        for code, arguments in (("balloon_exists", {}), ("invalid_arguments", {"items": ["7"]})):
+            error = await mcp.failure("techdraw_create_balloons", doc_name=doc, page_name=page["name"], view_name="Front",
+                                      bom_name=bom["name"], **arguments)
+            assert error["code"] == code, error
+        await mcp.ok("undo", doc_name=doc)
+        after_undo, _ = await mcp.data("techdraw_update_page", doc_name=doc, page_name=page["name"])
+        assert after_undo["balloons"] == [], after_undo["balloons"]
+        await mcp.ok("redo", doc_name=doc)
+        again, _ = await mcp.data("techdraw_update_page", doc_name=doc, page_name=page["name"])
+        assert len(again["balloons"]) == 2, again["balloons"]
+        # the model changes: anchors follow, bubbles stay
+        await mcp.data("assembly_set_component_pose", doc_name=doc, assembly_name=assembly["name"], component_name="B1",
+                       position=[90, 0, 0], rotation=[0, 0, 0])
+        before = {item["index"]: item for item in again["balloons"]}
+        update, _ = await mcp.data("techdraw_update_bom_annotations", doc_name=doc, page_name=page["name"], bom_name=bom["name"])
+        assert update["orphaned"] == [] and {item["index"]: item["moved"] for item in update["updated"]} == {"1": False, "2": True}, update
+        moved, _ = await mcp.data("techdraw_update_page", doc_name=doc, page_name=page["name"])
+        for item in moved["balloons"]:
+            assert item["bubble_mm"] == before[item["index"]]["bubble_mm"], item
+            assert (item["anchor_mm"] != before[item["index"]]["anchor_mm"]) == (item["index"] == "2"), item
+        results["m4b"] = {"checks": "toolsets, anchors vs analytic, export dots/bubbles, errors, undo/redo, update follows model"}
+    finally:
+        await mcp.call("close_document_safe", doc_name=doc, discard_changes=True)
 
 
 def main():

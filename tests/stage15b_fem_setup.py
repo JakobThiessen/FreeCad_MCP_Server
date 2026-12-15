@@ -1,7 +1,7 @@
 """Stage 15b MCP gate: FEM analysis setup (analysis, material, constraints, inspect, edit) over real MCP stdio.
 
 Starts its own isolated FreeCAD GUI (private config, working-tree addon via -M, raw Python disabled) and MCP host
-processes with different toolsets: default (201 tools, no fem), all,fem (213 with all FEM tools) and all,bim,fem (236). The user's FreeCAD
+processes with different toolsets: default (203 tools, no fem), all,fem (215 with all FEM tools) and all,bim,fem (238). The user's FreeCAD
 session is never touched; only the GUI started here is terminated, by its own PID. No mesh and no solver run (15c/15d).
 
 Usage (host venv):  .venv\\Scripts\\python.exe -B tests\\stage15b_fem_setup.py [--port 9990]
@@ -50,16 +50,16 @@ async def gate(base):
         # 1. toolset gating: default has no fem tools; fem is opt-in and counts are exact
         async with ops.mcp_session(ROOT / "src") as host:
             names = await tool_names(host)
-            assert len(names) == 201 and not FEM_TOOLS & set(names), len(names)
+            assert len(names) == 203 and not FEM_TOOLS & set(names), len(names)
             results["default_tools"] = len(names)
         async with ops.mcp_session(ROOT / "src", FREECAD_MCP_TOOLSETS="all,bim") as host:
-            assert len(await tool_names(host)) == 224
+            assert len(await tool_names(host)) == 226
         async with ops.mcp_session(ROOT / "src", FREECAD_MCP_TOOLSETS="all,bim,fem") as host:
-            assert len(await tool_names(host)) == 236
-            results["all_bim_fem_tools"] = 236
+            assert len(await tool_names(host)) == 238
+            results["all_bim_fem_tools"] = 238
         async with ops.mcp_session(ROOT / "src", FREECAD_MCP_TOOLSETS="all,fem") as mcp:
             names = await tool_names(mcp)
-            assert len(names) == 213 and FEM_TOOLS <= set(names), len(names)
+            assert len(names) == 215 and FEM_TOOLS <= set(names), len(names)
             results["fem_tools"] = len(names)
             await mcp.ok("connect", port=PORT)
             capabilities, _ = await mcp.data("get_capabilities")

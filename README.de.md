@@ -13,7 +13,7 @@
 
 [English](README.md) | **Deutsch**
 
-Ein MCP Server der Claude (und andere AI-Assistenten) direkt mit einer laufenden FreeCAD-Instanz verbindet: 201 Werkzeuge fuer Dokumente, Parameter, Geometrieauswahl, Messung, Sketcher, Part, PartDesign, native Assembly, TechDraw, Draft, Mesh und Austausch. Die vereinbarten CAD-Aufgaben lassen sich ueber strukturierte Werkzeuge erledigen, ohne Python zu schreiben. Er deckt den vereinbarten Kernumfang ab, nicht saemtliche Workbenches oder Funktionen.
+Ein MCP Server der Claude (und andere AI-Assistenten) direkt mit einer laufenden FreeCAD-Instanz verbindet: 203 Werkzeuge fuer Dokumente, Parameter, Geometrieauswahl, Messung, Sketcher, Part, PartDesign, native Assembly, TechDraw, Draft, Mesh und Austausch. Die vereinbarten CAD-Aufgaben lassen sich ueber strukturierte Werkzeuge erledigen, ohne Python zu schreiben. Er deckt den vereinbarten Kernumfang ab, nicht saemtliche Workbenches oder Funktionen.
 
 <p align="center"><img src="docs/media/flange-shaft.gif" alt="Flanschwelle Schritt fuer Schritt per MCP-Aufruf aufgebaut: Profil, Revolution, Verrundungen, Fasen, Sicherungsringnut, Passfedernut, Senkbohrungen, Polarmuster" width="640"></p>
 <p align="center"><sub>**Flanschwelle** (118 mm, Flansch Ø60), ausschliesslich mit MCP-Werkzeugen gebaut: Profilskizze, Revolution, Verrundungen/Fasen, Nut, Passfedernut, Senkbohrungen und Polarmuster.</sub></p>
@@ -117,17 +117,17 @@ eigene GUI-Prozesse). Keine automatische Installation. Update: FreeCAD schliesse
 (alte Kopie loeschen, neue kopieren), Host mit `pip install --upgrade` aktualisieren, FreeCAD und MCP-Client neu starten.
 `FREECAD_MCP_TOOLSETS` (optional, Umgebung des MCP-Prozesses) begrenzt die angebotene Toolliste, z.B. `core,sketch,partdesign`
 (Toolsets: `core` immer, `sketch`, `part`, `partdesign`, `assembly`, `techdraw`, `draft`, `mesh`; unbekannter Name -> Startfehler; Standard
-leer/`all` = alle 201 Tools). Die vollstaendige Toolliste ist ca. 0,5 MB Schema; `core` allein sind 72 Tools.
+leer/`all` = alle 203 Tools). Die vollstaendige Toolliste ist ca. 0,5 MB Schema; `core` allein sind 72 Tools.
 Opt-in-Toolsets gehoeren nie zum Standard oder zu `all`; sie werden ausdruecklich genannt: `FREECAD_MCP_TOOLSETS=all,bim` fuegt die
-23 BIM/Arch-Tools zu den 201 hinzu (224 insgesamt; Praefix `bim_`: Struktur, Waende, Oeffnungen, Dach, Treppen, Achsen/Raster, Raeume, Mengen, Liste,
+23 BIM/Arch-Tools zu den 203 hinzu (226 insgesamt; Praefix `bim_`: Struktur, Waende, Oeffnungen, Dach, Treppen, Achsen/Raster, Raeume, Mengen, Liste,
 Schnittebene/-ansicht, IFC-Typ/Eigenschaften, Materialien, IFC4-Export/-Inspektion/-Import; IFC-Import nur Geometrie, B16-B19 Gelaender/Vorhangfassaden/
 Ausstattung/Spezialteile sind nicht umgesetzt). Details und Abnahme: [docs/BIM.md](docs/BIM.md).
-`FREECAD_MCP_TOOLSETS=all,fem` fuegt 12 FEM-Tools hinzu (213 insgesamt; `all,bim,fem` = 236): Analyseaufbau, Gmsh-Vernetzung, CalculiX-Solver-Job und
+`FREECAD_MCP_TOOLSETS=all,fem` fuegt 12 FEM-Tools hinzu (215 insgesamt; `all,bim,fem` = 238): Analyseaufbau, Gmsh-Vernetzung, CalculiX-Solver-Job und
 Ergebnisauswertung fuer linear-statische Analysen (FreeCAD FEM, Einheiten mm/N/MPa). Ergebnisse sind Solver-Beobachtungen, keine Festigkeitsfreigabe.
 Details und Abnahme: [docs/FEM.md](docs/FEM.md).
-`FREECAD_MCP_TOOLSETS=all,procurement` fuegt 3 Beschaffungs-Tools zu den 201 hinzu (204 insgesamt; `procurement` allein = 75 Tools: `core` plus 3; alle Opt-in-Sets zusammen `all,bim,fem,procurement` = 239):
+`FREECAD_MCP_TOOLSETS=all,procurement` fuegt 3 Beschaffungs-Tools zu den 203 hinzu (206 insgesamt; `procurement` allein = 75 Tools: `core` plus 3; alle Opt-in-Sets zusammen `all,bim,fem,procurement` = 241):
 Stuecklistenpruefung, Summen und Kopie in ein Spreadsheet (siehe "Eigenschaften und Stueckliste" unten, [docs/BOM.md](docs/BOM.md)).
-`FREECAD_MCP_TOOLSETS=all,cam` fuegt 13 CAM-Tools hinzu (214 insgesamt; `cam` allein = 85 Tools; alle Opt-in-Sets zusammen `all,bim,fem,procurement,cam` = 252): Fraes-Jobs mit Aufspannungen (G54-G59), Werkzeugcontroller, 2.5D-Operationen (Profil, Tasche, Planen, Bohren, Helix, Adaptiv, Nut, V-Carve, Entgraten, Gewindefraesen, Gravur) plus 3D-Oberflaeche mit Kugelfraeser, Dressups (Haltestege, Rampe, An-/Abfahren, Dogbone, Boundary, ...), Pruefung und G-Code-Export fuer GRBL. Je FreeCAD-Version verifizierte Postprozessoren stehen in `get_capabilities` (`cam_runtime.verified_postprocessors`); andere Posts exportieren mit Warnung. Nicht umgesetzt: Waterline, Gewindebohren (Tapping), Simulation, mehrachsig, Maschinenanbindung. Erzeugter G-Code ist **nicht maschinengeprueft**. Details und Abnahme: [docs/CAM.md](docs/CAM.md).
+`FREECAD_MCP_TOOLSETS=all,cam` fuegt 13 CAM-Tools hinzu (216 insgesamt; `cam` allein = 85 Tools; alle Opt-in-Sets zusammen `all,bim,fem,procurement,cam` = 254): Fraes-Jobs mit Aufspannungen (G54-G59), Werkzeugcontroller, 2.5D-Operationen (Profil, Tasche, Planen, Bohren, Helix, Adaptiv, Nut, V-Carve, Entgraten, Gewindefraesen, Gravur) plus 3D-Oberflaeche mit Kugelfraeser, Dressups (Haltestege, Rampe, An-/Abfahren, Dogbone, Boundary, ...), Pruefung und G-Code-Export fuer GRBL. Je FreeCAD-Version verifizierte Postprozessoren stehen in `get_capabilities` (`cam_runtime.verified_postprocessors`); andere Posts exportieren mit Warnung. Nicht umgesetzt: Waterline, Gewindebohren (Tapping), Simulation, mehrachsig, Maschinenanbindung. Erzeugter G-Code ist **nicht maschinengeprueft**. Details und Abnahme: [docs/CAM.md](docs/CAM.md).
 `FREECAD_MCP_TIMEOUT_SECONDS` (0,1..3600, Standard 30) setzt das Transport-Timeout des MCP-Prozesses; nach einem Timeout ist der
 Ausgang unbekannt (kein automatischer Retry), nach GUI-Verlust sind alte Job-IDs `unknown`.
 
@@ -269,7 +269,7 @@ Claude ruft auf:
 8. screenshot(view="isometric")
 ```
 
-## Verfügbare Tools (201; +23 BIM mit `FREECAD_MCP_TOOLSETS=all,bim`; +12 FEM mit `all,fem`; +3 Beschaffung mit `all,procurement`; +13 CAM mit `all,cam`)
+## Verfügbare Tools (203; +23 BIM mit `FREECAD_MCP_TOOLSETS=all,bim`; +12 FEM mit `all,fem`; +3 Beschaffung mit `all,procurement`; +13 CAM mit `all,cam`)
 
 ### Eigenschaften und Stueckliste (6 + 3 opt-in)
 
@@ -283,7 +283,7 @@ Claude ruft auf:
   Mengen), `procurement_summarize_bom` (Menge x Wert, z. B. Kosten je Waehrung; ohne Umrechnung), `procurement_bom_to_spreadsheet`.
   Idee und Grundcode aus Pull Request 3 von calebcsimmons; Details in [docs/BOM.md](docs/BOM.md) und [docs/CONTRACTS.md](docs/CONTRACTS.md).
 
-### TechDraw (16)
+### TechDraw (18)
 
 - `techdraw_list_templates`, `techdraw_create_page`, `techdraw_create_view`,
   `techdraw_create_projection_group`, `techdraw_create_section`, `techdraw_create_detail`
@@ -292,7 +292,11 @@ Claude ruft auf:
 - `techdraw_inspect_page`, `techdraw_update_page`, `techdraw_export_page` (PDF/SVG)
 - `techdraw_create_bom_table`: native Tabelle eines `Assembly::BomObject` (oder eines Spreadsheets) auf der Seite, an die Quelle gebunden;
   Massstab ueber die gedruckte Zeilenhoehe (Standard 7 mm), Mitte bei x/y, muss aufs Papier passen; vorher BOM-Refresh (`refresh=true`).
-  BOM-Spalten sind gleich breit (FreeCAD setzt Breiten beim Refresh zurueck). Positionsnummern folgen in M4b ([docs/BOM.md](docs/BOM.md)).
+  BOM-Spalten sind gleich breit (FreeCAD setzt Breiten beim Refresh zurueck).
+- `techdraw_create_balloons`: native Positionsnummern (Text = BOM-Index, oberste Ebene) an den projizierten Bauteilmitten einer Baugruppenansicht;
+  Blasen automatisch auf einem Rahmen um die Ansicht (oder je Index); ein Undo-Schritt ([docs/BOM.md](docs/BOM.md)).
+- `techdraw_update_bom_annotations`: aktualisiert BOM und Tabellen, fuehrt MCP-Positionsnummern nach/nummeriert neu; Blasen bleiben
+  (`relayout` optional), entfallene Zeilen werden als `orphaned` gemeldet.
 - `techdraw_scrub_edges` **(nur FreeCAD 1.1.4, nicht 1.1.1)**: 1..256 revisionsgepruefte Kanten; bereinigt Flaechenraender
   ueber die native API. Ergebnis ist ein statischer Part-Compound, Quellen bleiben
   unveraendert; ohne native API folgt `unsupported_feature`.

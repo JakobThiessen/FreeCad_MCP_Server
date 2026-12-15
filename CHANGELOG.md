@@ -9,6 +9,16 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-15 - BOM M4b: Positionsnummern auf der Zeichnung (`techdraw_create_balloons`, `techdraw_update_bom_annotations`)
+
+- **Neu:** `techdraw_create_balloons` (native `DrawViewBalloon` je oberster BOM-Zeile, Text = Index, Anker am projizierten Bounding-Box-Mittelpunkt der ersten Komponente, Auto-Layout der Blasen auf einem Rahmen um die Ansicht oder je Index in `positions`) und `techdraw_update_bom_annotations` (BOM + Tabellen aktualisieren, Anker/Nummern der MCP-Balloons nachfuehren, Blasen bleiben, entfallene Zeilen als `orphaned`). `techdraw_inspect_page` listet `balloons`; Kennungen `MCPBomIndex/MCPBomName/MCPBomSource/MCPViewName/MCPAssembly`.
+- **Geaendert:** Default-Tools 201 -> 203 (`all,procurement` 206, `all,bim` 226, `all,fem` 215, `all,cam` 216, alle Opt-in-Sets 254; `core` 72 unveraendert); beide Tools sind im Executor von der Standard-Transaktion ausgenommen (BOM-Refresh ausserhalb der Undo-Historie, danach eigene Transaktion). `techdraw_create_bom_table` berechnet die Baugruppe nach dem BOM-Refresh neu.
+- **Behoben:** Nach einem BOM-Refresh war die Baugruppe (Ansichtsquelle) beruehrt und die Seitenpruefung meldete `geometry_not_ready`; jetzt wird direkt nach dem Refresh neu berechnet.
+- **Befunde:** Ballon-Origin ist relativ zur Ansichtsmitte, mit Massstab multipliziert und mit der Ansicht gedreht; die Blasenposition X/Y wird nur skaliert. Blasendurchmesser 1.1.4 ca. 12,6 mm, 26.3.0 ca. 8,7-9 mm (Bezierkurven).
+- **Tests:** Host 95/95; nativ `test_m4b_techdraw_balloons_native` auf FreeCAD 1.1.4 und 26.3.0 (Anker analytisch bei Massstab 1/0,5 und Rotation 0/90, Export-SVG, Fehler ohne Reste, Undo/Redo, Update, Roundtrip); native Gesamtsuite 111/111 auf 1.1.4; MCP-Gate `tests/bom_m4_techdraw_gate.py` (m4a+m4b) auf 1.1.4 und 26.3.0 gruen; `mcp_smoke --contracts-only` sowie die Zaehl-Gates bom_m1_m2, stage14a, stage15a, stage15b, stage13a, stage13b auf 1.1.4 gruen. Nicht gelaufen: stage15c/15d, `--stage12-only`, Linux, Gesamtsuite auf 26.3.0.
+- **Doku:** BOM.md (M4b umgesetzt), CONTRACTS, COVERAGE (I03g), README EN/DE, AGENTS.
+- **Offen (M4c):** Bildkontrolle, Linux/WSL2, `--stage12-only`; verschachtelte Ebenen und Mehrfachinstanzen je Index.
+
 ## 2026-12-15 - BOM M4a: Stuecklistentabelle auf der Zeichnung (`techdraw_create_bom_table`)
 
 - **Neu:** `techdraw_create_bom_table` (Default-Toolset `techdraw`): native, an die Quelle gebundene TechDraw-Tabelle eines `Assembly::BomObject` oder Spreadsheets; Mitte x/y in Papier-mm, Massstab ueber die gedruckte Zeilenhoehe (Standard 7 mm), `text_size`, `line_width`, `cell_range` (hoechstens 200 x 26), `refresh` (BOM vorher aktualisieren, ausserhalb des Undo-Verlaufs). Ein Undo-Schritt. Fehler `layout_out_of_paper`, `limit_exceeded`, `empty_bom`, `transaction_conflict`.

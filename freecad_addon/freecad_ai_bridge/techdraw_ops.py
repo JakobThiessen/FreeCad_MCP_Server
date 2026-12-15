@@ -188,6 +188,9 @@ def _validate_page(page):
             if ("MCPParentViewName" not in item.PropertiesList or item.LeaderParent is None or
                     item.LeaderParent not in _model_views(page) or item.LeaderParent.Name != item.MCPParentViewName):
                 raise BridgeError("drawing_reference_lost", "Leader parent was removed or changed", [_reference(item)])
+        if item.TypeId == "TechDraw::DrawViewBalloon" and "MCPViewName" in item.PropertiesList:
+            if item.SourceView is None or item.SourceView.Name != item.MCPViewName:
+                raise BridgeError("drawing_reference_lost", "Balloon source view was removed or replaced", [_reference(item)])
         if item.TypeId == "TechDraw::DrawViewSpreadsheet" and "MCPTableSource" in item.PropertiesList:
             if item.Source is None or item.Source.Name != item.MCPTableSource:
                 raise BridgeError("drawing_reference_lost", "Table source spreadsheet was removed or replaced", [_reference(item)])
@@ -201,7 +204,7 @@ def _model_views(page):
         elif item.isDerivedFrom("TechDraw::DrawViewPart"):
             views.append(item)
         elif item.TypeId in {"TechDraw::DrawViewDimension", "TechDraw::DrawViewAnnotation", "TechDraw::DrawLeaderLine",
-                             "TechDraw::DrawViewSpreadsheet"}:
+                             "TechDraw::DrawViewSpreadsheet", "TechDraw::DrawViewBalloon"}:
             continue
         else:
             raise BridgeError("unsupported_feature", "Unsupported drawing object", [_reference(item)])
@@ -671,6 +674,7 @@ def create_bom_table(doc_name: str, page_name: str, bom_name: str, x: float, y: 
                           [{"document": document.Name}])
     if is_bom and refresh:
         _refresh_bom(document, sheet)
+        document.recompute()  # the refresh touches the owning assembly (a TechDraw source); settle it
     start, end, rows, columns, first_column, first_row = _table_range(sheet, cell_range)
     unit_height = float(sheet.getRowHeight(str(first_row)))
     if unit_height <= 0:
@@ -710,6 +714,385 @@ def create_bom_table(doc_name: str, page_name: str, bom_name: str, x: float, y: 
     return data
 
 
+BALLOON_RADIUS_MM = 6.28  # circular bubble at ShapeScale 1 (measured on 1.1.4 and 26.3.0 in a GUI SVG export, text "7")
+BALLOON_GAP_MM = 2.0
+BALLOON_MARGIN_MM = 4.0
+BALLOON_LIMIT = 100
+BALLOON_SHAPES = ("Circular", "None", "Triangle", "Inspection", "Hexagon", "Square", "Rectangle", "Line")
+BALLOON_ENDS = ("Filled arrow", "Open arrow", "Tick", "Dot", "Open circle", "Fork", "Filled triangle", "None")
+_BALLOON_PROPERTIES = (("MCPBomIndex", "BOM Index text"), ("MCPBomName", "BOM Name text"), ("MCPBomSource", "BOM object Name"),
+                       ("MCPViewName", "Source view Name"), ("MCPAssembly", "Assembly Name"))
+
+
+def _rotate(x, y, degrees):
+    angle = math.radians(degrees)
+    return x * math.cos(angle) - y * math.sin(angle), x * math.sin(angle) + y * math.cos(angle)
+
+
+def _view_frame(view):
+    """Paper center, scale and rotation of a model view. TechDraw positions balloon origins at
+    center + R(rotation) * scale * origin (origin in the unrotated, unscaled view frame, Y up); measured in GUI SVG exports."""
+    center = _paper_position(view)
+    return center, float(view.getScale()), float(view.Rotation)
+
+
+def _view_anchor_origin(view, point):
+    """View-local origin of a global 3D point: its projection relative to the projection of the view's geometric center."""
+    projected = view.projectPoint(point)
+    reference = view.projectPoint(view.getGeometricCenter())
+    return float(projected.x - reference.x), float(projected.y - reference.y)
+
+
+def _anchor_paper(view, origin):
+    (center_x, center_y), scale, rotation = _view_frame(view)
+    rotated_x, rotated_y = _rotate(origin[0] * scale, origin[1] * scale, rotation)
+    return center_x + rotated_x, center_y + rotated_y
+
+
+def _bubble_position(view, bal):
+    (center_x, center_y), scale, _ = _view_frame(view)
+    return center_x + float(bal.X) * scale, center_y + float(bal.Y) * scale  # bubble offset is not rotated with the view
+
+
+def _balloon_data(bal):
+    view = bal.SourceView
+    data = {"reference": _reference(bal), "name": bal.Name, "text": str(bal.Text),
+            "view": _reference(view) if view is not None else None,
+            "origin_view_mm": [float(bal.OriginX), float(bal.OriginY)],
+            "bubble_shape": str(bal.BubbleShape), "end_type": str(bal.EndType)}
+    if view is not None:
+        data["anchor_mm"] = list(_anchor_paper(view, data["origin_view_mm"]))
+        data["bubble_mm"] = list(_bubble_position(view, bal))
+    if "MCPBomSource" in bal.PropertiesList:
+        data["index"] = bal.MCPBomIndex
+        data["bom"] = {"object": bal.MCPBomSource, "index": bal.MCPBomIndex, "name": bal.MCPBomName, "assembly": bal.MCPAssembly}
+    return data
+
+
+def _bom_top_rows(document, bom_name, refresh):
+    from freecad_ai_bridge.assembly_ops import _bom_object, _bom_rows, _refresh_bom
+
+    bom = _bom_object(document, bom_name)
+    if type(refresh) is not bool:
+        raise BridgeError("invalid_arguments", "refresh must be boolean")
+    if refresh:
+        _refresh_bom(document, bom)
+        document.recompute()  # the refresh touches the owning assembly (a TechDraw source); settle it so page validation stays valid
+    rows = _bom_rows(bom)
+    if len(rows) < 2:
+        raise BridgeError("empty_bom", "The BOM has no data rows; create or refresh it first", [_reference(bom)])
+    header = [str(cell) for cell in rows[0]]
+    if "Index" not in header or "Name" not in header:
+        raise BridgeError("column_missing", "Balloons need the BOM columns Index and Name", [_reference(bom)])
+    index_column, name_column = header.index("Index"), header.index("Name")
+    top, nested = [], []
+    for row in rows[1:]:
+        entry = {"index": str(row[index_column]), "name": str(row[name_column])}
+        (nested if "." in entry["index"] else top).append(entry)
+    return bom, top, nested
+
+
+def _bom_assembly(document, bom, assembly_name):
+    if assembly_name is not None:
+        assembly = _object(document.Name, assembly_name)
+        if assembly.TypeId != "Assembly::AssemblyObject":
+            raise BridgeError("invalid_arguments", f"Object '{assembly_name}' is not an Assembly::AssemblyObject", [_reference(assembly)])
+        return assembly
+    for group in bom.InList:
+        if group.TypeId == "Assembly::BomGroup":
+            for owner in group.InList:
+                if owner.TypeId == "Assembly::AssemblyObject":
+                    return owner
+    raise BridgeError("invalid_arguments", "The BOM does not belong to an assembly; pass assembly_name", [_reference(bom)])
+
+
+def _components_by_label(assembly):
+    by_label = {}
+    for child in assembly.Group:
+        linked = getattr(child, "LinkedObject", None)
+        if child.TypeId in {"App::Link", "Assembly::AssemblyLink"} and linked is not None:
+            by_label.setdefault(linked.Label, []).append(child)
+    return by_label
+
+
+def _resolve_component(by_label, name):
+    """(component, None) or (None, reason) for a BOM Name; the first link of one source object is the anchor."""
+    candidates = by_label.get(name, [])
+    if not candidates:
+        return None, "component_not_found"
+    if len({candidate.LinkedObject.Name for candidate in candidates}) > 1:
+        return None, "ambiguous_name"
+    shape = getattr(candidates[0], "Shape", None)
+    if shape is None or shape.isNull():
+        return None, "no_shape"
+    return candidates[0], None
+
+
+def _perimeter(center, half, point):
+    """Clockwise perimeter coordinate (from the top-left corner) of a rectangle point relative to its center."""
+    x, y = point[0] - center[0], point[1] - center[1]
+    if abs(x) * half[1] > abs(y) * half[0]:
+        return (2 * half[0] + (half[1] - y)) if x > 0 else (4 * half[0] + 2 * half[1] + (y + half[1]))
+    return (x + half[0]) if y >= 0 else (2 * half[0] + 2 * half[1] + (half[0] - x))
+
+
+def _perimeter_point(center, half, u):
+    total = 4 * (half[0] + half[1])
+    u %= total
+    if u < 2 * half[0]:
+        return center[0] - half[0] + u, center[1] + half[1]
+    u -= 2 * half[0]
+    if u < 2 * half[1]:
+        return center[0] + half[0], center[1] + half[1] - u
+    u -= 2 * half[1]
+    if u < 2 * half[0]:
+        return center[0] + half[0] - u, center[1] - half[1]
+    u -= 2 * half[0]
+    return center[0] - half[0], center[1] - half[1] + u
+
+
+def _layout_bubbles(view, anchors, radius, paper):
+    """Bubble centers on a frame around the view's drawn geometry, sorted by the anchor direction, at least one
+    bubble diameter plus gap apart and inside the paper. Returns ({key: (x, y)}, {key: reason})."""
+    (center_x, center_y), scale, rotation = _view_frame(view)
+    edges = Part.makeCompound(view.getVisibleEdges()).BoundBox
+    corners = [_rotate(x * scale, y * scale, rotation) for x in (edges.XMin, edges.XMax) for y in (edges.YMin, edges.YMax)]
+    margin = radius + BALLOON_MARGIN_MM
+    half = (max(abs(c[0]) for c in corners) + margin, max(abs(c[1]) for c in corners) + margin)
+    center = (center_x, center_y)
+    total = 4 * (half[0] + half[1])
+    gap = 2 * radius + BALLOON_GAP_MM
+    unplaced = {}
+    entries = []
+    for key, anchor in anchors.items():
+        direction = (anchor[0] - center_x, anchor[1] - center_y)
+        if math.hypot(*direction) < 1e-6:
+            direction = (0.0, 1.0)
+        hit = min(half[0] / abs(direction[0]) if direction[0] else math.inf, half[1] / abs(direction[1]) if direction[1] else math.inf)
+        entries.append([_perimeter(center, half, (center_x + direction[0] * hit, center_y + direction[1] * hit)), key])
+    entries.sort()
+    capacity = int(total // gap)
+    for _, key in entries[capacity:]:
+        unplaced[key] = "no_room"
+    entries = entries[:capacity]
+    positions = [entry[0] for entry in entries]
+    for _ in range(1000):
+        changed = False
+        for k in range(len(positions)):
+            after = positions[(k + 1) % len(positions)] + (total if k + 1 == len(positions) else 0)
+            deficit = gap - (after - positions[k])
+            if len(positions) > 1 and deficit > 1e-9:
+                positions[k] -= deficit / 2
+                positions[(k + 1) % len(positions)] += deficit / 2
+                changed = True
+        if not changed:
+            break
+    width, height = paper
+    placed = {}
+    for u, (_, key) in zip(positions, entries):
+        x, y = _perimeter_point(center, half, u)
+        if radius <= x <= width - radius and radius <= y <= height - radius:
+            placed[key] = (x, y)
+        else:
+            unplaced[key] = "out_of_paper"
+    return placed, unplaced
+
+
+def _check_view_has_assembly(view, assembly):
+    if assembly not in list(view.Source):
+        raise BridgeError("not_in_view", f"View '{view.Name}' does not show assembly '{assembly.Name}' as a source",
+                          [_reference(view), _reference(assembly)])
+
+
+def create_balloons(doc_name: str, page_name: str, view_name: str, bom_name: str, items: list = None,
+                    assembly_name: str = None, positions: dict = None, anchors: dict = None, shape: str = "Circular",
+                    end_type: str = "Dot", shape_scale: float = 1.0, refresh: bool = True, name: str = "Balloon") -> dict:
+    """Place one native balloon per top-level BOM row (position number = BOM Index) on a model view of the assembly.
+
+    The anchor is the projected bounding-box center of the row's first component (or an explicit global point in
+    anchors); bubbles go on a frame around the view's geometry unless positions gives paper centers. Occlusion is not checked.
+    """
+    from freecad_ai_bridge.transactions import document_transaction
+
+    page = _typed(doc_name, page_name, "TechDraw::DrawPage")
+    _validate_page(page)
+    document = page.Document
+    view = _page_view(page, view_name)
+    if document.HasPendingTransaction or FreeCAD.getActiveTransaction():
+        raise BridgeError("transaction_conflict", "Document has an open transaction owned by another caller",
+                          [{"document": document.Name}])
+    if shape not in BALLOON_SHAPES or end_type not in BALLOON_ENDS:
+        raise BridgeError("invalid_arguments", f"shape must be one of {BALLOON_SHAPES}, end_type one of {BALLOON_ENDS}")
+    shape_scale = _number(shape_scale, "shape_scale", positive=True)
+    if not 0.2 <= shape_scale <= 5:
+        raise BridgeError("invalid_arguments", "shape_scale must be within 0.2..5")
+    if not isinstance(name, str) or not name.strip() or len(name) > 128:
+        raise BridgeError("invalid_arguments", "A balloon Name of 1..128 characters is required")
+    bom, top, nested = _bom_top_rows(document, bom_name, refresh)
+    assembly = _bom_assembly(document, bom, assembly_name)
+    _check_view_has_assembly(view, assembly)
+    by_index = {row["index"]: row for row in top}
+    if items is None:
+        wanted = [row["index"] for row in top]
+    else:
+        if not isinstance(items, list) or not 1 <= len(items) <= BALLOON_LIMIT or any(not isinstance(i, str) for i in items) \
+                or len(set(items)) != len(items):
+            raise BridgeError("invalid_arguments", f"items must be 1..{BALLOON_LIMIT} unique Index texts or omitted")
+        unknown = [i for i in items if i not in by_index]
+        if unknown:
+            raise BridgeError("invalid_arguments", f"Unknown or nested BOM Index {unknown}; only top-level rows {list(by_index)} are supported",
+                              [_reference(bom)])
+        wanted = list(items)
+    if len(wanted) > BALLOON_LIMIT:
+        raise BridgeError("limit_exceeded", f"{len(wanted)} balloons exceed the limit of {BALLOON_LIMIT}")
+    positions, anchors = positions or {}, anchors or {}
+    if not isinstance(positions, dict) or not isinstance(anchors, dict) or set(positions) - set(wanted) or set(anchors) - set(wanted):
+        raise BridgeError("invalid_arguments", "positions/anchors must be objects keyed by requested Index texts")
+    existing = {(item.MCPBomIndex, item.MCPBomSource) for item in page.Views
+                if item.TypeId == "TechDraw::DrawViewBalloon" and "MCPBomIndex" in item.PropertiesList
+                and item.SourceView is not None and item.SourceView.Name == view.Name}
+    duplicates = [i for i in wanted if (i, bom.Name) in existing]
+    if duplicates:
+        raise BridgeError("balloon_exists", f"Balloons for Index {duplicates} already exist on this view; use techdraw_update_bom_annotations",
+                          [_reference(view)])
+    _finish_projection()
+    by_label = _components_by_label(assembly)
+    paper = _paper(page)
+    radius = BALLOON_RADIUS_MM * shape_scale
+    origins, unmatched, points = {}, [], {}
+    for index in wanted:
+        row = by_index[index]
+        if index in anchors:
+            point = anchors[index]
+            if not isinstance(point, list) or len(point) != 3:
+                raise BridgeError("invalid_arguments", "anchors values need three global mm coordinates")
+            vector = FreeCAD.Vector(*[_number(value, "anchor") for value in point])
+            component = None
+        else:
+            component, reason = _resolve_component(by_label, row["name"])
+            if component is None:
+                unmatched.append({"index": index, "name": row["name"], "reason": reason})
+                continue
+            vector = component.Shape.BoundBox.Center
+        origins[index] = _view_anchor_origin(view, vector)
+        points[index] = (component.Name if component is not None else None)
+    explicit = {}
+    for index, position in positions.items():
+        if index not in origins:
+            continue
+        if not isinstance(position, list) or len(position) != 2:
+            raise BridgeError("invalid_arguments", "positions values need paper x/y in mm")
+        x, y = _number(position[0], "position"), _number(position[1], "position")
+        if not radius <= x <= paper[0] - radius or not radius <= y <= paper[1] - radius:
+            raise BridgeError("invalid_arguments", f"Bubble for Index {index} would leave the paper")
+        explicit[index] = (x, y)
+    automatic = {index: _anchor_paper(view, origin) for index, origin in origins.items() if index not in explicit}
+    placed, unplaced = _layout_bubbles(view, automatic, radius, paper) if automatic else ({}, {})
+    placed.update(explicit)
+    (center_x, center_y), scale, _ = _view_frame(view)
+    created = []
+    with document_transaction(document, "MCP: create_balloons"):
+        for index in wanted:
+            if index not in placed:
+                continue
+            row = by_index[index]
+            bal = document.addObject("TechDraw::DrawViewBalloon", name)
+            bal.SourceView = view
+            page.addView(bal)
+            bal.Text = index
+            bal.BubbleShape, bal.EndType, bal.ShapeScale = shape, end_type, shape_scale
+            bal.OriginX, bal.OriginY = origins[index]
+            bal.X, bal.Y = (placed[index][0] - center_x) / scale, (placed[index][1] - center_y) / scale
+            for prop, value in zip((p for p, _ in _BALLOON_PROPERTIES), (index, row["name"], bom.Name, view.Name, assembly.Name)):
+                bal.addProperty("App::PropertyString", prop, "MCP")
+                setattr(bal, prop, value)
+                bal.setEditorMode(prop, 1)
+            created.append(bal)
+        document.recompute()
+        for bal in created:
+            if "Invalid" in bal.State:
+                raise BridgeError("recompute_failed", f"Balloon is invalid: {bal.getStatusString()}", [_reference(bal)])
+    balloons = [dict(_balloon_data(bal), component=points[bal.MCPBomIndex]) for bal in created]
+    warnings = ["Anchors are the projected bounding-box centers of the first component per row; occlusion and overlap with "
+                "other drawing items are not checked."]
+    if nested:
+        warnings.append(f"Nested rows {[row['index'] for row in nested]} are not labeled (top-level rows only).")
+    return {"reference": _reference(view), "balloons": balloons, "unmatched": unmatched,
+            "unplaced": [{"index": index, "reason": reason} for index, reason in unplaced.items()],
+            "skipped_nested": [row["index"] for row in nested], "bubble_radius_mm": radius, "warnings": warnings}
+
+
+def update_bom_annotations(doc_name: str, page_name: str, bom_name: str, refresh: bool = True, relayout: bool = False) -> dict:
+    """Refresh the BOM, its tables and the anchors/texts of MCP balloons of that BOM on a page.
+
+    Anchors and Index texts follow the model (matched by BOM Name); the bubble position stays unless relayout is true.
+    Balloons whose component vanished are reported as orphaned and kept.
+    """
+    from freecad_ai_bridge.transactions import document_transaction
+
+    page = _typed(doc_name, page_name, "TechDraw::DrawPage")
+    _validate_page(page)
+    document = page.Document
+    if document.HasPendingTransaction or FreeCAD.getActiveTransaction():
+        raise BridgeError("transaction_conflict", "Document has an open transaction owned by another caller",
+                          [{"document": document.Name}])
+    if type(relayout) is not bool:
+        raise BridgeError("invalid_arguments", "relayout must be boolean")
+    bom, top, _ = _bom_top_rows(document, bom_name, refresh)
+    rows_by_name = {}
+    for row in top:
+        rows_by_name.setdefault(row["name"], []).append(row)
+    tables = [item for item in page.Views if item.TypeId == "TechDraw::DrawViewSpreadsheet" and item.Source == bom]
+    balloons = [item for item in page.Views if item.TypeId == "TechDraw::DrawViewBalloon"
+                and "MCPBomSource" in item.PropertiesList and item.MCPBomSource == bom.Name]
+    _finish_projection()
+    updated, orphaned, covered = [], [], set()
+    with document_transaction(document, "MCP: update_bom_annotations"):
+        for table in tables:
+            table.touch()
+        by_view = {}
+        for bal in balloons:
+            view, assembly = bal.SourceView, document.getObject(bal.MCPAssembly)
+            candidates = rows_by_name.get(bal.MCPBomName, [])
+            reason = ("ambiguous_name" if len(candidates) > 1 else "row_removed" if not candidates else
+                      "assembly_missing" if assembly is None else "not_in_view" if assembly not in list(view.Source) else None)
+            component = None
+            if reason is None:
+                component, reason = _resolve_component(_components_by_label(assembly), bal.MCPBomName)
+            if reason is not None:
+                orphaned.append({"balloon": bal.Name, "index": bal.MCPBomIndex, "name": bal.MCPBomName, "reason": reason})
+                continue
+            row = candidates[0]
+            old_origin, old_text = (float(bal.OriginX), float(bal.OriginY)), str(bal.Text)
+            origin = _view_anchor_origin(view, component.Shape.BoundBox.Center)
+            bal.OriginX, bal.OriginY = origin
+            bal.Text = row["index"]
+            bal.MCPBomIndex = row["index"]
+            covered.add((view.Name, row["name"]))
+            by_view.setdefault(view.Name, []).append(bal)
+            updated.append({"balloon": bal.Name, "index": row["index"], "name": row["name"], "renumbered": old_text != row["index"],
+                            "moved": math.hypot(origin[0] - old_origin[0], origin[1] - old_origin[1]) > 1e-6})
+        if relayout:
+            for view_name, members in by_view.items():
+                view = document.getObject(view_name)
+                radius = BALLOON_RADIUS_MM * max(float(m.ShapeScale) for m in members)
+                placed, unplaced = _layout_bubbles(view, {m.Name: _anchor_paper(view, (float(m.OriginX), float(m.OriginY)))
+                                                          for m in members}, radius, _paper(page))
+                (center_x, center_y), scale, _ = _view_frame(view)
+                for member in members:
+                    if member.Name in placed:
+                        member.X, member.Y = (placed[member.Name][0] - center_x) / scale, (placed[member.Name][1] - center_y) / scale
+                    else:
+                        orphaned.append({"balloon": member.Name, "index": member.MCPBomIndex, "name": member.MCPBomName,
+                                         "reason": "relayout_" + unplaced[member.Name]})
+        document.recompute()
+    labeled = {name for _, name in covered}
+    return {"reference": _reference(bom), "bom": bom.Name, "tables": [table.Name for table in tables], "updated": updated,
+            "orphaned": orphaned, "rows_without_balloon": [row["index"] for row in top if row["name"] not in labeled],
+            "relayout": relayout, "refreshed": refresh,
+            "warnings": [] if updated or tables else ["No tables or MCP balloons of this BOM on the page."]}
+
+
 def _view_data(view):
     projected = Part.makeCompound(view.getVisibleEdges()).BoundBox
     return {"reference": _reference(view), "name": view.Name, "type": view.TypeId,
@@ -735,6 +1118,7 @@ def inspect_page(doc_name: str, page_name: str) -> dict:
                              "position_mm": [float(item.X), float(item.Y)]}
                             for item in page.Views if item.TypeId == "TechDraw::DrawViewAnnotation"],
             "tables": [_table_data(item) for item in page.Views if item.TypeId == "TechDraw::DrawViewSpreadsheet"],
+            "balloons": [_balloon_data(item) for item in page.Views if item.TypeId == "TechDraw::DrawViewBalloon"],
             "warnings": ["No automatic whole-sheet overlap validation or manufacturing assurance."]}
 
 

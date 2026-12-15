@@ -5731,6 +5731,240 @@ class FreeCADIntegrationTests(unittest.TestCase):
             finally:
                 FreeCAD.closeDocument(doc.Name)
 
+    def test_m4b_techdraw_balloons_native(self):
+        """M4b: BOM position-number balloons: anchors vs analytic projection (scale/rotation) in GUI SVG exports, layout, undo, update, errors."""
+        import re
+        import xml.etree.ElementTree as ElementTree
+        import FreeCADGui
+
+        def shapes(path):
+            """(kind, center_x, center_y) in paper mm (Y up) of small dots (~2 mm) and bubbles (~12.6 mm) in a TechDraw SVG."""
+            found = []
+
+            def walk(element, matrix):
+                transform = element.attrib.get("transform")
+                if transform:
+                    a, b, c, d, e, f = (float(v) for v in re.findall(r"[-0-9.eE]+", transform))
+                    A, B, C, D, E, F = matrix
+                    matrix = (A * a + C * b, B * a + D * b, A * c + C * d, B * c + D * d, A * e + C * f + E, B * e + D * f + F)
+                if element.tag.endswith("}path") and "d" in element.attrib:
+                    numbers = [float(v) for v in re.findall(r"[-0-9.eE]+", element.attrib["d"])]
+                    points = [((matrix[0] * x + matrix[2] * y + matrix[4]) / 10, 297 - (matrix[1] * x + matrix[3] * y + matrix[5]) / 10)
+                              for x, y in zip(numbers[0::2], numbers[1::2])]
+                    xs, ys = [q[0] for q in points], [q[1] for q in points]
+                    width, height = max(xs) - min(xs), max(ys) - min(ys)
+                    if abs(width - height) < 0.3 and len(points) >= 4:
+                        kind = "dot" if 1.5 < width < 2.6 else "bubble" if 8.0 < width < 13.6 else None  # 26.3.0 draws ~8.7-9 mm, 1.1.4 ~12.6 mm
+                        if kind:
+                            found.append((kind, (max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2))
+                for child in element:
+                    walk(child, matrix)
+
+            walk(ElementTree.parse(path).getroot(), (1, 0, 0, 1, 0, 0))
+            return found
+
+        with tempfile.TemporaryDirectory(prefix="mcp-m4b-") as directory:
+            directory = Path(directory)
+            doc = FreeCAD.newDocument("BalloonNative")
+            reopened = None
+            try:
+                call = self._property_bom_caller(doc)
+
+                def asm(function, **arguments):
+                    return call(function, module="assembly_ops", **arguments)
+
+                def draw(function, **arguments):
+                    return call(function, module="techdraw_ops", **arguments)
+
+                def settle():
+                    for _ in range(3):  # 26.3.0: a commit can leave another automatic transaction pending
+                        if doc.HasPendingTransaction:
+                            doc.commitTransaction()
+                        if FreeCAD.getActiveTransaction():
+                            FreeCAD.closeActiveTransaction()
+
+                def rejected(code, function, **arguments):
+                    before, undo = {obj.Name for obj in doc.Objects}, doc.UndoCount
+                    with self.assertRaises(ValueError) as caught:
+                        draw(function, **arguments)
+                    self.assertEqual(caught.exception.code, code, (function, arguments, str(caught.exception)))
+                    self.assertEqual(before, {obj.Name for obj in doc.Objects}, arguments)
+                    self.assertEqual(undo, doc.UndoCount, arguments)
+                    self.assertFalse(doc.HasPendingTransaction)
+
+                for name, dims in (("PartA", (10, 10, 10)), ("PartB", (20, 10, 5)), ("PartC", (5, 5, 30))):
+                    box = doc.addObject("Part::Box", name)
+                    box.Length, box.Width, box.Height = dims
+                doc.getObject("PartB").Label = "Bolt Ä"
+                doc.recompute()
+                settle()
+                main = asm("create_assembly", name="MainAsm")["name"]
+                sub = asm("create_assembly", name="SubAsm")["name"]
+                asm("add_component", assembly_name=sub, source_document=doc.Name, source_object="PartC", name="SubC", position=[5, 0, 0])
+                for name, source, x in (("CA1", "PartA", 0), ("CA2", "PartA", 30), ("CB", "PartB", 60), ("CSub", sub, 100)):
+                    asm("add_component", assembly_name=main, source_document=doc.Name, source_object=source, name=name, position=[x, 0, 0])
+                bom = asm("create_bom", name="BOM", assembly_name=main, columns=["Index", "Name", "Quantity"])["name"]
+                rows = asm("get_bom", bom_name=bom)["rows"]
+                self.assertEqual([(row[0], row[1]) for row in rows], [("1", "PartA"), ("2", "Bolt Ä"), ("3", "SubAsm"), ("3.1", "PartC")])
+                # analytic component centers (mm, global) and the assembly bbox center (55, 15) in the front view (x right, z up)
+                centers = {"1": (5, 5), "2": (70, 2.5), "3": (107.5, 15)}
+                view_center = (55, 15)
+
+                def expected_anchor(index, center, scale, rotation):
+                    dx, dz = (centers[index][0] - view_center[0]) * scale, (centers[index][1] - view_center[1]) * scale
+                    angle = math.radians(rotation)
+                    return (center[0] + dx * math.cos(angle) - dz * math.sin(angle), center[1] + dx * math.sin(angle) + dz * math.cos(angle))
+
+                page = draw("create_page", template="ISO/A3_Landscape_TD.svg")["name"]
+                draw("create_view", page_name=page, source_names=[main], direction=[0, -1, 0], x=150, y=150, name="Front")
+                draw("create_view", page_name=page, source_names=["PartA"], direction=[0, -1, 0], x=330, y=250, name="PartOnly")
+                undo = doc.UndoCount
+
+                result = draw("create_balloons", page_name=page, view_name="Front", bom_name=bom)
+                self.assertEqual(doc.UndoCount, undo + 1)
+                self.assertEqual(sorted(item["index"] for item in result["balloons"]), ["1", "2", "3"])
+                self.assertEqual((result["unmatched"], result["unplaced"], result["skipped_nested"]), ([], [], ["3.1"]))
+                by_index = {item["index"]: item for item in result["balloons"]}
+                self.assertEqual({k: (v["text"], v["component"]) for k, v in by_index.items()},
+                                 {"1": ("1", "CA1"), "2": ("2", "CB"), "3": ("3", "CSub")})
+                for index, item in by_index.items():
+                    anchor = expected_anchor(index, (150, 150), 1.0, 0)
+                    self.assertAlmostEqual(item["anchor_mm"][0], anchor[0], delta=1e-6)
+                    self.assertAlmostEqual(item["anchor_mm"][1], anchor[1], delta=1e-6)
+                bubbles = [item["bubble_mm"] for item in result["balloons"]]
+                for k, first in enumerate(bubbles):
+                    self.assertTrue(6.3 <= first[0] <= 420 - 6.3 and 6.3 <= first[1] <= 297 - 6.3, first)
+                    for other in bubbles[k + 1:]:
+                        self.assertGreaterEqual(math.hypot(first[0] - other[0], first[1] - other[1]), 2 * 6.28 + 1.9)
+                self.assertTrue(all(item["bom"]["object"] == bom for item in result["balloons"]))
+
+                FreeCADGui.updateGui()
+                svg = directory / "page1.svg"
+                draw("export_page", page_name=page, path=str(svg), format="svg")
+                drawn = shapes(svg)
+                for item in result["balloons"]:
+                    dots = [s for s in drawn if s[0] == "dot" and math.hypot(s[1] - item["anchor_mm"][0], s[2] - item["anchor_mm"][1]) < 0.35]
+                    discs = [s for s in drawn if s[0] == "bubble" and math.hypot(s[1] - item["bubble_mm"][0], s[2] - item["bubble_mm"][1]) < 0.35]
+                    self.assertEqual((len(dots), len(discs)), (1, 1), (item["index"], item["anchor_mm"], item["bubble_mm"], drawn))
+
+                # errors leave nothing behind
+                rejected("balloon_exists", "create_balloons", page_name=page, view_name="Front", bom_name=bom, items=["1"])
+                rejected("not_in_view", "create_balloons", page_name=page, view_name="PartOnly", bom_name=bom)
+                rejected("invalid_arguments", "create_balloons", page_name=page, view_name="Front", bom_name=bom, items=["9"])
+                rejected("invalid_arguments", "create_balloons", page_name=page, view_name="Front", bom_name=bom, items=["3.1"])
+                rejected("invalid_arguments", "create_balloons", page_name=page, view_name="Front", bom_name=bom, items=["1", "1"])
+                rejected("invalid_arguments", "create_balloons", page_name=page, view_name="Front", bom_name="PartA")
+                rejected("invalid_arguments", "create_balloons", page_name=page, view_name="Front", bom_name=bom, assembly_name="PartA")
+                rejected("invalid_arguments", "create_balloons", page_name=page, view_name="Front", bom_name=bom, shape="Star")
+                rejected("object_not_found", "create_balloons", page_name=page, view_name="NoSuchView", bom_name=bom)
+                doc.openTransaction("foreign")
+                try:
+                    with self.assertRaises(ValueError) as caught:
+                        draw("create_balloons", page_name=page, view_name="Front", bom_name=bom)
+                    self.assertEqual(caught.exception.code, "transaction_conflict")
+                finally:
+                    doc.abortTransaction()
+
+                # undo/redo: one step each; the BOM is untouched
+                doc.undo()
+                settle()
+                self.assertEqual(draw("update_page", page_name=page)["balloons"], [])  # direct undo: update_page = recompute + projection
+                doc.redo()
+                settle()
+                self.assertEqual(len(draw("update_page", page_name=page)["balloons"]), 3)
+
+                # a scaled and rotated view: anchors follow center + R(rotation) * scale * origin (GUI export)
+                page2 = draw("create_page", template="ISO/A3_Landscape_TD.svg", name="Page2")["name"]
+                draw("create_view", page_name=page2, source_names=[main], direction=[0, -1, 0], x=200, y=150, scale=0.5, name="Turned")
+                draw("set_layout", page_name=page2, view_name="Turned", rotation=90)
+                rejected("invalid_arguments", "create_balloons", page_name=page2, view_name="Turned", bom_name=bom, items=["1"], positions={"1": [1, 1]})
+                rejected("invalid_arguments", "create_balloons", page_name=page2, view_name="Turned", bom_name=bom, items=["2"], anchors={"7": [0, 0, 0]})
+                rejected("invalid_arguments", "create_balloons", page_name=page2, view_name="Turned", bom_name=bom, items=["2"], positions={"1": [50, 50]})
+                turned = draw("create_balloons", page_name=page2, view_name="Turned", bom_name=bom, items=["1", "3"],
+                              positions={"3": [60, 250]}, shape="Circular", end_type="Dot", shape_scale=1.0, name="Turn")
+                self.assertEqual(sorted(item["index"] for item in turned["balloons"]), ["1", "3"])
+                for item in turned["balloons"]:
+                    anchor = expected_anchor(item["index"], (200, 150), 0.5, 90)
+                    self.assertAlmostEqual(item["anchor_mm"][0], anchor[0], delta=1e-6)
+                    self.assertAlmostEqual(item["anchor_mm"][1], anchor[1], delta=1e-6)
+                self.assertEqual([item["bubble_mm"] for item in turned["balloons"] if item["index"] == "3"], [[60.0, 250.0]])
+                draw("update_page", page_name=page2)
+                FreeCADGui.updateGui()
+                svg2 = directory / "page2.svg"
+                draw("export_page", page_name=page2, path=str(svg2), format="svg")
+                drawn2 = shapes(svg2)
+                for item in turned["balloons"]:
+                    dots = [q for q in drawn2 if q[0] == "dot" and math.hypot(q[1] - item["anchor_mm"][0], q[2] - item["anchor_mm"][1]) < 0.35]
+                    discs = [q for q in drawn2 if q[0] == "bubble" and math.hypot(q[1] - item["bubble_mm"][0], q[2] - item["bubble_mm"][1]) < 0.35]
+                    self.assertEqual((len(dots), len(discs)), (1, 1), (item["index"], item["anchor_mm"], item["bubble_mm"], drawn2))
+                self.assertEqual({item["bubble_shape"] for item in turned["balloons"]}, {"Circular"})
+
+                # model change: move CB, drop PartA's second link; update re-anchors, bubbles stay, quantities live in the BOM
+                settle()
+                asm("set_component_pose", assembly_name=main, component_name="CB", position=[60, 0, 10], rotation=[0, 0, 0])
+                before_bubbles = {item["index"]: item["bubble_mm"] for item in draw("inspect_page", page_name=page)["balloons"]}
+                settle()
+                undo = doc.UndoCount
+                changed = draw("update_bom_annotations", page_name=page, bom_name=bom)
+                self.assertEqual(doc.UndoCount, undo + 1)
+                self.assertEqual((changed["orphaned"], changed["rows_without_balloon"]), ([], []))
+                moved = {item["index"]: item["moved"] for item in changed["updated"]}
+                self.assertEqual(moved, {"1": False, "2": True, "3": False})
+                centers["2"] = (70, 12.5)
+                after = {item["index"]: item for item in draw("inspect_page", page_name=page)["balloons"]}
+                for index, item in after.items():
+                    anchor = expected_anchor(index, (150, 150), 1.0, 0)
+                    self.assertAlmostEqual(item["anchor_mm"][0], anchor[0], delta=0.01)
+                    self.assertAlmostEqual(item["anchor_mm"][1], anchor[1], delta=0.01)
+                    self.assertEqual(item["bubble_mm"], before_bubbles[index])
+
+                # a row disappears (PartB renamed): its balloon is kept as orphaned; a stale number is corrected
+                settle()
+                doc.getObject("PartB").Label = "Bolt Z"
+                stale = next(item for item in draw("inspect_page", page_name=page)["balloons"] if item["bom"]["name"] == "SubAsm")
+                settle()
+                doc.getObject(stale["name"]).Text = "9"
+                doc.getObject(stale["name"]).MCPBomIndex = "9"
+                doc.recompute()
+                settle()
+                self.assertEqual((doc.HasPendingTransaction, FreeCAD.getActiveTransaction()), (False, None))
+                orphan = draw("update_bom_annotations", page_name=page, bom_name=bom, relayout=True)
+                self.assertEqual([(item["name"], item["index"], item["reason"]) for item in orphan["orphaned"]], [("Bolt Ä", "2", "row_removed")])
+                self.assertEqual({item["name"]: (item["index"], item["renumbered"]) for item in orphan["updated"]},
+                                 {"PartA": ("1", False), "SubAsm": ("3", True)})
+                self.assertEqual(orphan["rows_without_balloon"], ["2"])
+                self.assertEqual(sorted(item["text"] for item in draw("inspect_page", page_name=page)["balloons"]), ["1", "2", "3"])
+                doc.undo()
+                settle()
+                self.assertEqual(sorted(item["text"] for item in draw("update_page", page_name=page)["balloons"]), ["1", "2", "9"])
+                doc.redo()
+                settle()
+                draw("update_page", page_name=page)
+
+                # roundtrip: save, reopen, update, inspect
+                path = directory / "balloons.FCStd"
+                doc.saveAs(str(path))
+                name = doc.Name
+                FreeCAD.closeDocument(name)
+                doc = reopened = FreeCAD.openDocument(str(path))
+                call = self._property_bom_caller(doc)
+                restored = call("update_page", module="techdraw_ops", page_name=page)["balloons"]
+                self.assertEqual(len(restored), 3)
+                self.assertEqual({item["bom"]["name"] for item in restored}, {"PartA", "Bolt Ä", "SubAsm"})
+                self.assertTrue(all(item["bom"]["object"] == bom and item["view"]["object"] == "Front" for item in restored))
+                settle()
+                again = call("update_bom_annotations", module="techdraw_ops", page_name=page, bom_name=bom)
+                self.assertEqual(len(again["updated"]) + len(again["orphaned"]), 3)
+                settle()
+                # a balloon whose source view link is lost is reported, not silently re-attached
+                doc.getObject(restored[0]["name"]).SourceView = None
+                settle()
+                with self.assertRaises(ValueError) as caught:
+                    call("update_page", module="techdraw_ops", page_name=page)
+                self.assertEqual(caught.exception.code, "drawing_reference_lost")
+            finally:
+                FreeCAD.closeDocument(doc.Name)
+
 
 def _cell_name(column, row):
     return "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[column] + str(row)

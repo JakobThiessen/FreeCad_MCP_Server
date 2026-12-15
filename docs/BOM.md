@@ -2,7 +2,7 @@
 
 Stand: 2026-12-08, Matrixstatus, Plan M11 und M4a 2026-12-15. **Status: M1 (Properties), M2 (Kern-BOM) und M3 (Pruefung, Summen, Spreadsheet, JSON; opt-in `procurement`) auf FreeCAD 1.1.4 umgesetzt und geprueft (Windows).**
 Offen: Lauf auf 26.3.0 und Linux, Gesamtlauf `--stage12-only` auf dem Endstand (siehe "Nachweis und offene Punkte"), Release 1.3.0 nur auf Auftrag.
-M4 (XLSX, TechDraw-Stueckliste M11) ist nicht umgesetzt. **Plan fuer M11 (Teilstufen M4a-M4c) am 2026-12-15 vorgelegt; D1-D5 wie vorgeschlagen bestaetigt; M4a (Tabelle) am 2026-12-15 umgesetzt und auf FreeCAD 1.1.4 und 26.3.0 (Windows) geprueft**, siehe "M4: TechDraw-Stueckliste (M11)"; M4b/M4c nur auf Auftrag.
+M4 (XLSX, TechDraw-Stueckliste M11) ist nicht umgesetzt. **Plan fuer M11 (Teilstufen M4a-M4c) am 2026-12-15 vorgelegt; D1-D5 wie vorgeschlagen bestaetigt; M4a (Tabelle) und M4b (Positionsnummern) am 2026-12-15 umgesetzt und auf FreeCAD 1.1.4 und 26.3.0 (Windows) geprueft**, siehe "M4: TechDraw-Stueckliste (M11)"; M4c nur auf Auftrag.
 Der Benutzer hat die Umsetzung am 2026-12-08 beauftragt (Nachbau von PR 3 mit den Vorschlaegen E1/E5 unten als Standard).
 Grundlage: [AGENTS.md](../AGENTS.md), [COVERAGE.md](COVERAGE.md), [ACCEPTANCE.md](ACCEPTANCE.md),
 [CONTRACTS.md](CONTRACTS.md), [memory.md](../memory.md).
@@ -49,7 +49,7 @@ auf FreeCAD 26.3, `export_bom` ohne Transaktionspruefung.
 | M08 | BOM in ein Spreadsheet-Objekt schreiben (parametrisch, vorhandene Spreadsheet-Werkzeuge) | W | neu | getestet (`procurement_bom_to_spreadsheet`) | M3 | opt-in `procurement` |
 | M09 | Summen: Gesamtmasse (Dichte x Volumen), Kostensumme (Preis x Menge) je Baugruppe | R | neu | teilweise (Kosten/numerische Spalten; keine Dichte x Volumen) | M3 | opt-in `procurement` |
 | M10 | XLSX/JSON-Ausgabe | F | neu | teilweise (JSON getestet, XLSX fehlt) | M3 (JSON), M4 (XLSX, Abhaengigkeit pruefen) | opt-in `procurement` |
-| M11 | Stueckliste/Positionsnummern auf der technischen Zeichnung (TechDraw) | W | neu | teilweise (M4a Tabelle getestet 1.1.4/26.3.0; Positionsnummern M4b fehlen) | M4a-M4c | Default (TechDraw) |
+| M11 | Stueckliste/Positionsnummern auf der technischen Zeichnung (TechDraw) | W | neu | teilweise (M4a Tabelle, M4b Positionsnummern getestet 1.1.4/26.3.0; M4c fehlt) | M4a-M4c | Default (TechDraw) |
 | M12 | Zuschnittlisten, Verbindungselemente-Kataloge | - | Idee | ausgeschlossen (Nische) | - | - |
 
 Teilstufen: **M1** Properties (M01-M03), **M2** Kern-BOM (M04-M06), **M3** Auswertung und Pruefung (M07-M10 ohne XLSX),
@@ -135,7 +135,7 @@ XLSX (M10) gehoert nicht zu diesem Plan (siehe D3).
   `BubbleShape` (Circular, None, Triangle, Inspection, Hexagon, Square, Rectangle, Line), `EndType` (Filled arrow, Open arrow, Tick, Dot,
   Open circle, Fork, Filled triangle, None), `ShapeScale`, `KinkLength`. Headless anlegbar, Status `Valid`.
 - `DrawViewPart.projectPoint(Vector)` bildet einen Modellpunkt in Ansichtskoordinaten ab (Box-Mitte (55, 5, 5) -> (55, 5, 0) bei Blick +Z).
-  Damit laesst sich der Anker je Komponente berechnen. Massstab/Rotation der Ansicht sind in der Probe nicht geprueft (M4b-Pflicht).
+  Damit laesst sich der Anker je Komponente berechnen. Massstab/Rotation sind in M4b geprueft (siehe "M4b umgesetzt").
 - Speichern und erneutes Oeffnen erhalten Balloon-Text, `SourceView`, Anker und Tabellenquelle.
 - **Befunde fuer den Vertrag:** Der Anker ist ein gespeicherter Wert und folgt Modellaenderungen nicht von selbst. Die BOM ist ein
   Snapshot (siehe oben), die Tabelle zeigt also nur nach BOM-Refresh neue Werte. Nicht geprueft: FreeCAD 26.3.0, Linux, GUI-Darstellung,
@@ -233,3 +233,21 @@ Instanzen ein Balloon (Standard). Die Sichtbarkeit (verdeckt/sichtbar) wird nich
 2. Branch von `main`; Code von PR 3 uebernehmen oder rebasen (Autor erhalten), API-Anhebung und Paketversion des PR verwerfen.
 3. M1, dann M2 mit Tests, Doku, Gates auf 1.1.4 und 26.3.0; `memory.md`/`CHANGELOG.md` je Teilstufe.
 4. Release 1.3.0 erst nach vollem `--stage12-only` auf beiden Laufzeiten (Windows, Linux) und auf Auftrag.
+
+### M4b umgesetzt (2026-12-15)
+
+- **Tools** (Default-Toolset `techdraw`, Default jetzt 203 Tools): `techdraw_create_balloons(doc_name, page_name, view_name, bom_name, items=null, assembly_name=null, positions=null, anchors=null, shape="Circular", end_type="Dot", shape_scale=1, refresh=true, name="Balloon")`
+  und `techdraw_update_bom_annotations(doc_name, page_name, bom_name, refresh=true, relayout=false)`. `techdraw_inspect_page` listet `balloons`; die Balloons tragen die schreibgeschuetzten
+  Kennungen `MCPBomIndex/MCPBomName/MCPBomSource/MCPViewName/MCPAssembly`; ein verlorener Quellbezug (`SourceView`) liefert `drawing_reference_lost`.
+- **Anker:** erste Komponente der BOM-Zeile (Zuordnung ueber das Label des gelinkten Objekts, D4 = ein Balloon je Index), Anker = projizierter Bounding-Box-Mittelpunkt (`Shape.BoundBox.Center` des Links) relativ zum
+  projizierten `getGeometricCenter()` der Ansicht, abgelegt als `OriginX/OriginY` (ungedrehte, unskalierte Ansichts-mm, Y oben). Papierposition = Ansichtsmitte + R(Rotation) * Massstab * Origin;
+  die Blase (`X/Y`) wird nur skaliert, nicht gedreht. Ueberschreibung je Index ueber `anchors` (globale mm). Nur oberste Ebene (D2); verschachtelte Zeilen (`3.1`) werden in `skipped_nested` gemeldet.
+- **Layout:** Blasen auf einem Rahmen um die gezeichnete Geometrie, nach Ankerrichtung sortiert, Mindestabstand Durchmesser + 2 mm (Radius 6,28 mm bei `shape_scale` 1, konservativ), innerhalb des Papiers;
+  `positions` (Papier-mm) je Index ueberschreibt. Nicht platzierbare: `unplaced` (`no_room`, `out_of_paper`); nicht zuordenbare Zeilen: `unmatched` (`component_not_found`, `ambiguous_name`, `no_shape`). Verdeckung/Ueberlappung mit anderen Zeichnungsobjekten wird nicht geprueft.
+- **Update:** `techdraw_update_bom_annotations` aktualisiert BOM und Tabellen und fuehrt Anker und Index-Text der MCP-Balloons ueber den BOM-Namen nach; die Blasenposition bleibt (ausser `relayout=true`).
+  Entfallene/uneindeutige Zeilen: `orphaned` (Balloon bleibt), Zeilen ohne Balloon: `rows_without_balloon`.
+- **Befunde:** TechDraw 26.3.0 zeichnet Blasen als Bezierkurven mit ca. 8,7-9 mm Durchmesser (1.1.4: ca. 12,6 mm, Text "1"); die Ankerpunkte (Punkt-Enden) stimmen auf beiden Versionen auf unter 0,35 mm mit der analytischen Projektion ueberein.
+  Nach dem BOM-Refresh wird die Baugruppe (Ansichtsquelle) beruehrt; sie wird jetzt direkt danach neu berechnet, sonst meldet die Seitenpruefung `geometry_not_ready`.
+- **Nachweis:** nativ `test_m4b_techdraw_balloons_native` (Anker analytisch bei Massstab 1/0,5 und Rotation 0/90, Export-SVG Punkte/Blasen, Fehlerfaelle ohne Reste, fremde Transaktion, Undo/Redo, Update folgt dem Modell, umbenannte Zeile -> orphaned, veraltete Nummer -> renumbered,
+  Speichern/Oeffnen, verlorener Quellbezug) auf 1.1.4 und 26.3.0 gruen; MCP-Gate `tests/bom_m4_techdraw_gate.py` (`check_m4b`) auf beiden gruen; Host 95/95; native Gesamtsuite 111/111 auf 1.1.4.
+- **Offen (M4c):** Bildkontrolle mit Screenshot, Linux/WSL2, `--stage12-only`; Balloons auf verschachtelten Ebenen (`level=detail`) und Mehrfachinstanzen je Index sind nicht umgesetzt.
