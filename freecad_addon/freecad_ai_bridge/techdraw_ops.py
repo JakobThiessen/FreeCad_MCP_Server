@@ -828,6 +828,29 @@ def _resolve_component(by_label, name):
     return candidates[0], None
 
 
+def _row_point(assembly, rows_by_index, index):
+    """(component, global bounding-box center, None) or (None, None, reason) of a BOM row, following nested Indexes
+    ('3.1' = row '3' links a sub-assembly whose link '1' is searched there). Link placements compose from the top assembly."""
+    parts = index.split(".")
+    current, transform = assembly, FreeCAD.Placement()
+    for depth in range(len(parts)):
+        prefix = ".".join(parts[:depth + 1])
+        row = rows_by_index.get(prefix)
+        if row is None:
+            return None, None, "row_removed"
+        component, reason = _resolve_component(_components_by_label(current), row["name"])
+        if component is None:
+            return None, None, reason
+        if depth == len(parts) - 1:
+            return component, transform.multVec(component.Shape.BoundBox.Center) if depth else component.Shape.BoundBox.Center, None
+        linked = component.LinkedObject
+        if linked.TypeId != "Assembly::AssemblyObject":
+            return None, None, "not_an_assembly"
+        transform = transform.multiply(component.Placement) if depth else component.Placement
+        current = linked
+    return None, None, "component_not_found"
+
+
 def _perimeter(center, half, point):
     """Clockwise perimeter coordinate (from the top-left corner) of a rectangle point relative to its center."""
     x, y = point[0] - center[0], point[1] - center[1]
@@ -905,9 +928,12 @@ def _check_view_has_assembly(view, assembly):
 
 
 def create_balloons(doc_name: str, page_name: str, view_name: str, bom_name: str, items: list = None,
-                    assembly_name: str = None, positions: dict = None, anchors: dict = None, shape: str = "Circular",
+                    assembly_name: str = None, level: str = "top", positions: dict = None, anchors: dict = None, shape: str = "Circular",
                     end_type: str = "Dot", shape_scale: float = 1.0, refresh: bool = True, name: str = "Balloon") -> dict:
-    """Place one native balloon per top-level BOM row (position number = BOM Index) on a model view of the assembly.
+    """Place one native balloon per BOM row (position number = BOM Index) on a model view of the assembly.
+
+    level "top" labels the top-level rows; "detail" also labels the rows of sub-assemblies ('3.1', ...), anchored at the
+    component inside the sub-assembly.
 
     The anchor is the projected bounding-box center of the row's first component (or an explicit global point in
     anchors); bubbles go on a frame around the view's geometry unless positions gives paper centers. Occlusion is not checked.
@@ -928,19 +954,23 @@ def create_balloons(doc_name: str, page_name: str, view_name: str, bom_name: str
         raise BridgeError("invalid_arguments", "shape_scale must be within 0.2..5")
     if not isinstance(name, str) or not name.strip() or len(name) > 128:
         raise BridgeError("invalid_arguments", "A balloon Name of 1..128 characters is required")
+    if level not in ("top", "detail"):
+        raise BridgeError("invalid_arguments", "level must be 'top' or 'detail'")
     bom, top, nested = _bom_top_rows(document, bom_name, refresh)
     assembly = _bom_assembly(document, bom, assembly_name)
     _check_view_has_assembly(view, assembly)
-    by_index = {row["index"]: row for row in top}
+    labeled_rows = top + nested if level == "detail" else top
+    by_index = {row["index"]: row for row in labeled_rows}
+    all_by_index = {row["index"]: row for row in top + nested}
     if items is None:
-        wanted = [row["index"] for row in top]
+        wanted = [row["index"] for row in labeled_rows]
     else:
         if not isinstance(items, list) or not 1 <= len(items) <= BALLOON_LIMIT or any(not isinstance(i, str) for i in items) \
                 or len(set(items)) != len(items):
             raise BridgeError("invalid_arguments", f"items must be 1..{BALLOON_LIMIT} unique Index texts or omitted")
         unknown = [i for i in items if i not in by_index]
         if unknown:
-            raise BridgeError("invalid_arguments", f"Unknown or nested BOM Index {unknown}; only top-level rows {list(by_index)} are supported",
+            raise BridgeError("invalid_arguments", f"Unknown BOM Index {unknown} for level '{level}'; available: {list(by_index)}",
                               [_reference(bom)])
         wanted = list(items)
     if len(wanted) > BALLOON_LIMIT:
@@ -956,7 +986,6 @@ def create_balloons(doc_name: str, page_name: str, view_name: str, bom_name: str
         raise BridgeError("balloon_exists", f"Balloons for Index {duplicates} already exist on this view; use techdraw_update_bom_annotations",
                           [_reference(view)])
     _finish_projection()
-    by_label = _components_by_label(assembly)
     paper = _paper(page)
     radius = BALLOON_RADIUS_MM * shape_scale
     origins, unmatched, points = {}, [], {}
@@ -969,11 +998,10 @@ def create_balloons(doc_name: str, page_name: str, view_name: str, bom_name: str
             vector = FreeCAD.Vector(*[_number(value, "anchor") for value in point])
             component = None
         else:
-            component, reason = _resolve_component(by_label, row["name"])
+            component, vector, reason = _row_point(assembly, all_by_index, index)
             if component is None:
                 unmatched.append({"index": index, "name": row["name"], "reason": reason})
                 continue
-            vector = component.Shape.BoundBox.Center
         origins[index] = _view_anchor_origin(view, vector)
         points[index] = (component.Name if component is not None else None)
     explicit = {}
@@ -1015,11 +1043,12 @@ def create_balloons(doc_name: str, page_name: str, view_name: str, bom_name: str
     balloons = [dict(_balloon_data(bal), component=points[bal.MCPBomIndex]) for bal in created]
     warnings = ["Anchors are the projected bounding-box centers of the first component per row; occlusion and overlap with "
                 "other drawing items are not checked."]
-    if nested:
-        warnings.append(f"Nested rows {[row['index'] for row in nested]} are not labeled (top-level rows only).")
+    skipped = [row["index"] for row in nested] if level == "top" else []
+    if skipped:
+        warnings.append(f"Nested rows {skipped} are not labeled at level 'top'; use level='detail'.")
     return {"reference": _reference(view), "balloons": balloons, "unmatched": unmatched,
             "unplaced": [{"index": index, "reason": reason} for index, reason in unplaced.items()],
-            "skipped_nested": [row["index"] for row in nested], "bubble_radius_mm": radius, "warnings": warnings}
+            "skipped_nested": skipped, "bubble_radius_mm": radius, "warnings": warnings}
 
 
 def update_bom_annotations(doc_name: str, page_name: str, bom_name: str, refresh: bool = True, relayout: bool = False) -> dict:
@@ -1038,10 +1067,11 @@ def update_bom_annotations(doc_name: str, page_name: str, bom_name: str, refresh
                           [{"document": document.Name}])
     if type(relayout) is not bool:
         raise BridgeError("invalid_arguments", "relayout must be boolean")
-    bom, top, _ = _bom_top_rows(document, bom_name, refresh)
-    rows_by_name = {}
-    for row in top:
-        rows_by_name.setdefault(row["name"], []).append(row)
+    bom, top, nested = _bom_top_rows(document, bom_name, refresh)
+    all_by_index = {row["index"]: row for row in top + nested}
+    rows_by_name = {True: {}, False: {}}  # keyed by "nested row?"
+    for row in top + nested:
+        rows_by_name["." in row["index"]].setdefault(row["name"], []).append(row)
     tables = [item for item in page.Views if item.TypeId == "TechDraw::DrawViewSpreadsheet" and item.Source == bom]
     balloons = [item for item in page.Views if item.TypeId == "TechDraw::DrawViewBalloon"
                 and "MCPBomSource" in item.PropertiesList and item.MCPBomSource == bom.Name]
@@ -1053,22 +1083,22 @@ def update_bom_annotations(doc_name: str, page_name: str, bom_name: str, refresh
         by_view = {}
         for bal in balloons:
             view, assembly = bal.SourceView, document.getObject(bal.MCPAssembly)
-            candidates = rows_by_name.get(bal.MCPBomName, [])
+            candidates = rows_by_name["." in bal.MCPBomIndex].get(bal.MCPBomName, [])
             reason = ("ambiguous_name" if len(candidates) > 1 else "row_removed" if not candidates else
                       "assembly_missing" if assembly is None else "not_in_view" if assembly not in list(view.Source) else None)
             component = None
             if reason is None:
-                component, reason = _resolve_component(_components_by_label(assembly), bal.MCPBomName)
+                component, point, reason = _row_point(assembly, all_by_index, candidates[0]["index"])
             if reason is not None:
                 orphaned.append({"balloon": bal.Name, "index": bal.MCPBomIndex, "name": bal.MCPBomName, "reason": reason})
                 continue
             row = candidates[0]
             old_origin, old_text = (float(bal.OriginX), float(bal.OriginY)), str(bal.Text)
-            origin = _view_anchor_origin(view, component.Shape.BoundBox.Center)
+            origin = _view_anchor_origin(view, point)
             bal.OriginX, bal.OriginY = origin
             bal.Text = row["index"]
             bal.MCPBomIndex = row["index"]
-            covered.add((view.Name, row["name"]))
+            covered.add(row["index"])
             by_view.setdefault(view.Name, []).append(bal)
             updated.append({"balloon": bal.Name, "index": row["index"], "name": row["name"], "renumbered": old_text != row["index"],
                             "moved": math.hypot(origin[0] - old_origin[0], origin[1] - old_origin[1]) > 1e-6})
@@ -1086,9 +1116,9 @@ def update_bom_annotations(doc_name: str, page_name: str, bom_name: str, refresh
                         orphaned.append({"balloon": member.Name, "index": member.MCPBomIndex, "name": member.MCPBomName,
                                          "reason": "relayout_" + unplaced[member.Name]})
         document.recompute()
-    labeled = {name for _, name in covered}
+    detail = any("." in index for index in covered) or any("." in str(bal.MCPBomIndex) for bal in balloons)
     return {"reference": _reference(bom), "bom": bom.Name, "tables": [table.Name for table in tables], "updated": updated,
-            "orphaned": orphaned, "rows_without_balloon": [row["index"] for row in top if row["name"] not in labeled],
+            "orphaned": orphaned, "rows_without_balloon": [row["index"] for row in (top + nested if detail else top) if row["index"] not in covered],
             "relayout": relayout, "refreshed": refresh,
             "warnings": [] if updated or tables else ["No tables or MCP balloons of this BOM on the page."]}
 

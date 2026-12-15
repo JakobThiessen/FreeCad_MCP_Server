@@ -122,15 +122,15 @@ class ToolContractTests(unittest.TestCase):
             response = server.techdraw_create_balloons("Doc", "Page", "View", "BOM")
             self.assertEqual((response.status, response.warnings), ("success", ["w"]))
             call.assert_called_once_with("freecad_ai_bridge.techdraw_ops", "create_balloons", doc_name="Doc", page_name="Page",
-                                         view_name="View", bom_name="BOM", shape="Circular", end_type="Dot", shape_scale=1.0,
+                                         view_name="View", bom_name="BOM", level="top", shape="Circular", end_type="Dot", shape_scale=1.0,
                                          refresh=True, name="Balloon")
         with patch.object(server._conn, "call_function", return_value={}) as call:
             asyncio.run(server.mcp.call_tool("techdraw_create_balloons", dict(
-                doc_name="Doc", page_name="Page", view_name="V", bom_name="B", items=["1", "2"], assembly_name="Asm",
+                doc_name="Doc", page_name="Page", view_name="V", bom_name="B", items=["1", "2"], assembly_name="Asm", level="detail",
                 positions={"1": [10, 20]}, anchors={"2": [1, 2, 3]}, shape="Hexagon", end_type="Tick", shape_scale=2,
                 refresh=False, name="N")))
             call.assert_called_once_with("freecad_ai_bridge.techdraw_ops", "create_balloons", doc_name="Doc", page_name="Page",
-                                         view_name="V", bom_name="B", items=["1", "2"], assembly_name="Asm",
+                                         view_name="V", bom_name="B", items=["1", "2"], assembly_name="Asm", level="detail",
                                          positions={"1": [10, 20]}, anchors={"2": [1, 2, 3]}, shape="Hexagon", end_type="Tick",
                                          shape_scale=2, refresh=False, name="N")
         with patch.object(server._conn, "call_function", return_value={}) as call:
@@ -138,7 +138,7 @@ class ToolContractTests(unittest.TestCase):
             call.assert_called_once_with("freecad_ai_bridge.techdraw_ops", "update_bom_annotations", doc_name="Doc",
                                          page_name="Page", bom_name="BOM", refresh=True, relayout=True)
         base = dict(doc_name="Doc", page_name="Page", view_name="V", bom_name="B")
-        for arguments in (dict(base, items=[]), dict(base, items=[1]), dict(base, items=["1"] * 101), dict(base, shape="Star"),
+        for arguments in (dict(base, items=[]), dict(base, items=[1]), dict(base, items=["1"] * 101), dict(base, shape="Star"), dict(base, level="all"),
                           dict(base, end_type="Arrow"), dict(base, shape_scale=0.19), dict(base, shape_scale=5.1),
                           dict(base, refresh="yes"), dict(base, positions={"1": [1]}), dict(base, anchors={"1": [1, 2]}),
                           dict(base, positions={"1": [float("inf"), 1]}), {k: v for k, v in base.items() if k != "view_name"}):

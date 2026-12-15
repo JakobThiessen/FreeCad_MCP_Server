@@ -311,7 +311,7 @@ Claude calls:
 - `techdraw_create_bom_table`: native table of an `Assembly::BomObject` (or any spreadsheet) on the page, bound to its source;
   scaled by the printed row height (default 7 mm), centered at x/y, must fit the paper; BOM refresh first (`refresh=true`).
   BOM columns are uniform in width (FreeCAD resets widths on refresh).
-- `techdraw_create_balloons`: native position-number balloons (text = BOM Index, top-level rows) anchored at the projected component centers of
+- `techdraw_create_balloons`: native position-number balloons (text = BOM Index; `level="detail"` includes sub-assembly rows like `3.1`) anchored at the projected component centers of
   an assembly view; bubbles placed automatically on a frame around the view (or per Index); one undoable step ([docs/BOM.md](docs/BOM.md)).
 - `techdraw_update_bom_annotations`: refreshes the BOM and its tables, re-anchors/renumbers the MCP balloons; bubbles stay (`relayout` optional),
   vanished rows are reported as `orphaned`.

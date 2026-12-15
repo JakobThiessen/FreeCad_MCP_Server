@@ -5888,6 +5888,20 @@ class FreeCADIntegrationTests(unittest.TestCase):
                     self.assertAlmostEqual(item["anchor_mm"][0], anchor[0], delta=1e-6)
                     self.assertAlmostEqual(item["anchor_mm"][1], anchor[1], delta=1e-6)
                 self.assertEqual([item["bubble_mm"] for item in turned["balloons"] if item["index"] == "3"], [[60.0, 250.0]])
+                # level detail: the nested row 3.1 is anchored at the component inside the sub-assembly (global x 105..110)
+                rejected("invalid_arguments", "create_balloons", page_name=page2, view_name="Turned", bom_name=bom, items=["3.1"], level="top")
+                rejected("invalid_arguments", "create_balloons", page_name=page2, view_name="Turned", bom_name=bom, level="deep")
+                nest = draw("create_balloons", page_name=page2, view_name="Turned", bom_name=bom, items=["3.1"], level="detail", name="Nest")
+                self.assertEqual([(item["index"], item["text"], item["component"]) for item in nest["balloons"]], [("3.1", "3.1", "SubC")])
+                self.assertEqual((nest["unmatched"], nest["unplaced"], nest["skipped_nested"]), ([], [], []))
+                centers["3.1"] = (107.5, 15)
+                anchor = expected_anchor("3.1", (200, 150), 0.5, 90)
+                self.assertAlmostEqual(nest["balloons"][0]["anchor_mm"][0], anchor[0], delta=1e-6)
+                self.assertAlmostEqual(nest["balloons"][0]["anchor_mm"][1], anchor[1], delta=1e-6)
+                settle()
+                synced = draw("update_bom_annotations", page_name=page2, bom_name=bom)
+                self.assertEqual(sorted((item["index"], item["moved"]) for item in synced["updated"]), [("1", False), ("3", False), ("3.1", False)])
+                self.assertEqual((synced["orphaned"], synced["rows_without_balloon"]), ([], ["2"]))
                 draw("update_page", page_name=page2)
                 FreeCADGui.updateGui()
                 svg2 = directory / "page2.svg"
@@ -5896,7 +5910,9 @@ class FreeCADIntegrationTests(unittest.TestCase):
                 for item in turned["balloons"]:
                     dots = [q for q in drawn2 if q[0] == "dot" and math.hypot(q[1] - item["anchor_mm"][0], q[2] - item["anchor_mm"][1]) < 0.35]
                     discs = [q for q in drawn2 if q[0] == "bubble" and math.hypot(q[1] - item["bubble_mm"][0], q[2] - item["bubble_mm"][1]) < 0.35]
-                    self.assertEqual((len(dots), len(discs)), (1, 1), (item["index"], item["anchor_mm"], item["bubble_mm"], drawn2))
+                    # row 3 and the nested row 3.1 share one anchor point (the sub-assembly holds a single part): 1 or 2 dots
+                    self.assertEqual((len(dots) in (1, 2) if item["index"] == "3" else len(dots) == 1, len(discs)), (True, 1),
+                                     (item["index"], item["anchor_mm"], item["bubble_mm"], drawn2))
                 self.assertEqual({item["bubble_shape"] for item in turned["balloons"]}, {"Circular"})
 
                 # model change: move CB, drop PartA's second link; update re-anchors, bubbles stay, quantities live in the BOM

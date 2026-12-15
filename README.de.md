@@ -293,7 +293,7 @@ Claude ruft auf:
 - `techdraw_create_bom_table`: native Tabelle eines `Assembly::BomObject` (oder eines Spreadsheets) auf der Seite, an die Quelle gebunden;
   Massstab ueber die gedruckte Zeilenhoehe (Standard 7 mm), Mitte bei x/y, muss aufs Papier passen; vorher BOM-Refresh (`refresh=true`).
   BOM-Spalten sind gleich breit (FreeCAD setzt Breiten beim Refresh zurueck).
-- `techdraw_create_balloons`: native Positionsnummern (Text = BOM-Index, oberste Ebene) an den projizierten Bauteilmitten einer Baugruppenansicht;
+- `techdraw_create_balloons`: native Positionsnummern (Text = BOM-Index; `level="detail"` auch Unterbaugruppen-Zeilen wie `3.1`) an den projizierten Bauteilmitten einer Baugruppenansicht;
   Blasen automatisch auf einem Rahmen um die Ansicht (oder je Index); ein Undo-Schritt ([docs/BOM.md](docs/BOM.md)).
 - `techdraw_update_bom_annotations`: aktualisiert BOM und Tabellen, fuehrt MCP-Positionsnummern nach/nummeriert neu; Blasen bleiben
   (`relayout` optional), entfallene Zeilen werden als `orphaned` gemeldet.

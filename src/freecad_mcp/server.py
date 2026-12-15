@@ -2887,8 +2887,9 @@ def techdraw_create_balloons(doc_name: DrawingName, page_name: DrawingName,
         view_name: Annotated[DrawingName, Field(description="Model view on the page that shows the assembly (the assembly must be one of its sources).")],
         bom_name: Annotated[DrawingName, Field(description="Assembly::BomObject whose Index/Name columns define the position numbers.")],
         items: Annotated[list[Annotated[str, Field(strict=True, min_length=1, max_length=16)]] | None, Field(
-            min_length=1, max_length=100, description="Top-level BOM Index texts such as ['1','2']; null = every top-level row. Nested rows ('3.1') are not supported.")] = None,
+            min_length=1, max_length=100, description="BOM Index texts such as ['1','2'] (or '3.1' with level='detail'); null = every row of the level.")] = None,
         assembly_name: Annotated[DrawingName | None, Field(description="Assembly Name; null = the assembly owning the BOM (BomGroup).")] = None,
+        level: Annotated[Literal["top", "detail"], Field(description="top = top-level rows only; detail = also sub-assembly rows ('3.1'), anchored at the component inside the sub-assembly.")] = "top",
         positions: Annotated[dict[str, Annotated[list[Annotated[float, Field(allow_inf_nan=False)]], Field(min_length=2, max_length=2)]] | None, Field(
             description="Optional bubble centers in paper mm (from bottom left) keyed by Index; others are placed automatically on a frame around the view.")] = None,
         anchors: Annotated[dict[str, Annotated[list[Annotated[float, Field(allow_inf_nan=False)]], Field(min_length=3, max_length=3)]] | None, Field(
@@ -2905,7 +2906,7 @@ def techdraw_create_balloons(doc_name: DrawingName, page_name: DrawingName,
     Errors: not_in_view, balloon_exists, empty_bom, column_missing, limit_exceeded, transaction_conflict, invalid_arguments.
     """
     return _techdraw_call("create_balloons", doc_name=doc_name, page_name=page_name, view_name=view_name, bom_name=bom_name,
-                          items=items, assembly_name=assembly_name, positions=positions, anchors=anchors, shape=shape,
+                          items=items, assembly_name=assembly_name, level=level, positions=positions, anchors=anchors, shape=shape,
                           end_type=end_type, shape_scale=shape_scale, refresh=refresh, name=name)
 
 

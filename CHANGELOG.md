@@ -9,6 +9,13 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-15 - BOM M11 Nachtrag: Positionsnummern auf verschachtelten Ebenen (`level="detail"`)
+
+- **Neu:** `techdraw_create_balloons` Parameter `level` (`top` Default, `detail` = auch Zeilen der Unterbaugruppen wie `3.1`); `techdraw_update_bom_annotations` fuehrt verschachtelte Balloons nach. Anker ueber verkettete Link-Platzierungen (`_row_point`). Tool-Anzahl unveraendert (203).
+- **Geaendert:** `skipped_nested` ist bei `detail` leer; `items` mit `3.1` bei `top` weiter `invalid_arguments`. Additiver Parameter, keine Migration.
+- **Tests:** nativ `test_m4b_techdraw_balloons_native` (Anker `3.1` analytisch bei Massstab 0,5/Rotation 90) auf 1.1.4 und 26.3.0; MCP-Gate `bom_m4_techdraw_gate.py` mit Unterbaugruppe auf beiden; Host siehe memory. Nicht gelaufen: Linux-Nachlauf, Gesamtsuite, `--stage12-only` (zurueckgestellt).
+- **Offen:** Mehrfachinstanzen je Index; Placement der Top-Assembly nicht in der Kette.
+
 ## 2026-12-15 - BOM M4c: Abnahme Positionsnummern/Stueckliste (Bildkontrolle, Linux)
 
 - **Tests:** Bildkontrolle einer A3-Zeichnung (Front/Iso, Nummern, Tabelle) per SVG-Render ohne Befund; Linux/WSL2 (Ubuntu 24.04): `bom_m4_techdraw_gate.py` und native `test_m4*` gruen auf FreeCAD 1.1.4 und 26.3.0.

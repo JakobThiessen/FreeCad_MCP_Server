@@ -231,16 +231,28 @@ async def check_m4b(mcp, results, base):
         for label, source, x in (("P1", "Plate", 0), ("B1", "Bolt", 80), ("B2", "Bolt", 110)):
             await mcp.data("assembly_add_component", doc_name=doc, assembly_name=assembly["name"], source_document=doc,
                            source_object=parts[source], name=label, position=[x, 0, 0])
+        sub, _ = await mcp.data("assembly_create", doc_name=doc, name="Pack")
+        await mcp.data("assembly_add_component", doc_name=doc, assembly_name=sub["name"], source_document=doc,
+                       source_object=parts["Bolt"], name="PB", position=[5, 0, 0])
+        await mcp.data("assembly_add_component", doc_name=doc, assembly_name=assembly["name"], source_document=doc,
+                       source_object=sub["name"], name="SubP", position=[0, 30, 0])
         bom, _ = await mcp.data("assembly_create_bom", doc_name=doc, name="ViseBOM", assembly_name=assembly["name"],
                                 columns=["Index", "Name", "Quantity"])
         page, _ = await mcp.data("techdraw_create_page", doc_name=doc, template="ISO/A3_Landscape_TD.svg")
         await mcp.data("techdraw_create_view", doc_name=doc, page_name=page["name"], source_names=[assembly["name"]],
                        direction=[0, -1, 0], x=150, y=150, name="Front")
+        # level detail: the nested row is anchored inside the sub-assembly (Pack at y=30, bolt at x=5 -> global x 5..15, z 0..20)
+        detail, _ = await mcp.data("techdraw_create_balloons", doc_name=doc, page_name=page["name"], view_name="Front",
+                                   bom_name=bom["name"], level="detail", name="Detail")
+        indices = sorted(item["index"] for item in detail["balloons"])
+        assert indices[0] == "1" and any("." in i for i in indices), indices
+        assert not detail["unmatched"] and not detail["skipped_nested"], detail
+        await mcp.ok("undo", doc_name=doc)
         balloons, _ = await mcp.data("techdraw_create_balloons", doc_name=doc, page_name=page["name"], view_name="Front", bom_name=bom["name"])
-        assert sorted(item["index"] for item in balloons["balloons"]) == ["1", "2"], balloons
+        assert sorted(item["index"] for item in balloons["balloons"]) == ["1", "2", "3"], balloons
         assert not balloons["unmatched"] and not balloons["unplaced"], balloons
         # bounding-box centers in the front view (x right, z up): the assembly bbox center is (60, 10) at paper (150, 150)
-        centers = {"1": (30, 5), "2": (85, 10)}
+        centers = {"1": (30, 5), "2": (85, 10), "3": (10, 10)}
         for item in balloons["balloons"]:
             expected = (150 + centers[item["index"]][0] - 60, 150 + centers[item["index"]][1] - 10)
             assert abs(item["anchor_mm"][0] - expected[0]) < 1e-6 and abs(item["anchor_mm"][1] - expected[1]) < 1e-6, (item, expected)
@@ -261,13 +273,13 @@ async def check_m4b(mcp, results, base):
         assert after_undo["balloons"] == [], after_undo["balloons"]
         await mcp.ok("redo", doc_name=doc)
         again, _ = await mcp.data("techdraw_update_page", doc_name=doc, page_name=page["name"])
-        assert len(again["balloons"]) == 2, again["balloons"]
+        assert len(again["balloons"]) == 3, again["balloons"]
         # the model changes: anchors follow, bubbles stay
         await mcp.data("assembly_set_component_pose", doc_name=doc, assembly_name=assembly["name"], component_name="B1",
                        position=[90, 0, 0], rotation=[0, 0, 0])
         before = {item["index"]: item for item in again["balloons"]}
         update, _ = await mcp.data("techdraw_update_bom_annotations", doc_name=doc, page_name=page["name"], bom_name=bom["name"])
-        assert update["orphaned"] == [] and {item["index"]: item["moved"] for item in update["updated"]} == {"1": False, "2": True}, update
+        assert update["orphaned"] == [] and {item["index"]: item["moved"] for item in update["updated"]} == {"1": False, "2": True, "3": False}, update
         moved, _ = await mcp.data("techdraw_update_page", doc_name=doc, page_name=page["name"])
         for item in moved["balloons"]:
             assert item["bubble_mm"] == before[item["index"]]["bubble_mm"], item
