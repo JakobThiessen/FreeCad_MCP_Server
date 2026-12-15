@@ -2856,6 +2856,33 @@ def techdraw_create_leader(doc_name: DrawingName, page_name: DrawingName, view_n
 
 
 @mcp.tool()
+def techdraw_create_bom_table(doc_name: DrawingName, page_name: DrawingName,
+        bom_name: Annotated[DrawingName, Field(description="Assembly::BomObject (from assembly_create_bom) or Spreadsheet::Sheet Name in the page document.")],
+        x: Annotated[PaperCoordinate, Field(description="Table center x in paper mm from bottom left.")],
+        y: Annotated[PaperCoordinate, Field(description="Table center y in paper mm from bottom left.")],
+        cell_range: Annotated[str | None, Field(strict=True, pattern=r"^[A-Z]{1,2}[1-9][0-9]{0,5}:[A-Z]{1,2}[1-9][0-9]{0,5}$",
+            description="Rectangular range such as A1:D12; null = the source's nonempty range. At most 200 rows x 26 columns.")] = None,
+        row_height: Annotated[float, Field(ge=2, le=30, allow_inf_nan=False,
+            description="Printed height of the first table row in mm; sets the view scale. Column widths keep the sheet's proportions "
+                        "(BOM columns are uniform: a BOM refresh resets widths).")] = 7.0,
+        text_size: Annotated[float | None, Field(ge=0.1, le=27, allow_inf_nan=False,
+            description="Printed text height in mm, at most 90 % of row_height; null = half the row height.")] = None,
+        line_width: Annotated[float, Field(ge=0.05, le=5, allow_inf_nan=False, description="Grid line width in mm.")] = 0.35,
+        refresh: Annotated[bool, Field(strict=True, description=(
+            "true: update an Assembly::BomObject from the current model first (derived data, outside the undo history; "
+            "transaction_conflict during a foreign transaction). Ignored for plain spreadsheets."))] = True,
+        name: DrawingName = "BOMTable") -> ContractResponse:
+    """Place a native source-linked table (TechDraw spreadsheet view) of a BOM or spreadsheet on a page; one undoable step.
+
+    The whole table must fit on the paper (layout_out_of_paper otherwise); title-block overlap is not checked.
+    Errors: empty_bom, limit_exceeded, layout_out_of_paper, transaction_conflict, invalid_arguments.
+    """
+    return _techdraw_call("create_bom_table", doc_name=doc_name, page_name=page_name, bom_name=bom_name, x=x, y=y,
+                          cell_range=cell_range, row_height=row_height, text_size=text_size, line_width=line_width,
+                          refresh=refresh, name=name)
+
+
+@mcp.tool()
 def techdraw_update_page(doc_name: DrawingName, page_name: DrawingName) -> ContractResponse:
     """Recompute the page document and verify projected views and persistent source references."""
     return _techdraw_call("update_page", doc_name=doc_name, page_name=page_name)

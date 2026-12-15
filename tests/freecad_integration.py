@@ -5545,6 +5545,192 @@ class FreeCADIntegrationTests(unittest.TestCase):
             finally:
                 FreeCAD.closeDocument(doc.Name)
 
+    def test_m4a_techdraw_bom_table_native(self):
+        """M4a: native TechDraw table bound to an Assembly BOM; paper size/center from a GUI SVG export, undo, refresh, errors."""
+        import re
+        import xml.etree.ElementTree as ElementTree
+        import FreeCADGui
+
+        with tempfile.TemporaryDirectory(prefix="mcp-m4a-") as directory:
+            directory = Path(directory)
+            doc = FreeCAD.newDocument("BomTable")
+            reopened = None
+            try:
+                call = self._property_bom_caller(doc)
+
+                def asm(function, **arguments):
+                    return call(function, module="assembly_ops", **arguments)
+
+                def draw(function, **arguments):
+                    return call(function, module="techdraw_ops", **arguments)
+
+                def rejected(code, function, **arguments):
+                    before, undo = {obj.Name for obj in doc.Objects}, doc.UndoCount
+                    with self.assertRaises(ValueError) as caught:
+                        draw(function, **arguments)
+                    self.assertEqual(caught.exception.code, code, (function, arguments, str(caught.exception)))
+                    self.assertEqual(before, {obj.Name for obj in doc.Objects}, arguments)
+                    self.assertEqual(undo, doc.UndoCount, arguments)
+                    self.assertFalse(doc.HasPendingTransaction)
+
+                special = 'Ä,"x" <y>'
+                for name, number in (("PartA", "PN-A"), ("PartB", special), ("PartC", "PN-C")):
+                    box = doc.addObject("Part::Box", name)
+                    box.Length = box.Width = box.Height = 10
+                    doc.recompute()
+                    call("add_properties", obj_name=name, properties=[dict(name="PartNumber", type="string")])
+                    call("set_properties", obj_name=name, values={"PartNumber": number})
+                main = asm("create_assembly", name="MainAsm")["name"]
+                sub = asm("create_assembly", name="SubAsm")["name"]
+                asm("add_component", assembly_name=sub, source_document=doc.Name, source_object="PartC", name="SubC")
+                for name, source, x in (("CA1", "PartA", 0), ("CA2", "PartA", 30), ("CB", "PartB", 60), ("CSub", sub, 90)):
+                    asm("add_component", assembly_name=main, source_document=doc.Name, source_object=source, name=name,
+                        position=[x, 0, 0])
+                bom = asm("create_bom", name="MainBOM", assembly_name=main,
+                          columns=["Index", "Name", "Quantity", ".PartNumber"])["name"]
+                expected = asm("get_bom", bom_name=bom)
+                page = draw("create_page", template="ISO/A3_Landscape_TD.svg")["name"]
+                draw("create_view", page_name=page, source_names=["PartA"], direction=[0, 0, 1], x=80, y=200)
+                undo = doc.UndoCount
+
+                table = draw("create_bom_table", page_name=page, bom_name=bom, x=300, y=200)
+                self.assertEqual(doc.UndoCount, undo + 1)
+                self.assertTrue(table["is_bom"] and table["refreshed"])
+                self.assertEqual((table["rows"], table["columns"]), (expected["total_rows"] + 1, 4))
+                self.assertEqual(table["header"], expected["columns"])
+                self.assertEqual(table["cell_range"], "A1:D%d" % (expected["total_rows"] + 1))
+                self.assertAlmostEqual(table["row_height_mm"], 7.0, places=6)
+                self.assertAlmostEqual(table["text_size_mm"], 3.5, places=6)
+                self.assertAlmostEqual(table["size_mm"][1], 7.0 * table["rows"], places=6)
+                self.assertAlmostEqual(table["size_mm"][0], 4 * 7.0 * 100 / 30, places=6)  # uniform BOM columns, 100:30 units
+                native = doc.getObject(table["name"])
+                self.assertEqual((native.Source.Name, native.MCPTableSource), (bom, bom))
+                symbol = native.Symbol
+                for row in [expected["columns"]] + expected["rows"]:
+                    for value in row:
+                        text = str(value)
+                        self.assertTrue(text in symbol or text.replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;")
+                                        .replace(">", "&gt;") in symbol, text)
+                listed = draw("inspect_page", page_name=page)["tables"]
+                self.assertEqual([item["name"] for item in listed], [table["name"]])
+
+                # printed size and center in the GUI export (10 scene units per mm, Y down)
+                FreeCADGui.updateGui()
+                svg_path = directory / "page.svg"
+                draw("export_page", page_name=page, path=str(svg_path), format="svg")
+                root = ElementTree.parse(svg_path).getroot()
+                box = [math.inf, math.inf, -math.inf, -math.inf]
+
+                def walk(element, matrix):
+                    transform = element.attrib.get("transform")
+                    if transform:
+                        a, b, c, d, e, f = (float(v) for v in re.findall(r"[-0-9.eE]+", transform))
+                        A, B, C, D, E, F = matrix
+                        matrix = (A * a + C * b, B * a + D * b, A * c + C * d, B * c + D * d, A * e + C * f + E, B * e + D * f + F)
+                    if element.tag.endswith("}rect"):
+                        x0, y0 = float(element.attrib["x"]), float(element.attrib["y"])
+                        for px, py in ((x0, y0), (x0 + float(element.attrib["width"]), y0 + float(element.attrib["height"]))):
+                            sx, sy = matrix[0] * px + matrix[2] * py + matrix[4], matrix[1] * px + matrix[3] * py + matrix[5]
+                            box[0], box[1], box[2], box[3] = min(box[0], sx), min(box[1], sy), max(box[2], sx), max(box[3], sy)
+                    for child in element:
+                        walk(child, matrix)
+
+                walk(root, (1, 0, 0, 1, 0, 0))
+                width, height = (box[2] - box[0]) / 10, (box[3] - box[1]) / 10
+                center = ((box[0] + box[2]) / 20, 297 - (box[1] + box[3]) / 20)
+                self.assertAlmostEqual(width, table["size_mm"][0], delta=0.5, msg=box)
+                self.assertAlmostEqual(height, table["size_mm"][1], delta=0.5, msg=box)
+                self.assertAlmostEqual(center[0], 300, delta=0.5, msg=box)
+                self.assertAlmostEqual(center[1], 200, delta=0.5, msg=box)
+
+                # one undoable step; the BOM itself is untouched by undo/redo
+                doc.undo()
+                self.assertIsNone(doc.getObject(table["name"]))
+                self.assertEqual(doc.getObject(bom).TypeId, "Assembly::BomObject")
+                doc.redo()
+                self.assertEqual(doc.getObject(table["name"]).Source.Name, bom)
+
+                # snapshot semantics: refresh=false keeps the stored BOM, refresh=true shows the edit
+                call("set_properties", obj_name="PartA", values={"PartNumber": "PN-A2"})
+                stale = draw("create_bom_table", page_name=page, bom_name=bom, x=300, y=120, refresh=False, name="Stale")
+                self.assertFalse(stale["refreshed"])
+                self.assertIn("PN-A", doc.getObject(stale["name"]).Symbol)
+                self.assertNotIn("PN-A2", doc.getObject(stale["name"]).Symbol)
+                fresh = draw("create_bom_table", page_name=page, bom_name=bom, x=300, y=70, name="Fresh")
+                self.assertTrue(fresh["refreshed"])
+                self.assertIn("PN-A2", doc.getObject(fresh["name"]).Symbol)
+                ranged = draw("create_bom_table", page_name=page, bom_name=bom, x=300, y=30, row_height=5, text_size=2.5,
+                              line_width=0.18, cell_range="A1:C3", name="Ranged")
+                self.assertEqual((ranged["rows"], ranged["columns"], ranged["header"]), (3, 3, ["Index", "Name", "Quantity"]))
+                self.assertAlmostEqual(ranged["size_mm"][1], 15, places=6)
+                self.assertAlmostEqual(ranged["text_size_mm"], 2.5, places=6)
+                self.assertAlmostEqual(ranged["line_width"], 0.18, places=6)
+
+                # errors leave neither objects nor undo steps behind
+                rejected("layout_out_of_paper", "create_bom_table", page_name=page, bom_name=bom, x=5, y=150)
+                rejected("layout_out_of_paper", "create_bom_table", page_name=page, bom_name=bom, x=200, y=250, row_height=30)
+                rejected("limit_exceeded", "create_bom_table", page_name=page, bom_name=bom, x=200, y=150, cell_range="A1:A201")
+                rejected("limit_exceeded", "create_bom_table", page_name=page, bom_name=bom, x=200, y=150, cell_range="A1:AA2")
+                rejected("invalid_arguments", "create_bom_table", page_name=page, bom_name=bom, x=200, y=150, cell_range="B2:A1")
+                rejected("invalid_arguments", "create_bom_table", page_name=page, bom_name=bom, x=200, y=150, cell_range="A1")
+                rejected("invalid_arguments", "create_bom_table", page_name=page, bom_name="PartA", x=200, y=150)
+                rejected("invalid_arguments", "create_bom_table", page_name=page, bom_name=bom, x=200, y=150, text_size=6.4)
+                rejected("invalid_arguments", "create_bom_table", page_name=page, bom_name=bom, x=200, y=150, row_height=1)
+                rejected("invalid_arguments", "create_bom_table", page_name=page, bom_name=bom, x=999, y=150)
+                rejected("invalid_arguments", "create_bom_table", page_name=page, bom_name=bom, x=200, y=150, refresh="yes")
+                rejected("invalid_arguments", "create_bom_table", page_name="PartA", bom_name=bom, x=200, y=150)
+                empty = doc.addObject("Spreadsheet::Sheet", "EmptySheet")
+                doc.recompute()
+                rejected("empty_bom", "create_bom_table", page_name=page, bom_name=empty.Name, x=200, y=150)
+                doc.openTransaction("foreign")
+                try:
+                    with self.assertRaises(ValueError) as caught:
+                        draw("create_bom_table", page_name=page, bom_name=bom, x=200, y=150)
+                    self.assertEqual(caught.exception.code, "transaction_conflict")
+                finally:
+                    doc.abortTransaction()
+
+                # plain spreadsheet source, set_layout move/scale, lost source detection
+                plain = doc.addObject("Spreadsheet::Sheet", "Plain")
+                plain.set("A1", "Pos")
+                plain.set("B1", "Text")
+                plain.set("A2", "1")
+                plain.set("B2", "Ä")
+                plain.setColumnWidth("B", 200)
+                doc.recompute()
+                if doc.HasPendingTransaction:  # direct test edits in the GUI open an automatic transaction
+                    doc.commitTransaction()
+                plain_table = draw("create_bom_table", page_name=page, bom_name=plain.Name, x=100, y=60, name="PlainTable")
+                self.assertFalse(plain_table["is_bom"] or plain_table["refreshed"])
+                self.assertTrue(any("refresh applies only" in warning for warning in plain_table["warnings"]))
+                self.assertAlmostEqual(plain_table["size_mm"][0], 7.0 * 300 / 30, places=6)  # keeps the sheet's own widths
+                moved = draw("set_layout", page_name=page, view_name=plain_table["name"], x=110, y=65, scale=float(
+                    doc.getObject(plain_table["name"]).Scale) * 2)
+                current = next(item for item in moved["tables"] if item["name"] == plain_table["name"])
+                self.assertEqual(current["position_mm"], [110.0, 65.0])
+                self.assertAlmostEqual(current["row_height_mm"], 14.0, places=6)
+
+                path = directory / "bomtable.FCStd"
+                doc.saveAs(str(path))
+                name = doc.Name
+                FreeCAD.closeDocument(name)
+                doc = reopened = FreeCAD.openDocument(str(path))
+                restored = doc.getObject(table["name"])
+                self.assertEqual((restored.Source.Name, restored.MCPTableSource, restored.CellEnd),
+                                 (bom, bom, table["cell_range"].split(":")[1]))
+                call = self._property_bom_caller(doc)
+                inspected = call("update_page", module="techdraw_ops", page_name=page)  # reopened views need a projection first
+                self.assertEqual(len(inspected["tables"]), 5)
+                if doc.HasPendingTransaction:
+                    doc.commitTransaction()
+                doc.removeObject("Plain")  # the pre-reopen Python object is gone
+                doc.recompute()
+                with self.assertRaises(ValueError) as caught:
+                    call("inspect_page", module="techdraw_ops", page_name=page)
+                self.assertEqual(caught.exception.code, "drawing_reference_lost")
+            finally:
+                FreeCAD.closeDocument(doc.Name)
+
 
 def _cell_name(column, row):
     return "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[column] + str(row)

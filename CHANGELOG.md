@@ -9,6 +9,19 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-15 - BOM M4a: Stuecklistentabelle auf der Zeichnung (`techdraw_create_bom_table`)
+
+- **Neu:** `techdraw_create_bom_table` (Default-Toolset `techdraw`): native, an die Quelle gebundene TechDraw-Tabelle eines `Assembly::BomObject` oder Spreadsheets; Mitte x/y in Papier-mm, Massstab ueber die gedruckte Zeilenhoehe (Standard 7 mm), `text_size`, `line_width`, `cell_range` (hoechstens 200 x 26), `refresh` (BOM vorher aktualisieren, ausserhalb des Undo-Verlaufs). Ein Undo-Schritt. Fehler `layout_out_of_paper`, `limit_exceeded`, `empty_bom`, `transaction_conflict`.
+- **Geaendert:** Default-Tools 200 -> 201 (`all,procurement` 204, `all,bim` 224, `all,fem` 213, `all,cam` 214, alle Opt-in-Sets 252; `core` 72 unveraendert); Bridge-API bleibt 0.11.0. `techdraw_inspect_page` liefert zusaetzlich `tables`; `techdraw_set_layout` verschiebt Tabellen und erlaubt fuer sie `scale`; Seiten mit Tabellen werden nicht mehr als "Unsupported drawing object" abgelehnt.
+- **Befunde:** TechDraw druckt Tabelleneinheiten als 96-dpi-Pixel (Groesse = Einheiten x Scale x 25,4/96 mm); X/Y ist die Tabellenmitte; ein BOM-Refresh setzt Spaltenbreiten zurueck (BOM-Spalten daher gleich breit).
+- **Tests:** Host 94/94; nativ `test_m4a_techdraw_bom_table_native` auf FreeCAD 1.1.4 und 26.3.0, native Gesamtsuite 110/110 auf 1.1.4; MCP-Gate `tests/bom_m4_techdraw_gate.py` Exit 0 auf 1.1.4 und 26.3.0 (Tabelle = BOM, Groesse/Mitte im SVG-Export auf 0,5 mm, PDF, Undo/Redo, Refresh, Fehler, Layout, Datei-Roundtrip); `mcp_smoke --contracts-only` Exit 0; Zaehler-Gates auf 1.1.4 Exit 0: `bom_m1_m2_gate`, `stage14a_bim`, `stage15a`, `stage15b`, `stage13a`, `stage13b` (15c/15d nur Zahl geaendert, nicht gelaufen). Nicht gelaufen: `--stage12-only`, Linux/WSL2, native Gesamtsuite auf 26.3.0.
+- **Doku:** BOM.md (M4a-Status, Befunde), CONTRACTS, COVERAGE (I03f), README EN/DE.
+
+## 2026-12-15 - Plan BOM M4: TechDraw-Stueckliste und Positionsnummern (M11, nur Doku)
+
+- **Doku:** [docs/BOM.md](docs/BOM.md) um den Plan M4a-M4c ergaenzt (Tools `techdraw_create_bom_table`, `techdraw_create_balloons`, `techdraw_update_bom_annotations`, Abnahmekriterien, Risiken, offene Entscheidungen D1-D5). Matrixstatus M01-M10 auf den geprueften Stand korrigiert.
+- **Tests:** nur Laufzeitprobe headless (FreeCAD 1.1.4): BOM-Objekt als native TechDraw-Tabelle und Balloons mit projiziertem Anker anlegbar, Speichern/Oeffnen erhaelt beides. Kein Code, keine Gates; 26.3.0/Linux nicht geprueft.
+
 ## 2026-12-15 - Sponsoring: FUNDING.yml, PayPal-Badge aus der README entfernt
 
 - **Neu:** `.github/FUNDING.yml` (Sponsor-Button, Link `custom` auf die bisherige PayPal-Adresse).

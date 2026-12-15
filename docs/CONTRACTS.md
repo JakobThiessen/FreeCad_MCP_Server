@@ -168,6 +168,7 @@ Vierzehn additive Tools verwenden `ContractResponse` und den GUI-Executor:
 | `techdraw_create_dimension(doc_name, page_name, kind, selections, x, y, name="Dimension")` | length/distance/distance_x/distance_y/diameter/radius/angle; 1..2 ausgegebene DrawingSelections derselben Ansicht mit aktueller Revision. Kreis fuer Durchmesser/Radius, zwei Geraden fuer Winkel. Native projizierte References2D, Arbitrary=false; Zahlenwert in mm bzw. Grad. |
 | `techdraw_create_annotation(doc_name, page_name, text, x, y, size=3.5, name="Annotation")` | 1..32 nichtleere Zeilen bis je 4096 Zeichen; Papierposition/Textgroesse in mm. Bearbeiten typisiert ueber set_properties: Text und TextSize. |
 | `techdraw_create_leader(doc_name, page_name, view_name, points, name="Leader")` | 2..32 XY-Wegpunkte in ansichtslokalen Papier-mm, Y nach oben; expliziter gleichseitiger LeaderParent. Bearbeiten typisiert ueber WayPoints als XYZ-Vektorliste. |
+| `techdraw_create_bom_table(doc_name, page_name, bom_name, x, y, cell_range=null, row_height=7, text_size=null, line_width=0.35, refresh=true, name="BOMTable")` | Native `TechDraw::DrawViewSpreadsheet` einer `Assembly::BomObject` oder eines Spreadsheets, an die Quelle gebunden (Kennung `MCPTableSource`; Quelle entfernt -> `drawing_reference_lost`). x/y = Tabellenmitte in Papier-mm (im GUI-SVG-Export gemessen). Massstab so, dass die erste Zeile `row_height` mm hoch ist (2..30); Spaltenbreiten im Verhaeltnis des Blatts (BOM: gleich breit, FreeCAD setzt Breiten beim Refresh zurueck). TechDraw druckt Tabelleneinheiten als 96-dpi-Pixel (1 Einheit = 25,4/96 mm x Scale). `text_size` 0,1 mm bis 90 % der Zeilenhoehe (null = halbe Zeilenhoehe), `line_width` 0,05..5 mm. `cell_range` `A1:D12`, Standard belegter Bereich, hoechstens 200 x 26 (`limit_exceeded`); leeres Blatt `empty_bom`; Tabelle ausserhalb des Papiers `layout_out_of_paper` (Schriftfeld/Ansichten werden nicht geprueft). `refresh=true` aktualisiert eine BOM vorher ausserhalb des Undo-Verlaufs (wie `assembly_get_bom`), fuer einfache Spreadsheets wirkungslos (Warnung). Eigene Transaktion, ein Undo-Schritt; fremde offene Transaktion: `transaction_conflict`. `techdraw_inspect_page` liefert `tables` (Quelle, Bereich, Kopfzeile, Groesse/Lage in mm), `techdraw_set_layout` verschiebt Tabellen und erlaubt `scale`. |
 
 Der Vertrag meldet `techdraw_pages` und nur auf den geprueften GUI-Patchversionen
 1.1.1 und 1.1.4 `techdraw_drawings=true`; `tested_versions` nennt genau diese
@@ -440,7 +441,7 @@ Bridge-API bleibt **0.11.0**, Paket 0.1.0, 194 Tools; alle Aenderungen sind addi
 - Ein neuer Host gegen ein altes Addon (0.10.0) zeigt `mismatch`; ein nur im neuen Paar vorhandenes Tool liefert einen strukturierten
   Fehler des alten Addons (`rpc_not_allowed`, "Command blocked by security filter"), der **nicht** als Versionsfehler beschriftet ist.
   Massgeblich ist die Warnung in `get_capabilities`. Ein alter Host gegen ein neues Addon prueft nichts (kein `compatibility`).
-- `FREECAD_MCP_TOOLSETS` (Umgebung des MCP-Prozesses, W5): leer/`all` = alle Default-Tools (194 zur Zeit von W5, seit BOM M1/M2 am 2026-12-08 200; Standard, kein Vertragsbruch); sonst
+- `FREECAD_MCP_TOOLSETS` (Umgebung des MCP-Prozesses, W5): leer/`all` = alle Default-Tools (194 zur Zeit von W5, seit BOM M1/M2 am 2026-12-08 200, seit M4a am 2026-12-15 201; Standard, kein Vertragsbruch); sonst
   kommagetrennte Liste aus `core, sketch, part, partdesign, assembly, techdraw, draft, mesh` (`core` stets enthalten; `boolean_*` zaehlt
   zu `part`, `create_sketch` zu `sketch`); unbekannte Namen brechen den Start mit `ValueError` ab. Nicht angebotene Tools fehlen in der
   Toolliste (Aufruf = unbekanntes Tool); Schemas der angebotenen Tools unveraendert.
@@ -1308,7 +1309,7 @@ stammen aus PR 3 von calebcsimmons; die Umsetzung hier ist ein Nachbau (Matrix, 
   `check_collisions` (meldet ohne aufgeloeste Form `invalid_geometry`) und den Komponentenpruefungen. In der BOM erscheint die Unterbaugruppe als eigene Zeile (Index 4) mit ihren Teilen darunter (4.1, ...).
 - Executor: `get_bom`/`export_bom`/`check_bom`/`summarize_bom`/`bom_to_spreadsheet` laufen ohne aeussere Dokumenttransaktion (`bom_to_spreadsheet` oeffnet seine eigene); `create_bom`, `add/remove_properties` und `set_properties_bulk` mutierend mit Rollback.
 - Grenzen: Die BOM ist ein Snapshot; Masse, Kosten und Pruefungen (M07-M10) gibt es nicht (opt-in `procurement`, nur auf Auftrag); die Mengen zaehlt das native Assembly-Modul.
-  Nicht umgesetzt: M11 (TechDraw-Stueckliste), XLSX (neue Abhaengigkeit); Details in [BOM.md](BOM.md).
+  Nicht umgesetzt: XLSX (neue Abhaengigkeit). M11 (TechDraw-Stueckliste): Tabelle seit M4a (2026-12-15, `techdraw_create_bom_table`, Default 201 Tools), Positionsnummern (M4b) offen; Details in [BOM.md](BOM.md).
 
 Pruefkriterien: [ACCEPTANCE.md](ACCEPTANCE.md). Aktueller Abnahmestatus und
 reproduzierbare Testbefehle stehen in [memory.md](../memory.md).

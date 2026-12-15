@@ -91,6 +91,31 @@ class ToolContractTests(unittest.TestCase):
                     asyncio.run(server.mcp.call_tool(tool, arguments))
                 call.assert_not_called()
 
+    def test_m4a_bom_table_schema_and_forwarding(self):
+        with patch.object(server._conn, "call_function", return_value={
+                "reference": {"document": "Doc", "object": "BOMTable"}, "warnings": ["w"]}) as call:
+            response = server.techdraw_create_bom_table("Doc", "Page", "BOM", 300, 60)
+            self.assertEqual((response.status, response.warnings), ("success", ["w"]))
+            call.assert_called_once_with("freecad_ai_bridge.techdraw_ops", "create_bom_table", doc_name="Doc", page_name="Page",
+                                         bom_name="BOM", x=300, y=60, row_height=7.0, line_width=0.35, refresh=True,
+                                         name="BOMTable")
+        with patch.object(server._conn, "call_function", return_value={}) as call:
+            asyncio.run(server.mcp.call_tool("techdraw_create_bom_table", dict(
+                doc_name="Doc", page_name="Page", bom_name="Sheet", x=1, y=2, cell_range="A1:AB12", row_height=5,
+                text_size=2.5, line_width=0.18, refresh=False, name="T")))
+            call.assert_called_once_with("freecad_ai_bridge.techdraw_ops", "create_bom_table", doc_name="Doc", page_name="Page",
+                                         bom_name="Sheet", x=1, y=2, cell_range="A1:AB12", row_height=5, text_size=2.5,
+                                         line_width=0.18, refresh=False, name="T")
+        base = dict(doc_name="Doc", page_name="Page", bom_name="BOM", x=1, y=1)
+        for arguments in (dict(base, cell_range="A1"), dict(base, cell_range="a1:b2"), dict(base, cell_range="A0:B2"),
+                          dict(base, cell_range="AAA1:B2"), dict(base, row_height=1.9), dict(base, row_height=30.1),
+                          dict(base, text_size=0.09), dict(base, line_width=0.04), dict(base, line_width=5.1),
+                          dict(base, refresh="yes"), dict(base, bom_name=" "), {k: v for k, v in base.items() if k != "x"}):
+            with self.subTest(arguments=arguments), patch.object(server._conn, "call_function") as call:
+                with self.assertRaises(Exception):
+                    asyncio.run(server.mcp.call_tool("techdraw_create_bom_table", arguments))
+                call.assert_not_called()
+
     def test_stage10a_schemas_forwarding_and_errors(self):
         with patch.object(server._conn, "call_function", return_value={
                 "reference": {"document": "Doc", "object": "Page"}, "paper_mm": [297, 210]}) as call:
@@ -305,7 +330,7 @@ class ToolContractTests(unittest.TestCase):
                 "print(sorted(t.name for t in asyncio.run(server.mcp.list_tools()) if t.name.startswith('procurement_')), "
                 "len(asyncio.run(server.mcp.list_tools())))")
         tools = "['procurement_bom_to_spreadsheet', 'procurement_check_bom', 'procurement_summarize_bom']"
-        for toolsets, expected in (("all,procurement", tools + " 203"), ("all", "[] 200"), ("all,bim,fem,procurement", tools + " 238")):
+        for toolsets, expected in (("all,procurement", tools + " 204"), ("all", "[] 201"), ("all,bim,fem,procurement", tools + " 239")):
             with self.subTest(toolsets=toolsets):
                 done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
                                       env={**os.environ, "FREECAD_MCP_TOOLSETS": toolsets, "PYTHONPATH": str(ROOT / "src")})
@@ -810,7 +835,7 @@ class ToolsetTests(unittest.TestCase):
         self.assertEqual(schema.enabled_toolsets("all,bim"), everything | {"bim"})
         self.assertEqual(schema.enabled_toolsets("bim"), frozenset({"core", "bim"}))
         names = [tool.name for tool in asyncio.run(server.mcp.list_tools())]
-        self.assertEqual(len(names), 200)  # default exposes every tool
+        self.assertEqual(len(names), 201)  # default exposes every tool
         for name in names:
             self.assertIn(schema.toolset_of(name), schema.TOOLSETS)
         self.assertEqual(schema.toolset_of("boolean_cut"), "part")
@@ -823,9 +848,9 @@ class ToolsetTests(unittest.TestCase):
         code = ("import asyncio; from freecad_mcp import server; "
                 "print(sorted(t.name for t in asyncio.run(server.mcp.list_tools()) if t.name.startswith('bim_')), "
                 "len(asyncio.run(server.mcp.list_tools())))")
-        for toolsets, expected in (("all,bim", "['bim_create_axes', 'bim_create_axis_system', 'bim_create_grid', 'bim_create_opening', 'bim_create_roof', 'bim_create_schedule', 'bim_create_section_plane', 'bim_create_section_view', 'bim_create_space', 'bim_create_stairs', 'bim_create_structure', 'bim_create_structure_element', 'bim_create_wall', 'bim_edit_element', 'bim_export_ifc', 'bim_import_ifc', 'bim_inspect', 'bim_inspect_ifc', 'bim_quantities', 'bim_set_containment', 'bim_set_hosting', 'bim_set_ifc', 'bim_set_material'] 223"),
+        for toolsets, expected in (("all,bim", "['bim_create_axes', 'bim_create_axis_system', 'bim_create_grid', 'bim_create_opening', 'bim_create_roof', 'bim_create_schedule', 'bim_create_section_plane', 'bim_create_section_view', 'bim_create_space', 'bim_create_stairs', 'bim_create_structure', 'bim_create_structure_element', 'bim_create_wall', 'bim_edit_element', 'bim_export_ifc', 'bim_import_ifc', 'bim_inspect', 'bim_inspect_ifc', 'bim_quantities', 'bim_set_containment', 'bim_set_hosting', 'bim_set_ifc', 'bim_set_material'] 224"),
                                    ("bim", "'bim_set_material'] 95"),
-                                   ("all", "[] 200")):
+                                   ("all", "[] 201")):
             with self.subTest(toolsets=toolsets):
                 done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
                                       env={**os.environ, "FREECAD_MCP_TOOLSETS": toolsets, "PYTHONPATH": str(ROOT / "src")})
@@ -837,7 +862,7 @@ class ToolsetTests(unittest.TestCase):
                 "print(sorted(t.name for t in asyncio.run(server.mcp.list_tools()) if t.name.startswith('fem_')), "
                 "len(asyncio.run(server.mcp.list_tools())))")
         fem = "['fem_add_constraint', 'fem_cancel_solve', 'fem_check', 'fem_create_analysis', 'fem_create_mesh', 'fem_edit_constraint', 'fem_get_results', 'fem_inspect', 'fem_mesh_info', 'fem_set_material', 'fem_solve', 'fem_solve_status']"
-        for toolsets, expected in (("all,fem", fem + " 212"), ("all,bim,fem", fem + " 235"), ("all", "[] 200"), ("all,bim", "[] 223")):
+        for toolsets, expected in (("all,fem", fem + " 213"), ("all,bim,fem", fem + " 236"), ("all", "[] 201"), ("all,bim", "[] 224")):
             with self.subTest(toolsets=toolsets):
                 done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
                                       env={**os.environ, "FREECAD_MCP_TOOLSETS": toolsets, "PYTHONPATH": str(ROOT / "src")})
@@ -849,7 +874,7 @@ class ToolsetTests(unittest.TestCase):
                 "print(sorted(t.name for t in asyncio.run(server.mcp.list_tools()) if t.name.startswith('cam_')), "
                 "len(asyncio.run(server.mcp.list_tools())))")
         cam = "['cam_add_dressup', 'cam_analyze_gcode', 'cam_check', 'cam_create_job', 'cam_create_operation', 'cam_create_tool_controller', 'cam_delete', 'cam_edit_dressup', 'cam_edit_job', 'cam_edit_operation', 'cam_edit_tool_controller', 'cam_export_gcode', 'cam_inspect']"
-        for toolsets, expected in (("all,cam", cam + " 213"), ("all", "[] 200"), ("all,bim,fem,procurement,cam", cam + " 251")):
+        for toolsets, expected in (("all,cam", cam + " 214"), ("all", "[] 201"), ("all,bim,fem,procurement,cam", cam + " 252")):
             with self.subTest(toolsets=toolsets):
                 done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
                                       env={**os.environ, "FREECAD_MCP_TOOLSETS": toolsets, "PYTHONPATH": str(ROOT / "src")})

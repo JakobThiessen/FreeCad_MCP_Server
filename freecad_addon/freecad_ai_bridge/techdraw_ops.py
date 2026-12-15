@@ -5,6 +5,7 @@ from pathlib import Path
 import json
 import math
 import os
+import re
 import tempfile
 import xml.etree.ElementTree as ET
 
@@ -187,6 +188,9 @@ def _validate_page(page):
             if ("MCPParentViewName" not in item.PropertiesList or item.LeaderParent is None or
                     item.LeaderParent not in _model_views(page) or item.LeaderParent.Name != item.MCPParentViewName):
                 raise BridgeError("drawing_reference_lost", "Leader parent was removed or changed", [_reference(item)])
+        if item.TypeId == "TechDraw::DrawViewSpreadsheet" and "MCPTableSource" in item.PropertiesList:
+            if item.Source is None or item.Source.Name != item.MCPTableSource:
+                raise BridgeError("drawing_reference_lost", "Table source spreadsheet was removed or replaced", [_reference(item)])
 
 
 def _model_views(page):
@@ -196,7 +200,8 @@ def _model_views(page):
             views.extend(item.Views)
         elif item.isDerivedFrom("TechDraw::DrawViewPart"):
             views.append(item)
-        elif item.TypeId in {"TechDraw::DrawViewDimension", "TechDraw::DrawViewAnnotation", "TechDraw::DrawLeaderLine"}:
+        elif item.TypeId in {"TechDraw::DrawViewDimension", "TechDraw::DrawViewAnnotation", "TechDraw::DrawLeaderLine",
+                             "TechDraw::DrawViewSpreadsheet"}:
             continue
         else:
             raise BridgeError("unsupported_feature", "Unsupported drawing object", [_reference(item)])
@@ -546,6 +551,165 @@ def create_leader(doc_name: str, page_name: str, view_name: str, points: list, n
     return {"reference": _reference(leader), "name": leader.Name, "parent": _reference(view), "points_mm": points}
 
 
+TABLE_MAX_ROWS = 200
+TABLE_MAX_COLUMNS = 26
+ROW_HEIGHT_RANGE = (2.0, 30.0)
+LINE_WIDTH_RANGE = (0.05, 5.0)
+_TABLE_CELL = re.compile(r"([A-Z]{1,2})([1-9][0-9]{0,5})\Z")
+# TechDraw draws spreadsheet symbol units as CSS pixels (96 dpi): measured on 1.1.4 in a GUI SVG export, a 300 x 60
+# unit table at Scale 1/3 printed as 26.45 x 5.29 mm and centered on X/Y.
+SYMBOL_UNIT_MM = 25.4 / 96
+_SVG_RECT = re.compile(r'<rect x="([-0-9.eE]+)" y="([-0-9.eE]+)" width="([-0-9.eE]+)" height="([-0-9.eE]+)"')
+
+
+def _cell(text, label):
+    match = _TABLE_CELL.fullmatch(text) if isinstance(text, str) else None
+    if not match:
+        raise BridgeError("invalid_arguments", f"{label} must be a cell address such as A1")
+    letters = match.group(1)
+    column = 0
+    for letter in letters:
+        column = column * 26 + ord(letter) - 64
+    return column - 1, int(match.group(2))
+
+
+def _table_range(sheet, cell_range):
+    """Validated [start, end] cell addresses; default = the sheet's nonempty range."""
+    if cell_range is None:
+        extent = sheet.getNonEmptyRange()  # an empty sheet returns no range or an invalid address pair
+        if not extent or len(extent) != 2 or not all(isinstance(cell, str) and _TABLE_CELL.fullmatch(cell) for cell in extent):
+            raise BridgeError("empty_bom", "The source spreadsheet has no cells; create or refresh the BOM first",
+                              [_reference(sheet)])
+        start, end = extent
+    else:
+        if not isinstance(cell_range, str) or cell_range.count(":") != 1:
+            raise BridgeError("invalid_arguments", "cell_range must look like A1:D20")
+        start, end = cell_range.split(":")
+    (first_column, first_row), (last_column, last_row) = _cell(start, "cell_range start"), _cell(end, "cell_range end")
+    if last_column < first_column or last_row < first_row:
+        raise BridgeError("invalid_arguments", "cell_range end must lie right of/below its start")
+    rows, columns = last_row - first_row + 1, last_column - first_column + 1
+    if rows > TABLE_MAX_ROWS or columns > TABLE_MAX_COLUMNS:
+        raise BridgeError("limit_exceeded", f"Table of {rows} rows x {columns} columns exceeds "
+                                            f"{TABLE_MAX_ROWS} x {TABLE_MAX_COLUMNS}", [_reference(sheet)])
+    return start, end, rows, columns, first_column, first_row
+
+
+def _symbol_extent(table):
+    """Width/height of the rendered table in symbol units (printed size = units x Scale x SYMBOL_UNIT_MM)."""
+    xs, ys = [], []
+    for match in _SVG_RECT.finditer(table.Symbol or ""):
+        x, y, width, height = (float(value) for value in match.groups())
+        xs += [x, x + width]
+        ys += [y, y + height]
+    if not xs:
+        raise BridgeError("drawing_not_ready", "The table produced no drawable cells", [_reference(table)])
+    return max(xs) - min(xs), max(ys) - min(ys)
+
+
+def _table_header(sheet, first_column, first_row, columns):
+    from freecad_ai_bridge.assembly_ops import _cell_address, _cell_value
+
+    return [_cell_value(sheet, _cell_address(first_column + offset, first_row)) for offset in range(columns)]
+
+
+def _table_data(table):
+    sheet = table.Source
+    start, end = str(table.CellStart), str(table.CellEnd)
+    (first_column, first_row), (last_column, last_row) = _cell(start, "CellStart"), _cell(end, "CellEnd")
+    width, height = _symbol_extent(table)
+    scale = float(table.Scale)
+    factor = scale * SYMBOL_UNIT_MM
+    first_height = float(sheet.getRowHeight(str(first_row))) if sheet is not None else 0.0
+    columns = last_column - first_column + 1
+    return {"reference": _reference(table), "name": table.Name, "type": table.TypeId,
+            "source": _reference(sheet) if sheet is not None else None,
+            "is_bom": bool(sheet is not None and sheet.isDerivedFrom("Assembly::BomObject")),
+            "cell_range": f"{start}:{end}", "rows": last_row - first_row + 1, "columns": columns,
+            "header": _table_header(sheet, first_column, first_row, columns) if sheet is not None else [],
+            "position_mm": [float(table.X), float(table.Y)], "scale": scale,
+            "size_mm": [width * factor, height * factor], "row_height_mm": first_height * factor,
+            "text_size_mm": float(table.TextSize) * factor, "line_width": float(table.LineWidth)}
+
+
+def create_bom_table(doc_name: str, page_name: str, bom_name: str, x: float, y: float, cell_range: str = None,
+                     row_height: float = 7.0, text_size: float = None, line_width: float = 0.35,
+                     refresh: bool = True, name: str = "BOMTable") -> dict:
+    """Place a native, source-linked spreadsheet table (Assembly::BomObject or Spreadsheet::Sheet) on a page.
+
+    The view scale is chosen so that the first table row is row_height mm high; column widths keep the sheet's
+    proportions (a BOM refresh resets them to FreeCAD's defaults, so they are not set here). x/y are the table
+    center in paper mm. A BOM refresh runs first and outside the undo history; the table itself is one undoable step.
+    """
+    from freecad_ai_bridge.assembly_ops import _refresh_bom
+    from freecad_ai_bridge.transactions import document_transaction
+
+    page = _typed(doc_name, page_name, "TechDraw::DrawPage")
+    _validate_page(page)
+    document = page.Document
+    sheet = _object(doc_name, bom_name)
+    if not sheet.isDerivedFrom("Spreadsheet::Sheet"):
+        raise BridgeError("invalid_arguments", f"Object '{bom_name}' is not an Assembly::BomObject or Spreadsheet",
+                          [_reference(sheet)])
+    is_bom = sheet.isDerivedFrom("Assembly::BomObject")
+    if type(refresh) is not bool:
+        raise BridgeError("invalid_arguments", "refresh must be boolean")
+    if not isinstance(name, str) or not name.strip() or len(name) > 128:
+        raise BridgeError("invalid_arguments", "A table Name of 1..128 characters is required")
+    row_height = _number(row_height, "row_height", positive=True)
+    if not ROW_HEIGHT_RANGE[0] <= row_height <= ROW_HEIGHT_RANGE[1]:
+        raise BridgeError("invalid_arguments", f"row_height must be within {ROW_HEIGHT_RANGE[0]}..{ROW_HEIGHT_RANGE[1]} mm")
+    text_size = round(row_height * 0.5, 3) if text_size is None else _number(text_size, "text_size", positive=True)
+    if not TEXT_SIZE_RANGE[0] <= text_size <= row_height * 0.9:
+        raise BridgeError("invalid_arguments", "text_size must be within 0.1 mm and 90 % of row_height")
+    line_width = _number(line_width, "line_width", positive=True)
+    if not LINE_WIDTH_RANGE[0] <= line_width <= LINE_WIDTH_RANGE[1]:
+        raise BridgeError("invalid_arguments", f"line_width must be within {LINE_WIDTH_RANGE[0]}..{LINE_WIDTH_RANGE[1]} mm")
+    x, y = _position(page, x, y)
+    if document.HasPendingTransaction or FreeCAD.getActiveTransaction():
+        raise BridgeError("transaction_conflict", "Document has an open transaction owned by another caller",
+                          [{"document": document.Name}])
+    if is_bom and refresh:
+        _refresh_bom(document, sheet)
+    start, end, rows, columns, first_column, first_row = _table_range(sheet, cell_range)
+    unit_height = float(sheet.getRowHeight(str(first_row)))
+    if unit_height <= 0:
+        raise BridgeError("operation_failed", "Source row height is not positive", [_reference(sheet)])
+    scale = row_height / (unit_height * SYMBOL_UNIT_MM)
+    with document_transaction(document, "MCP: create_bom_table"):
+        table = document.addObject("TechDraw::DrawViewSpreadsheet", name)
+        page.addView(table)
+        table.Source = sheet
+        table.CellStart, table.CellEnd = start, end
+        table.ScaleType = "Custom"
+        table.Scale = scale
+        table.TextSize = text_size / (scale * SYMBOL_UNIT_MM)
+        table.LineWidth = line_width
+        table.X, table.Y = x, y
+        table.addProperty("App::PropertyString", "MCPTableSource", "MCP")
+        table.MCPTableSource = sheet.Name
+        table.setEditorMode("MCPTableSource", 1)
+        document.recompute()
+        if "Invalid" in table.State:
+            raise BridgeError("recompute_failed", f"Table is invalid: {table.getStatusString()}", [_reference(table)])
+        data = _table_data(table)
+        paper_width, paper_height = _paper(page)
+        width, height = data["size_mm"]
+        if x - width / 2 < 0 or x + width / 2 > paper_width or y - height / 2 < 0 or y + height / 2 > paper_height:
+            raise BridgeError("layout_out_of_paper",
+                              f"Table of {width:.1f} x {height:.1f} mm centered at ({x:g}, {y:g}) leaves the "
+                              f"{paper_width:g} x {paper_height:g} mm paper; move it, lower row_height or choose fewer "
+                              "columns/rows (cell_range)", [_reference(page)])
+    data["refreshed"] = bool(is_bom and refresh)
+    data["warnings"] = ["Overlap with the title block or other views is not checked."]
+    if is_bom:
+        data["warnings"].append("The table shows the BOM snapshot; refresh the BOM (assembly_get_bom) and update the page "
+                                "after model edits.")
+    if not is_bom and refresh:
+        data["warnings"].append("refresh applies only to Assembly::BomObject sources; the spreadsheet was used as is.")
+    return data
+
+
 def _view_data(view):
     projected = Part.makeCompound(view.getVisibleEdges()).BoundBox
     return {"reference": _reference(view), "name": view.Name, "type": view.TypeId,
@@ -570,6 +734,7 @@ def inspect_page(doc_name: str, page_name: str) -> dict:
             "annotations": [{"reference": _reference(item), "text": list(item.Text),
                              "position_mm": [float(item.X), float(item.Y)]}
                             for item in page.Views if item.TypeId == "TechDraw::DrawViewAnnotation"],
+            "tables": [_table_data(item) for item in page.Views if item.TypeId == "TechDraw::DrawViewSpreadsheet"],
             "warnings": ["No automatic whole-sheet overlap validation or manufacturing assurance."]}
 
 
@@ -597,8 +762,9 @@ def set_layout(doc_name: str, page_name: str, view_name: str = None, x: float = 
         current_x, current_y = _paper_position(view)
         x, y = _position(page, current_x if x is None else x, current_y if y is None else y)
     if scale is not None:
-        if view is not None and not view.isDerivedFrom("TechDraw::DrawViewPart") and view.TypeId != "TechDraw::DrawProjGroup":
-            raise BridgeError("invalid_arguments", "Custom scale is only supported for model views")
+        if view is not None and not view.isDerivedFrom("TechDraw::DrawViewPart") and view.TypeId not in {
+                "TechDraw::DrawProjGroup", "TechDraw::DrawViewSpreadsheet"}:
+            raise BridgeError("invalid_arguments", "Custom scale is only supported for model views and tables")
         scale = _scale(scale)
     if rotation is not None:
         rotation = _number(rotation, "rotation")
