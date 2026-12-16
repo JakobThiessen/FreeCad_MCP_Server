@@ -792,19 +792,71 @@ def get_bom(doc_name: str, bom_name: str, refresh: bool = True, offset: int = 0,
             "warnings": [] if refresh else ["refresh=false: rows are the stored snapshot and may not reflect later model edits."]}
 
 
+def _xlsx_column(index):
+    name = ""
+    index += 1
+    while index:
+        index, rest = divmod(index - 1, 26)
+        name = chr(65 + rest) + name
+    return name
+
+
+def _xlsx_cell(reference, value):
+    from xml.sax.saxutils import escape
+
+    text = "" if value is None else str(value)
+    text = "".join(ch for ch in text if ch in "\t\n\r" or ord(ch) >= 32)  # XML 1.0 forbids other control characters
+    if re.fullmatch(r"-?(0|[1-9][0-9]{0,14})(\.[0-9]{1,12})?", text):
+        return f'<c r="{reference}"><v>{text}</v></c>'
+    return f'<c r="{reference}" t="inlineStr"><is><t xml:space="preserve">{escape(text)}</t></is></c>'  # text, never a formula
+
+
+def _write_xlsx(target, rows, sheet_title="BOM"):
+    """Minimal XLSX (standard library only): one sheet, numbers as numbers, everything else as inline text."""
+    import zipfile
+    from xml.sax.saxutils import quoteattr
+
+    sheet_rows = []
+    for row_index, row in enumerate(rows, start=1):
+        cells = "".join(_xlsx_cell(f"{_xlsx_column(column)}{row_index}", value) for column, value in enumerate(row))
+        sheet_rows.append(f'<row r="{row_index}">{cells}</row>')
+    header = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    sheet = (header + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'
+             + "".join(sheet_rows) + "</sheetData></worksheet>")
+    parts = {
+        "[Content_Types].xml": header + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+            '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+            '<Default Extension="xml" ContentType="application/xml"/>'
+            '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+            '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
+        "_rels/.rels": header + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+        "xl/workbook.xml": header + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+            'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'
+            f'<sheet name={quoteattr(sheet_title[:31])} sheetId="1" r:id="rId1"/></sheets></workbook>',
+        "xl/_rels/workbook.xml.rels": header + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+        "xl/worksheets/sheet1.xml": sheet,
+    }
+    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, content in parts.items():
+            archive.writestr(name, content)
+
+
 def export_bom(doc_name: str, bom_name: str, path: str, overwrite: bool = False, refresh: bool = True,
                delimiter: str = "comma", encoding: str = "utf-8", format: str = "csv") -> dict:
-    """Write the BOM as CSV or JSON (atomic, no clobber unless overwrite); refresh=true first updates the stored snapshot.
+    """Write the BOM as CSV, JSON or XLSX (atomic, no clobber unless overwrite); refresh=true first updates the stored snapshot.
 
-    format json writes {"columns": [...], "rows": [{column: value}]} (delimiter is ignored); csv honours delimiter.
+    format json writes {"columns": [...], "rows": [{column: value}]} (delimiter is ignored); csv honours delimiter; xlsx writes one
+    sheet (numbers as numbers, text as text, never formulas; delimiter and encoding are ignored).
     """
     document = _document(doc_name)
     bom = _bom_object(document, bom_name)
     for flag, label in ((overwrite, "overwrite"), (refresh, "refresh")):
         if type(flag) is not bool:
             raise BridgeError("invalid_arguments", f"{label} must be boolean")
-    if delimiter not in CSV_DELIMITERS or encoding not in CSV_ENCODINGS or format not in ("csv", "json"):
-        raise BridgeError("invalid_arguments", "delimiter must be comma|semicolon|tab, encoding utf-8|utf-8-sig, format csv|json")
+    if delimiter not in CSV_DELIMITERS or encoding not in CSV_ENCODINGS or format not in ("csv", "json", "xlsx"):
+        raise BridgeError("invalid_arguments", "delimiter must be comma|semicolon|tab, encoding utf-8|utf-8-sig, format csv|json|xlsx")
     if not isinstance(path, str) or not path:
         raise BridgeError("invalid_arguments", f"An absolute .{format} path is required")
     target = Path(path)
@@ -829,13 +881,16 @@ def export_bom(doc_name: str, bom_name: str, path: str, overwrite: bool = False,
     try:
         with tempfile.TemporaryDirectory(prefix="freecad-bom-", dir=target.parent) as directory:
             staged = Path(directory) / ("bom." + format)
-            with staged.open("w", newline="", encoding=CSV_ENCODINGS[encoding]) as sink:
-                if format == "json":
-                    json.dump({"columns": rows[0], "rows": [dict(zip(rows[0], row)) for row in rows[1:]]}, sink,
-                              ensure_ascii=False, indent=2, allow_nan=False)
-                    sink.write("\n")
-                else:
-                    csv.writer(sink, delimiter=CSV_DELIMITERS[delimiter], lineterminator="\n").writerows(rows)
+            if format == "xlsx":
+                _write_xlsx(staged, rows, bom.Label[:31] or "BOM")
+            else:
+                with staged.open("w", newline="", encoding=CSV_ENCODINGS[encoding]) as sink:
+                    if format == "json":
+                        json.dump({"columns": rows[0], "rows": [dict(zip(rows[0], row)) for row in rows[1:]]}, sink,
+                                  ensure_ascii=False, indent=2, allow_nan=False)
+                        sink.write("\n")
+                    else:
+                        csv.writer(sink, delimiter=CSV_DELIMITERS[delimiter], lineterminator="\n").writerows(rows)
             if not staged.is_file() or not staged.stat().st_size:
                 raise OSError("No complete output was produced")
             try:
@@ -857,7 +912,7 @@ def export_bom(doc_name: str, bom_name: str, path: str, overwrite: bool = False,
         warnings.append(f"{formula_like} cell(s) start with '=', '+' or '@'; spreadsheet programs may read them as formulas.")
     return {"reference": {"document": document.Name, "object": bom.Name}, "path": str(target),
             "bytes": target.stat().st_size, "rows": len(rows) - 1, "columns": rows[0], "format": format,
-            "delimiter": delimiter if format == "csv" else None, "encoding": encoding, "refreshed": refresh,
+            "delimiter": delimiter if format == "csv" else None, "encoding": encoding if format != "xlsx" else None, "refreshed": refresh,
             "warnings": warnings}
 
 

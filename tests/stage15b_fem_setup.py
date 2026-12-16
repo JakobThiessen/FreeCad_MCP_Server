@@ -1,7 +1,7 @@
 """Stage 15b MCP gate: FEM analysis setup (analysis, material, constraints, inspect, edit) over real MCP stdio.
 
 Starts its own isolated FreeCAD GUI (private config, working-tree addon via -M, raw Python disabled) and MCP host
-processes with different toolsets: default (209 tools, no fem), all,fem (221 with all FEM tools) and all,bim,fem (244). The user's FreeCAD
+processes with different toolsets: default (209 tools, no fem), all,fem (221 with all FEM tools) and all,bim,fem (245). The user's FreeCAD
 session is never touched; only the GUI started here is terminated, by its own PID. No mesh and no solver run (15c/15d).
 
 Usage (host venv):  .venv\\Scripts\\python.exe -B tests\\stage15b_fem_setup.py [--port 9990]
@@ -53,10 +53,10 @@ async def gate(base):
             assert len(names) == 209 and not FEM_TOOLS & set(names), len(names)
             results["default_tools"] = len(names)
         async with ops.mcp_session(ROOT / "src", FREECAD_MCP_TOOLSETS="all,bim") as host:
-            assert len(await tool_names(host)) == 232
+            assert len(await tool_names(host)) == 233
         async with ops.mcp_session(ROOT / "src", FREECAD_MCP_TOOLSETS="all,bim,fem") as host:
-            assert len(await tool_names(host)) == 244
-            results["all_bim_fem_tools"] = 244
+            assert len(await tool_names(host)) == 245
+            results["all_bim_fem_tools"] = 245
         async with ops.mcp_session(ROOT / "src", FREECAD_MCP_TOOLSETS="all,fem") as mcp:
             names = await tool_names(mcp)
             assert len(names) == 221 and FEM_TOOLS <= set(names), len(names)

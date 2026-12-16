@@ -5347,6 +5347,52 @@ class FreeCADIntegrationTests(unittest.TestCase):
                 asm("export_bom", bom_name=bom, path=str(target), overwrite=True, delimiter="tab", refresh=False)
                 self.assertNotEqual(target.read_bytes(), original)
                 self.assertEqual(sorted(item.name for item in directory.iterdir()), ["bom.csv", "semi.csv"])
+
+                # XLSX: valid package, numbers as numbers, text (also formula-like and umlaut/newline) as inline text, no clobber
+                import zipfile
+                import xml.etree.ElementTree as ET
+                call("set_properties", obj_name="PartA", values={"PartNumber": "@PN-1"})
+                sheet_path = directory / "bom.xlsx"
+                undo_count = doc.UndoCount
+                result = asm("export_bom", bom_name=bom, path=str(sheet_path), format="xlsx")
+                self.assertEqual((result["format"], result["delimiter"], result["encoding"], result["rows"]),
+                                 ("xlsx", None, None, data["total_rows"]))
+                self.assertEqual(doc.UndoCount, undo_count)
+                with zipfile.ZipFile(sheet_path) as archive:
+                    self.assertIsNone(archive.testzip())
+                    self.assertEqual(sorted(archive.namelist()), ["[Content_Types].xml", "_rels/.rels", "xl/_rels/workbook.xml.rels",
+                                                                   "xl/workbook.xml", "xl/worksheets/sheet1.xml"])
+                    tree = ET.fromstring(archive.read("xl/worksheets/sheet1.xml"))
+                namespace = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+                grid = []
+                for row in tree.findall(".//m:row", namespace):
+                    cells = []
+                    for cell in row.findall("m:c", namespace):
+                        text = cell.find("m:v", namespace)
+                        if text is None:
+                            text = cell.find("m:is/m:t", namespace)
+                        else:
+                            self.assertIsNone(cell.get("t"))
+                        self.assertIsNone(cell.find("m:f", namespace))  # never a formula
+                        cells.append(text.text or "")
+                    grid.append(cells)
+                fresh = asm("get_bom", bom_name=bom, refresh=False)
+                self.assertEqual(grid[0], fresh["columns"])
+                self.assertEqual(grid[1:], [[str(cell) for cell in row] for row in fresh["rows"]])
+                by_name = {row[1]: row[3] for row in grid[1:]}
+                self.assertEqual((by_name["PartA"], by_name["PartB"]), ("@PN-1", special))
+                before_bytes = sheet_path.read_bytes()
+                with self.assertRaises(ValueError) as caught:
+                    asm("export_bom", bom_name=bom, path=str(sheet_path), format="xlsx")
+                self.assertEqual(caught.exception.code, "file_exists")
+                with self.assertRaises(ValueError) as caught:
+                    asm("export_bom", bom_name=bom, path=str(directory / "wrong.csv"), format="xlsx")
+                self.assertEqual(caught.exception.code, "invalid_arguments")
+                self.assertEqual(sheet_path.read_bytes(), before_bytes)
+                self.assertEqual(sorted(item.name for item in directory.iterdir()), ["bom.csv", "bom.xlsx", "semi.csv"])
+                sheet_path.unlink()
+                call("set_properties", obj_name="PartA", values={"PartNumber": "PN-A2"})
+                asm("get_bom", bom_name=bom)
                 for path, code in (("relative.csv", "invalid_arguments"), (str(directory / "bom.txt"), "invalid_arguments"),
                                    (str(directory / "missing" / "bom.csv"), "invalid_arguments"), (str(directory), "invalid_arguments")):
                     with self.assertRaises(ValueError) as caught:
@@ -6429,6 +6475,81 @@ class FreeCADIntegrationTests(unittest.TestCase):
             self.assertEqual(len(doc.Objects), count)
         finally:
             FreeCAD.closeDocument(doc.Name)
+
+    def test_bim_elements_native(self):
+        """B16-B18: panel, equipment, curtain wall, frame, stair railing; geometry against closed formulas, errors without leftovers."""
+        from freecad_ai_bridge.gui_executor import GuiExecutor
+        executor = GuiExecutor()
+
+        def call(function, **arguments):
+            return executor._execute_function("freecad_ai_bridge.bim_ops", function, json.dumps(dict(doc_name=self.doc.Name, **arguments)))
+
+        def failure(code, **arguments):
+            before, undo = {obj.Name for obj in self.doc.Objects}, self.doc.UndoCount
+            with self.assertRaises(ValueError) as caught:
+                call("create_element", **arguments)
+            self.assertEqual(caught.exception.code, code, str(caught.exception))
+            self.assertEqual((before, undo), ({obj.Name for obj in self.doc.Objects}, self.doc.UndoCount))
+            self.assertFalse(self.doc.HasPendingTransaction)
+
+        def extent(item):
+            box = item["quantities"]["bbox_mm"]
+            return [round(box["max"][i] - box["min"][i], 3) for i in range(3)]
+
+        panel = call("create_element", kind="panel", length=1000, width=2000, thickness=50, name="Plate")
+        self.assertEqual(panel["kind"], "panel")
+        self.assertAlmostEqual(panel["quantities"]["volume_mm3"], 1000 * 2000 * 50, delta=1)
+        self.assertEqual(extent(panel), [1000.0, 2000.0, 50.0])
+        moved = call("create_element", kind="panel", length=100, width=200, thickness=10, position=[500, 600, 700], name="Moved")
+        self.assertEqual([round(v) for v in moved["quantities"]["bbox_mm"]["min"]], [500, 600, 700])
+        equipment = call("create_element", kind="equipment", length=500, width=400, height=800, position=[0, 0, 100], name="Unit")
+        self.assertAlmostEqual(equipment["quantities"]["volume_mm3"], 500 * 400 * 800, delta=1)
+        self.assertEqual(extent(equipment), [500.0, 400.0, 800.0])
+        wall = call("create_element", kind="curtain_wall", points=[[0, 0, 0], [5000, 0, 0]], height=3000,
+                    vertical_sections=5, horizontal_sections=3, name="Facade")
+        self.assertEqual(wall["kind"], "curtain_wall")
+        self.assertGreater(wall["quantities"]["volume_mm3"], 0)
+        self.assertAlmostEqual(extent(wall)[0], 5000, delta=100)
+        self.assertAlmostEqual(extent(wall)[2], 3000, delta=100)
+        frame = call("create_element", kind="frame", points=[[0, 0, 0], [2000, 0, 0], [2000, 1000, 0], [0, 1000, 0]],
+                     profile_width=50, profile_height=50, name="Window")
+        self.assertEqual(frame["kind"], "frame")
+        self.assertGreater(frame["quantities"]["volume_mm3"], 0)
+        self.assertAlmostEqual(extent(frame)[0], 2000, delta=110)
+        building = call("create_structure", kind="building", name="B")
+        level = call("create_structure", kind="level", name="L", parent=building["name"], height=3000)
+        stairs = call("create_stairs", length=4000, width=1000, height=3000, steps=17, level=level["name"])
+        railing = call("create_element", kind="railing", stairs_name=stairs["name"], name="Rail")
+        self.assertEqual(railing["kind"], "railing")
+        self.assertGreaterEqual(len(railing["parts"]), 2)  # at least one rail per stair side
+        self.assertGreater(railing["volume_mm3_total"], 0)
+        self.assertGreater(extent(railing)[0], 3500)
+        for part in railing["parts"]:
+            self.assertEqual(self.doc.getObject(part).MCPBimKind, "railing")
+        leveled = call("create_element", kind="panel", length=100, width=100, thickness=10, level=level["name"], name="InLevel")
+        self.assertIn(leveled["name"], [item.Name for item in self.doc.getObject(level["name"]).Group])
+        # undo of a creation removes element and helper objects together
+        before = {obj.Name for obj in self.doc.Objects}
+        extra = call("create_element", kind="panel", length=100, width=100, thickness=10, name="Gone")
+        self.assertGreater(len(self.doc.Objects), len(before) + 1)  # element + hidden outline
+        self.doc.undo()
+        self.assertEqual({obj.Name for obj in self.doc.Objects}, before)
+        self.doc.redo()
+        self.assertIsNotNone(self.doc.getObject(extra["name"]))
+        failure("invalid_arguments", kind="spiral")
+        failure("invalid_arguments", kind="panel", length=100, width=100)
+        failure("invalid_arguments", kind="panel", length=100, width=100, thickness=10, height=5)
+        failure("invalid_arguments", kind="panel", length=0, width=100, thickness=10)
+        failure("invalid_arguments", kind="panel", length=100, width=100, thickness=10, rotation=400)
+        failure("invalid_arguments", kind="curtain_wall", points=[[0, 0, 0]], height=3000)
+        failure("invalid_arguments", kind="curtain_wall", points=[[0, 0, 0], [0, 0, 0]], height=3000)
+        failure("invalid_arguments", kind="curtain_wall", points=[[0, 0, 0], [1000, 0, 0]], height=3000, vertical_sections=0)
+        failure("invalid_arguments", kind="frame", points=[[0, 0, 0], [1000, 0, 0]], profile_width=50, profile_height=50)
+        failure("invalid_arguments", kind="frame", points=[[0, 0, 0], [1000, 0, 0], [0, 1000, 0]], profile_width=50)
+        failure("invalid_arguments", kind="railing", stairs_name=panel["name"])
+        failure("object_not_found", kind="railing", stairs_name="Nope")
+        failure("invalid_arguments", kind="railing")
+        failure("object_not_found", kind="panel", length=100, width=100, thickness=10, level="Nope")
 
 
 def _cell_name(column, row):

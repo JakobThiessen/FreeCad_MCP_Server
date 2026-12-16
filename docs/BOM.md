@@ -48,7 +48,7 @@ auf FreeCAD 26.3, `export_bom` ohne Transaktionspruefung.
 | M07 | BOM-Pruefung: fehlende/doppelte Teilenummer, Menge 0, fehlendes Material, Teile ohne Eintrag | R | neu | getestet (`procurement_check_bom`) | M3 | opt-in `procurement` |
 | M08 | BOM in ein Spreadsheet-Objekt schreiben (parametrisch, vorhandene Spreadsheet-Werkzeuge) | W | neu | getestet (`procurement_bom_to_spreadsheet`) | M3 | opt-in `procurement` |
 | M09 | Summen: Gesamtmasse (Dichte x Volumen), Kostensumme (Preis x Menge) je Baugruppe | R | neu | teilweise (Kosten/numerische Spalten; keine Dichte x Volumen) | M3 | opt-in `procurement` |
-| M10 | XLSX/JSON-Ausgabe | F | neu | teilweise (JSON getestet, XLSX fehlt) | M3 (JSON), M4 (XLSX, Abhaengigkeit pruefen) | opt-in `procurement` |
+| M10 | XLSX/JSON-Ausgabe | F | neu | getestet (1.1.4, 26.3.0; XLSX ueber Standardbibliothek, keine Abhaengigkeit) | M3 (JSON), 2026-12-16 (XLSX) | opt-in `procurement` |
 | M11 | Stueckliste/Positionsnummern auf der technischen Zeichnung (TechDraw) | W | neu | getestet (M4a-M4c, 1.1.4/26.3.0 Windows und Linux; Stage-12-Gesamtlauf zurueckgestellt) | M4a-M4c | Default (TechDraw) |
 | M12 | Zuschnittlisten, Verbindungselemente-Kataloge | - | Idee | ausgeschlossen (Nische) | - | - |
 

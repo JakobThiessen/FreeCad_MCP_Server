@@ -124,15 +124,15 @@ own GUI processes). No automatic installation. Update: close FreeCAD, replace th
 (toolsets: `core` always, `sketch`, `part`, `partdesign`, `assembly`, `techdraw`, `draft`, `mesh`; unknown name -> startup error; default
 empty/`all` = all 209 tools). The full tool list is about 0.5 MB of schema; `core` alone is 74 tools.
 Opt-in toolsets are never part of the default or of `all`; name them explicitly: `FREECAD_MCP_TOOLSETS=all,bim` adds the
-23 BIM/Arch tools on top of the 209 (232 in total; `bim` alone = 97 tools; `bim_` prefix: structure, walls, openings, roof, stairs, axes/grid, spaces,
+24 BIM/Arch tools on top of the 209 (233 in total; `bim` alone = 98 tools; `bim_` prefix: structure, walls, openings, roof, stairs, axes/grid, spaces,
 quantities, schedule, section plane/view, IFC type/properties, materials, IFC4 export/inspect/import; most creators also available as `execute_batch` steps;
 IFC import is geometry only, B16-B19 railings/curtain walls/equipment/specialist parts are not implemented). The same
 mechanism carries further optional domains as separate sets. Details and acceptance: [docs/BIM.md](docs/BIM.md).
-`FREECAD_MCP_TOOLSETS=all,fem` adds 12 FEM tools (221 in total; `all,bim,fem` = 244): analysis setup, Gmsh meshing, CalculiX solve job and result reading for linear static analyses (stages 15b-15e, FreeCAD FEM, units mm/N/MPa).
+`FREECAD_MCP_TOOLSETS=all,fem` adds 12 FEM tools (221 in total; `all,bim,fem` = 245): analysis setup, Gmsh meshing, CalculiX solve job and result reading for linear static analyses (stages 15b-15e, FreeCAD FEM, units mm/N/MPa).
 Results are solver observations, not a strength approval. Details and acceptance: [docs/FEM.md](docs/FEM.md).
 `FREECAD_MCP_TOOLSETS=all,procurement` adds 3 procurement tools on top of the 209 (212 in total; `procurement` alone = 77 tools: `core` plus 3; all opt-in sets together `all,bim,fem,procurement` = 241):
 BOM check, totals and copy into a Spreadsheet (see "Custom properties and bill of materials" below, [docs/BOM.md](docs/BOM.md)).
-`FREECAD_MCP_TOOLSETS=all,cam` adds 13 CAM tools (222 in total; `cam` alone = 87 tools; all opt-in sets together `all,bim,fem,procurement,cam` = 260): milling jobs with fixtures (G54-G59), tool controllers, 2.5D operations (profile, pocket, face, drilling, helix, adaptive, slot, V-carve, deburr, thread milling, engrave) plus 3D surface finishing with a ball-end mill, dressups (tags, ramp, lead in/out, dogbone, boundary, ...), check and GRBL-targeted G-code export. Postprocessors verified per FreeCAD version are listed in `get_capabilities` (`cam_runtime.verified_postprocessors`); other posts export with a warning. Not implemented: waterline, tapping, simulation, multi-axis, machine connection. Generated G-code is **not machine-checked**. Details and acceptance: [docs/CAM.md](docs/CAM.md).
+`FREECAD_MCP_TOOLSETS=all,cam` adds 13 CAM tools (222 in total; `cam` alone = 87 tools; all opt-in sets together `all,bim,fem,procurement,cam` = 261): milling jobs with fixtures (G54-G59), tool controllers, 2.5D operations (profile, pocket, face, drilling, helix, adaptive, slot, V-carve, deburr, thread milling, engrave) plus 3D surface finishing with a ball-end mill, dressups (tags, ramp, lead in/out, dogbone, boundary, ...), check and GRBL-targeted G-code export. Postprocessors verified per FreeCAD version are listed in `get_capabilities` (`cam_runtime.verified_postprocessors`); other posts export with a warning. Not implemented: waterline, tapping, simulation, multi-axis, machine connection. Generated G-code is **not machine-checked**. Details and acceptance: [docs/CAM.md](docs/CAM.md).
 `FREECAD_MCP_TIMEOUT_SECONDS` (0.1..3600, default 30) sets the transport timeout of the MCP process; after a timeout the
 outcome is unknown (no automatic retry); after GUI loss old job IDs are `unknown`.
 `FREECAD_MCP_GUI_TIMEOUT_SECONDS` (1..3600, default 30; set in the FreeCAD GUI process) raises the addon's wait limit for a synchronous GUI call, e.g. large `execute_batch` calls on slow machines; invalid values fall back to 30.
@@ -338,7 +338,7 @@ Claude calls:
 ### BIM/Arch (23, opt-in toolset `bim`, not part of the 209)
 
 - Structure and elements: `bim_create_structure`, `bim_create_wall`, `bim_create_structure_element`, `bim_create_opening`,
-  `bim_create_roof`, `bim_create_stairs`, `bim_create_axes`, `bim_create_axis_system`, `bim_create_grid`, `bim_create_space`,
+  `bim_create_roof`, `bim_create_stairs`, `bim_create_element` (panel, curtain wall, frame, equipment, stair railing), `bim_create_axes`, `bim_create_axis_system`, `bim_create_grid`, `bim_create_space`,
   `bim_edit_element`, `bim_set_containment`, `bim_set_hosting`, `bim_set_material`, `bim_set_ifc`
 - Evaluation: `bim_inspect`, `bim_quantities`, `bim_create_schedule`, `bim_create_section_plane`, `bim_create_section_view`
 - IFC4: `bim_export_ifc`, `bim_inspect_ifc`, `bim_import_ifc` (import geometry only)

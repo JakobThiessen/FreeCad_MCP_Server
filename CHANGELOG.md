@@ -9,6 +9,16 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-16 - BOM-XLSX-Export (M10) und BIM-Elemente B16-B18 (Default 209 Tools, `all,bim` 233)
+
+**Neu**
+- `assembly_export_bom(format="xlsx")`: eine Tabelle, Zahlen als Zahlen, Text als Inline-Text (nie als Formel, auch bei `=`/`+`/`@` am Zellanfang), atomar, ohne Ueberschreiben ohne `overwrite`. Reine Standardbibliothek (zipfile + XML), keine neue Abhaengigkeit; Trennzeichen/Encoding werden ignoriert.
+- `bim_create_element` (opt-in `bim`, auch als Batch-Schritt): `kind` panel, curtain_wall, frame, equipment, railing (Gelaender an einer vorhandenen Arch-Treppe, Ergebnis listet die Pipe-Teile in `parts`, `volume_mm3_total`). Je Art nur eigene Parameter, sonst `invalid_arguments`; ein fehlgeschlagener Aufruf entfernt Hilfsobjekte wieder; Undo entfernt Element und Hilfsobjekte gemeinsam.
+
+**Tests**: nativ `test_m2_assembly_bom_native` (XLSX-Paket, Zellen, Formeltext, kein Ueberschreiben) und `test_bim_elements_native` auf FreeCAD 1.1.4 und 26.3.0 gruen; Host 97/97; Gates `stage14a_bim` und `stage15b_fem_setup` (Toolzahlen) auf 1.1.4 gruen.
+
+**Nicht umgesetzt (Grund)**: CAM Waterline (opencamlib fehlt), Tapping (GRBL-Ziel-Post kennt keinen Gewindebohrzyklus G84, nicht pruefbar), Simulation (C33, kein headless pruefbarer Wert), FEM M41 Ergebnisansicht (nur GUI), Zaun/B19 (Truss, Pipe, Rebar, ...; eigener Abnahmeauftrag), Sheet Metal/Gears/Fasteners (externe Addons nicht in FreeCAD).
+
 ## 2026-12-16 - Stage 12 Gesamtlauf auf dem Stand 1.5-Kandidat (Default 209 Tools)
 
 **Tests (`--stage12-only`, 50 Gates, normaler Modus, echter MCP-Transport)**: Windows FreeCAD 1.1.4 50/50, Windows 26.3.0 50/50, Linux/WSL2 26.3.0 50/50, Linux/WSL2 1.1.4 50/50 (alle mit den unten genannten Testkorrekturen; siehe memory.md).

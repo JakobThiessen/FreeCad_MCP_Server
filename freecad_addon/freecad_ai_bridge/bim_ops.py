@@ -89,6 +89,8 @@ def _kind(obj):
                 "Schedule": "schedule"}[proxy]
     if "IfcType" not in obj.PropertiesList:
         return None
+    if proxy == "Pipe" and getattr(obj, "MCPBimKind", "") == "railing":
+        return "railing"  # native railings are Pipe objects; the MCP mark tells them from ordinary pipes
     if proxy == "Project":
         return "project"
     if proxy == "Site":
@@ -101,6 +103,8 @@ def _kind(obj):
         return "door" if obj.IfcType == "Door" else "window"
     if proxy == "Structure":
         return "structure"
+    if proxy == "CurtainWall":
+        return "curtain_wall"
     return str(proxy or obj.IfcType).lower().replace(" ", "_")
 
 
@@ -1634,3 +1638,137 @@ def import_ifc(doc_name: str, path: str) -> dict:
             "element_types": summary["element_types"], "volume_mm3": volume, "ifc_volume_mm3": expected,
             "deviation": deviation, "verified": deviation <= IFC_VOLUME_TOLERANCE, "units": "mm (volumes in mm^3)",
             "losses": list(IFC_IMPORT_LOSSES), "warnings": warnings}
+
+
+ELEMENT_KINDS = ("panel", "curtain_wall", "frame", "equipment", "railing")
+
+
+def _element_points(points, minimum, label="points"):
+    if not isinstance(points, list) or not minimum <= len(points) <= 256:
+        raise BridgeError("invalid_arguments", f"{label} needs {minimum}..256 XYZ points")
+    vectors = [_vector(point, f"{label} entry") for point in points]
+    for first, second in zip(vectors, vectors[1:]):
+        if first.distanceToPoint(second) < MIN_LENGTH:
+            raise BridgeError("invalid_arguments", f"{label} must not contain coincident neighbours")
+    return vectors
+
+
+def _hide(*objects):
+    for obj in objects:
+        if obj is not None and hasattr(obj, "Visibility"):
+            obj.Visibility = False
+
+
+def create_element(doc_name: str, kind: str, position: list = None, rotation: float = 0.0, length: float = None,
+                   width: float = None, height: float = None, thickness: float = None, points: list = None,
+                   profile_width: float = None, profile_height: float = None, vertical_sections: int = None,
+                   horizontal_sections: int = None, stairs_name: str = None, name: str = "Element",
+                   level: str = None) -> dict:
+    """Native Arch panel, curtain wall, frame, equipment or stair railing (B16-B18).
+
+    panel: length x width plate of `thickness` (position = corner, local X/Y); equipment: box length x width x height;
+    curtain_wall: polyline `points`, `height`, optional `vertical_sections`/`horizontal_sections` (>=1);
+    frame: closed polygon `points` swept with a rectangular profile `profile_width` x `profile_height`;
+    railing: native railings (Pipe parts: upper and lower rail on both sides, listed in `parts`) along the existing Arch
+    Stairs object `stairs_name`; `volume_mm3_total` sums all parts.
+    """
+    document = _document(doc_name)
+    if kind not in ELEMENT_KINDS:
+        raise BridgeError("invalid_arguments", f"kind must be one of {', '.join(ELEMENT_KINDS)}")
+    _name(name)
+    rotation = _number(rotation, "rotation")
+    if abs(rotation) > 360:
+        raise BridgeError("invalid_arguments", "rotation must be within +-360 degrees")
+    origin = _vector(position if position is not None else [0, 0, 0], "position")
+    container = _optional_level(doc_name, level)
+    allowed = {"panel": {"length", "width", "thickness"}, "equipment": {"length", "width", "height"},
+               "curtain_wall": {"points", "height", "vertical_sections", "horizontal_sections"},
+               "frame": {"points", "profile_width", "profile_height"}, "railing": {"stairs_name"}}[kind]
+    given = {"length": length, "width": width, "height": height, "thickness": thickness, "points": points,
+             "profile_width": profile_width, "profile_height": profile_height, "vertical_sections": vertical_sections,
+             "horizontal_sections": horizontal_sections, "stairs_name": stairs_name}
+    stray = sorted(key for key, value in given.items() if value is not None and key not in allowed)
+    missing = sorted(key for key in allowed if given[key] is None and not key.endswith("_sections"))
+    if stray or missing:
+        raise BridgeError("invalid_arguments", f"kind '{kind}' needs {sorted(k for k in allowed if not k.endswith('_sections'))}"
+                          f" and accepts {sorted(allowed)}; missing {missing}, not allowed {stray}")
+    arch = _arch()
+    import Draft
+
+    helpers, before = [], {item.Name for item in document.Objects}
+    try:
+        if kind == "panel":
+            outline = Draft.make_rectangle(_length(length, "length"), _length(width, "width"), face=True)
+            helpers.append(outline)
+            obj = arch.makePanel(outline, thickness=_length(thickness, "thickness"))
+        elif kind == "equipment":
+            box = document.addObject("Part::Box", name + "Shape")
+            box.Length, box.Width, box.Height = _length(length, "length"), _length(width, "width"), _length(height, "height")
+            helpers.append(box)
+            obj = arch.makeEquipment(box)
+        elif kind == "curtain_wall":
+            path = Draft.make_wire(_element_points(points, 2), closed=False)
+            helpers.append(path)
+            obj = arch.makeCurtainWall(path)
+            obj.Height = _length(height, "height")
+            for label, attribute in (("vertical_sections", "VerticalSections"), ("horizontal_sections", "HorizontalSections")):
+                value = given[label]
+                if value is not None:
+                    if type(value) is not int or not 1 <= value <= 200:
+                        raise BridgeError("invalid_arguments", f"{label} must be an integer within 1..200")
+                    setattr(obj, attribute, value)
+        elif kind == "frame":
+            vectors = _element_points(points, 3)
+            path = Draft.make_wire(vectors, closed=True)
+            profile = Draft.make_rectangle(_length(profile_width, "profile_width"), _length(profile_height, "profile_height"), face=True)
+            helpers += [path, profile]
+            obj = arch.makeFrame(path, profile)
+        else:
+            stairs = _object(doc_name, _name(stairs_name, "stairs_name"))
+            if getattr(getattr(stairs, "Proxy", None), "Type", None) != "Stairs":
+                raise BridgeError("invalid_arguments", f"'{stairs.Name}' is not an Arch Stairs object", [_reference(stairs)])
+            arch.makeRailing([stairs])  # native Arch returns nothing: it creates Pipe objects along both stair sides
+            parts = [item for item in document.Objects if item.Name not in before
+                     and getattr(getattr(item, "Proxy", None), "Type", None) == "Pipe"]
+            if not parts:
+                raise BridgeError("operation_failed", "Native Arch created no railing for these stairs", [_reference(stairs)])
+            for number, part in enumerate(parts, start=1):
+                part.Label = f"{name} {number}"
+                _place_in_level(container, part)
+                _mark(part, "railing")
+            document.recompute()
+            for part in parts:
+                if "Invalid" in part.State or part.Shape.isNull() or not part.Shape.isValid() or part.Shape.Volume <= 0:
+                    raise BridgeError("invalid_geometry", "Native Arch produced an invalid or empty railing part", [_reference(part)])
+            result = inspect(doc_name, parts[0].Name)
+            result["parts"] = [part.Name for part in parts]
+            result["volume_mm3_total"] = sum(part.Shape.Volume for part in parts)
+            return result
+        if obj is None or obj.Document is not document:
+            raise BridgeError("operation_failed", "Native Arch did not create the element in the requested document")
+        obj.Label = name
+        obj.Placement = FreeCAD.Placement(origin, FreeCAD.Rotation(FreeCAD.Vector(0, 0, 1), rotation))
+        _hide(*helpers)
+        _place_in_level(container, obj)
+        _mark(obj, kind)
+        document.recompute()
+        invalid = ("Invalid" in obj.State or obj.Shape.isNull() or not obj.Shape.isValid() or obj.Shape.Volume <= 0
+                   or not (obj.Shape.Solids or kind in ("curtain_wall", "frame") and obj.Shape.Faces))
+        if invalid:
+            raise BridgeError("invalid_geometry", f"Native Arch produced an invalid or empty {kind}", [_reference(obj)])
+    except BridgeError:
+        _discard(document, before)
+        raise
+    except Exception as error:
+        _discard(document, before)
+        raise BridgeError("operation_failed", f"Native Arch could not create the {kind}: {error}") from error
+    return inspect(doc_name, obj.Name)
+
+
+def _discard(document, before):
+    for item in reversed([item for item in document.Objects if item.Name not in before]):
+        try:
+            document.removeObject(item.Name)
+        except Exception:
+            pass
+    document.recompute()

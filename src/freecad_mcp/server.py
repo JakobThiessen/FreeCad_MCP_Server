@@ -51,7 +51,7 @@ _BATCH_OPERATIONS = ("part_box", "part_cylinder", "part_sphere", "part_cone", "p
 if "bim" in enabled_toolsets():  # opt-in toolset: BIM steps appear in the batch schema only when enabled
     _BATCH_OPERATIONS += ("bim_create_structure", "bim_create_wall", "bim_set_containment", "bim_create_structure_element",
                           "bim_create_opening", "bim_set_hosting", "bim_create_roof", "bim_create_stairs", "bim_create_axes", "bim_edit_element", "bim_set_ifc", "bim_set_material",
-                          "bim_create_axis_system", "bim_create_grid",
+                          "bim_create_axis_system", "bim_create_grid", "bim_create_element",
                           "bim_create_space", "bim_create_schedule", "bim_create_section_plane", "bim_create_section_view")
 
 
@@ -2407,6 +2407,39 @@ def bim_create_structure_element(
 
 
 @mcp.tool()
+def bim_create_element(
+        doc_name: DrawingName,
+        kind: Annotated[Literal["panel", "curtain_wall", "frame", "equipment", "railing"], Field(description=(
+            "panel: plate length x width x thickness; curtain_wall: mullion/panel facade along polyline points with height; "
+            "frame: closed polygon points swept with a rectangular profile; equipment: box length x width x height; "
+            "railing: native railings along both sides of an existing Arch Stairs object."))],
+        position: Annotated[BimPoint | None, Field(description="Document-global XYZ of the element origin in mm; default [0,0,0]. Not for railing (it follows its stairs).")] = None,
+        rotation: Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-360, le=360, description="Rotation about global Z in degrees.")] = 0.0,
+        length: Annotated[BimLength | None, Field(description="panel/equipment: size along local X in mm.")] = None,
+        width: Annotated[BimLength | None, Field(description="panel/equipment: size along local Y in mm.")] = None,
+        height: Annotated[BimLength | None, Field(description="equipment/curtain_wall: size along Z in mm.")] = None,
+        thickness: Annotated[BimLength | None, Field(description="panel: thickness along Z in mm.")] = None,
+        points: Annotated[list[BimPoint] | None, Field(min_length=2, max_length=256, description="curtain_wall (>=2) / frame (>=3, closed polygon): global XYZ path points in mm.")] = None,
+        profile_width: Annotated[BimLength | None, Field(description="frame: profile width in mm.")] = None,
+        profile_height: Annotated[BimLength | None, Field(description="frame: profile height in mm.")] = None,
+        vertical_sections: Annotated[int | None, Field(strict=True, ge=1, le=200, description="curtain_wall: number of vertical sections.")] = None,
+        horizontal_sections: Annotated[int | None, Field(strict=True, ge=1, le=200, description="curtain_wall: number of horizontal sections.")] = None,
+        stairs_name: Annotated[DrawingName | None, Field(description="railing: internal Name of an Arch Stairs object (see bim_create_stairs).")] = None,
+        name: DrawingName = "Element",
+        level: Annotated[DrawingName | None, Field(description="Optional internal Name of a Level that will contain the element.")] = None,
+) -> ContractResponse:
+    """Create a native Arch panel, curtain wall, frame, equipment or stair railing (B16-B18); each kind takes only its own parameters.
+
+    Fence, truss, pipe, rebar and other specialist parts are not covered. A failed creation removes helper objects again.
+    Errors: invalid_arguments (missing/foreign parameters, not a Stairs object), invalid_geometry, operation_failed.
+    """
+    return _bim_call("create_element", doc_name=doc_name, kind=kind, position=position, rotation=rotation, length=length, width=width,
+                     height=height, thickness=thickness, points=points, profile_width=profile_width, profile_height=profile_height,
+                     vertical_sections=vertical_sections, horizontal_sections=horizontal_sections, stairs_name=stairs_name,
+                     name=name, level=level)
+
+
+@mcp.tool()
 def bim_create_opening(
         doc_name: DrawingName,
         host: Annotated[DrawingName, Field(description="Internal Name of the hosting wall (straight, connected edge-path base, identity placement).")],
@@ -3268,17 +3301,18 @@ def assembly_get_bom(
 @mcp.tool()
 def assembly_export_bom(
     doc_name: BomDoc, bom_name: BomName,
-    path: Annotated[str, Field(min_length=1, description="Absolute .csv destination; the parent directory must exist.")],
+    path: Annotated[str, Field(min_length=1, description="Absolute destination (.csv, .json or .xlsx, matching format); the parent directory must exist.")],
     overwrite: Annotated[bool, Field(strict=True, description="Explicit permission to replace an existing file.")] = False,
     refresh: Annotated[bool, Field(strict=True, description=(
         "true: update this BOM from the current model first (derived data, outside the undo history). false: pure file "
         "output of the stored snapshot, document untouched."))] = True,
     delimiter: Annotated[Literal["comma", "semicolon", "tab"], Field(description="Use semicolon for German Excel.")] = "comma",
     encoding: Annotated[Literal["utf-8", "utf-8-sig"], Field(description="utf-8-sig adds a BOM for Excel.")] = "utf-8",
-    format: Annotated[Literal["csv", "json"], Field(description=(
-        "csv: RFC 4180 text (delimiter applies). json: {columns, rows:[{column: value}]}, delimiter ignored; path must end in .json."))] = "csv",
+    format: Annotated[Literal["csv", "json", "xlsx"], Field(description=(
+        "csv: RFC 4180 text (delimiter applies). json: {columns, rows:[{column: value}]}, delimiter ignored; path must end in .json. "
+        "xlsx: one worksheet (numbers as numbers, text as text, never formulas); delimiter/encoding ignored; path must end in .xlsx."))] = "csv",
 ) -> ContractResponse:
-    """Write the BOM as CSV (quoted per RFC 4180) or JSON, atomic, no clobber without overwrite. File output is not undoable.
+    """Write the BOM as CSV (quoted per RFC 4180), JSON or XLSX, atomic, no clobber without overwrite. File output is not undoable.
 
     Errors: file_exists, empty_bom, transaction_conflict (foreign open transaction), file_write_failed.
     """

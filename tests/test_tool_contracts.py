@@ -426,6 +426,10 @@ class ToolContractTests(unittest.TestCase):
             server.assembly_export_bom("Doc", "BOM", "C:/Temp/bom.json", format="json")
             call.assert_called_once_with("freecad_ai_bridge.assembly_ops", "export_bom", doc_name="Doc", bom_name="BOM",
                 path="C:/Temp/bom.json", overwrite=False, refresh=True, delimiter="comma", encoding="utf-8", format="json")
+        with patch.object(server._conn, "call_function", return_value=reply) as call:
+            server.assembly_export_bom("Doc", "BOM", "C:/Temp/bom.xlsx", format="xlsx")
+            call.assert_called_once_with("freecad_ai_bridge.assembly_ops", "export_bom", doc_name="Doc", bom_name="BOM",
+                path="C:/Temp/bom.xlsx", overwrite=False, refresh=True, delimiter="comma", encoding="utf-8", format="xlsx")
         for function, arguments, expected in (
                 (server.procurement_check_bom, ("Doc", "BOM"), ("check_bom", dict(required=None, refresh=True, missing_markers=None))),
                 (server.procurement_summarize_bom, ("Doc", "BOM", [".UnitCost"], ".Currency"),
@@ -441,7 +445,7 @@ class ToolContractTests(unittest.TestCase):
             ("set_properties_bulk", dict(doc_name="Doc", items=[])),
             ("set_properties_bulk", dict(doc_name="Doc", items=[{"obj_name": "A", "values": {}}])),
             ("set_properties_bulk", dict(doc_name="Doc", items=[{"obj_name": "A", "values": {"X": 1}, "code": "x"}])),
-            ("assembly_export_bom", dict(doc_name="Doc", bom_name="BOM", path="C:/Temp/bom.csv", format="xlsx")),
+            ("assembly_export_bom", dict(doc_name="Doc", bom_name="BOM", path="C:/Temp/bom.csv", format="pdf")),
             ("procurement_check_bom", dict(doc_name="Doc", bom_name="BOM", required=[])),
             ("procurement_summarize_bom", dict(doc_name="Doc", bom_name="BOM", value_columns=[])),
             ("procurement_summarize_bom", dict(doc_name="Doc", bom_name="BOM", refresh="yes")),
@@ -457,7 +461,7 @@ class ToolContractTests(unittest.TestCase):
                 "print(sorted(t.name for t in asyncio.run(server.mcp.list_tools()) if t.name.startswith('procurement_')), "
                 "len(asyncio.run(server.mcp.list_tools())))")
         tools = "['procurement_bom_to_spreadsheet', 'procurement_check_bom', 'procurement_summarize_bom']"
-        for toolsets, expected in (("all,procurement", tools + " 212"), ("all", "[] 209"), ("all,bim,fem,procurement", tools + " 247")):
+        for toolsets, expected in (("all,procurement", tools + " 212"), ("all", "[] 209"), ("all,bim,fem,procurement", tools + " 248")):
             with self.subTest(toolsets=toolsets):
                 done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
                                       env={**os.environ, "FREECAD_MCP_TOOLSETS": toolsets, "PYTHONPATH": str(ROOT / "src")})
@@ -975,8 +979,8 @@ class ToolsetTests(unittest.TestCase):
         code = ("import asyncio; from freecad_mcp import server; "
                 "print(sorted(t.name for t in asyncio.run(server.mcp.list_tools()) if t.name.startswith('bim_')), "
                 "len(asyncio.run(server.mcp.list_tools())))")
-        for toolsets, expected in (("all,bim", "['bim_create_axes', 'bim_create_axis_system', 'bim_create_grid', 'bim_create_opening', 'bim_create_roof', 'bim_create_schedule', 'bim_create_section_plane', 'bim_create_section_view', 'bim_create_space', 'bim_create_stairs', 'bim_create_structure', 'bim_create_structure_element', 'bim_create_wall', 'bim_edit_element', 'bim_export_ifc', 'bim_import_ifc', 'bim_inspect', 'bim_inspect_ifc', 'bim_quantities', 'bim_set_containment', 'bim_set_hosting', 'bim_set_ifc', 'bim_set_material'] 232"),
-                                   ("bim", "'bim_set_material'] 97"),
+        for toolsets, expected in (("all,bim", "['bim_create_axes', 'bim_create_axis_system', 'bim_create_element', 'bim_create_grid', 'bim_create_opening', 'bim_create_roof', 'bim_create_schedule', 'bim_create_section_plane', 'bim_create_section_view', 'bim_create_space', 'bim_create_stairs', 'bim_create_structure', 'bim_create_structure_element', 'bim_create_wall', 'bim_edit_element', 'bim_export_ifc', 'bim_import_ifc', 'bim_inspect', 'bim_inspect_ifc', 'bim_quantities', 'bim_set_containment', 'bim_set_hosting', 'bim_set_ifc', 'bim_set_material'] 233"),
+                                   ("bim", "'bim_set_material'] 98"),
                                    ("all", "[] 209")):
             with self.subTest(toolsets=toolsets):
                 done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
@@ -989,7 +993,7 @@ class ToolsetTests(unittest.TestCase):
                 "print(sorted(t.name for t in asyncio.run(server.mcp.list_tools()) if t.name.startswith('fem_')), "
                 "len(asyncio.run(server.mcp.list_tools())))")
         fem = "['fem_add_constraint', 'fem_cancel_solve', 'fem_check', 'fem_create_analysis', 'fem_create_mesh', 'fem_edit_constraint', 'fem_get_results', 'fem_inspect', 'fem_mesh_info', 'fem_set_material', 'fem_solve', 'fem_solve_status']"
-        for toolsets, expected in (("all,fem", fem + " 221"), ("all,bim,fem", fem + " 244"), ("all", "[] 209"), ("all,bim", "[] 232")):
+        for toolsets, expected in (("all,fem", fem + " 221"), ("all,bim,fem", fem + " 245"), ("all", "[] 209"), ("all,bim", "[] 233")):
             with self.subTest(toolsets=toolsets):
                 done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
                                       env={**os.environ, "FREECAD_MCP_TOOLSETS": toolsets, "PYTHONPATH": str(ROOT / "src")})
@@ -1001,7 +1005,7 @@ class ToolsetTests(unittest.TestCase):
                 "print(sorted(t.name for t in asyncio.run(server.mcp.list_tools()) if t.name.startswith('cam_')), "
                 "len(asyncio.run(server.mcp.list_tools())))")
         cam = "['cam_add_dressup', 'cam_analyze_gcode', 'cam_check', 'cam_create_job', 'cam_create_operation', 'cam_create_tool_controller', 'cam_delete', 'cam_edit_dressup', 'cam_edit_job', 'cam_edit_operation', 'cam_edit_tool_controller', 'cam_export_gcode', 'cam_inspect']"
-        for toolsets, expected in (("all,cam", cam + " 222"), ("all", "[] 209"), ("all,bim,fem,procurement,cam", cam + " 260")):
+        for toolsets, expected in (("all,cam", cam + " 222"), ("all", "[] 209"), ("all,bim,fem,procurement,cam", cam + " 261")):
             with self.subTest(toolsets=toolsets):
                 done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
                                       env={**os.environ, "FREECAD_MCP_TOOLSETS": toolsets, "PYTHONPATH": str(ROOT / "src")})
@@ -1122,7 +1126,7 @@ class ToolsetTests(unittest.TestCase):
     def test_bim_batch_operations_only_with_opt_in(self):
         code = ("from freecad_mcp import server; import typing; "
                 "print(sorted(o for o in typing.get_args(server.BatchStep.model_fields['operation'].annotation) if o.startswith('bim_')))")
-        for toolsets, expected in (("all,bim", "['bim_create_axes', 'bim_create_axis_system', 'bim_create_grid', 'bim_create_opening', 'bim_create_roof', 'bim_create_schedule', 'bim_create_section_plane', 'bim_create_section_view', 'bim_create_space', 'bim_create_stairs', 'bim_create_structure', 'bim_create_structure_element', 'bim_create_wall', 'bim_edit_element', 'bim_set_containment', 'bim_set_hosting', 'bim_set_ifc', 'bim_set_material']"), ("all", "[]")):
+        for toolsets, expected in (("all,bim", "['bim_create_axes', 'bim_create_axis_system', 'bim_create_element', 'bim_create_grid', 'bim_create_opening', 'bim_create_roof', 'bim_create_schedule', 'bim_create_section_plane', 'bim_create_section_view', 'bim_create_space', 'bim_create_stairs', 'bim_create_structure', 'bim_create_structure_element', 'bim_create_wall', 'bim_edit_element', 'bim_set_containment', 'bim_set_hosting', 'bim_set_ifc', 'bim_set_material']"), ("all", "[]")):
             with self.subTest(toolsets=toolsets):
                 done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
                                       env={**os.environ, "FREECAD_MCP_TOOLSETS": toolsets, "PYTHONPATH": str(ROOT / "src")})
