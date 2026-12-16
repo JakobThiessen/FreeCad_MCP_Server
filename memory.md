@@ -5,6 +5,8 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 
 ## Aktuelle Uebergabe
 
+**2026-12-16 Stage 12 Gesamtlauf (Stand dd4520a + Testkorrekturen):** `--stage12-only` 50/50 auf Windows 1.1.4 und 26.3.0 sowie Linux/WSL2 26.3.0 (alle mit den Korrekturen); Linux 1.1.4 ebenfalls 50/50 (2026-12-16 14:20). Korrekturen nur im Testcode (Rundung der Snapshots, Draft-Bounding-Box). Einmaliger nicht reproduzierter FreeCAD-Absturz im Gate geometry (Windows 1.1.4). Nicht gelaufen: nativer Gesamtlauf der Suite (nur Einzeltests der neuen Funktionen).
+
 **2026-12-16 Surface, ShapeBinder, MCP-Prompts/Ressourcen (Default 209 Tools):** `part_surface`, `partdesign_shapebinder`, Prompts/Ressourcen. Nativ gruen auf 1.1.4/26.3.0, Host 97 gruen; Gates (1.1.4): 14a (beim Parallellauf mit nativem Test durchgefallen wegen Cache-Kopie, einzeln gruen), 15b, 15c, 15d, 13b, 13a, 15a, bom_m1_m2, bom_m4 und `mcp_smoke --contracts-only` gruen. Bewusst offen: Sheet Metal/Gears/Fasteners (keine nativen Module), BOM M10 XLSX (openpyxl), BIM B16-B19, FEM M41, CAM Waterline/Tapping/Simulation. Stage 12 weiterhin zurueckgestellt.
 
 **2026-12-15 Massenkennwerte, Explosionsansicht, Parameterstudie umgesetzt und kurz geprueft (committet am Ende dieses Auftrags):** Neu `get_mass_properties`, `assembly_create_exploded_view`, `assembly_update_exploded_view`, `run_parameter_study` (Default 207 Tools). Nachweis: native Tests je Feature gruen auf 1.1.4 und 26.3.0, Host 96/96; Stage 12 nicht gelaufen (vom Benutzer zurueckgestellt). Offen: Waterline etc. siehe AGENTS.md; Explosionsansicht ist ein statischer Snapshot (kein natives `Assembly::ExplodedView`-Objekt); Parameterstudie ohne Undo-Transaktion pro Lauf (Rollback am Ende).

@@ -896,7 +896,18 @@ async def full_state(invoke, document):
         elif "shape_type" in item:
             measured = await invoke("measure", doc_name=document, obj_name=name)
             result["shape"][name] = {key: measured.get(key) for key in ("volume", "area", "bounding_box", "center_of_mass")}
-    return json.dumps(result, sort_keys=True, default=str)
+    return json.dumps(_round_floats(result), sort_keys=True, default=str)
+
+
+def _round_floats(value, digits=9):
+    """Snapshots compare equal despite solver round-off (an undo/redo re-solve may give 8.9e-16 instead of 0.0)."""
+    if isinstance(value, float):
+        return round(value, digits) + 0.0
+    if isinstance(value, dict):
+        return {key: _round_floats(item, digits) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_round_floats(item, digits) for item in value]
+    return value
 
 
 def state_diff(first, second):
@@ -1050,7 +1061,8 @@ async def check_stage8_a1(session, call, directory):
         state_80 = await full_state(invoke, document)
         assert state_80 != state_100  # the snapshot is sensitive to the edit
         await invoke("redo", doc_name=document)
-        assert await full_state(invoke, document) == state_100, "Redo must restore the complete post-edit state"
+        redone_state = await full_state(invoke, document)
+        assert redone_state == state_100, ("Redo must restore the complete post-edit state", state_diff(state_100, redone_state))
         await invoke("undo", doc_name=document)
         assert await full_state(invoke, document) == state_80, "Undo must restore the complete pre-edit state"
         await shell(document, body, [0, 3, 77, 80], [0, 3, 47, 50], 3)
@@ -1447,7 +1459,8 @@ async def check_stage8_a3(session, call, directory):
         assert abs((await invoke("measure_distance",
                                  first={"document": document, "object": fixed},
                                  second={"document": document, "object": moving}))["distance"] - 45) < 1e-6
-        assert await full_state(invoke, document) == state_45, "Redo must restore the complete post-edit state"
+        redone_state = await full_state(invoke, document)
+        assert redone_state == state_45, ("Redo must restore the complete post-edit state", state_diff(state_45, redone_state))
         await vise(45)
         objects_before = await invoke("inspect_document", doc_name=document)
         await invoke("set_spreadsheet_cells", error="invalid_expression", doc_name=document,
@@ -7168,7 +7181,10 @@ async def check_stage12b_draft(session, call, directory):
         return [[position[i] + qrot(quaternion, point)[i] for i in range(3)] for point in points]
 
     async def objects():
-        return sorted(await invoke("list_objects", doc_name=state["doc"]), key=lambda item: item["name"])
+        listed = sorted(await invoke("list_objects", doc_name=state["doc"]), key=lambda item: item["name"])
+        for item in listed:
+            item.pop("bounding_box", None)  # OCC BoundBox of arcs/circles is not exact and may differ after undo/redo; draft_inspect bbox_mm is the exact check
+        return listed
 
     async def inspect(name):
         return await invoke("draft_inspect", doc_name=state["doc"], obj_name=name)

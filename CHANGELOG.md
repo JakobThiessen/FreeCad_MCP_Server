@@ -9,6 +9,16 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-16 - Stage 12 Gesamtlauf auf dem Stand 1.5-Kandidat (Default 209 Tools)
+
+**Tests (`--stage12-only`, 50 Gates, normaler Modus, echter MCP-Transport)**: Windows FreeCAD 1.1.4 50/50, Windows 26.3.0 50/50, Linux/WSL2 26.3.0 50/50, Linux/WSL2 1.1.4 50/50 (alle mit den unten genannten Testkorrekturen; siehe memory.md).
+
+**Behoben (nur Testcode)**
+- `tests/mcp_smoke.py` `full_state`: Snapshots werden auf 9 Stellen gerundet (`_round_floats`). Ursache der bekannten A1-Redo-Flake auf 26.3.0: nach Undo/Redo liefert der Sketch-Solver 8.9e-16 statt 0.0. Die Redo-Assertions geben jetzt `state_diff` aus.
+- `check_stage12b_draft`: `list_objects`-Vergleiche nach Undo ignorieren `bounding_box` (OCC-BoundBox gekruemmter Formen ist nicht exakt und wich nach Undo/Redo ab, -6.19 statt -1.0); die exakte Pruefung bleibt `draft_inspect.bbox_mm`.
+
+**Hinweise**: Ein Windows-Lauf auf 1.1.4 endete einmal mit einem FreeCAD-Absturz (Heap-Fehler `0xc0000374`) im Gate `geometry`; das Gate allein und alle Wiederholungen bestanden, nicht reproduziert. Mesh/Core-Gates brauchen `FREECAD_MCP_TIMEOUT_SECONDS=180` (sonst 30-s-Timeout). Gesperrte Windows-Sitzung bremst die GUI erheblich.
+
 ## 2026-12-16 - Surface, ShapeBinder, MCP-Prompts/Ressourcen (Default 209 Tools)
 
 **Neu**
