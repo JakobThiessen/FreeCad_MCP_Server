@@ -9,6 +9,12 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-16 - Release 1.5.0 vorbereitet (Default 209 Tools)
+
+**Geaendert**: Paketversion 1.4.0 -> 1.5.0 (`pyproject.toml`), README/README.de Statuszeile und Wheel-Name, Release-Text [docs/RELEASE_1.5.0.md](docs/RELEASE_1.5.0.md). Bridge-API 0.11.0 unveraendert, rein additiv, keine Migration.
+
+**Tests (`--stage12-only` auf dem Stand b3a7d0c, normaler Modus, echter MCP-Transport)**: Windows 1.1.4 50/50, Windows 26.3.0 50/50, Linux/WSL2 1.1.4 50/50, Linux/WSL2 26.3.0 50/50 (alle Exit 0). Tag und GitHub-Release stehen noch aus (nur auf Benutzerauftrag).
+
 ## 2026-12-16 - BOM-XLSX-Export (M10) und BIM-Elemente B16-B18 (Default 209 Tools, `all,bim` 233)
 
 **Neu**

@@ -5,6 +5,8 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 
 ## Aktuelle Uebergabe
 
+**2026-12-16 Release 1.5.0 vorbereitet, noch nicht getaggt:** Version 1.5.0, README, `docs/RELEASE_1.5.0.md`, CHANGELOG. Stage 12 (`--stage12-only`) auf Stand b3a7d0c 50/50 auf Windows 1.1.4, Windows 26.3.0, Linux 1.1.4 und Linux 26.3.0. Offen: Commit/Push, Tag `v1.5.0`, GitHub-Release, Wheel/sdist (nur auf Benutzerauftrag).
+
 **2026-12-16 BOM-XLSX (M10) und BIM B16-B18 umgesetzt:** `assembly_export_bom(format="xlsx")` (Standardbibliothek) und `bim_create_element` (panel/curtain_wall/frame/equipment/railing, opt-in `bim`, Batch). Nativ gruen auf 1.1.4 und 26.3.0, Host 97 gruen; Zahlen: Default 209, `all,bim` 233, `bim` allein 98, `all,fem,bim` 245, alle Opt-ins 261. Offen/nicht umgesetzt: Waterline (kein opencamlib), Tapping (GRBL ohne G84), Simulation C33, FEM M41 (GUI), Zaun und B19, externe Addons. Stage 12 nicht neu gelaufen (Default-Toolumfang unveraendert, nur Opt-in und XLSX-Option).
 
 **2026-12-16 Stage 12 Gesamtlauf (Stand dd4520a + Testkorrekturen):** `--stage12-only` 50/50 auf Windows 1.1.4 und 26.3.0 sowie Linux/WSL2 26.3.0 (alle mit den Korrekturen); Linux 1.1.4 ebenfalls 50/50 (2026-12-16 14:20). Korrekturen nur im Testcode (Rundung der Snapshots, Draft-Bounding-Box). Einmaliger nicht reproduzierter FreeCAD-Absturz im Gate geometry (Windows 1.1.4). Nicht gelaufen: nativer Gesamtlauf der Suite (nur Einzeltests der neuen Funktionen).
