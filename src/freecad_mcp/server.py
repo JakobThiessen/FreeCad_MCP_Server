@@ -1374,6 +1374,25 @@ def partdesign_body(name: str = "Body", doc_name: str = None) -> str:
 
 
 @mcp.tool()
+def partdesign_shapebinder(
+    body_name: str,
+    sources: Annotated[list[dict], Field(min_length=1, max_length=32, description=(
+        "Entries {obj_name, subelements?}: objects outside the Body; subelements are 'Face3', 'Edge1', 'Vertex2' "
+        "(omitted/empty = whole object)."))],
+    bind_mode: Annotated[Literal["Synchronized", "Frozen", "Detached"], Field(description="Synchronized follows the source, Frozen keeps the current shape, Detached drops the link.")] = "Synchronized",
+    fuse: Annotated[bool, Field(strict=True, description="Fuse the bound shapes into one.")] = False,
+    make_face: Annotated[bool, Field(strict=True, description="Turn bound closed wires into faces.")] = True,
+    refine: Annotated[bool, Field(strict=True, description="Refine the bound shape (merge coplanar faces).")] = True,
+    name: str = "ShapeBinder", doc_name: str = None) -> str:
+    """Add a PartDesign SubShapeBinder to a Body to reference geometry from other objects (e.g. as sketch support).
+
+    The binder is a reference shape, not a solid, and is not the Body Tip. A failed recompute removes it again.
+    """
+    return json.dumps(_call("freecad_ai_bridge.partdesign_ops", "create_shapebinder", body_name=body_name, sources=sources,
+                           bind_mode=bind_mode, fuse=fuse, make_face=make_face, refine=refine, name=name, doc_name=doc_name))
+
+
+@mcp.tool()
 def partdesign_datum(body_name: str, kind: str, name: str = None,
                      support_selection: SubelementSelection = None,
                      x: float = 0, y: float = 0, z: float = 0,
@@ -1836,6 +1855,25 @@ def part_wire(obj_name: str,
     return json.dumps(_call("freecad_ai_bridge.part_ops", "make_wire",
                            obj_name=obj_name, edges=edges, closed=closed,
                            name=name, doc_name=doc_name))
+
+
+@mcp.tool()
+def part_surface(
+    kind: Annotated[Literal["filling", "geom_fill", "sections", "extend"], Field(description=(
+        "filling: N-sided patch bounded by edges (Surface::Filling); geom_fill: face from 3-4 boundary edges (Surface::GeomFillSurface); "
+        "sections: surface through two or more section curves (Surface::Sections); extend: enlarge one face (Surface::Extend)."))],
+    sources: Annotated[list[dict], Field(min_length=1, max_length=32, description=(
+        "Entries {obj_name, edges: [...]} (kinds filling/geom_fill/sections; edge names such as 'Edge2' or revision-checked selections) "
+        "or {obj_name, faces: ['Face1']} (kind extend, exactly one face)."))],
+    fill_type: Annotated[Literal["Stretched", "Coons", "Curved"], Field(description="Only for geom_fill. Coons needs consistently oriented, end-to-end connected edges and fails otherwise (Curved/Stretched are tolerant).")] = "Stretched",
+    extend_ratio: Annotated[float, Field(ge=0, le=5, allow_inf_nan=False, description="Only for extend: fraction of the face size added on every side (> 0).")] = 0.0,
+    name: str = "Surface", doc_name: str = None) -> str:
+    """Create a native Surface-workbench face (an open shell face, not a solid; close it with part_sew/part_solid when needed).
+
+    The boundary edges must be connected; a failed recompute is rolled back (no leftover feature).
+    """
+    return json.dumps(_call("freecad_ai_bridge.part_ops", "create_surface", kind=kind, sources=sources, fill_type=fill_type,
+                           extend_ratio=extend_ratio, name=name, doc_name=doc_name))
 
 
 @mcp.tool()
@@ -3963,6 +4001,73 @@ def cam_delete(
     if confirmed_objects is None:
         return _cam_call("preview_delete", doc_name=doc_name, obj_name=obj_name)
     return _cam_call("delete", doc_name=doc_name, obj_name=obj_name, confirmed_objects=confirmed_objects)
+
+
+# --- MCP prompts and resources (no FreeCAD access; static workflow guidance) ---
+
+_WORKFLOW_GUIDES = {
+    "modeling": (
+        "Modeling workflow with structured tools only (no execute_python):\n"
+        "1. create_document, then get_capabilities to see versions and enabled toolsets.\n"
+        "2. Sketch: create_sketch, sketch_add_* and sketch_constrain_*; sketch_info must report 0 degrees of freedom.\n"
+        "3. Solid: partdesign_body, partdesign_pad/pocket/hole/fillet ... or Part tools (part_box, boolean_*).\n"
+        "4. Check: get_mass_properties (volume, mass with density), part_validate, check_interference.\n"
+        "5. Change a dimension later with set_properties / set_spreadsheet_cells; run_parameter_study compares variants without keeping them.\n"
+        "6. Save with save_document_safe; export with exchange_export / export_step.\n"
+        "Every mutating call is one undoable step; failed calls leave the document unchanged."),
+    "assembly": (
+        "Assembly workflow:\n"
+        "1. assembly_create, assembly_add_component for each part (source document/object), assembly_set_grounded for the base part.\n"
+        "2. assembly_create_joint (fixed/revolute/cylindrical/slider/ball) with revision-checked subelement references; assembly_inspect shows degrees of freedom.\n"
+        "3. assembly_check_collisions; assembly_create_exploded_view (radial/axis/manual) for a static exploded snapshot.\n"
+        "4. assembly_create_bom + assembly_get_bom/assembly_export_bom for the parts list."),
+    "drawing": (
+        "Technical drawing workflow:\n"
+        "1. techdraw_list_templates, techdraw_create_page.\n"
+        "2. techdraw_create_projection_group (or techdraw_create_view); sections/details with techdraw_create_section/techdraw_create_detail.\n"
+        "3. techdraw_create_dimension, techdraw_create_annotation; with an assembly add techdraw_create_bom_table and techdraw_create_balloons.\n"
+        "4. After model changes: techdraw_update_page, techdraw_update_bom_annotations; output with techdraw_export_page (PDF/SVG).\n"
+        "A view of assembly_create_exploded_view works as balloon source."),
+}
+
+_ERROR_GUIDE = (
+    "Errors come as ContractResponse with status 'error', a machine-readable code (for example object_not_found, invalid_arguments, "
+    "invalid_reference, unsupported_geometry, recompute_failed, transaction_conflict, limit_exceeded) and a state field "
+    "('unchanged' / 'rolled_back' / 'unknown'). After state 'unknown' (for example a timeout) re-read the document before repeating "
+    "a mutating call; never blindly duplicate it.")
+
+
+@mcp.prompt()
+def freecad_workflow(topic: Literal["modeling", "assembly", "drawing"] = "modeling") -> str:
+    """Step-by-step workflow with the structured FreeCAD tools for modeling, assemblies or technical drawings."""
+    return _WORKFLOW_GUIDES[topic]
+
+
+@mcp.prompt()
+def review_model(doc_name: str, obj_name: str) -> str:
+    """Prompt to check one object: validity, mass properties, interference and open sketches."""
+    return (f"Review object '{obj_name}' in document '{doc_name}' using the structured tools only: inspect_object, part_validate, "
+            f"get_mass_properties (ask for the material density if it is unknown), check_interference against its neighbours, "
+            f"and report problems with the exact tool results. Do not modify the document.")
+
+
+@mcp.resource("freecad://guide/workflows")
+def workflows_resource() -> str:
+    """Workflow guides for modeling, assembly and drawing."""
+    return "\n\n".join(f"## {key}\n{text}" for key, text in _WORKFLOW_GUIDES.items())
+
+
+@mcp.resource("freecad://guide/errors")
+def errors_resource() -> str:
+    """How tool errors, error codes and transaction states are reported."""
+    return _ERROR_GUIDE
+
+
+@mcp.resource("freecad://guide/toolsets")
+def toolsets_resource() -> str:
+    """Toolset names, which are enabled in this server process and which are opt-in."""
+    return json.dumps({"enabled": sorted(enabled_toolsets()), "opt_in": list(OPT_IN_TOOLSETS),
+                       "hint": "Set FREECAD_MCP_TOOLSETS (for example all,bim,fem,cam) before starting the MCP server."})
 
 
 def main():

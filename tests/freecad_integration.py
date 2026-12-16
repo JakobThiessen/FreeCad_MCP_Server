@@ -6330,6 +6330,106 @@ class FreeCADIntegrationTests(unittest.TestCase):
         finally:
             FreeCAD.closeDocument(doc.Name)
 
+    def test_surface_and_shapebinder_native(self):
+        """part_surface (filling/geom_fill/sections/extend) and partdesign_shapebinder: geometry, rollback on errors."""
+        doc = FreeCAD.newDocument("SurfaceNative")
+        try:
+            call = self._property_bom_caller(doc)
+
+            def settle():
+                for _ in range(3):
+                    if doc.HasPendingTransaction:
+                        doc.commitTransaction()
+                    if FreeCAD.getActiveTransaction():
+                        FreeCAD.closeActiveTransaction()
+
+            def rejected(module, function, **arguments):
+                before, undo = {obj.Name for obj in doc.Objects}, doc.UndoCount
+                with self.assertRaises(ValueError):
+                    call(function, module=module, **arguments)
+                self.assertEqual((before, undo), ({obj.Name for obj in doc.Objects}, doc.UndoCount), (function, arguments))
+                self.assertFalse(doc.HasPendingTransaction)
+
+            import Part
+            quad = doc.addObject("Part::Feature", "Quad")  # flat 10 x 10 square boundary
+            quad.Shape = Part.makePolygon([FreeCAD.Vector(0, 0, 0), FreeCAD.Vector(10, 0, 0), FreeCAD.Vector(10, 10, 0),
+                                           FreeCAD.Vector(0, 10, 0), FreeCAD.Vector(0, 0, 0)])
+            first = doc.addObject("Part::Feature", "C1")
+            first.Shape = Part.makeLine((0, 0, 0), (10, 0, 0))
+            second = doc.addObject("Part::Feature", "C2")
+            second.Shape = Part.makeLine((0, 10, 4), (10, 10, 4))
+            doc.recompute()
+            settle()
+            edges = [f"Edge{index}" for index in range(1, 5)]
+
+            geom = call("create_surface", module="part_ops", kind="geom_fill", sources=[{"obj_name": "Quad", "edges": edges}], name="Geom")
+            self.assertEqual((geom["shape_type"], geom["num_faces"]), ("Face", 1))
+            self.assertAlmostEqual(geom["area"], 100.0, places=3)
+            settle()
+            curved = call("create_surface", module="part_ops", kind="geom_fill", fill_type="Curved", name="Curv",
+                          sources=[{"obj_name": "Quad", "edges": edges}])
+            self.assertAlmostEqual(curved["area"], 100.0, places=3)
+            settle()
+            rejected("part_ops", "create_surface", kind="geom_fill", fill_type="Coons", sources=[{"obj_name": "Quad", "edges": edges}])
+            filling = call("create_surface", module="part_ops", kind="filling", sources=[{"obj_name": "Quad", "edges": edges}], name="Fill")
+            self.assertAlmostEqual(filling["area"], 100.0, places=2)
+            settle()
+            ruled = call("create_surface", module="part_ops", kind="sections", name="Sec",
+                         sources=[{"obj_name": "C1", "edges": ["Edge1"]}, {"obj_name": "C2", "edges": ["Edge1"]}])
+            self.assertAlmostEqual(ruled["area"], 10 * math.hypot(10, 4), delta=0.05)
+            settle()
+            extended = call("create_surface", module="part_ops", kind="extend", sources=[{"obj_name": "Geom", "faces": ["Face1"]}],
+                            extend_ratio=0.2, name="Ext")
+            self.assertAlmostEqual(extended["area"], 100.0 * 1.4 * 1.4, delta=0.5)
+            settle()
+            self.assertEqual(doc.UndoCount > 0, True)
+
+            count = len(doc.Objects)
+            sources = [{"obj_name": "Quad", "edges": edges}]
+            rejected("part_ops", "create_surface", kind="spiral", sources=sources)
+            rejected("part_ops", "create_surface", kind="geom_fill", sources=[{"obj_name": "Quad", "edges": edges[:2]}])
+            rejected("part_ops", "create_surface", kind="geom_fill", sources=sources, fill_type="Rounded")
+            rejected("part_ops", "create_surface", kind="filling", sources=[{"obj_name": "Quad", "edges": ["Edge9"]}])
+            rejected("part_ops", "create_surface", kind="filling", sources=[{"obj_name": "Quad", "edges": ["Edge1", "Edge1"]}])
+            rejected("part_ops", "create_surface", kind="filling", sources=[{"obj_name": "Nope", "edges": ["Edge1"]}])
+            rejected("part_ops", "create_surface", kind="extend", sources=[{"obj_name": "Geom", "faces": ["Face1"]}])
+            rejected("part_ops", "create_surface", kind="extend", sources=[{"obj_name": "Geom", "faces": ["Face1"]}], extend_ratio=9)
+            rejected("part_ops", "create_surface", kind="filling", sources=sources, extend_ratio=0.5)
+            rejected("part_ops", "create_surface", kind="sections", sources=[{"obj_name": "C1", "edges": ["Edge1"]}])
+            rejected("part_ops", "create_surface", kind="filling", sources=[{"obj_name": "C1", "edges": ["Edge1"]}])
+            self.assertEqual(len(doc.Objects), count)
+
+            # shape binder
+            box = doc.addObject("Part::Box", "Block")
+            box.Length, box.Width, box.Height = 10, 20, 30
+            box.Placement.Base = FreeCAD.Vector(100, 0, 0)
+            body = doc.addObject("PartDesign::Body", "Body")
+            doc.recompute()
+            settle()
+            binder = call("create_shapebinder", module="partdesign_ops", body_name="Body",
+                          sources=[{"obj_name": "Block", "subelements": ["Face6"]}], name="Top")
+            self.assertEqual((binder["body"], binder["shape_type"], binder["faces"]), ("Body", "Compound", 1))
+            self.assertAlmostEqual(binder["bounding_box"]["min"][2], 30.0, places=6)
+            self.assertAlmostEqual(binder["bounding_box"]["min"][0], 100.0, places=6)
+            settle()
+            whole = call("create_shapebinder", module="partdesign_ops", body_name="Body", sources=[{"obj_name": "Block"}],
+                         bind_mode="Frozen", name="All")
+            self.assertEqual(whole["faces"], 6)
+            self.assertEqual(doc.getObject("All").BindMode, "Frozen")
+            settle()
+            count = len(doc.Objects)
+            rejected("partdesign_ops", "create_shapebinder", body_name="Block", sources=[{"obj_name": "Quad"}])
+            rejected("partdesign_ops", "create_shapebinder", body_name="Body", sources=[{"obj_name": "Block", "subelements": ["Face7"]}])
+            rejected("partdesign_ops", "create_shapebinder", body_name="Body", sources=[{"obj_name": "Block", "subelements": ["Face1", "Face1"]}])
+            rejected("partdesign_ops", "create_shapebinder", body_name="Body", sources=[{"obj_name": "Block", "subelements": ["Nonsense"]}])
+            rejected("partdesign_ops", "create_shapebinder", body_name="Body", sources=[{"obj_name": "Body"}])
+            rejected("partdesign_ops", "create_shapebinder", body_name="Body", sources=[{"obj_name": "Top"}])
+            rejected("partdesign_ops", "create_shapebinder", body_name="Body", sources=[{"obj_name": "Block"}], bind_mode="Linked")
+            rejected("partdesign_ops", "create_shapebinder", body_name="Body", sources=[])
+            self.assertEqual(len(doc.Objects), count)
+        finally:
+            FreeCAD.closeDocument(doc.Name)
+
 
 def _cell_name(column, row):
     return "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[column] + str(row)

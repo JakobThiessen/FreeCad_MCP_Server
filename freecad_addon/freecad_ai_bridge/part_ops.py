@@ -1028,3 +1028,92 @@ def mirror_object(obj_name: str, plane: str = "XY", name: str = None,
     doc.recompute()
 
     return _shape_result(mirror_obj)
+
+
+SURFACE_KINDS = ("filling", "geom_fill", "sections", "extend")
+SURFACE_FILL_TYPES = ("Stretched", "Coons", "Curved")
+
+
+def _surface_links(doc, sources, element, minimum, maximum, label):
+    """Resolve [{obj_name, edges|face}] to [(object, (subelement, ...))] with index checks; at most maximum entries."""
+    if not isinstance(sources, list) or not minimum <= len(sources) <= maximum:
+        raise ValueError(f"{label} needs {minimum}..{maximum} sources")
+    from freecad_ai_bridge.geometry_ops import _selection_names
+
+    key = "edges" if element == "edge" else "faces"
+    links, seen = [], set()
+    for source in sources:
+        if not isinstance(source, dict) or set(source) != {"obj_name", key}:
+            raise ValueError(f"Each source needs exactly obj_name and {key}")
+        obj = _get_object(source["obj_name"], doc.Name)
+        shape = _require_shape(obj)
+        names = [str(item) for item in _selection_names(doc.Name, obj.Name, source[key], element)]
+        count = len(shape.Edges if element == "edge" else shape.Faces)
+        for item in names:
+            digits = "".join(filter(str.isdigit, item))
+            prefix = "Edge" if element == "edge" else "Face"
+            if not item.startswith(prefix) or not digits or not 1 <= int(digits) <= count:
+                raise ValueError(f"{element.capitalize()} '{item}' of '{obj.Name}' does not exist")
+            if (obj.Name, item) in seen:
+                raise ValueError(f"{item} of '{obj.Name}' is listed twice")
+            seen.add((obj.Name, item))
+        links.append((obj, tuple(names)))
+    return links
+
+
+def create_surface(kind: str, sources: list, fill_type: str = "Stretched", extend_ratio: float = 0.0,
+                   name: str = "Surface", doc_name: str = None) -> dict:
+    """Create a native Surface workbench face from boundary/section edges (filling, geom_fill, sections) or extend a face."""
+    doc = _get_doc(doc_name)
+    if kind not in SURFACE_KINDS:
+        raise ValueError(f"kind must be one of {SURFACE_KINDS}")
+    if fill_type not in SURFACE_FILL_TYPES:
+        raise ValueError(f"fill_type must be one of {SURFACE_FILL_TYPES}")
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("A feature name is required")
+    if isinstance(extend_ratio, bool) or not isinstance(extend_ratio, (int, float)) or not 0 <= extend_ratio <= 5:
+        raise ValueError("extend_ratio must be a number within 0..5")
+    if kind == "extend" and not extend_ratio > 0:
+        raise ValueError("kind 'extend' needs extend_ratio > 0 (fraction of the face size added on every side)")
+    if kind != "extend" and extend_ratio:
+        raise ValueError("extend_ratio is only used with kind 'extend'")
+    if kind != "geom_fill" and fill_type != "Stretched":
+        raise ValueError("fill_type is only used with kind 'geom_fill'")
+    if kind == "extend":
+        links = _surface_links(doc, sources, "face", 1, 1, "extend")
+        if len(links[0][1]) != 1:
+            raise ValueError("extend needs exactly one face")
+        feature = doc.addObject("Surface::Extend", name)
+        feature.Face = (links[0][0], list(links[0][1]))
+        for side in ("UNeg", "UPos", "VNeg", "VPos"):
+            setattr(feature, "Extend" + side, float(extend_ratio))
+    elif kind == "filling":
+        links = _surface_links(doc, sources, "edge", 1, 16, "filling")
+        feature = doc.addObject("Surface::Filling", name)
+        feature.BoundaryEdges = links
+    elif kind == "geom_fill":
+        links = _surface_links(doc, sources, "edge", 1, 4, "geom_fill")
+        if sum(len(item[1]) for item in links) not in (3, 4):
+            raise ValueError("geom_fill needs 3 or 4 boundary edges in total")
+        feature = doc.addObject("Surface::GeomFillSurface", name)
+        feature.BoundaryList = [(obj, (edge,)) for obj, edges in links for edge in edges]
+        feature.FillType = fill_type
+    else:
+        links = _surface_links(doc, sources, "edge", 1, 32, "sections")
+        flat = [(obj, (edge,)) for obj, edges in links for edge in edges]
+        if len(flat) < 2:
+            raise ValueError("sections needs at least two curves")
+        feature = doc.addObject("Surface::Sections", name)
+        feature.NSections = flat
+    try:
+        doc.recompute()
+        result = _shape_result(feature, "check that the boundary edges form a closed, connected loop (or the section curves are compatible)")
+    except Exception as error:
+        doc.removeObject(feature.Name)
+        doc.recompute()
+        raise ValueError(str(error)) from error
+    result["area"] = feature.Shape.Area
+    result["kind"] = kind
+    for obj, _ in links:
+        obj.Visibility = False
+    return result

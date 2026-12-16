@@ -1345,3 +1345,71 @@ def _feature_result(obj, hint=None) -> dict:
         result["shape_valid"] = obj.Shape.isValid()
         result["volume"] = obj.Shape.Volume
     return result
+
+
+SHAPEBINDER_MODES = ("Synchronized", "Frozen", "Detached")
+
+
+def create_shapebinder(body_name: str, sources: list, bind_mode: str = "Synchronized", fuse: bool = False,
+                       make_face: bool = True, refine: bool = True, name: str = "ShapeBinder", doc_name: str = None) -> dict:
+    """Add a PartDesign SubShapeBinder to a Body: it references whole objects or faces/edges/vertices of other objects.
+
+    The binder is a reference shape (no solid); use its Face/Edge subelements as sketch support or external geometry.
+    """
+    doc = _get_doc(doc_name)
+    body = _get_object(body_name, doc.Name)
+    if body.TypeId != "PartDesign::Body":
+        raise ValueError(f"Object '{body_name}' is not a PartDesign Body")
+    if bind_mode not in SHAPEBINDER_MODES:
+        raise ValueError(f"bind_mode must be one of {SHAPEBINDER_MODES}")
+    for label, value in (("fuse", fuse), ("make_face", make_face), ("refine", refine)):
+        if not isinstance(value, bool):
+            raise ValueError(f"{label} must be a boolean")
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("A feature name is required")
+    if not isinstance(sources, list) or not 1 <= len(sources) <= 32:
+        raise ValueError("sources needs 1..32 entries")
+    import re
+
+    support, seen = [], set()
+    for source in sources:
+        if not isinstance(source, dict) or set(source) - {"obj_name", "subelements"} or "obj_name" not in source:
+            raise ValueError("Each source needs obj_name and optional subelements")
+        obj = _get_object(source["obj_name"], doc.Name)
+        if obj is body or not hasattr(obj, "Shape") or obj.Shape.isNull():
+            raise ValueError(f"'{source['obj_name']}' has no usable shape (a Body cannot bind itself)")
+        if obj.getParentGeoFeatureGroup() is body:
+            raise ValueError(f"'{obj.Name}' is a feature of this Body; bind objects from outside the Body")
+        shape = obj.Shape
+        limits = {"Face": len(shape.Faces), "Edge": len(shape.Edges), "Vertex": len(shape.Vertexes)}
+        names = source.get("subelements") or [""]
+        if not isinstance(names, list):
+            raise ValueError("subelements must be a list")
+        for item in names:
+            if item != "":
+                match = re.fullmatch(r"(Face|Edge|Vertex)([1-9][0-9]*)", str(item))
+                if not match or int(match.group(2)) > limits[match.group(1)]:
+                    raise ValueError(f"Subelement '{item}' of '{obj.Name}' does not exist")
+            if (obj.Name, item) in seen:
+                raise ValueError(f"Subelement '{item}' of '{obj.Name}' is listed twice")
+            seen.add((obj.Name, item))
+        support.append((obj, tuple(str(item) for item in names)))
+    binder = body.newObject("PartDesign::SubShapeBinder", name)
+    try:
+        binder.Support = support
+        binder.BindMode = bind_mode
+        binder.Fuse = fuse
+        binder.MakeFace = make_face
+        binder.Refine = refine
+        doc.recompute()
+        if "Invalid" in binder.State or binder.Shape.isNull():
+            raise ValueError(f"ShapeBinder '{binder.Name}' produced no shape: {binder.getStatusString()}")
+    except Exception:
+        doc.removeObject(binder.Name)
+        doc.recompute()
+        raise
+    box = binder.Shape.BoundBox
+    return {"name": binder.Name, "label": binder.Label, "type": binder.TypeId, "body": body.Name,
+            "sources": [{"object": obj.Name, "subelements": [item for item in items if item]} for obj, items in support],
+            "shape_type": binder.Shape.ShapeType, "faces": len(binder.Shape.Faces), "edges": len(binder.Shape.Edges),
+            "bounding_box": {"min": [box.XMin, box.YMin, box.ZMin], "max": [box.XMax, box.YMax, box.ZMax]}}

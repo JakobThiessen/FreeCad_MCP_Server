@@ -9,6 +9,19 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-16 - Surface, ShapeBinder, MCP-Prompts/Ressourcen (Default 209 Tools)
+
+**Neu**
+- `part_surface` (part_ops): `Surface::Filling`, `Surface::GeomFillSurface` (Stretched/Curved/Coons), `Surface::Sections`, `Surface::Extend`; Randkanten revisionsgeprueft aufgeloest, fehlgeschlagene Neuberechnung entfernt das Feature wieder (`ValueError`). Coons scheitert bei nicht durchgehend orientierten Kanten (Default daher `Stretched`).
+- `partdesign_shapebinder` (partdesign_ops): `PartDesign::SubShapeBinder` im Body fuer ganze Objekte oder Face/Edge/Vertex fremder Objekte.
+- MCP-Prompts `freecad_workflow` (modeling/assembly/drawing), `review_model` und Ressourcen `freecad://guide/workflows|errors|toolsets` (statisch, ohne FreeCAD-Zugriff).
+
+**Nicht umgesetzt (Grund)**: Sheet Metal, Gears, Fasteners/Gewinde-Addons sind keine Bestandteile von FreeCAD 1.1.4/26.3 (externe Addons, im Probelauf nicht vorhanden); native Gewinde laufen weiter ueber `partdesign_hole`.
+
+**Geaendert**: Toolzahlen +2 (Default 209, `all,procurement` 212, `all,bim` 232, `all,fem` 221, `all,cam` 222, alle Opt-ins 260). Keine Migration.
+
+**Tests**: native `test_surface_and_shapebinder_native` gruen auf 1.1.4 und 26.3.0; Host gruen (97 Tests); Gates 14a, 15b, 15c, 15d, 13b siehe memory.md.
+
 ## 2026-12-15 - Massenkennwerte, Explosionsansicht, Varianten/Parameterstudie (4 neue Tools, Default 207)
 
 **Neu**
