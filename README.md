@@ -287,6 +287,25 @@ Claude calls:
 8. screenshot(view="isometric")
 ```
 
+### Example: milling template from an existing model
+
+<p align="center"><img src="docs/media/fraesvorlage.gif" alt="Milling template: all panels of a speaker enclosure laid out on a 600 x 600 x 12 mm MDF sheet, built live in FreeCAD through MCP tool calls" width="640"></p>
+
+From a finished speaker enclosure (`.FCStd`), the assistant builds a milling template for a
+600 × 600 × 12 mm MDF sheet. All panel parts are copied, rotated so the machined side faces up, and
+placed on the raw sheet with an edge margin and part spacing. A spreadsheet in the document holds the
+cutters (6, 5 and 3 mm), the part list and the positions. The workflow uses only structured tools
+(`open_document`, `copy_object`, `set_placement`, `part_box`, `create_spreadsheet`, `screenshot`) —
+no raw Python.
+
+**Example prompt:**
+
+> Open `iRadio_MDF12_FRS8_4Ohm_Bassreflex.FCStd` and turn it into a milling template so I can cut
+> all the parts. I have a 60 × 60 cm sheet, 12 mm thick. Use only the FreeCAD MCP server. Create the
+> 3, 5 and 6 mm cutters and plan the layout so everything can be milled with the 6 mm cutter. Save
+> as a new file, leave the original unchanged, and tell me about anything that cannot be milled flat.
+> Show me the build live in FreeCAD.
+
 ## Available tools (209 by default; +23 BIM tools with `FREECAD_MCP_TOOLSETS=all,bim`; +12 FEM tools with `all,fem`; +3 procurement tools with `all,procurement`; +13 CAM tools with `all,cam`)
 
 ### Custom properties and bill of materials (6 + 3 opt-in)
