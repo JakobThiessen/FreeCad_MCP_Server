@@ -35,6 +35,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'FreeCAD extraction failed' }
           $gui = Get-ChildItem $install -Filter freecad.exe -Recurse | Select-Object -First 1
           if (-not $gui) { throw 'freecad.exe missing' }
+          # No GPU on the runner (OpenGL 1.1): FreeCAD ships Qt's software renderer (Mesa llvmpipe) as opengl32sw.dll.
+          # Placed next to the executable as opengl32.dll, Windows loads it instead of the system OpenGL 1.1.
+          $sw = Get-ChildItem $install -Filter opengl32sw.dll -Recurse | Select-Object -First 1
+          if (-not $sw) { throw 'opengl32sw.dll missing' }
+          Copy-Item $sw.FullName (Join-Path $gui.DirectoryName 'opengl32.dll')
+          Write-Host "software OpenGL $($sw.FullName) -> $($gui.DirectoryName)"
           "FREECAD_GUI=$($gui.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - name: Run native smoke subset in the FreeCAD GUI
         env:
