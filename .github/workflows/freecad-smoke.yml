@@ -12,24 +12,36 @@ permissions:
 
 jobs:
   smoke:
-    name: FreeCAD 1.1.4 smoke (Windows)
+    name: FreeCAD ${{ matrix.version }} smoke (Windows)
     runs-on: windows-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # URL and SHA256 are the official digests GitHub shows for the FreeCAD release assets.
+          - version: "1.1.4"
+            url: https://github.com/FreeCAD/FreeCAD/releases/download/1.1.4/FreeCAD_1.1.4-Windows-x86_64-py311.7z
+            sha256: 4828741fc91ee37fafcdb97a1abacb18b04ba451ac4372d9ff7a7349b36f4d6d
+          - version: "26.3.0"
+            url: https://github.com/FreeCAD/FreeCAD/releases/download/26.3/FreeCAD_26.3-Windows-x86_64.7z
+            sha256: 097f7bb05e43770583599ed9f079ae3a70649be23a776fa7c426cb33c3413a5a
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Download FreeCAD 1.1.4 and verify checksum
+      - name: Download FreeCAD ${{ matrix.version }} and verify checksum
         shell: pwsh
+        env:
+          FREECAD_URL: ${{ matrix.url }}
+          FREECAD_SHA256: ${{ matrix.sha256 }}
         run: |
-          # URL and SHA256 as used by the neka-nat/freecad-mcp workflow; if the hash ever mismatches, verify the
-          # official release page before changing it.
           $archive = Join-Path $env:RUNNER_TEMP 'FreeCAD.7z'
-          Invoke-WebRequest 'https://github.com/FreeCAD/FreeCAD/releases/download/1.1.4/FreeCAD_1.1.4-Windows-x86_64-py311.7z' -OutFile $archive
+          Invoke-WebRequest $env:FREECAD_URL -OutFile $archive
           $hash = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLower()
           Write-Host "SHA256 $hash"
-          if ($hash -ne '4828741fc91ee37fafcdb97a1abacb18b04ba451ac4372d9ff7a7349b36f4d6d') { throw 'FreeCAD archive checksum mismatch' }
+          if ($hash -ne $env:FREECAD_SHA256) { throw 'FreeCAD archive checksum mismatch' }
           $install = Join-Path $env:RUNNER_TEMP 'FreeCAD'
           7z x $archive "-o$install" -y | Out-Null
           if ($LASTEXITCODE -ne 0) { throw 'FreeCAD extraction failed' }
