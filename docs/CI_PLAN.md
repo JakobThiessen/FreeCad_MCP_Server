@@ -1,0 +1,77 @@
+# Plan: Test-CI und Testqualitaet (Vorschlag)
+
+Stand: 2026-12-18. Status: **Vorschlag, nichts umgesetzt.** Anlass: Vergleich mit neka-nat/freecad-mcp,
+spkane/freecad-addon-robust-mcp-server und blwfish/freecad-mcp (Repo-Struktur, README und CI-Workflows
+gelesen; deren Tests nicht ausgefuehrt, Zahlen sind Eigenangaben der READMEs).
+
+Das ist keine Roadmap-Stufe aus AGENTS.md. Beginn nur auf Benutzerauftrag; jede Teilstufe einzeln
+abschliessen und in `memory.md` und `CHANGELOG.md` festhalten.
+
+## Ausgangslage (geprueft 2026-12-18)
+
+- `.github/workflows/` enthaelt nur `traffic.yml`. Es laeuft **keine** Test-CI.
+- Tests ohne laufendes FreeCAD: `tests/test_*.py` (ca. 100 Tests). Der Hauptteil liegt in
+  `freecad_integration.py` (116 Tests, braucht FreeCAD) und `mcp_smoke.py` (9.661 Zeilen, braucht Bridge).
+- `python -m unittest discover` hing am Probelauf an der Umgebung: mit System-Python 3.10 und altem `mcp`
+  schlagen 5 Module beim Import fehl (`mcp.server.mcpserver` fehlt); ohne `PYTHONPATH=src` wurde sogar ein
+  anderes Checkout (`D:\Proj\FreeCad\AI_Server`) importiert. Die Testumgebung ist also nicht reproduzierbar
+  festgelegt. Genau das soll CI absichern.
+- Offene PRs/Issues: keine (geprueft 2026-12-18).
+
+## Teilstufen
+
+### C1 Reproduzierbare Host-Tests in CI (zuerst)
+- Workflow `test.yml`: Python 3.10 (Untergrenze), 3.12 und 3.13 auf ubuntu-latest, zusaetzlich 3.10 auf
+  windows-latest (Referenzplattform). `requires-python >=3.10` bleibt (`mcp` 2.3.0 verlangt ebenfalls >=3.10).
+- Schritte: Installation aus `requirements.lock`, `python -m compileall src freecad_addon`,
+  `python -m unittest discover -s tests -p "test_*.py"`, `python -m build` plus Wheel-Smoke
+  (`freecad-mcp --help` aus dem installierten Wheel; prueft `force-include` des Addons).
+- Abnahme: Workflow gruen auf `main`; absichtlich gebrochener Import macht ihn rot.
+
+### C2 SDK-Matrix und Konsistenztests
+- Matrixlauf `mcp` an der unteren Grenze (2.3.0) und aktueller 2.x-Version (Obergrenze `<3` bleibt).
+- Neue Host-Tests (Muster blwfish): Versionsgleichheit `pyproject`/Addon/README/CHANGELOG, Tool-Anzahl
+  gegen README-Zahlen (Default 209 usw.), Toolset-Zaehlung je `FREECAD_MCP_TOOLSETS`, Schema-Paritaet
+  Server <-> Addon-Operationen, Enum-Paritaet.
+- Abnahme: Test schlaegt fehl, wenn eine Version oder Tool-Zahl im README vergessen wird.
+
+### C3 API-Surface-Snapshot je FreeCAD-Version
+- Skript, das in `FreeCADCmd` die von uns benutzten FreeCAD-Klassen/Methoden/Properties einsammelt
+  (Sketcher, PartDesign, Part, Assembly, TechDraw, CAM, FEM, BIM) und als JSON ablegt; Diff-Test zwischen
+  1.1.4 und 26.3.x.
+- Nutzen: FreeCAD-Updates (wie W4) werden zuerst als Diff sichtbar, bevor ein Stundenlauf startet.
+- Abnahme: Snapshot fuer 1.1.4 und 26.3.0 eingecheckt; absichtlich entfernte Methode wird erkannt.
+
+### C4 FreeCAD-Smoke in CI (Windows, headless; nur auf Abruf)
+- Voraussetzung klaeren: Addon-Kern muss unter `FreeCADCmd` ohne GUI laufen (Machbarkeit zuerst als
+  Probe, nicht zusagen). Download mit SHA256-Pruefung wie bei neka-nat.
+- Umfang: kleine Auswahl (Dokument, Sketch, Pad, Recompute, Speichern/Oeffnen, Export), kein Ersatz fuer
+  `--stage12-only`. Nur `workflow_dispatch` (auf Abruf), weder nachts noch bei Push/PR.
+  Vor einem Release mit wichtigen Aenderungen Pflicht (Regel in AGENTS.md).
+- Abnahme: Lauf unter 15 Minuten, rot bei kaputtem Pad.
+
+### C5 Robustheitstests
+- Timeout und Wiederholung ohne Dublette, Verbindungsabbruch/Reconnect, GUI-Executor-Thread-Sicherheit,
+  Antworten mit Sonderzeichen/grossen Payloads, Shutdown waehrend laufendem Job. Vorhandene Basis:
+  `test_gui_executor.py`, `test_connection_security.py`, `job_process_loss.py`.
+- Abnahme: je Szenario ein Test, der ohne FreeCAD (Fake-Bridge) laeuft.
+
+### C6 Modellqualitaet als Werkzeug-Pruefung (optional)
+- Lint-Idee von blwfish: offene Wires, isolierte Sketch-Punkte, unterbestimmte Skizzen als strukturierte
+  Diagnose. Teilweise durch vorhandene Sketch-Diagnose abgedeckt; erst Luecken gegen `docs/COVERAGE.md`
+  pruefen, dann entscheiden.
+
+### C7 Spaeter, nur bei Bedarf
+- CodeQL und pre-commit, Docker-Image, Headless-Betriebsmodus fuer Nutzer, Freigabedialoge im Addon,
+  Spatial-Comments-aehnliche Funktion. Das sind Produktfunktionen und eigene Entscheidungen.
+
+## Reihenfolge und Aufwand (grob)
+C1 -> C2 -> C3 -> C5 -> C4 -> C6/C7. C1 und C2 sind klein und liefern den meisten Nutzen; C4 ist
+unsicher (Headless-Machbarkeit).
+
+## Entscheidungen (Benutzer, 2026-12-18)
+1. Kosten: oeffentliches Repo, Standard-Runner sind kostenlos; CI darf Minuten verbrauchen. Bei privatem
+   Repo neu bewerten (Windows-Minuten zaehlen doppelt).
+2. Python-Untergrenze bleibt 3.10; CI-Matrix 3.10/3.12/3.13. Anhebung nur bei konkretem Anlass.
+3. C4 laeuft **nur auf Abruf** (`workflow_dispatch`), dafuer Pflichtregel in AGENTS.md: vor jedem Release mit
+   wichtigen Aenderungen ausfuehren.

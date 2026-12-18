@@ -9,6 +9,14 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-18 - Test-CI C1 (Plan docs/CI_PLAN.md, nicht committet)
+
+**Neu**: `.github/workflows/test.yml` (push auf main, PR, manuell): Host-Tests mit hash-geprueftem `requirements.lock` auf Ubuntu Python 3.10/3.12/3.13 und Windows 3.10; Lauf gegen die neueste `mcp` 2.x (ungepinnt, `<3`); Wheel bauen, in sauberer venv installieren, `freecad-mcp --help` und Addon-Dateien im Wheel pruefen. Kein FreeCAD noetig; FreeCAD-Gates bleiben manuell.
+
+**Doku/Regel**: [docs/CI_PLAN.md](docs/CI_PLAN.md) (Teilstufen C1-C7, Entscheidungen: kostenlos im oeffentlichen Repo, Python 3.10 bleibt, C4 nur auf Abruf). AGENTS.md: vor Releases mit wichtigen Aenderungen den FreeCAD-Smoke (C4, noch nicht gebaut) ausfuehren.
+
+**Tests (lokal, Workflow selbst auf GitHub noch nicht gelaufen)**: Host 97/97 mit `.venv` (Windows, Python 3.10.11, mcp 2.3.0) und 97/97 auf Ubuntu 24.04 (WSL2, Python 3.12.3, Lock-Datei); Wheel 1.5.0 gebaut, in frischer venv installiert, `freecad-mcp --help` ok, Addon und `server.py` im Wheel. Nicht geprueft: Python 3.13, ungepinntes `mcp`, Lauf auf GitHub-Runnern.
+
 ## 2026-12-16 - Release 1.5.0 (Default 209 Tools, Commit a3f2691, Tag v1.5.0)
 
 **Geaendert**: Paketversion 1.4.0 -> 1.5.0 (`pyproject.toml`), README/README.de Statuszeile und Wheel-Name, Release-Text [docs/RELEASE_1.5.0.md](docs/RELEASE_1.5.0.md). Bridge-API 0.11.0 unveraendert, rein additiv, keine Migration.

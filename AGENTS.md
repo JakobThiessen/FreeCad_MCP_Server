@@ -14,6 +14,10 @@
 - At the end of each stage or partial stage, update `memory.md` with implemented changes, exact verification results, remaining gaps, and the next entry point. Never label untested work as complete.
 - At the end of each stage, partial stage, or maintenance step, add a dated entry at the top of [CHANGELOG.md](CHANGELOG.md) (newest first): new tools/options, changed contracts (mark migrations), fixed bugs with cause, tests with short results, and commit/tag once known. Only record verified work; keep untested items out or mark them as open.
 - Follow the per-stage verification and handoff rules below. A new chat must not assume an old FreeCAD process, connection, or interpreter is still active.
+- Before a release that contains important changes (new or changed tools/contracts, FreeCAD or MCP SDK version
+  changes, addon or connection changes), run the on-demand FreeCAD smoke workflow (`workflow_dispatch`, plan
+  stage C4 in [docs/CI_PLAN.md](docs/CI_PLAN.md)) in addition to the per-release gates, and record its result in
+  `memory.md`. Until C4 exists, say so explicitly instead of skipping it silently. Pure doc/CI changes are exempt.
 - Generate test models, exports, screenshots, and reports in temporary directories, not in the source tree. Do not commit caches, FreeCAD backups, or the local virtual environment.
 
 Planstand: 2026-09-16. Zusammengefuehrt: 2026-10-09. Aktualisiert: 2026-10-10.
