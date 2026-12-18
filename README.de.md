@@ -125,7 +125,7 @@ Ausstattung/Spezialteile sind nicht umgesetzt). Details und Abnahme: [docs/BIM.m
 `FREECAD_MCP_TOOLSETS=all,fem` fuegt 12 FEM-Tools hinzu (221 insgesamt; `all,bim,fem` = 245): Analyseaufbau, Gmsh-Vernetzung, CalculiX-Solver-Job und
 Ergebnisauswertung fuer linear-statische Analysen (FreeCAD FEM, Einheiten mm/N/MPa). Ergebnisse sind Solver-Beobachtungen, keine Festigkeitsfreigabe.
 Details und Abnahme: [docs/FEM.md](docs/FEM.md).
-`FREECAD_MCP_TOOLSETS=all,procurement` fuegt 3 Beschaffungs-Tools zu den 209 hinzu (212 insgesamt; `procurement` allein = 77 Tools: `core` plus 3; alle Opt-in-Sets zusammen `all,bim,fem,procurement` = 241):
+`FREECAD_MCP_TOOLSETS=all,procurement` fuegt 3 Beschaffungs-Tools zu den 209 hinzu (212 insgesamt; `procurement` allein = 77 Tools: `core` plus 3; alle Opt-in-Sets zusammen `all,bim,fem,procurement` = 248):
 Stuecklistenpruefung, Summen und Kopie in ein Spreadsheet (siehe "Eigenschaften und Stueckliste" unten, [docs/BOM.md](docs/BOM.md)).
 `FREECAD_MCP_TOOLSETS=all,cam` fuegt 13 CAM-Tools hinzu (222 insgesamt; `cam` allein = 87 Tools; alle Opt-in-Sets zusammen `all,bim,fem,procurement,cam` = 261): Fraes-Jobs mit Aufspannungen (G54-G59), Werkzeugcontroller, 2.5D-Operationen (Profil, Tasche, Planen, Bohren, Helix, Adaptiv, Nut, V-Carve, Entgraten, Gewindefraesen, Gravur) plus 3D-Oberflaeche mit Kugelfraeser, Dressups (Haltestege, Rampe, An-/Abfahren, Dogbone, Boundary, ...), Pruefung und G-Code-Export fuer GRBL. Je FreeCAD-Version verifizierte Postprozessoren stehen in `get_capabilities` (`cam_runtime.verified_postprocessors`); andere Posts exportieren mit Warnung. Nicht umgesetzt: Waterline, Gewindebohren (Tapping), Simulation, mehrachsig, Maschinenanbindung. Erzeugter G-Code ist **nicht maschinengeprueft**. Details und Abnahme: [docs/CAM.md](docs/CAM.md).
 `FREECAD_MCP_TIMEOUT_SECONDS` (0,1..3600, Standard 30) setzt das Transport-Timeout des MCP-Prozesses; nach einem Timeout ist der
@@ -269,7 +269,7 @@ Claude ruft auf:
 8. screenshot(view="isometric")
 ```
 
-## Verfügbare Tools (209; +23 BIM mit `FREECAD_MCP_TOOLSETS=all,bim`; +12 FEM mit `all,fem`; +3 Beschaffung mit `all,procurement`; +13 CAM mit `all,cam`)
+## Verfügbare Tools (209; +24 BIM mit `FREECAD_MCP_TOOLSETS=all,bim`; +12 FEM mit `all,fem`; +3 Beschaffung mit `all,procurement`; +13 CAM mit `all,cam`)
 
 ### Eigenschaften und Stueckliste (6 + 3 opt-in)
 

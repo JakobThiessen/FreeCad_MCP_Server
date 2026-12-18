@@ -28,12 +28,16 @@ abschliessen und in `memory.md` und `CHANGELOG.md` festhalten.
   (`freecad-mcp --help` aus dem installierten Wheel; prueft `force-include` des Addons).
 - Abnahme: Workflow gruen auf `main`; absichtlich gebrochener Import macht ihn rot.
 
-### C2 SDK-Matrix und Konsistenztests
+### C2 SDK-Matrix und Konsistenztests (umgesetzt 2026-12-18, lokal 102/102)
 - Matrixlauf `mcp` an der unteren Grenze (2.3.0) und aktueller 2.x-Version (Obergrenze `<3` bleibt).
 - Neue Host-Tests (Muster blwfish): Versionsgleichheit `pyproject`/Addon/README/CHANGELOG, Tool-Anzahl
   gegen README-Zahlen (Default 209 usw.), Toolset-Zaehlung je `FREECAD_MCP_TOOLSETS`, Schema-Paritaet
   Server <-> Addon-Operationen, Enum-Paritaet.
-- Abnahme: Test schlaegt fehl, wenn eine Version oder Tool-Zahl im README vergessen wird.
+- Umgesetzt in `tests/test_consistency.py`: Version (pyproject, README EN/DE, CHANGELOG, RELEASE-Datei),
+  Bridge-API (Host, Addon, READMEs), alle Toolzahlen der READMEs gegen die echte Registry. Schema-/Operations-
+  Paritaet Host <-> Addon deckt schon `test_all_rpc_targets_exist_and_accept_forwarded_arguments` und
+  `test_all_public_operations_have_tools` ab. Die SDK-Matrix liegt seit C1 im Workflow (Lauf auf GitHub offen).
+- Abnahme: Test schlug vor der Korrektur an 4 echten Fehlern an (README: +23 statt +24 BIM-Tools, `all,bim,fem,procurement` = 241 statt 248, BIM-Ueberschrift 23).
 
 ### C3 API-Surface-Snapshot je FreeCAD-Version
 - Skript, das in `FreeCADCmd` die von uns benutzten FreeCAD-Klassen/Methoden/Properties einsammelt

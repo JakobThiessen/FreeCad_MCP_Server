@@ -9,6 +9,14 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-18 - Test-CI C2: Konsistenztests (nicht committet)
+
+**Neu**: `tests/test_consistency.py` (5 Tests, ohne FreeCAD): Paketversion gegen README EN/DE, CHANGELOG und `docs/RELEASE_<version>.md`; Bridge-API-Version identisch in Host, Addon und READMEs; alle Toolzahlen der READMEs (Default, je Opt-in-Set, Kombinationen, `core`) gegen die echte Tool-Registry; Default enthaelt keine Opt-in-Praefixe.
+
+**Behoben (Doku, vom neuen Test gefunden)**: README EN/DE nannten +23 statt +24 BIM-Tools (Ueberschrift, BIM-Abschnitt), und `all,bim,fem,procurement` = 241 statt 248.
+
+**Tests**: Host 102/102 (Windows, `.venv`, Python 3.10.11, 97 s); der neue Test schlug vor der Korrektur an 4 Stellen an. Nicht gelaufen: Linux/CI-Runner fuer die neuen Tests.
+
 ## 2026-12-18 - Test-CI C1 (Plan docs/CI_PLAN.md, nicht committet)
 
 **Neu**: `.github/workflows/test.yml` (push auf main, PR, manuell): Host-Tests mit hash-geprueftem `requirements.lock` auf Ubuntu Python 3.10/3.12/3.13 und Windows 3.10; Lauf gegen die neueste `mcp` 2.x (ungepinnt, `<3`); Wheel bauen, in sauberer venv installieren, `freecad-mcp --help` und Addon-Dateien im Wheel pruefen. Kein FreeCAD noetig; FreeCAD-Gates bleiben manuell.

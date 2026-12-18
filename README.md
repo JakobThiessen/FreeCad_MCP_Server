@@ -130,7 +130,7 @@ IFC import is geometry only, B16-B19 railings/curtain walls/equipment/specialist
 mechanism carries further optional domains as separate sets. Details and acceptance: [docs/BIM.md](docs/BIM.md).
 `FREECAD_MCP_TOOLSETS=all,fem` adds 12 FEM tools (221 in total; `all,bim,fem` = 245): analysis setup, Gmsh meshing, CalculiX solve job and result reading for linear static analyses (stages 15b-15e, FreeCAD FEM, units mm/N/MPa).
 Results are solver observations, not a strength approval. Details and acceptance: [docs/FEM.md](docs/FEM.md).
-`FREECAD_MCP_TOOLSETS=all,procurement` adds 3 procurement tools on top of the 209 (212 in total; `procurement` alone = 77 tools: `core` plus 3; all opt-in sets together `all,bim,fem,procurement` = 241):
+`FREECAD_MCP_TOOLSETS=all,procurement` adds 3 procurement tools on top of the 209 (212 in total; `procurement` alone = 77 tools: `core` plus 3; all opt-in sets together `all,bim,fem,procurement` = 248):
 BOM check, totals and copy into a Spreadsheet (see "Custom properties and bill of materials" below, [docs/BOM.md](docs/BOM.md)).
 `FREECAD_MCP_TOOLSETS=all,cam` adds 13 CAM tools (222 in total; `cam` alone = 87 tools; all opt-in sets together `all,bim,fem,procurement,cam` = 261): milling jobs with fixtures (G54-G59), tool controllers, 2.5D operations (profile, pocket, face, drilling, helix, adaptive, slot, V-carve, deburr, thread milling, engrave) plus 3D surface finishing with a ball-end mill, dressups (tags, ramp, lead in/out, dogbone, boundary, ...), check and GRBL-targeted G-code export. Postprocessors verified per FreeCAD version are listed in `get_capabilities` (`cam_runtime.verified_postprocessors`); other posts export with a warning. Not implemented: waterline, tapping, simulation, multi-axis, machine connection. Generated G-code is **not machine-checked**. Details and acceptance: [docs/CAM.md](docs/CAM.md).
 `FREECAD_MCP_TIMEOUT_SECONDS` (0.1..3600, default 30) sets the transport timeout of the MCP process; after a timeout the
@@ -306,7 +306,7 @@ no raw Python.
 > as a new file, leave the original unchanged, and tell me about anything that cannot be milled flat.
 > Show me the build live in FreeCAD.
 
-## Available tools (209 by default; +23 BIM tools with `FREECAD_MCP_TOOLSETS=all,bim`; +12 FEM tools with `all,fem`; +3 procurement tools with `all,procurement`; +13 CAM tools with `all,cam`)
+## Available tools (209 by default; +24 BIM tools with `FREECAD_MCP_TOOLSETS=all,bim`; +12 FEM tools with `all,fem`; +3 procurement tools with `all,procurement`; +13 CAM tools with `all,cam`)
 
 ### Custom properties and bill of materials (6 + 3 opt-in)
 
@@ -354,7 +354,7 @@ no raw Python.
 - Results: `fem_get_results` (peak displacement and von Mises stress with node location, reaction forces, `stale` flag)
 - Faces and directions are revision-checked selections; quantities carry units (N, MPa, m/s^2). Results are never a strength approval.
 
-### BIM/Arch (23, opt-in toolset `bim`, not part of the 209)
+### BIM/Arch (24, opt-in toolset `bim`, not part of the 209)
 
 - Structure and elements: `bim_create_structure`, `bim_create_wall`, `bim_create_structure_element`, `bim_create_opening`,
   `bim_create_roof`, `bim_create_stairs`, `bim_create_element` (panel, curtain wall, frame, equipment, stair railing), `bim_create_axes`, `bim_create_axis_system`, `bim_create_grid`, `bim_create_space`,
