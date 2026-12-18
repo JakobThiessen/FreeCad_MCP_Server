@@ -33,7 +33,8 @@ jobs:
           $install = Join-Path $env:RUNNER_TEMP 'FreeCAD'
           7z x $archive "-o$install" -y | Out-Null
           if ($LASTEXITCODE -ne 0) { throw 'FreeCAD extraction failed' }
-          $gui = Get-ChildItem $install -Filter freecad.exe -Recurse | Select-Object -First 1
+          # The archive root also holds a launcher FreeCAD.exe that exits at once; the real GUI is bin\freecad.exe.
+          $gui = Get-ChildItem $install -Filter freecad.exe -Recurse | Where-Object { $_.Directory.Name -eq 'bin' } | Select-Object -First 1
           if (-not $gui) { throw 'freecad.exe missing' }
           # No GPU on the runner (OpenGL 1.1): FreeCAD ships Qt's software renderer (Mesa llvmpipe) as opengl32sw.dll.
           # Placed next to the executable as opengl32.dll, Windows loads it instead of the system OpenGL 1.1.
