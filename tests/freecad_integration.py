@@ -6559,8 +6559,9 @@ def _cell_name(column, row):
 def run_tests(pattern="test_*"):
     stream = io.StringIO()
     names = unittest.defaultTestLoader.getTestCaseNames(FreeCADIntegrationTests)
+    patterns = [item.strip() for item in pattern.split(",") if item.strip()]  # comma separated globs
     suite = unittest.TestSuite(
-        FreeCADIntegrationTests(name) for name in names if fnmatch.fnmatch(name, pattern)
+        FreeCADIntegrationTests(name) for name in names if any(fnmatch.fnmatch(name, item) for item in patterns)
     )
     outcome = unittest.TextTestRunner(stream=stream, verbosity=2).run(suite)
     return {"success": outcome.wasSuccessful(), "tests": outcome.testsRun, "output": stream.getvalue()}

@@ -113,5 +113,18 @@ class ToolCountDocumentationTests(unittest.TestCase):
             self.assertFalse([n for n in default_names if n.startswith(prefix)], prefix)
 
 
+class SmokeSubsetTests(unittest.TestCase):
+    def test_ci_smoke_tests_exist_in_the_native_suite(self):
+        sys.path.insert(0, str(ROOT / "scripts"))
+        try:
+            import ci_freecad_smoke
+        finally:
+            sys.path.remove(str(ROOT / "scripts"))
+        defined = set(re.findall(r"^    def (test_\w+)\(self\)", _read("tests/freecad_integration.py"), re.MULTILINE))
+        wanted = [name for name in ci_freecad_smoke.DEFAULT_PATTERN.split(",") if name]
+        self.assertTrue(wanted)
+        self.assertEqual([name for name in wanted if name not in defined], [], "renamed native test in the C4 smoke subset")
+
+
 if __name__ == "__main__":
     unittest.main()

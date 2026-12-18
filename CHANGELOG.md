@@ -9,6 +9,14 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-18 - Test-CI C4: FreeCAD-Smoke auf Abruf (nicht committet)
+
+**Neu**: `scripts/ci_freecad_smoke.py` (startet `freecad.exe` mit eigenem Profil und `tests/start_bridge.FCMacro`, 9 native Tests, beendet nur den eigenen Prozess), `.github/workflows/freecad-smoke.yml` (nur `workflow_dispatch`, Windows, FreeCAD 1.1.4 mit SHA256-Pruefung), Host-Test gegen umbenannte Smoke-Tests. `FREECAD_INTEGRATION_PATTERN` nimmt kommagetrennte Globs. AGENTS.md: Smoke vor Releases mit wichtigen Aenderungen.
+
+**Befund**: `freecadcmd` genuegt nicht, der Addon-Executor braucht die GUI-Ereignisschleife; deshalb GUI-Prozess statt Headless-Lauf.
+
+**Tests**: lokal 9/9 auf FreeCAD 1.1.4 und 26.3.0 (je ca. 48 s), Host 117/117. Nicht geprueft: Lauf auf einem GitHub-Runner (Desktop-Sitzung, Hash des Archivs von neka-nat uebernommen), FreeCAD 26.3.0 im Workflow.
+
 ## 2026-12-18 - Test-CI C5: Robustheitstests und Fix paralleler Aufrufe (nicht committet)
 
 **Behoben (Ursache)**: `FreeCADConnection` teilte einen einzigen `xmlrpc.client.ServerProxy` zwischen allen Threads. Das MCP-SDK fuehrt synchrone Tool-Handler in Worker-Threads aus; bei parallelen Tool-Aufrufen kollidierten die Anfragen auf der gemeinsamen HTTP-Verbindung (`ConnectionError`, verlorene Antworten). Jetzt hat jeder Thread seinen eigenen Proxy (`src/freecad_mcp/connection.py`). Verhalten sonst unveraendert, keine Migration.

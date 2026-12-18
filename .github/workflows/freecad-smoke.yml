@@ -1,0 +1,40 @@
+name: freecad-smoke
+
+# On demand only (workflow_dispatch). Run it before a release that contains important changes
+# (rule in AGENTS.md, plan stage C4 in docs/CI_PLAN.md). It starts a real FreeCAD GUI on a Windows runner and runs
+# a small subset of the native suite (scripts/ci_freecad_smoke.py). It does not replace --stage12-only.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: FreeCAD 1.1.4 smoke (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Download FreeCAD 1.1.4 and verify checksum
+        shell: pwsh
+        run: |
+          # URL and SHA256 as used by the neka-nat/freecad-mcp workflow; if the hash ever mismatches, verify the
+          # official release page before changing it.
+          $archive = Join-Path $env:RUNNER_TEMP 'FreeCAD.7z'
+          Invoke-WebRequest 'https://github.com/FreeCAD/FreeCAD/releases/download/1.1.4/FreeCAD_1.1.4-Windows-x86_64-py311.7z' -OutFile $archive
+          $hash = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLower()
+          Write-Host "SHA256 $hash"
+          if ($hash -ne '4828741fc91ee37fafcdb97a1abacb18b04ba451ac4372d9ff7a7349b36f4d6d') { throw 'FreeCAD archive checksum mismatch' }
+          $install = Join-Path $env:RUNNER_TEMP 'FreeCAD'
+          7z x $archive "-o$install" -y | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw 'FreeCAD extraction failed' }
+          $gui = Get-ChildItem $install -Filter freecad.exe -Recurse | Select-Object -First 1
+          if (-not $gui) { throw 'freecad.exe missing' }
+          "FREECAD_GUI=$($gui.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Run native smoke subset in the FreeCAD GUI
+        run: python scripts/ci_freecad_smoke.py --freecad "$env:FREECAD_GUI" --timeout 900

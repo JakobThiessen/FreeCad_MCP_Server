@@ -53,13 +53,20 @@ abschliessen und in `memory.md` und `CHANGELOG.md` festhalten.
   vom Addon schon behandelt) und die interne Sketch-Property `_ExternalGeoVersion`; beides begruendet akzeptiert.
   Absichtlich entfernte Property/Typ/Attribut wird vom Vergleich erkannt (Gegenprobe).
 
-### C4 FreeCAD-Smoke in CI (Windows, headless; nur auf Abruf)
-- Voraussetzung klaeren: Addon-Kern muss unter `FreeCADCmd` ohne GUI laufen (Machbarkeit zuerst als
-  Probe, nicht zusagen). Download mit SHA256-Pruefung wie bei neka-nat.
-- Umfang: kleine Auswahl (Dokument, Sketch, Pad, Recompute, Speichern/Oeffnen, Export), kein Ersatz fuer
-  `--stage12-only`. Nur `workflow_dispatch` (auf Abruf), weder nachts noch bei Push/PR.
-  Vor einem Release mit wichtigen Aenderungen Pflicht (Regel in AGENTS.md).
-- Abnahme: Lauf unter 15 Minuten, rot bei kaputtem Pad.
+### C4 FreeCAD-Smoke (Windows, echte GUI; nur auf Abruf) (umgesetzt 2026-12-18, lokal geprueft)
+- Ergebnis der Machbarkeitsprobe: **`freecadcmd` reicht nicht**, der Addon-Executor braucht die GUI-Ereignisschleife
+  (QTimer, FreeCADGui). Stattdessen startet `scripts/ci_freecad_smoke.py` `freecad.exe` mit eigenem Profil und
+  `tests/start_bridge.FCMacro`, wartet auf den Report der nativen Suite und beendet nur den selbst gestarteten Prozess.
+  Auf GitHubs Windows-Runnern gibt es einen interaktiven Desktop, deshalb sollte das dort laufen (**dort noch nicht
+  ausprobiert**).
+- Umfang: 9 native Tests (Pad, Sketch-Profile, Datums, Part/Surface, Muster, Dokument/Dateien, Undo/Redo,
+  STEP-Roundtrip, Geometrieauswahl); `FREECAD_INTEGRATION_PATTERN` akzeptiert jetzt kommagetrennte Globs.
+  Ein Host-Test stellt sicher, dass umbenannte Tests nicht still aus dem Smoke fallen.
+- Workflow `.github/workflows/freecad-smoke.yml`: nur `workflow_dispatch`, FreeCAD 1.1.4 mit SHA256-Pruefung
+  (URL und Hash aus dem Workflow von neka-nat uebernommen, von uns nicht gegengeprueft; bei Abweichung zuerst die
+  offizielle Release-Seite pruefen). 26.3.0 laeuft lokal, ist im Workflow noch nicht eingebunden (URL/Hash fehlen).
+- Lokal: 9/9 auf FreeCAD 1.1.4 (22 s Tests, 48 s gesamt) und auf 26.3.0 (28 s, 48 s gesamt), keine Prozessreste.
+- Abnahme: lokal erreicht; GitHub-Lauf offen. Regel in AGENTS.md: vor Releases mit wichtigen Aenderungen ausfuehren.
 
 ### C5 Robustheitstests (umgesetzt 2026-12-18)
 - Timeout und Wiederholung ohne Dublette, Verbindungsabbruch/Reconnect, GUI-Executor-Thread-Sicherheit,
@@ -82,7 +89,7 @@ abschliessen und in `memory.md` und `CHANGELOG.md` festhalten.
   Spatial-Comments-aehnliche Funktion. Das sind Produktfunktionen und eigene Entscheidungen.
 
 ## Reihenfolge und Aufwand (grob)
-C1 -> C2 -> C3 -> C5 -> C4 -> C6/C7. C1 und C2 sind klein und liefern den meisten Nutzen; C4 ist
+C1 -> C2 -> C3 -> C5 -> C4 (so umgesetzt) -> C6/C7. C1 und C2 sind klein und liefern den meisten Nutzen; C4 ist
 unsicher (Headless-Machbarkeit).
 
 ## Entscheidungen (Benutzer, 2026-12-18)
