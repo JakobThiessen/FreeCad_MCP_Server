@@ -9,6 +9,14 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-18 - Test-CI C5: Robustheitstests und Fix paralleler Aufrufe (nicht committet)
+
+**Behoben (Ursache)**: `FreeCADConnection` teilte einen einzigen `xmlrpc.client.ServerProxy` zwischen allen Threads. Das MCP-SDK fuehrt synchrone Tool-Handler in Worker-Threads aus; bei parallelen Tool-Aufrufen kollidierten die Anfragen auf der gemeinsamen HTTP-Verbindung (`ConnectionError`, verlorene Antworten). Jetzt hat jeder Thread seinen eigenen Proxy (`src/freecad_mcp/connection.py`). Verhalten sonst unveraendert, keine Migration.
+
+**Neu (Tests)**: `tests/test_connection_robustness.py` (8 Tests, Fake-Bridge als echter XML-RPC-Server, ohne FreeCAD): unveraenderte Sonderzeichen/1-MB-Payload, Timeout ohne Wiederholung, nicht erreichbare Bridge, Neustart, Abbruch mitten im Request, Nicht-JSON-Antwort, strukturierter Fehler, 8 parallele Aufrufer.
+
+**Tests**: Der Concurrency-Test schlug vor dem Fix an (6 Fehler), danach Host 116/116 (Windows, `.venv`). Nicht gelaufen: echter FreeCAD-Lauf mit parallelen MCP-Aufrufen (`mcp_smoke` braucht eine laufende Bridge), Linux.
+
 ## 2026-12-18 - Test-CI C3: API-Surface-Snapshot je FreeCAD-Version (nicht committet)
 
 **Neu**: `scripts/freecad_api_snapshot.py` (in `freecadcmd`, ohne GUI), `scripts/api_surface_lib.py`, `scripts/compare_api_snapshots.py`, eingecheckte Snapshots `tests/api_surface/freecad-1.1.4.json` und `-26.3.0.json` (78 Objekttypen, 11 Module), `accepted_differences.json`, `tests/test_api_surface.py` (6 Tests, ohne FreeCAD). Neue FreeCAD-Versionen werden als Diff sichtbar, bevor ein Stundenlauf startet.

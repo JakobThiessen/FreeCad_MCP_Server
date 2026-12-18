@@ -61,11 +61,16 @@ abschliessen und in `memory.md` und `CHANGELOG.md` festhalten.
   Vor einem Release mit wichtigen Aenderungen Pflicht (Regel in AGENTS.md).
 - Abnahme: Lauf unter 15 Minuten, rot bei kaputtem Pad.
 
-### C5 Robustheitstests
+### C5 Robustheitstests (umgesetzt 2026-12-18)
 - Timeout und Wiederholung ohne Dublette, Verbindungsabbruch/Reconnect, GUI-Executor-Thread-Sicherheit,
   Antworten mit Sonderzeichen/grossen Payloads, Shutdown waehrend laufendem Job. Vorhandene Basis:
   `test_gui_executor.py`, `test_connection_security.py`, `job_process_loss.py`.
-- Abnahme: je Szenario ein Test, der ohne FreeCAD (Fake-Bridge) laeuft.
+- Umgesetzt in `tests/test_connection_robustness.py` (8 Tests, echter XML-RPC-Server als Fake-Bridge):
+  Sonderzeichen und 1-MB-Payload, Timeout genau ein Request (kein Retry) und danach wieder nutzbar,
+  Bridge nicht erreichbar, Neustart auf gleichem Port, Verbindungsabbruch mitten im Request, Nicht-JSON-
+  Antwort, strukturierter Fehler, 8 parallele Aufrufer.
+- Abnahme: erreicht. **Fund**: parallele Aufrufer scheiterten mit `ConnectionError`, weil alle Threads einen
+  gemeinsamen `ServerProxy` nutzten. Behoben mit einem Proxy je Thread in `connection.py`.
 
 ### C6 Modellqualitaet als Werkzeug-Pruefung (optional)
 - Lint-Idee von blwfish: offene Wires, isolierte Sketch-Punkte, unterbestimmte Skizzen als strukturierte

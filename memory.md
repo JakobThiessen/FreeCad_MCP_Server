@@ -5,6 +5,8 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 
 ## Aktuelle Uebergabe
 
+**2026-12-18 C5 (Robustheit) umgesetzt:** `tests/test_connection_robustness.py` (Fake-Bridge) fand, dass parallele Aufrufe die gemeinsame XML-RPC-Verbindung zerstoerten; Fix: Proxy je Thread in `connection.py`. Host 116/116. Nicht live gegen FreeCAD geprueft.
+
 **2026-12-18 C3 (API-Snapshot) umgesetzt:** Snapshots 1.1.4/26.3.0 in `tests/api_surface/`, Test `tests/test_api_surface.py`, Skripte unter `scripts/`. Befund: `TwoAngles` -> `?TwoAngles` in 26.3 (Addon behandelt es), `_ExternalGeoVersion` entfernt. Host 108/108. Reihenfolge laut Benutzer: C5 (Robustheit) vor C4 (FreeCAD-Smoke auf Abruf).
 
 **2026-12-18 C2 (Konsistenztests) umgesetzt, C1 als 0f8f5d8 committet (nicht gepusht):** `tests/test_consistency.py` prueft Versionen, Bridge-API und alle README-Toolzahlen gegen die Registry; fand 3 falsche Zahlen in README EN/DE (korrigiert: +24 BIM, 248). Host 102/102 auf Windows `.venv`. Nicht gelaufen: Linux, GitHub-Runner. Naechster Einstieg: Push nur auf Auftrag und ersten Actions-Lauf auswerten; danach C3 (API-Snapshot) oder C5.

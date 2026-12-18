@@ -6,6 +6,7 @@ Handles connection, reconnection, and health checks to the FreeCAD addon.
 import json
 import math
 import os
+import threading
 import xmlrpc.client
 from typing import Any
 
@@ -54,8 +55,18 @@ class FreeCADConnection:
         self.host = host
         self.port = port
         self.timeout = default_timeout() if timeout is None else timeout
-        self._proxy = None
+        # xmlrpc.client.ServerProxy shares one HTTP connection and is not thread-safe, while the MCP SDK runs
+        # synchronous tool handlers in worker threads. One proxy per thread keeps parallel calls apart.
+        self._local = threading.local()
         self._connected = False
+
+    @property
+    def _proxy(self):
+        return getattr(self._local, "proxy", None)
+
+    @_proxy.setter
+    def _proxy(self, value):
+        self._local.proxy = value
 
     @property
     def url(self) -> str:
