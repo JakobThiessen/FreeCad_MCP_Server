@@ -57,8 +57,7 @@ abschliessen und in `memory.md` und `CHANGELOG.md` festhalten.
 - Ergebnis der Machbarkeitsprobe: **`freecadcmd` reicht nicht**, der Addon-Executor braucht die GUI-Ereignisschleife
   (QTimer, FreeCADGui). Stattdessen startet `scripts/ci_freecad_smoke.py` `freecad.exe` mit eigenem Profil und
   `tests/start_bridge.FCMacro`, wartet auf den Report der nativen Suite und beendet nur den selbst gestarteten Prozess.
-  Auf GitHubs Windows-Runnern gibt es einen interaktiven Desktop, deshalb sollte das dort laufen (**dort noch nicht
-  ausprobiert**).
+  Auf GitHubs Windows-Runnern gibt es einen interaktiven Desktop; dort lief es nach drei Korrekturen (siehe unten).
 - Umfang: 9 native Tests (Pad, Sketch-Profile, Datums, Part/Surface, Muster, Dokument/Dateien, Undo/Redo,
   STEP-Roundtrip, Geometrieauswahl); `FREECAD_INTEGRATION_PATTERN` akzeptiert jetzt kommagetrennte Globs.
   Ein Host-Test stellt sicher, dass umbenannte Tests nicht still aus dem Smoke fallen.
@@ -66,7 +65,12 @@ abschliessen und in `memory.md` und `CHANGELOG.md` festhalten.
   (URL und Hash aus dem Workflow von neka-nat uebernommen, von uns nicht gegengeprueft; bei Abweichung zuerst die
   offizielle Release-Seite pruefen). 26.3.0 laeuft lokal, ist im Workflow noch nicht eingebunden (URL/Hash fehlen).
 - Lokal: 9/9 auf FreeCAD 1.1.4 (22 s Tests, 48 s gesamt) und auf 26.3.0 (28 s, 48 s gesamt), keine Prozessreste.
-- Abnahme: lokal erreicht; GitHub-Lauf offen. Regel in AGENTS.md: vor Releases mit wichtigen Aenderungen ausfuehren.
+- GitHub-Lauf (2026-12-18/19, Run 50406684342): **9/9 gruen auf FreeCAD 1.1.4**, SHA256 des Archivs bestaetigt. Drei Fehlversuche
+  davor: (1) der Archivstamm enthaelt einen Launcher `FreeCAD.exe`, der sofort mit Code 0 endet; der Workflow nimmt jetzt
+  `bin\freecad.exe`; (2)+(3) der Runner hat keine GPU (OpenGL 1.1, FreeCAD bricht ab): `QT_OPENGL=software` und
+  `opengl32sw.dll` als `opengl32.dll` neben die Exe. Welche der beiden Software-OpenGL-Massnahmen noetig ist, wurde nicht
+  einzeln geprueft.
+- Abnahme: erreicht (lokal 1.1.4/26.3.0, GitHub 1.1.4). Regel in AGENTS.md: vor Releases mit wichtigen Aenderungen ausfuehren.
 
 ### C5 Robustheitstests (umgesetzt 2026-12-18)
 - Timeout und Wiederholung ohne Dublette, Verbindungsabbruch/Reconnect, GUI-Executor-Thread-Sicherheit,

@@ -9,13 +9,13 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
-## 2026-12-18 - Test-CI C4: FreeCAD-Smoke auf Abruf (nicht committet)
+## 2026-12-18 - Test-CI C4: FreeCAD-Smoke auf Abruf (Commit f35275c, GitHub-Lauf gruen 2026-12-19)
 
 **Neu**: `scripts/ci_freecad_smoke.py` (startet `freecad.exe` mit eigenem Profil und `tests/start_bridge.FCMacro`, 9 native Tests, beendet nur den eigenen Prozess), `.github/workflows/freecad-smoke.yml` (nur `workflow_dispatch`, Windows, FreeCAD 1.1.4 mit SHA256-Pruefung), Host-Test gegen umbenannte Smoke-Tests. `FREECAD_INTEGRATION_PATTERN` nimmt kommagetrennte Globs. AGENTS.md: Smoke vor Releases mit wichtigen Aenderungen.
 
 **Befund**: `freecadcmd` genuegt nicht, der Addon-Executor braucht die GUI-Ereignisschleife; deshalb GUI-Prozess statt Headless-Lauf.
 
-**Tests**: lokal 9/9 auf FreeCAD 1.1.4 und 26.3.0 (je ca. 48 s), Host 117/117. Nicht geprueft: Lauf auf einem GitHub-Runner (Desktop-Sitzung, Hash des Archivs von neka-nat uebernommen), FreeCAD 26.3.0 im Workflow.
+**Tests**: lokal 9/9 auf FreeCAD 1.1.4 und 26.3.0 (je ca. 48 s), Host 117/117. GitHub: Workflow `test` gruen (6 Jobs: Ubuntu 3.10/3.12/3.13, Windows 3.10, ungepinntes mcp, Wheel); `freecad-smoke` gruen (9/9, FreeCAD 1.1.4) nach Korrekturen: `bin\freecad.exe` statt Launcher, Software-OpenGL (`QT_OPENGL=software`, `opengl32sw.dll`) auf dem GPU-losen Runner; Archiv-SHA256 bestaetigt. Nicht geprueft: FreeCAD 26.3.0 im Workflow (URL/Hash fehlen).
 
 ## 2026-12-18 - Test-CI C5: Robustheitstests und Fix paralleler Aufrufe (nicht committet)
 

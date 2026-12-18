@@ -5,7 +5,7 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 
 ## Aktuelle Uebergabe
 
-**2026-12-18 C4 (FreeCAD-Smoke auf Abruf) umgesetzt:** `scripts/ci_freecad_smoke.py` + `freecad-smoke.yml`; lokal 9/9 auf 1.1.4 und 26.3.0; GitHub-Lauf offen (Hash aus fremdem Workflow). Headless via `freecadcmd` nicht moeglich (QTimer/GUI-Executor). Naechster Einstieg: Push nur auf Auftrag, dann `test`-Workflow und `freecad-smoke` einmal anstossen und Fehler korrigieren; C6/C7 nur auf Auftrag.
+**2026-12-18 C4 (FreeCAD-Smoke auf Abruf) umgesetzt:** `scripts/ci_freecad_smoke.py` + `freecad-smoke.yml`; lokal 9/9 auf 1.1.4 und 26.3.0; GitHub-Lauf gruen (Run 50406684342, 1.1.4, 9/9; Hash bestaetigt; Launcher/Software-OpenGL korrigiert); `test`-Workflow gruen (6 Jobs). 26.3.0 nicht im Workflow. Headless via `freecadcmd` nicht moeglich (QTimer/GUI-Executor). Naechster Einstieg: Push nur auf Auftrag, dann `test`-Workflow und `freecad-smoke` einmal anstossen und Fehler korrigieren; C6/C7 nur auf Auftrag.
 
 **2026-12-18 C5 (Robustheit) umgesetzt:** `tests/test_connection_robustness.py` (Fake-Bridge) fand, dass parallele Aufrufe die gemeinsame XML-RPC-Verbindung zerstoerten; Fix: Proxy je Thread in `connection.py`. Host 116/116. Nicht live gegen FreeCAD geprueft.
 
