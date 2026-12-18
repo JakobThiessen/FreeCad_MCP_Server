@@ -39,12 +39,19 @@ abschliessen und in `memory.md` und `CHANGELOG.md` festhalten.
   `test_all_public_operations_have_tools` ab. Die SDK-Matrix liegt seit C1 im Workflow (Lauf auf GitHub offen).
 - Abnahme: Test schlug vor der Korrektur an 4 echten Fehlern an (README: +23 statt +24 BIM-Tools, `all,bim,fem,procurement` = 241 statt 248, BIM-Ueberschrift 23).
 
-### C3 API-Surface-Snapshot je FreeCAD-Version
+### C3 API-Surface-Snapshot je FreeCAD-Version (umgesetzt 2026-12-18)
 - Skript, das in `FreeCADCmd` die von uns benutzten FreeCAD-Klassen/Methoden/Properties einsammelt
   (Sketcher, PartDesign, Part, Assembly, TechDraw, CAM, FEM, BIM) und als JSON ablegt; Diff-Test zwischen
   1.1.4 und 26.3.x.
 - Nutzen: FreeCAD-Updates (wie W4) werden zuerst als Diff sichtbar, bevor ein Stundenlauf startet.
-- Abnahme: Snapshot fuer 1.1.4 und 26.3.0 eingecheckt; absichtlich entfernte Methode wird erkannt.
+- Umgesetzt: `scripts/freecad_api_snapshot.py` (laeuft in `freecadcmd`, liest aus dem Addon-Quelltext die
+  benutzten 78 Objekttypen mit Properties/Typen/Enum-Auswahl und die benutzten Modulattribute),
+  `scripts/api_surface_lib.py` (FreeCAD-frei: `scan_source`, `compare`), `scripts/compare_api_snapshots.py`,
+  `tests/api_surface/freecad-{1.1.4,26.3.0}.json`, `accepted_differences.json` und `tests/test_api_surface.py` (6 Tests).
+  Neue FreeCAD-Version: Snapshot schreiben, vergleichen, jeden Unterschied pruefen und mit Begruendung eintragen.
+- Abnahme: erreicht. Echter Fund 1.1.4 -> 26.3.0: `Groove/Revolution.Type` verliert `TwoAngles` (jetzt `?TwoAngles`,
+  vom Addon schon behandelt) und die interne Sketch-Property `_ExternalGeoVersion`; beides begruendet akzeptiert.
+  Absichtlich entfernte Property/Typ/Attribut wird vom Vergleich erkannt (Gegenprobe).
 
 ### C4 FreeCAD-Smoke in CI (Windows, headless; nur auf Abruf)
 - Voraussetzung klaeren: Addon-Kern muss unter `FreeCADCmd` ohne GUI laufen (Machbarkeit zuerst als

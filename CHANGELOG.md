@@ -9,6 +9,14 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-18 - Test-CI C3: API-Surface-Snapshot je FreeCAD-Version (nicht committet)
+
+**Neu**: `scripts/freecad_api_snapshot.py` (in `freecadcmd`, ohne GUI), `scripts/api_surface_lib.py`, `scripts/compare_api_snapshots.py`, eingecheckte Snapshots `tests/api_surface/freecad-1.1.4.json` und `-26.3.0.json` (78 Objekttypen, 11 Module), `accepted_differences.json`, `tests/test_api_surface.py` (6 Tests, ohne FreeCAD). Neue FreeCAD-Versionen werden als Diff sichtbar, bevor ein Stundenlauf startet.
+
+**Befund (kein Fehler)**: 1.1.4 -> 26.3.0 verlieren `PartDesign::Groove/Revolution.Type` die Auswahl `TwoAngles` (jetzt `?TwoAngles`, vom Addon bereits behandelt) und `Sketcher::SketchObject._ExternalGeoVersion` (intern); beides mit Begruendung akzeptiert. Hinweis: Eine Property, die in beiden Versionen gleich bleibt, aber ihre Bedeutung aendert, erkennt der Snapshot nicht.
+
+**Tests**: Snapshots mit FreeCAD 1.1.4 und 26.3.0 (Windows) erzeugt; Host-Test 6/6; Gegenprobe mit kuenstlich entfernter Property, Typ und Modulattribut wird erkannt.
+
 ## 2026-12-18 - Test-CI C2: Konsistenztests (nicht committet)
 
 **Neu**: `tests/test_consistency.py` (5 Tests, ohne FreeCAD): Paketversion gegen README EN/DE, CHANGELOG und `docs/RELEASE_<version>.md`; Bridge-API-Version identisch in Host, Addon und READMEs; alle Toolzahlen der READMEs (Default, je Opt-in-Set, Kombinationen, `core`) gegen die echte Tool-Registry; Default enthaelt keine Opt-in-Praefixe.

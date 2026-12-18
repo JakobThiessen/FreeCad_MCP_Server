@@ -1,0 +1,12 @@
+{
+ "_comment": "Differences between FreeCAD versions that were reviewed and are handled. Key: baseline->new version. Every entry needs a reason; a new difference fails tests/test_api_surface.py until it is reviewed (see docs/CI_PLAN.md, C3).",
+ "1.1.4->26.3.0": {
+  "property_removed": {
+   "Sketcher::SketchObject._ExternalGeoVersion": "internal bookkeeping property (leading underscore), not used by the addon"
+  },
+  "enum_choice_removed": {
+   "PartDesign::Groove.Type: TwoAngles": "26.3 marks it obsolete as '?TwoAngles'; partdesign_ops.py checks getEnumerationsOfProperty and uses SideType (stage 12 gates 50/50 on 26.3.0, 2026-12-16)",
+   "PartDesign::Revolution.Type: TwoAngles": "same as Groove: obsolete marker '?TwoAngles' in 26.3, handled in partdesign_ops.py"
+  }
+ }
+}

@@ -5,6 +5,8 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 
 ## Aktuelle Uebergabe
 
+**2026-12-18 C3 (API-Snapshot) umgesetzt:** Snapshots 1.1.4/26.3.0 in `tests/api_surface/`, Test `tests/test_api_surface.py`, Skripte unter `scripts/`. Befund: `TwoAngles` -> `?TwoAngles` in 26.3 (Addon behandelt es), `_ExternalGeoVersion` entfernt. Host 108/108. Reihenfolge laut Benutzer: C5 (Robustheit) vor C4 (FreeCAD-Smoke auf Abruf).
+
 **2026-12-18 C2 (Konsistenztests) umgesetzt, C1 als 0f8f5d8 committet (nicht gepusht):** `tests/test_consistency.py` prueft Versionen, Bridge-API und alle README-Toolzahlen gegen die Registry; fand 3 falsche Zahlen in README EN/DE (korrigiert: +24 BIM, 248). Host 102/102 auf Windows `.venv`. Nicht gelaufen: Linux, GitHub-Runner. Naechster Einstieg: Push nur auf Auftrag und ersten Actions-Lauf auswerten; danach C3 (API-Snapshot) oder C5.
 
 **2026-12-18 Test-CI C1 angelegt (nicht committet, Workflow noch nie auf GitHub gelaufen):** Auf Benutzerauftrag nach Vergleich mit neka-nat, spkane, blwfish. Neu `.github/workflows/test.yml`, `docs/CI_PLAN.md` (C1-C7), AGENTS.md-Regel "vor Release mit wichtigen Aenderungen FreeCAD-Smoke C4 auf Abruf ausfuehren". Entscheidungen: kostenlos (oeffentliches Repo), Python 3.10 bleibt, C4 nur `workflow_dispatch`. Lokal: Host 97/97 (Windows .venv 3.10, 118 s; WSL2 Ubuntu 3.12, 45 s), Wheel-Smoke ok. Hinweis: ohne `PYTHONPATH=src` importierte System-Python ein anderes Checkout (`D:\Proj\FreeCad\AI_Server`); `.venv` des Projekts nutzen. Naechster Einstieg: Commit/Push nur auf Auftrag, danach ersten Actions-Lauf pruefen (ggf. Python 3.13/ungepinntes mcp korrigieren), dann C2.

@@ -1,0 +1,3258 @@
+{
+ "freecad_build": "20261203 (Git shallow)",
+ "freecad_version": "26.3.0",
+ "modules": {
+  "Arch": {
+   "importable": true,
+   "missing": [],
+   "used": [
+    "makeBuilding",
+    "makeFloor",
+    "makeProject",
+    "makeSite",
+    "makeWall"
+   ]
+  },
+  "Draft": {
+   "importable": true,
+   "missing": [],
+   "used": [
+    "get_type",
+    "make_circle",
+    "make_label",
+    "make_line",
+    "make_ortho_array",
+    "make_polar_array",
+    "make_rectangle",
+    "make_text",
+    "make_wire"
+   ]
+  },
+  "FreeCAD": {
+   "importable": true,
+   "missing": [],
+   "used": [
+    "ActiveDocument",
+    "BoundBox",
+    "Console",
+    "GuiUp",
+    "ParamGet",
+    "Placement",
+    "Rotation",
+    "Units",
+    "Vector",
+    "Version",
+    "addDocumentObserver",
+    "closeActiveTransaction",
+    "closeDocument",
+    "getActiveTransaction",
+    "getDocument",
+    "getResourceDir",
+    "getUserAppDataDir",
+    "listDocuments",
+    "newDocument",
+    "openDocument",
+    "setActiveDocument"
+   ]
+  },
+  "Import": {
+   "importable": true,
+   "missing": [],
+   "used": [
+    "export",
+    "insert",
+    "readDXF",
+    "writeDXFObject"
+   ]
+  },
+  "Mesh": {
+   "importable": true,
+   "missing": [
+    "CountFacets",
+    "FemMesh",
+    "Topology",
+    "copy"
+   ],
+   "used": [
+    "CountFacets",
+    "FemMesh",
+    "Mesh",
+    "Topology",
+    "copy",
+    "insert"
+   ]
+  },
+  "MeshPart": {
+   "importable": true,
+   "missing": [],
+   "used": [
+    "meshFromShape"
+   ]
+  },
+  "Part": {
+   "importable": true,
+   "missing": [],
+   "used": [
+    "ArcOfCircle",
+    "ArcOfEllipse",
+    "BSplineCurve",
+    "Circle",
+    "Ellipse",
+    "Face",
+    "Line",
+    "LineSegment",
+    "OCCError",
+    "Point",
+    "Shape",
+    "Vertex",
+    "Wire",
+    "__sortEdges__",
+    "makeBox",
+    "makeCompound",
+    "makeLoft",
+    "makePlane",
+    "makeShell",
+    "makeSolid",
+    "sortEdges"
+   ]
+  },
+  "Path": {
+   "importable": true,
+   "missing": [
+    "Commands",
+    "Dressup",
+    "Main",
+    "Op",
+    "Post",
+    "Tool"
+   ],
+   "used": [
+    "Commands",
+    "Dressup",
+    "Main",
+    "Op",
+    "Post",
+    "Tool"
+   ]
+  },
+  "Sketcher": {
+   "importable": true,
+   "missing": [],
+   "used": [
+    "Constraint"
+   ]
+  },
+  "Surface": {
+   "importable": true,
+   "missing": [
+    "Radius"
+   ],
+   "used": [
+    "Radius",
+    "__class__"
+   ]
+  },
+  "TechDraw": {
+   "importable": true,
+   "missing": [],
+   "used": [
+    "scrubEdges"
+   ]
+  }
+ },
+ "python": "3.13.18",
+ "types": {
+  "App::DocumentObjectGroup": {
+   "exists": true,
+   "properties": {
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Group": "App::PropertyLinkList",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Visibility": "App::PropertyBool",
+    "_GroupTouched": "App::PropertyBool"
+   }
+  },
+  "App::FeaturePython": {
+   "exists": true,
+   "properties": {
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Proxy": "App::PropertyPythonObject",
+    "Visibility": "App::PropertyBool"
+   }
+  },
+  "App::Link": {
+   "enumerations": {
+    "LinkCopyOnChange": [
+     "Disabled",
+     "Enabled",
+     "Owned",
+     "Tracking"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "ColoredElements": "App::PropertyLinkSubHidden",
+    "ElementCount": "App::PropertyIntegerConstraint",
+    "ElementList": "App::PropertyLinkList",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "LinkClaimChild": "App::PropertyBool",
+    "LinkCopyOnChange": "App::PropertyEnumeration",
+    "LinkCopyOnChangeGroup": "App::PropertyLink",
+    "LinkCopyOnChangeSource": "App::PropertyXLink",
+    "LinkCopyOnChangeTouched": "App::PropertyBool",
+    "LinkExecute": "App::PropertyString",
+    "LinkPlacement": "App::PropertyPlacement",
+    "LinkTransform": "App::PropertyBool",
+    "LinkedObject": "App::PropertyXLink",
+    "Placement": "App::PropertyPlacement",
+    "PlacementList": "App::PropertyPlacementList",
+    "Scale": "App::PropertyFloat",
+    "ScaleList": "App::PropertyVectorList",
+    "ScaleVector": "App::PropertyVector",
+    "ShowElement": "App::PropertyBool",
+    "Visibility": "App::PropertyBool",
+    "VisibilityList": "App::PropertyBoolList",
+    "_ChildCache": "App::PropertyLinkList",
+    "_LinkOwner": "App::PropertyInteger",
+    "_LinkTouched": "App::PropertyBool"
+   }
+  },
+  "App::MaterialObjectPython": {
+   "exists": true,
+   "properties": {
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Material": "App::PropertyMap",
+    "Proxy": "App::PropertyPythonObject",
+    "Visibility": "App::PropertyBool"
+   }
+  },
+  "App::Origin": {
+   "exists": true,
+   "properties": {
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Group": "App::PropertyLinkList",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "OriginFeatures": "App::PropertyLinkList",
+    "Placement": "App::PropertyPlacement",
+    "Visibility": "App::PropertyBool",
+    "_ElementMapVersion": "App::PropertyString",
+    "_GroupTouched": "App::PropertyBool"
+   }
+  },
+  "App::Part": {
+   "exists": true,
+   "properties": {
+    "Color": "App::PropertyColor",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Group": "App::PropertyLinkList",
+    "Id": "App::PropertyString",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "License": "App::PropertyString",
+    "LicenseURL": "App::PropertyString",
+    "Material": "App::PropertyLink",
+    "Meta": "App::PropertyMap",
+    "Origin": "App::PropertyLink",
+    "Placement": "App::PropertyPlacement",
+    "Type": "App::PropertyString",
+    "Uid": "App::PropertyUUID",
+    "Visibility": "App::PropertyBool",
+    "_ElementMapVersion": "App::PropertyString",
+    "_GroupTouched": "App::PropertyBool"
+   }
+  },
+  "App::Plane": {
+   "exists": true,
+   "properties": {
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Placement": "App::PropertyPlacement",
+    "Role": "App::PropertyString",
+    "Visibility": "App::PropertyBool",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
+  "Assembly::AssemblyLink": {
+   "exists": true,
+   "properties": {
+    "Color": "App::PropertyColor",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Group": "App::PropertyLinkList",
+    "Id": "App::PropertyString",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "License": "App::PropertyString",
+    "LicenseURL": "App::PropertyString",
+    "LinkedObject": "App::PropertyXLink",
+    "Material": "App::PropertyLink",
+    "Meta": "App::PropertyMap",
+    "Origin": "App::PropertyLink",
+    "Placement": "App::PropertyPlacement",
+    "Rigid": "App::PropertyBool",
+    "Type": "App::PropertyString",
+    "Uid": "App::PropertyUUID",
+    "Visibility": "App::PropertyBool",
+    "_ElementMapVersion": "App::PropertyString",
+    "_GroupTouched": "App::PropertyBool"
+   }
+  },
+  "Assembly::AssemblyObject": {
+   "exists": true,
+   "properties": {
+    "Color": "App::PropertyColor",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Group": "App::PropertyLinkList",
+    "Id": "App::PropertyString",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "License": "App::PropertyString",
+    "LicenseURL": "App::PropertyString",
+    "Material": "App::PropertyLink",
+    "Meta": "App::PropertyMap",
+    "Origin": "App::PropertyLink",
+    "Placement": "App::PropertyPlacement",
+    "Type": "App::PropertyString",
+    "Uid": "App::PropertyUUID",
+    "Visibility": "App::PropertyBool",
+    "_ElementMapVersion": "App::PropertyString",
+    "_GroupTouched": "App::PropertyBool"
+   }
+  },
+  "Assembly::BomGroup": {
+   "exists": true,
+   "properties": {
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Group": "App::PropertyLinkList",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Visibility": "App::PropertyBool",
+    "_GroupTouched": "App::PropertyBool"
+   }
+  },
+  "Assembly::BomObject": {
+   "exists": true,
+   "properties": {
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Visibility": "App::PropertyBool",
+    "cells": "Spreadsheet::PropertySheet",
+    "columnWidths": "Spreadsheet::PropertyColumnWidths",
+    "columnsNames": "App::PropertyStringList",
+    "detailParts": "App::PropertyBool",
+    "detailSubAssemblies": "App::PropertyBool",
+    "onlyParts": "App::PropertyBool",
+    "rowHeights": "Spreadsheet::PropertyRowHeights"
+   }
+  },
+  "Assembly::JointGroup": {
+   "exists": true,
+   "properties": {
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Group": "App::PropertyLinkList",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Visibility": "App::PropertyBool",
+    "_GroupTouched": "App::PropertyBool"
+   }
+  },
+  "Fem::ConstraintFixed": {
+   "exists": true,
+   "properties": {
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "NormalDirection": "App::PropertyVector",
+    "Normals": "App::PropertyVectorList",
+    "Points": "App::PropertyVectorList",
+    "References": "App::PropertyLinkSubList",
+    "Scale": "App::PropertyFloatConstraint",
+    "Suppressed": "App::PropertyBool",
+    "Visibility": "App::PropertyBool"
+   }
+  },
+  "Fem::ConstraintForce": {
+   "exists": true,
+   "properties": {
+    "AmplitudeValues": "App::PropertyStringList",
+    "Direction": "App::PropertyLinkSub",
+    "DirectionVector": "App::PropertyVector",
+    "EnableAmplitude": "App::PropertyBool",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Force": "App::PropertyForce",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "NormalDirection": "App::PropertyVector",
+    "Normals": "App::PropertyVectorList",
+    "Points": "App::PropertyVectorList",
+    "References": "App::PropertyLinkSubList",
+    "Reversed": "App::PropertyBool",
+    "Scale": "App::PropertyFloatConstraint",
+    "Suppressed": "App::PropertyBool",
+    "Visibility": "App::PropertyBool"
+   }
+  },
+  "Fem::ConstraintPressure": {
+   "exists": true,
+   "properties": {
+    "AmplitudeValues": "App::PropertyStringList",
+    "EnableAmplitude": "App::PropertyBool",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "NormalDirection": "App::PropertyVector",
+    "Normals": "App::PropertyVectorList",
+    "Points": "App::PropertyVectorList",
+    "Pressure": "App::PropertyPressure",
+    "References": "App::PropertyLinkSubList",
+    "Reversed": "App::PropertyBool",
+    "Scale": "App::PropertyFloatConstraint",
+    "Suppressed": "App::PropertyBool",
+    "Visibility": "App::PropertyBool"
+   }
+  },
+  "Fem::ConstraintPython": {
+   "exists": true,
+   "properties": {
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "NormalDirection": "App::PropertyVector",
+    "Normals": "App::PropertyVectorList",
+    "Points": "App::PropertyVectorList",
+    "Proxy": "App::PropertyPythonObject",
+    "References": "App::PropertyLinkSubList",
+    "Scale": "App::PropertyFloatConstraint",
+    "Suppressed": "App::PropertyBool",
+    "Visibility": "App::PropertyBool"
+   }
+  },
+  "Fem::ConstraintSelfWeight": {
+   "error": "TypeError: Document::addObject: 'Fem::ConstraintSelfWeight' is not a document object type",
+   "exists": false
+  },
+  "Fem::FemAnalysis": {
+   "exists": true,
+   "properties": {
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Group": "App::PropertyLinkList",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Uid": "App::PropertyUUID",
+    "Visibility": "App::PropertyBool",
+    "_GroupTouched": "App::PropertyBool"
+   }
+  },
+  "Fem::FemMeshGmsh": {
+   "error": "TypeError: Document::addObject: 'Fem::FemMeshGmsh' is not a document object type",
+   "exists": false
+  },
+  "Fem::FemResultObject": {
+   "exists": true,
+   "properties": {
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Mesh": "App::PropertyLink",
+    "NodeNumbers": "App::PropertyIntegerList",
+    "Stats": "App::PropertyFloatList",
+    "Time": "App::PropertyFloat",
+    "Visibility": "App::PropertyBool"
+   }
+  },
+  "Fem::FemSolverObjectPython": {
+   "exists": true,
+   "properties": {
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Proxy": "App::PropertyPythonObject",
+    "Results": "App::PropertyLinkList",
+    "Tool": "App::PropertyPythonObject",
+    "Visibility": "App::PropertyBool",
+    "WorkingDirectory": "App::PropertyPath"
+   }
+  },
+  "Mesh::Feature": {
+   "exists": true,
+   "properties": {
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Mesh": "Mesh::PropertyMeshKernel",
+    "Placement": "App::PropertyPlacement",
+    "Visibility": "App::PropertyBool",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
+  "Part::Box": {
+   "enumerations": {
+    "AttacherEngine": [
+     "Engine 3D",
+     "Engine Plane",
+     "Engine Line",
+     "Engine Point"
+    ],
+    "MapMode": [
+     "Deactivated",
+     "Translate",
+     "ObjectXY",
+     "ObjectXZ",
+     "ObjectYZ",
+     "FlatFace",
+     "TangentPlane",
+     "NormalToEdge",
+     "FrenetNB",
+     "FrenetTN",
+     "FrenetTB",
+     "Concentric",
+     "SectionOfRevolution",
+     "ThreePointsPlane",
+     "ThreePointsNormal",
+     "Folding",
+     "ObjectX",
+     "ObjectY",
+     "ObjectZ",
+     "AxisOfCurvature",
+     "Directrix1",
+     "Directrix2",
+     "Asymptote1",
+     "Asymptote2",
+     "Tangent",
+     "Normal",
+     "Binormal",
+     "TangentU",
+     "TangentV",
+     "TwoPointLine",
+     "IntersectionLine",
+     "ProximityLine",
+     "ObjectOrigin",
+     "Focus1",
+     "Focus2",
+     "OnEdge",
+     "CenterOfCurvature",
+     "CenterOfMass",
+     "IntersectionPoint",
+     "Vertex",
+     "ProximityPoint1",
+     "ProximityPoint2",
+     "AxisOfInertia1",
+     "AxisOfInertia2",
+     "AxisOfInertia3",
+     "InertialCS",
+     "FaceNormal",
+     "OZX",
+     "OZY",
+     "OXY",
+     "OXZ",
+     "OYZ",
+     "OYX",
+     "ParallelPlane",
+     "MidPoint",
+     "MidPlane"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "AttacherEngine": "App::PropertyEnumeration",
+    "AttacherType": "App::PropertyString",
+    "AttachmentOffset": "App::PropertyPlacement",
+    "AttachmentSupport": "App::PropertyLinkSubList",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Height": "App::PropertyLength",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Length": "App::PropertyLength",
+    "MapMode": "App::PropertyEnumeration",
+    "MapPathParameter": "App::PropertyFloat",
+    "MapReversed": "App::PropertyBool",
+    "Placement": "App::PropertyPlacement",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "Visibility": "App::PropertyBool",
+    "Width": "App::PropertyLength",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
+  "Part::Chamfer": {
+   "exists": true,
+   "properties": {
+    "Base": "App::PropertyLink",
+    "EdgeLinks": "App::PropertyLinkSub",
+    "Edges": "Part::PropertyFilletEdges",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Placement": "App::PropertyPlacement",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "Visibility": "App::PropertyBool",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
+  "Part::Cone": {
+   "enumerations": {
+    "AttacherEngine": [
+     "Engine 3D",
+     "Engine Plane",
+     "Engine Line",
+     "Engine Point"
+    ],
+    "MapMode": [
+     "Deactivated",
+     "Translate",
+     "ObjectXY",
+     "ObjectXZ",
+     "ObjectYZ",
+     "FlatFace",
+     "TangentPlane",
+     "NormalToEdge",
+     "FrenetNB",
+     "FrenetTN",
+     "FrenetTB",
+     "Concentric",
+     "SectionOfRevolution",
+     "ThreePointsPlane",
+     "ThreePointsNormal",
+     "Folding",
+     "ObjectX",
+     "ObjectY",
+     "ObjectZ",
+     "AxisOfCurvature",
+     "Directrix1",
+     "Directrix2",
+     "Asymptote1",
+     "Asymptote2",
+     "Tangent",
+     "Normal",
+     "Binormal",
+     "TangentU",
+     "TangentV",
+     "TwoPointLine",
+     "IntersectionLine",
+     "ProximityLine",
+     "ObjectOrigin",
+     "Focus1",
+     "Focus2",
+     "OnEdge",
+     "CenterOfCurvature",
+     "CenterOfMass",
+     "IntersectionPoint",
+     "Vertex",
+     "ProximityPoint1",
+     "ProximityPoint2",
+     "AxisOfInertia1",
+     "AxisOfInertia2",
+     "AxisOfInertia3",
+     "InertialCS",
+     "FaceNormal",
+     "OZX",
+     "OZY",
+     "OXY",
+     "OXZ",
+     "OYZ",
+     "OYX",
+     "ParallelPlane",
+     "MidPoint",
+     "MidPlane"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "Angle": "App::PropertyAngle",
+    "AttacherEngine": "App::PropertyEnumeration",
+    "AttacherType": "App::PropertyString",
+    "AttachmentOffset": "App::PropertyPlacement",
+    "AttachmentSupport": "App::PropertyLinkSubList",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Height": "App::PropertyLength",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "MapMode": "App::PropertyEnumeration",
+    "MapPathParameter": "App::PropertyFloat",
+    "MapReversed": "App::PropertyBool",
+    "Placement": "App::PropertyPlacement",
+    "Radius1": "App::PropertyLength",
+    "Radius2": "App::PropertyLength",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "Visibility": "App::PropertyBool",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
+  "Part::Cut": {
+   "exists": true,
+   "properties": {
+    "Base": "App::PropertyLink",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "History": "Part::PropertyShapeHistory",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Placement": "App::PropertyPlacement",
+    "Refine": "App::PropertyBool",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "Tool": "App::PropertyLink",
+    "Visibility": "App::PropertyBool",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
+  "Part::Cylinder": {
+   "enumerations": {
+    "AttacherEngine": [
+     "Engine 3D",
+     "Engine Plane",
+     "Engine Line",
+     "Engine Point"
+    ],
+    "MapMode": [
+     "Deactivated",
+     "Translate",
+     "ObjectXY",
+     "ObjectXZ",
+     "ObjectYZ",
+     "FlatFace",
+     "TangentPlane",
+     "NormalToEdge",
+     "FrenetNB",
+     "FrenetTN",
+     "FrenetTB",
+     "Concentric",
+     "SectionOfRevolution",
+     "ThreePointsPlane",
+     "ThreePointsNormal",
+     "Folding",
+     "ObjectX",
+     "ObjectY",
+     "ObjectZ",
+     "AxisOfCurvature",
+     "Directrix1",
+     "Directrix2",
+     "Asymptote1",
+     "Asymptote2",
+     "Tangent",
+     "Normal",
+     "Binormal",
+     "TangentU",
+     "TangentV",
+     "TwoPointLine",
+     "IntersectionLine",
+     "ProximityLine",
+     "ObjectOrigin",
+     "Focus1",
+     "Focus2",
+     "OnEdge",
+     "CenterOfCurvature",
+     "CenterOfMass",
+     "IntersectionPoint",
+     "Vertex",
+     "ProximityPoint1",
+     "ProximityPoint2",
+     "AxisOfInertia1",
+     "AxisOfInertia2",
+     "AxisOfInertia3",
+     "InertialCS",
+     "FaceNormal",
+     "OZX",
+     "OZY",
+     "OXY",
+     "OXZ",
+     "OYZ",
+     "OYX",
+     "ParallelPlane",
+     "MidPoint",
+     "MidPlane"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "Angle": "App::PropertyAngle",
+    "AttacherEngine": "App::PropertyEnumeration",
+    "AttacherType": "App::PropertyString",
+    "AttachmentOffset": "App::PropertyPlacement",
+    "AttachmentSupport": "App::PropertyLinkSubList",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "FirstAngle": "App::PropertyAngle",
+    "Height": "App::PropertyLength",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "MapMode": "App::PropertyEnumeration",
+    "MapPathParameter": "App::PropertyFloat",
+    "MapReversed": "App::PropertyBool",
+    "Placement": "App::PropertyPlacement",
+    "Radius": "App::PropertyLength",
+    "SecondAngle": "App::PropertyAngle",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "Visibility": "App::PropertyBool",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
+  "Part::Feature": {
+   "exists": true,
+   "properties": {
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Placement": "App::PropertyPlacement",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "Visibility": "App::PropertyBool",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
+  "Part::Fillet": {
+   "exists": true,
+   "properties": {
+    "Base": "App::PropertyLink",
+    "EdgeLinks": "App::PropertyLinkSub",
+    "Edges": "Part::PropertyFilletEdges",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Placement": "App::PropertyPlacement",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "Visibility": "App::PropertyBool",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
+  "Part::GeomPlane": {
+   "error": "TypeError: Document::addObject: 'Part::GeomPlane' is not a document object type",
+   "exists": false
+  },
+  "Part::Mirroring": {
+   "exists": true,
+   "properties": {
+    "Base": "App::PropertyPosition",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "MirrorPlane": "App::PropertyLinkSub",
+    "Normal": "App::PropertyDirection",
+    "Placement": "App::PropertyPlacement",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "Source": "App::PropertyLink",
+    "Visibility": "App::PropertyBool",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
+  "Part::MultiCommon": {
+   "enumerations": {
+    "Behavior": [
+     "CommonOfAllShapes",
+     "CommonOfFirstAndRest"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "Behavior": "App::PropertyEnumeration",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "History": "Part::PropertyShapeHistory",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Placement": "App::PropertyPlacement",
+    "Refine": "App::PropertyBool",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "Shapes": "App::PropertyLinkList",
+    "Visibility": "App::PropertyBool",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
+  "Part::MultiFuse": {
+   "exists": true,
+   "properties": {
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "History": "Part::PropertyShapeHistory",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Placement": "App::PropertyPlacement",
+    "Refine": "App::PropertyBool",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "Shapes": "App::PropertyLinkList",
+    "Visibility": "App::PropertyBool",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
+  "Part::Sphere": {
+   "enumerations": {
+    "AttacherEngine": [
+     "Engine 3D",
+     "Engine Plane",
+     "Engine Line",
+     "Engine Point"
+    ],
+    "MapMode": [
+     "Deactivated",
+     "Translate",
+     "ObjectXY",
+     "ObjectXZ",
+     "ObjectYZ",
+     "FlatFace",
+     "TangentPlane",
+     "NormalToEdge",
+     "FrenetNB",
+     "FrenetTN",
+     "FrenetTB",
+     "Concentric",
+     "SectionOfRevolution",
+     "ThreePointsPlane",
+     "ThreePointsNormal",
+     "Folding",
+     "ObjectX",
+     "ObjectY",
+     "ObjectZ",
+     "AxisOfCurvature",
+     "Directrix1",
+     "Directrix2",
+     "Asymptote1",
+     "Asymptote2",
+     "Tangent",
+     "Normal",
+     "Binormal",
+     "TangentU",
+     "TangentV",
+     "TwoPointLine",
+     "IntersectionLine",
+     "ProximityLine",
+     "ObjectOrigin",
+     "Focus1",
+     "Focus2",
+     "OnEdge",
+     "CenterOfCurvature",
+     "CenterOfMass",
+     "IntersectionPoint",
+     "Vertex",
+     "ProximityPoint1",
+     "ProximityPoint2",
+     "AxisOfInertia1",
+     "AxisOfInertia2",
+     "AxisOfInertia3",
+     "InertialCS",
+     "FaceNormal",
+     "OZX",
+     "OZY",
+     "OXY",
+     "OXZ",
+     "OYZ",
+     "OYX",
+     "ParallelPlane",
+     "MidPoint",
+     "MidPlane"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "Angle1": "App::PropertyAngle",
+    "Angle2": "App::PropertyAngle",
+    "Angle3": "App::PropertyAngle",
+    "AttacherEngine": "App::PropertyEnumeration",
+    "AttacherType": "App::PropertyString",
+    "AttachmentOffset": "App::PropertyPlacement",
+    "AttachmentSupport": "App::PropertyLinkSubList",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "MapMode": "App::PropertyEnumeration",
+    "MapPathParameter": "App::PropertyFloat",
+    "MapReversed": "App::PropertyBool",
+    "Placement": "App::PropertyPlacement",
+    "Radius": "App::PropertyLength",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "Visibility": "App::PropertyBool",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
+  "Part::Torus": {
+   "enumerations": {
+    "AttacherEngine": [
+     "Engine 3D",
+     "Engine Plane",
+     "Engine Line",
+     "Engine Point"
+    ],
+    "MapMode": [
+     "Deactivated",
+     "Translate",
+     "ObjectXY",
+     "ObjectXZ",
+     "ObjectYZ",
+     "FlatFace",
+     "TangentPlane",
+     "NormalToEdge",
+     "FrenetNB",
+     "FrenetTN",
+     "FrenetTB",
+     "Concentric",
+     "SectionOfRevolution",
+     "ThreePointsPlane",
+     "ThreePointsNormal",
+     "Folding",
+     "ObjectX",
+     "ObjectY",
+     "ObjectZ",
+     "AxisOfCurvature",
+     "Directrix1",
+     "Directrix2",
+     "Asymptote1",
+     "Asymptote2",
+     "Tangent",
+     "Normal",
+     "Binormal",
+     "TangentU",
+     "TangentV",
+     "TwoPointLine",
+     "IntersectionLine",
+     "ProximityLine",
+     "ObjectOrigin",
+     "Focus1",
+     "Focus2",
+     "OnEdge",
+     "CenterOfCurvature",
+     "CenterOfMass",
+     "IntersectionPoint",
+     "Vertex",
+     "ProximityPoint1",
+     "ProximityPoint2",
+     "AxisOfInertia1",
+     "AxisOfInertia2",
+     "AxisOfInertia3",
+     "InertialCS",
+     "FaceNormal",
+     "OZX",
+     "OZY",
+     "OXY",
+     "OXZ",
+     "OYZ",
+     "OYX",
+     "ParallelPlane",
+     "MidPoint",
+     "MidPlane"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "Angle1": "App::PropertyAngle",
+    "Angle2": "App::PropertyAngle",
+    "Angle3": "App::PropertyAngle",
+    "AttacherEngine": "App::PropertyEnumeration",
+    "AttacherType": "App::PropertyString",
+    "AttachmentOffset": "App::PropertyPlacement",
+    "AttachmentSupport": "App::PropertyLinkSubList",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "MapMode": "App::PropertyEnumeration",
+    "MapPathParameter": "App::PropertyFloat",
+    "MapReversed": "App::PropertyBool",
+    "Placement": "App::PropertyPlacement",
+    "Radius1": "App::PropertyLength",
+    "Radius2": "App::PropertyLength",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "Visibility": "App::PropertyBool",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
+  "PartDesign::AdditiveLoft": {
+   "enumerations": {
+    "Operation": [
+     "Union"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "AddSubShape": "Part::PropertyPartShape",
+    "AllowMultiFace": "App::PropertyBool",
+    "BaseFeature": "App::PropertyLink",
+    "Closed": "App::PropertyBool",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "FuzzyTolerance": "App::PropertyFloatConstraint",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Midplane": "App::PropertyBool",
+    "Operation": "App::PropertyEnumeration",
+    "Placement": "App::PropertyPlacement",
+    "PreviewShape": "Part::PropertyPartShape",
+    "Profile": "App::PropertyLinkSub",
+    "Refine": "App::PropertyBool",
+    "Reversed": "App::PropertyBool",
+    "Ruled": "App::PropertyBool",
+    "Sections": "App::PropertyLinkSubList",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "Suppressed": "App::PropertyBool",
+    "SuppressedShape": "Part::PropertyPartShape",
+    "UpToFace": "App::PropertyLinkSub",
+    "UpToFace2": "App::PropertyLinkSub",
+    "UpToShape": "App::PropertyLinkSubList",
+    "UpToShape2": "App::PropertyLinkSubList",
+    "Visibility": "App::PropertyBool",
+    "_Body": "App::PropertyLinkHidden",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
+  "PartDesign::AdditivePipe": {
+   "enumerations": {
+    "Mode": [
+     "Standard",
+     "Fixed",
+     "Frenet",
+     "Auxiliary",
+     "Binormal"
+    ],
+    "Operation": [
+     "Union"
+    ],
+    "Transformation": [
+     "Constant",
+     "Multisection",
+     "Linear",
+     "S-shape",
+     "Interpolation"
+    ],
+    "Transition": [
+     "Transformed",
+     "Right corner",
+     "Round corner"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "AddSubShape": "Part::PropertyPartShape",
+    "AllowMultiFace": "App::PropertyBool",
+    "AuxiliaryCurvilinear": "App::PropertyBool",
+    "AuxiliarySpine": "App::PropertyLinkSub",
+    "AuxiliarySpineTangent": "App::PropertyBool",
+    "BaseFeature": "App::PropertyLink",
+    "Binormal": "App::PropertyVector",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "FuzzyTolerance": "App::PropertyFloatConstraint",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Midplane": "App::PropertyBool",
+    "Mode": "App::PropertyEnumeration",
+    "Operation": "App::PropertyEnumeration",
+    "Placement": "App::PropertyPlacement",
+    "PreviewShape": "Part::PropertyPartShape",
+    "Profile": "App::PropertyLinkSub",
+    "Refine": "App::PropertyBool",
+    "Reversed": "App::PropertyBool",
+    "Sections": "App::PropertyLinkSubList",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "Spine": "App::PropertyLinkSub",
+    "SpineTangent": "App::PropertyBool",
+    "Suppressed": "App::PropertyBool",
+    "SuppressedShape": "Part::PropertyPartShape",
+    "Transformation": "App::PropertyEnumeration",
+    "Transition": "App::PropertyEnumeration",
+    "UpToFace": "App::PropertyLinkSub",
+    "UpToFace2": "App::PropertyLinkSub",
+    "UpToShape": "App::PropertyLinkSubList",
+    "UpToShape2": "App::PropertyLinkSubList",
+    "Visibility": "App::PropertyBool",
+    "_Body": "App::PropertyLinkHidden",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
+  "PartDesign::Body": {
+   "exists": true,
+   "properties": {
+    "AllowCompound": "App::PropertyBool",
+    "BaseFeature": "App::PropertyLink",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Group": "App::PropertyLinkList",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Origin": "App::PropertyLink",
+    "Placement": "App::PropertyPlacement",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "Tip": "App::PropertyLink",
+    "Visibility": "App::PropertyBool",
+    "_ElementMapVersion": "App::PropertyString",
+    "_GroupTouched": "App::PropertyBool"
+   }
+  },
+  "PartDesign::Chamfer": {
+   "enumerations": {
+    "ChamferType": [
+     "Equal distance",
+     "Two distances",
+     "Distance and Angle"
+    ],
+    "Operation": [
+     "Union",
+     "Subtraction",
+     "Common"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "AddSubShape": "Part::PropertyPartShape",
+    "Angle": "App::PropertyAngle",
+    "Base": "App::PropertyLinkSub",
+    "BaseFeature": "App::PropertyLink",
+    "ChamferType": "App::PropertyEnumeration",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "FlipDirection": "App::PropertyBool",
+    "FuzzyTolerance": "App::PropertyFloatConstraint",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Operation": "App::PropertyEnumeration",
+    "Placement": "App::PropertyPlacement",
+    "PreviewShape": "Part::PropertyPartShape",
+    "Refine": "App::PropertyBool",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "Size": "App::PropertyQuantityConstraint",
+    "Size2": "App::PropertyQuantityConstraint",
+    "SupportTransform": "App::PropertyBool",
+    "Suppressed": "App::PropertyBool",
+    "SuppressedShape": "Part::PropertyPartShape",
+    "UseAllEdges": "App::PropertyBool",
+    "Visibility": "App::PropertyBool",
+    "_Body": "App::PropertyLinkHidden",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
+  "PartDesign::Draft": {
+   "enumerations": {
+    "Operation": [
+     "Union",
+     "Subtraction",
+     "Common"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "AddSubShape": "Part::PropertyPartShape",
+    "Angle": "App::PropertyAngle",
+    "Base": "App::PropertyLinkSub",
+    "BaseFeature": "App::PropertyLink",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "FuzzyTolerance": "App::PropertyFloatConstraint",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "NeutralPlane": "App::PropertyLinkSub",
+    "Operation": "App::PropertyEnumeration",
+    "Placement": "App::PropertyPlacement",
+    "PreviewShape": "Part::PropertyPartShape",
+    "PullDirection": "App::PropertyLinkSub",
+    "Refine": "App::PropertyBool",
+    "Reversed": "App::PropertyBool",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "SupportTransform": "App::PropertyBool",
+    "Suppressed": "App::PropertyBool",
+    "SuppressedShape": "Part::PropertyPartShape",
+    "Visibility": "App::PropertyBool",
+    "_Body": "App::PropertyLinkHidden",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
+  "PartDesign::Feature": {
+   "exists": true,
+   "properties": {
+    "BaseFeature": "App::PropertyLink",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Placement": "App::PropertyPlacement",
+    "PreviewShape": "Part::PropertyPartShape",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "Suppressed": "App::PropertyBool",
+    "SuppressedShape": "Part::PropertyPartShape",
+    "Visibility": "App::PropertyBool",
+    "_Body": "App::PropertyLinkHidden",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
+  "PartDesign::Fillet": {
+   "enumerations": {
+    "Operation": [
+     "Union",
+     "Subtraction",
+     "Common"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "AddSubShape": "Part::PropertyPartShape",
+    "Base": "App::PropertyLinkSub",
+    "BaseFeature": "App::PropertyLink",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "FuzzyTolerance": "App::PropertyFloatConstraint",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Operation": "App::PropertyEnumeration",
+    "Placement": "App::PropertyPlacement",
+    "PreviewShape": "Part::PropertyPartShape",
+    "Radius": "App::PropertyQuantityConstraint",
+    "Refine": "App::PropertyBool",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "SupportTransform": "App::PropertyBool",
+    "Suppressed": "App::PropertyBool",
+    "SuppressedShape": "Part::PropertyPartShape",
+    "UseAllEdges": "App::PropertyBool",
+    "Visibility": "App::PropertyBool",
+    "_Body": "App::PropertyLinkHidden",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
+  "PartDesign::Groove": {
+   "enumerations": {
+    "Operation": [
+     "Subtraction",
+     "Common"
+    ],
+    "SideType": [
+     "One side",
+     "Two sides",
+     "Symmetric"
+    ],
+    "StartType": [
+     "Profile plane",
+     "Offset",
+     "Reference"
+    ],
+    "Type": [
+     "Angle",
+     "ThroughAll",
+     "UpToFirst",
+     "UpToFace",
+     "?TwoAngles"
+    ],
+    "Type2": [
+     "Angle",
+     "ThroughAll",
+     "UpToFirst",
+     "UpToFace",
+     "?TwoAngles"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "AddSubShape": "Part::PropertyPartShape",
+    "AllowMultiFace": "App::PropertyBool",
+    "Angle": "App::PropertyAngle",
+    "Angle2": "App::PropertyAngle",
+    "Axis": "App::PropertyVector",
+    "Base": "App::PropertyVector",
+    "BaseFeature": "App::PropertyLink",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "FuzzyTolerance": "App::PropertyFloatConstraint",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Midplane": "App::PropertyBool",
+    "Operation": "App::PropertyEnumeration",
+    "Placement": "App::PropertyPlacement",
+    "PreviewShape": "Part::PropertyPartShape",
+    "Profile": "App::PropertyLinkSub",
+    "ProjectAxis": "App::PropertyBool",
+    "ReferenceAxis": "App::PropertyLinkSub",
+    "Refine": "App::PropertyBool",
+    "Reversed": "App::PropertyBool",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "SideType": "App::PropertyEnumeration",
+    "StartOffset": "App::PropertyAngle",
+    "StartReference": "App::PropertyLinkSub",
+    "StartType": "App::PropertyEnumeration",
+    "Suppressed": "App::PropertyBool",
+    "SuppressedShape": "Part::PropertyPartShape",
+    "Type": "App::PropertyEnumeration",
+    "Type2": "App::PropertyEnumeration",
+    "UpToFace": "App::PropertyLinkSub",
+    "UpToFace2": "App::PropertyLinkSub",
+    "UpToShape": "App::PropertyLinkSubList",
+    "UpToShape2": "App::PropertyLinkSubList",
+    "Visibility": "App::PropertyBool",
+    "_Body": "App::PropertyLinkHidden",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
+  "PartDesign::Hole": {
+   "enumerations": {
+    "DepthType": [
+     "Dimension",
+     "ThroughAll"
+    ],
+    "DrillPoint": [
+     "Flat",
+     "Angled"
+    ],
+    "HoleCutType": [
+     "None",
+     "Counterbore",
+     "Countersink",
+     "Counterdrill"
+    ],
+    "Operation": [
+     "Subtraction",
+     "Common"
+    ],
+    "StartType": [
+     "Profile plane",
+     "Offset",
+     "Reference"
+    ],
+    "ThreadClass": [
+     "None"
+    ],
+    "ThreadDepthType": [
+     "Hole Depth",
+     "Dimension",
+     "Tapped (DIN76)"
+    ],
+    "ThreadDirection": [
+     "Right",
+     "Left"
+    ],
+    "ThreadFit": [
+     "Medium",
+     "Fine",
+     "Coarse"
+    ],
+    "ThreadSize": [
+     "---"
+    ],
+    "ThreadType": [
+     "None",
+     "ISOMetricProfile",
+     "ISOMetricFineProfile",
+     "UNC",
+     "UNF",
+     "UNEF",
+     "NPT",
+     "BSP",
+     "BSW",
+     "BSF",
+     "ISOTyre"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "AddSubShape": "Part::PropertyPartShape",
+    "AllowMultiFace": "App::PropertyBool",
+    "BaseFeature": "App::PropertyLink",
+    "BaseProfileType": "App::PropertyInteger",
+    "CosmeticThread": "App::PropertyBool",
+    "CustomThreadClearance": "App::PropertyLength",
+    "Depth": "App::PropertyLength",
+    "DepthType": "App::PropertyEnumeration",
+    "Diameter": "App::PropertyLength",
+    "DrillForDepth": "App::PropertyBool",
+    "DrillPoint": "App::PropertyEnumeration",
+    "DrillPointAngle": "App::PropertyAngle",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "FuzzyTolerance": "App::PropertyFloatConstraint",
+    "HoleCutCountersinkAngle": "App::PropertyAngle",
+    "HoleCutCustomValues": "App::PropertyBool",
+    "HoleCutDepth": "App::PropertyLength",
+    "HoleCutDiameter": "App::PropertyLength",
+    "HoleCutType": "App::PropertyEnumeration",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Midplane": "App::PropertyBool",
+    "ModelThread": "App::PropertyBool",
+    "Operation": "App::PropertyEnumeration",
+    "Placement": "App::PropertyPlacement",
+    "PreviewShape": "Part::PropertyPartShape",
+    "Profile": "App::PropertyLinkSub",
+    "Refine": "App::PropertyBool",
+    "Reversed": "App::PropertyBool",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "StartOffset": "App::PropertyLength",
+    "StartReference": "App::PropertyLinkSub",
+    "StartType": "App::PropertyEnumeration",
+    "Suppressed": "App::PropertyBool",
+    "SuppressedShape": "Part::PropertyPartShape",
+    "Tapered": "App::PropertyBool",
+    "TaperedAngle": "App::PropertyAngle",
+    "ThreadClass": "App::PropertyEnumeration",
+    "ThreadDepth": "App::PropertyLength",
+    "ThreadDepthType": "App::PropertyEnumeration",
+    "ThreadDiameter": "App::PropertyLength",
+    "ThreadDirection": "App::PropertyEnumeration",
+    "ThreadFit": "App::PropertyEnumeration",
+    "ThreadSize": "App::PropertyEnumeration",
+    "ThreadType": "App::PropertyEnumeration",
+    "Threaded": "App::PropertyBool",
+    "UpToFace": "App::PropertyLinkSub",
+    "UpToFace2": "App::PropertyLinkSub",
+    "UpToShape": "App::PropertyLinkSubList",
+    "UpToShape2": "App::PropertyLinkSubList",
+    "UseCustomThreadClearance": "App::PropertyBool",
+    "Visibility": "App::PropertyBool",
+    "_Body": "App::PropertyLinkHidden",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
+  "PartDesign::Line": {
+   "enumerations": {
+    "AttacherEngine": [
+     "Engine 3D",
+     "Engine Plane",
+     "Engine Line",
+     "Engine Point"
+    ],
+    "MapMode": [
+     "Deactivated",
+     "Translate",
+     "ObjectXY",
+     "ObjectXZ",
+     "ObjectYZ",
+     "FlatFace",
+     "TangentPlane",
+     "NormalToEdge",
+     "FrenetNB",
+     "FrenetTN",
+     "FrenetTB",
+     "Concentric",
+     "SectionOfRevolution",
+     "ThreePointsPlane",
+     "ThreePointsNormal",
+     "Folding",
+     "ObjectX",
+     "ObjectY",
+     "ObjectZ",
+     "AxisOfCurvature",
+     "Directrix1",
+     "Directrix2",
+     "Asymptote1",
+     "Asymptote2",
+     "Tangent",
+     "Normal",
+     "Binormal",
+     "TangentU",
+     "TangentV",
+     "TwoPointLine",
+     "IntersectionLine",
+     "ProximityLine",
+     "ObjectOrigin",
+     "Focus1",
+     "Focus2",
+     "OnEdge",
+     "CenterOfCurvature",
+     "CenterOfMass",
+     "IntersectionPoint",
+     "Vertex",
+     "ProximityPoint1",
+     "ProximityPoint2",
+     "AxisOfInertia1",
+     "AxisOfInertia2",
+     "AxisOfInertia3",
+     "InertialCS",
+     "FaceNormal",
+     "OZX",
+     "OZY",
+     "OXY",
+     "OXZ",
+     "OYZ",
+     "OYX",
+     "ParallelPlane",
+     "MidPoint",
+     "MidPlane"
+    ],
+    "ResizeMode": [
+     "Automatic",
+     "Manual"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "AttacherEngine": "App::PropertyEnumeration",
+    "AttacherType": "App::PropertyString",
+    "AttachmentOffset": "App::PropertyPlacement",
+    "AttachmentSupport": "App::PropertyLinkSubList",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Length": "App::PropertyLength",
+    "MapMode": "App::PropertyEnumeration",
+    "MapPathParameter": "App::PropertyFloat",
+    "MapReversed": "App::PropertyBool",
+    "Placement": "App::PropertyPlacement",
+    "ResizeMode": "App::PropertyEnumeration",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "Visibility": "App::PropertyBool",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
+  "PartDesign::LinearPattern": {
+   "enumerations": {
+    "Mode": [
+     "Extent",
+     "Spacing"
+    ],
+    "Mode2": [
+     "Extent",
+     "Spacing"
+    ],
+    "TransformMode": [
+     "Features",
+     "Whole shape"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "BaseFeature": "App::PropertyLink",
+    "Direction": "App::PropertyLinkSub",
+    "Direction2": "App::PropertyLinkSub",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "FuzzyTolerance": "App::PropertyFloatConstraint",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Length": "App::PropertyLength",
+    "Length2": "App::PropertyLength",
+    "Mode": "App::PropertyEnumeration",
+    "Mode2": "App::PropertyEnumeration",
+    "Occurrences": "App::PropertyIntegerConstraint",
+    "Occurrences2": "App::PropertyIntegerConstraint",
+    "Offset": "App::PropertyLength",
+    "Offset2": "App::PropertyLength",
+    "Originals": "App::PropertyLinkList",
+    "Placement": "App::PropertyPlacement",
+    "PreviewShape": "Part::PropertyPartShape",
+    "Refine": "App::PropertyBool",
+    "Reversed": "App::PropertyBool",
+    "Reversed2": "App::PropertyBool",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "SpacingPattern": "App::PropertyFloatList",
+    "SpacingPattern2": "App::PropertyFloatList",
+    "Spacings": "App::PropertyFloatList",
+    "Spacings2": "App::PropertyFloatList",
+    "Suppressed": "App::PropertyBool",
+    "SuppressedIndices": "App::PropertyIntegerList",
+    "SuppressedPositions": "App::PropertyIntPairList",
+    "SuppressedShape": "Part::PropertyPartShape",
+    "TransformMode": "App::PropertyEnumeration",
+    "Visibility": "App::PropertyBool",
+    "_Body": "App::PropertyLinkHidden",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
+  "PartDesign::Mirrored": {
+   "enumerations": {
+    "TransformMode": [
+     "Features",
+     "Whole shape"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "BaseFeature": "App::PropertyLink",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "FuzzyTolerance": "App::PropertyFloatConstraint",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "MirrorPlane": "App::PropertyLinkSub",
+    "Originals": "App::PropertyLinkList",
+    "Placement": "App::PropertyPlacement",
+    "PreviewShape": "Part::PropertyPartShape",
+    "Refine": "App::PropertyBool",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "Suppressed": "App::PropertyBool",
+    "SuppressedIndices": "App::PropertyIntegerList",
+    "SuppressedShape": "Part::PropertyPartShape",
+    "TransformMode": "App::PropertyEnumeration",
+    "Visibility": "App::PropertyBool",
+    "_Body": "App::PropertyLinkHidden",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
+  "PartDesign::MultiTransform": {
+   "enumerations": {
+    "TransformMode": [
+     "Features",
+     "Whole shape"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "BaseFeature": "App::PropertyLink",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "FuzzyTolerance": "App::PropertyFloatConstraint",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Originals": "App::PropertyLinkList",
+    "Placement": "App::PropertyPlacement",
+    "PreviewShape": "Part::PropertyPartShape",
+    "Refine": "App::PropertyBool",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "Suppressed": "App::PropertyBool",
+    "SuppressedIndices": "App::PropertyIntegerList",
+    "SuppressedShape": "Part::PropertyPartShape",
+    "TransformMode": "App::PropertyEnumeration",
+    "Transformations": "App::PropertyLinkList",
+    "Visibility": "App::PropertyBool",
+    "_Body": "App::PropertyLinkHidden",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
+  "PartDesign::Pad": {
+   "enumerations": {
+    "Operation": [
+     "Union"
+    ],
+    "SideType": [
+     "One side",
+     "Two sides",
+     "Symmetric"
+    ],
+    "StartType": [
+     "Profile plane",
+     "Offset",
+     "Reference"
+    ],
+    "Type": [
+     "Length",
+     "UpToLast",
+     "UpToFirst",
+     "UpToFace",
+     "?TwoLengths",
+     "UpToShape"
+    ],
+    "Type2": [
+     "Length",
+     "UpToLast",
+     "UpToFirst",
+     "UpToFace",
+     "?TwoLengths",
+     "UpToShape"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "AddSubShape": "Part::PropertyPartShape",
+    "AllowMultiFace": "App::PropertyBool",
+    "AlongSketchNormal": "App::PropertyBool",
+    "BaseFeature": "App::PropertyLink",
+    "Direction": "App::PropertyVector",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "FuzzyTolerance": "App::PropertyFloatConstraint",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Length": "App::PropertyLength",
+    "Length2": "App::PropertyLength",
+    "Midplane": "App::PropertyBool",
+    "Offset": "App::PropertyLength",
+    "Offset2": "App::PropertyLength",
+    "Operation": "App::PropertyEnumeration",
+    "Placement": "App::PropertyPlacement",
+    "PreviewShape": "Part::PropertyPartShape",
+    "Profile": "App::PropertyLinkSub",
+    "ReferenceAxis": "App::PropertyLinkSub",
+    "Refine": "App::PropertyBool",
+    "Reversed": "App::PropertyBool",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "SideType": "App::PropertyEnumeration",
+    "StartOffset": "App::PropertyLength",
+    "StartReference": "App::PropertyLinkSub",
+    "StartType": "App::PropertyEnumeration",
+    "Suppressed": "App::PropertyBool",
+    "SuppressedShape": "Part::PropertyPartShape",
+    "TaperAngle": "App::PropertyAngle",
+    "TaperAngle2": "App::PropertyAngle",
+    "Type": "App::PropertyEnumeration",
+    "Type2": "App::PropertyEnumeration",
+    "UpToFace": "App::PropertyLinkSub",
+    "UpToFace2": "App::PropertyLinkSub",
+    "UpToShape": "App::PropertyLinkSubList",
+    "UpToShape2": "App::PropertyLinkSubList",
+    "UseCustomVector": "App::PropertyBool",
+    "UseLegacyTaperDirection": "App::PropertyBool",
+    "Visibility": "App::PropertyBool",
+    "_Body": "App::PropertyLinkHidden",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
+  "PartDesign::Plane": {
+   "enumerations": {
+    "AttacherEngine": [
+     "Engine 3D",
+     "Engine Plane",
+     "Engine Line",
+     "Engine Point"
+    ],
+    "MapMode": [
+     "Deactivated",
+     "Translate",
+     "ObjectXY",
+     "ObjectXZ",
+     "ObjectYZ",
+     "FlatFace",
+     "TangentPlane",
+     "NormalToEdge",
+     "FrenetNB",
+     "FrenetTN",
+     "FrenetTB",
+     "Concentric",
+     "SectionOfRevolution",
+     "ThreePointsPlane",
+     "ThreePointsNormal",
+     "Folding",
+     "ObjectX",
+     "ObjectY",
+     "ObjectZ",
+     "AxisOfCurvature",
+     "Directrix1",
+     "Directrix2",
+     "Asymptote1",
+     "Asymptote2",
+     "Tangent",
+     "Normal",
+     "Binormal",
+     "TangentU",
+     "TangentV",
+     "TwoPointLine",
+     "IntersectionLine",
+     "ProximityLine",
+     "ObjectOrigin",
+     "Focus1",
+     "Focus2",
+     "OnEdge",
+     "CenterOfCurvature",
+     "CenterOfMass",
+     "IntersectionPoint",
+     "Vertex",
+     "ProximityPoint1",
+     "ProximityPoint2",
+     "AxisOfInertia1",
+     "AxisOfInertia2",
+     "AxisOfInertia3",
+     "InertialCS",
+     "FaceNormal",
+     "OZX",
+     "OZY",
+     "OXY",
+     "OXZ",
+     "OYZ",
+     "OYX",
+     "ParallelPlane",
+     "MidPoint",
+     "MidPlane"
+    ],
+    "ResizeMode": [
+     "Automatic",
+     "Manual"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "AttacherEngine": "App::PropertyEnumeration",
+    "AttacherType": "App::PropertyString",
+    "AttachmentOffset": "App::PropertyPlacement",
+    "AttachmentSupport": "App::PropertyLinkSubList",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Length": "App::PropertyLength",
+    "MapMode": "App::PropertyEnumeration",
+    "MapPathParameter": "App::PropertyFloat",
+    "MapReversed": "App::PropertyBool",
+    "Placement": "App::PropertyPlacement",
+    "ResizeMode": "App::PropertyEnumeration",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "Visibility": "App::PropertyBool",
+    "Width": "App::PropertyLength",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
+  "PartDesign::Pocket": {
+   "enumerations": {
+    "Operation": [
+     "Subtraction",
+     "Common"
+    ],
+    "SideType": [
+     "One side",
+     "Two sides",
+     "Symmetric"
+    ],
+    "StartType": [
+     "Profile plane",
+     "Offset",
+     "Reference"
+    ],
+    "Type": [
+     "Length",
+     "ThroughAll",
+     "UpToFirst",
+     "UpToFace",
+     "?TwoLengths",
+     "UpToShape"
+    ],
+    "Type2": [
+     "Length",
+     "ThroughAll",
+     "UpToFirst",
+     "UpToFace",
+     "?TwoLengths",
+     "UpToShape"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "AddSubShape": "Part::PropertyPartShape",
+    "AllowMultiFace": "App::PropertyBool",
+    "AlongSketchNormal": "App::PropertyBool",
+    "BaseFeature": "App::PropertyLink",
+    "Direction": "App::PropertyVector",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "FuzzyTolerance": "App::PropertyFloatConstraint",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Length": "App::PropertyLength",
+    "Length2": "App::PropertyLength",
+    "Midplane": "App::PropertyBool",
+    "Offset": "App::PropertyLength",
+    "Offset2": "App::PropertyLength",
+    "Operation": "App::PropertyEnumeration",
+    "Placement": "App::PropertyPlacement",
+    "PreviewShape": "Part::PropertyPartShape",
+    "Profile": "App::PropertyLinkSub",
+    "ReferenceAxis": "App::PropertyLinkSub",
+    "Refine": "App::PropertyBool",
+    "Reversed": "App::PropertyBool",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "SideType": "App::PropertyEnumeration",
+    "StartOffset": "App::PropertyLength",
+    "StartReference": "App::PropertyLinkSub",
+    "StartType": "App::PropertyEnumeration",
+    "Suppressed": "App::PropertyBool",
+    "SuppressedShape": "Part::PropertyPartShape",
+    "TaperAngle": "App::PropertyAngle",
+    "TaperAngle2": "App::PropertyAngle",
+    "Type": "App::PropertyEnumeration",
+    "Type2": "App::PropertyEnumeration",
+    "UpToFace": "App::PropertyLinkSub",
+    "UpToFace2": "App::PropertyLinkSub",
+    "UpToShape": "App::PropertyLinkSubList",
+    "UpToShape2": "App::PropertyLinkSubList",
+    "UseCustomVector": "App::PropertyBool",
+    "UseLegacyTaperDirection": "App::PropertyBool",
+    "Visibility": "App::PropertyBool",
+    "_Body": "App::PropertyLinkHidden",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
+  "PartDesign::Point": {
+   "enumerations": {
+    "AttacherEngine": [
+     "Engine 3D",
+     "Engine Plane",
+     "Engine Line",
+     "Engine Point"
+    ],
+    "MapMode": [
+     "Deactivated",
+     "Translate",
+     "ObjectXY",
+     "ObjectXZ",
+     "ObjectYZ",
+     "FlatFace",
+     "TangentPlane",
+     "NormalToEdge",
+     "FrenetNB",
+     "FrenetTN",
+     "FrenetTB",
+     "Concentric",
+     "SectionOfRevolution",
+     "ThreePointsPlane",
+     "ThreePointsNormal",
+     "Folding",
+     "ObjectX",
+     "ObjectY",
+     "ObjectZ",
+     "AxisOfCurvature",
+     "Directrix1",
+     "Directrix2",
+     "Asymptote1",
+     "Asymptote2",
+     "Tangent",
+     "Normal",
+     "Binormal",
+     "TangentU",
+     "TangentV",
+     "TwoPointLine",
+     "IntersectionLine",
+     "ProximityLine",
+     "ObjectOrigin",
+     "Focus1",
+     "Focus2",
+     "OnEdge",
+     "CenterOfCurvature",
+     "CenterOfMass",
+     "IntersectionPoint",
+     "Vertex",
+     "ProximityPoint1",
+     "ProximityPoint2",
+     "AxisOfInertia1",
+     "AxisOfInertia2",
+     "AxisOfInertia3",
+     "InertialCS",
+     "FaceNormal",
+     "OZX",
+     "OZY",
+     "OXY",
+     "OXZ",
+     "OYZ",
+     "OYX",
+     "ParallelPlane",
+     "MidPoint",
+     "MidPlane"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "AttacherEngine": "App::PropertyEnumeration",
+    "AttacherType": "App::PropertyString",
+    "AttachmentOffset": "App::PropertyPlacement",
+    "AttachmentSupport": "App::PropertyLinkSubList",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "MapMode": "App::PropertyEnumeration",
+    "MapPathParameter": "App::PropertyFloat",
+    "MapReversed": "App::PropertyBool",
+    "Placement": "App::PropertyPlacement",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "Visibility": "App::PropertyBool",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
+  "PartDesign::PolarPattern": {
+   "enumerations": {
+    "Mode": [
+     "Extent",
+     "Spacing"
+    ],
+    "TransformMode": [
+     "Features",
+     "Whole shape"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "Angle": "App::PropertyAngle",
+    "Axis": "App::PropertyLinkSub",
+    "BaseFeature": "App::PropertyLink",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "FuzzyTolerance": "App::PropertyFloatConstraint",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Mode": "App::PropertyEnumeration",
+    "Occurrences": "App::PropertyIntegerConstraint",
+    "Offset": "App::PropertyAngle",
+    "Originals": "App::PropertyLinkList",
+    "Placement": "App::PropertyPlacement",
+    "PreviewShape": "Part::PropertyPartShape",
+    "Refine": "App::PropertyBool",
+    "Reversed": "App::PropertyBool",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "SpacingPattern": "App::PropertyFloatList",
+    "Spacings": "App::PropertyFloatList",
+    "Suppressed": "App::PropertyBool",
+    "SuppressedIndices": "App::PropertyIntegerList",
+    "SuppressedShape": "Part::PropertyPartShape",
+    "TransformMode": "App::PropertyEnumeration",
+    "Visibility": "App::PropertyBool",
+    "_Body": "App::PropertyLinkHidden",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
+  "PartDesign::Revolution": {
+   "enumerations": {
+    "FuseOrder": [
+     "BaseFirst",
+     "FeatureFirst"
+    ],
+    "Operation": [
+     "Union"
+    ],
+    "SideType": [
+     "One side",
+     "Two sides",
+     "Symmetric"
+    ],
+    "StartType": [
+     "Profile plane",
+     "Offset",
+     "Reference"
+    ],
+    "Type": [
+     "Angle",
+     "UpToLast",
+     "UpToFirst",
+     "UpToFace",
+     "?TwoAngles"
+    ],
+    "Type2": [
+     "Angle",
+     "UpToLast",
+     "UpToFirst",
+     "UpToFace",
+     "?TwoAngles"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "AddSubShape": "Part::PropertyPartShape",
+    "AllowMultiFace": "App::PropertyBool",
+    "Angle": "App::PropertyAngle",
+    "Angle2": "App::PropertyAngle",
+    "Axis": "App::PropertyVector",
+    "Base": "App::PropertyVector",
+    "BaseFeature": "App::PropertyLink",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "FuseOrder": "App::PropertyEnumeration",
+    "FuzzyTolerance": "App::PropertyFloatConstraint",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Midplane": "App::PropertyBool",
+    "Operation": "App::PropertyEnumeration",
+    "Placement": "App::PropertyPlacement",
+    "PreviewShape": "Part::PropertyPartShape",
+    "Profile": "App::PropertyLinkSub",
+    "ProjectAxis": "App::PropertyBool",
+    "ReferenceAxis": "App::PropertyLinkSub",
+    "Refine": "App::PropertyBool",
+    "Reversed": "App::PropertyBool",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "SideType": "App::PropertyEnumeration",
+    "StartOffset": "App::PropertyAngle",
+    "StartReference": "App::PropertyLinkSub",
+    "StartType": "App::PropertyEnumeration",
+    "Suppressed": "App::PropertyBool",
+    "SuppressedShape": "Part::PropertyPartShape",
+    "Type": "App::PropertyEnumeration",
+    "Type2": "App::PropertyEnumeration",
+    "UpToFace": "App::PropertyLinkSub",
+    "UpToFace2": "App::PropertyLinkSub",
+    "UpToShape": "App::PropertyLinkSubList",
+    "UpToShape2": "App::PropertyLinkSubList",
+    "Visibility": "App::PropertyBool",
+    "_Body": "App::PropertyLinkHidden",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
+  "PartDesign::SubShapeBinder": {
+   "enumerations": {
+    "BindCopyOnChange": [
+     "Disabled",
+     "Enabled",
+     "Mutated"
+    ],
+    "BindMode": [
+     "Synchronized",
+     "Frozen",
+     "Detached"
+    ],
+    "OffsetJoinType": [
+     "Arcs",
+     "Tangent",
+     "Intersection"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "BindCopyOnChange": "App::PropertyEnumeration",
+    "BindMode": "App::PropertyEnumeration",
+    "ClaimChildren": "App::PropertyBool",
+    "Context": "App::PropertyXLink",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Fuse": "App::PropertyBool",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "MakeFace": "App::PropertyBool",
+    "Offset": "App::PropertyFloat",
+    "OffsetFill": "App::PropertyBool",
+    "OffsetIntersection": "App::PropertyBool",
+    "OffsetJoinType": "App::PropertyEnumeration",
+    "OffsetOpenResult": "App::PropertyBool",
+    "PartialLoad": "App::PropertyBool",
+    "Placement": "App::PropertyPlacement",
+    "Refine": "App::PropertyBool",
+    "Relative": "App::PropertyBool",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "Support": "App::PropertyXLinkSubList",
+    "Visibility": "App::PropertyBool",
+    "_CopiedLink": "App::PropertyXLinkSub",
+    "_ElementMapVersion": "App::PropertyString",
+    "_Version": "App::PropertyInteger"
+   }
+  },
+  "PartDesign::SubtractiveLoft": {
+   "enumerations": {
+    "Operation": [
+     "Subtraction",
+     "Common"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "AddSubShape": "Part::PropertyPartShape",
+    "AllowMultiFace": "App::PropertyBool",
+    "BaseFeature": "App::PropertyLink",
+    "Closed": "App::PropertyBool",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "FuzzyTolerance": "App::PropertyFloatConstraint",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Midplane": "App::PropertyBool",
+    "Operation": "App::PropertyEnumeration",
+    "Placement": "App::PropertyPlacement",
+    "PreviewShape": "Part::PropertyPartShape",
+    "Profile": "App::PropertyLinkSub",
+    "Refine": "App::PropertyBool",
+    "Reversed": "App::PropertyBool",
+    "Ruled": "App::PropertyBool",
+    "Sections": "App::PropertyLinkSubList",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "Suppressed": "App::PropertyBool",
+    "SuppressedShape": "Part::PropertyPartShape",
+    "UpToFace": "App::PropertyLinkSub",
+    "UpToFace2": "App::PropertyLinkSub",
+    "UpToShape": "App::PropertyLinkSubList",
+    "UpToShape2": "App::PropertyLinkSubList",
+    "Visibility": "App::PropertyBool",
+    "_Body": "App::PropertyLinkHidden",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
+  "PartDesign::SubtractivePipe": {
+   "enumerations": {
+    "Mode": [
+     "Standard",
+     "Fixed",
+     "Frenet",
+     "Auxiliary",
+     "Binormal"
+    ],
+    "Operation": [
+     "Subtraction",
+     "Common"
+    ],
+    "Transformation": [
+     "Constant",
+     "Multisection",
+     "Linear",
+     "S-shape",
+     "Interpolation"
+    ],
+    "Transition": [
+     "Transformed",
+     "Right corner",
+     "Round corner"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "AddSubShape": "Part::PropertyPartShape",
+    "AllowMultiFace": "App::PropertyBool",
+    "AuxiliaryCurvilinear": "App::PropertyBool",
+    "AuxiliarySpine": "App::PropertyLinkSub",
+    "AuxiliarySpineTangent": "App::PropertyBool",
+    "BaseFeature": "App::PropertyLink",
+    "Binormal": "App::PropertyVector",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "FuzzyTolerance": "App::PropertyFloatConstraint",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Midplane": "App::PropertyBool",
+    "Mode": "App::PropertyEnumeration",
+    "Operation": "App::PropertyEnumeration",
+    "Placement": "App::PropertyPlacement",
+    "PreviewShape": "Part::PropertyPartShape",
+    "Profile": "App::PropertyLinkSub",
+    "Refine": "App::PropertyBool",
+    "Reversed": "App::PropertyBool",
+    "Sections": "App::PropertyLinkSubList",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "Spine": "App::PropertyLinkSub",
+    "SpineTangent": "App::PropertyBool",
+    "Suppressed": "App::PropertyBool",
+    "SuppressedShape": "Part::PropertyPartShape",
+    "Transformation": "App::PropertyEnumeration",
+    "Transition": "App::PropertyEnumeration",
+    "UpToFace": "App::PropertyLinkSub",
+    "UpToFace2": "App::PropertyLinkSub",
+    "UpToShape": "App::PropertyLinkSubList",
+    "UpToShape2": "App::PropertyLinkSubList",
+    "Visibility": "App::PropertyBool",
+    "_Body": "App::PropertyLinkHidden",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
+  "PartDesign::Thickness": {
+   "enumerations": {
+    "Join": [
+     "Arc",
+     "Intersection"
+    ],
+    "Mode": [
+     "Skin",
+     "Pipe",
+     "RectoVerso"
+    ],
+    "Operation": [
+     "Union",
+     "Subtraction",
+     "Common"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "AddSubShape": "Part::PropertyPartShape",
+    "Base": "App::PropertyLinkSub",
+    "BaseFeature": "App::PropertyLink",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "FuzzyTolerance": "App::PropertyFloatConstraint",
+    "Intersection": "App::PropertyBool",
+    "Join": "App::PropertyEnumeration",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Mode": "App::PropertyEnumeration",
+    "Operation": "App::PropertyEnumeration",
+    "Placement": "App::PropertyPlacement",
+    "PreviewShape": "Part::PropertyPartShape",
+    "Refine": "App::PropertyBool",
+    "Reversed": "App::PropertyBool",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "SupportTransform": "App::PropertyBool",
+    "Suppressed": "App::PropertyBool",
+    "SuppressedShape": "Part::PropertyPartShape",
+    "Value": "App::PropertyLength",
+    "Visibility": "App::PropertyBool",
+    "_Body": "App::PropertyLinkHidden",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
+  "Path::FeaturePython": {
+   "exists": true,
+   "properties": {
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Path": "Path::PropertyPath",
+    "Placement": "App::PropertyPlacement",
+    "Proxy": "App::PropertyPythonObject",
+    "Visibility": "App::PropertyBool",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
+  "Sketcher::SketchObject": {
+   "enumerations": {
+    "AttacherEngine": [
+     "Engine 3D",
+     "Engine Plane",
+     "Engine Line",
+     "Engine Point"
+    ],
+    "MapMode": [
+     "Deactivated",
+     "Translate",
+     "ObjectXY",
+     "ObjectXZ",
+     "ObjectYZ",
+     "FlatFace",
+     "TangentPlane",
+     "NormalToEdge",
+     "FrenetNB",
+     "FrenetTN",
+     "FrenetTB",
+     "Concentric",
+     "SectionOfRevolution",
+     "ThreePointsPlane",
+     "ThreePointsNormal",
+     "Folding",
+     "ObjectX",
+     "ObjectY",
+     "ObjectZ",
+     "AxisOfCurvature",
+     "Directrix1",
+     "Directrix2",
+     "Asymptote1",
+     "Asymptote2",
+     "Tangent",
+     "Normal",
+     "Binormal",
+     "TangentU",
+     "TangentV",
+     "TwoPointLine",
+     "IntersectionLine",
+     "ProximityLine",
+     "ObjectOrigin",
+     "Focus1",
+     "Focus2",
+     "OnEdge",
+     "CenterOfCurvature",
+     "CenterOfMass",
+     "IntersectionPoint",
+     "Vertex",
+     "ProximityPoint1",
+     "ProximityPoint2",
+     "AxisOfInertia1",
+     "AxisOfInertia2",
+     "AxisOfInertia3",
+     "InertialCS",
+     "FaceNormal",
+     "OZX",
+     "OZY",
+     "OXY",
+     "OXZ",
+     "OYZ",
+     "OYX",
+     "ParallelPlane",
+     "MidPoint",
+     "MidPlane"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "ArcFitTolerance": "App::PropertyPrecision",
+    "AttacherEngine": "App::PropertyEnumeration",
+    "AttacherType": "App::PropertyString",
+    "AttachmentOffset": "App::PropertyPlacement",
+    "AttachmentSupport": "App::PropertyLinkSubList",
+    "Constraints": "Sketcher::PropertyConstraintList",
+    "Exports": "App::PropertyLinkListHidden",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "ExternalGeo": "Part::PropertyGeometryList",
+    "ExternalGeometry": "App::PropertyLinkSubList",
+    "ExternalTypes": "App::PropertyIntegerList",
+    "FullyConstrained": "App::PropertyBool",
+    "Geometry": "Part::PropertyGeometryList",
+    "InternalShape": "Part::PropertyPartShape",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "MakeInternals": "App::PropertyBool",
+    "MapMode": "App::PropertyEnumeration",
+    "MapPathParameter": "App::PropertyFloat",
+    "MapReversed": "App::PropertyBool",
+    "Placement": "App::PropertyPlacement",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "Visibility": "App::PropertyBool",
+    "_ElementMapVersion": "App::PropertyString",
+    "_InternalFaceVersion": "App::PropertyInteger"
+   }
+  },
+  "Spreadsheet::Sheet": {
+   "exists": true,
+   "properties": {
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Visibility": "App::PropertyBool",
+    "cells": "Spreadsheet::PropertySheet",
+    "columnWidths": "Spreadsheet::PropertyColumnWidths",
+    "rowHeights": "Spreadsheet::PropertyRowHeights"
+   }
+  },
+  "Surface::Extend": {
+   "exists": true,
+   "properties": {
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "ExtendUNeg": "App::PropertyFloatConstraint",
+    "ExtendUPos": "App::PropertyFloatConstraint",
+    "ExtendUSymetric": "App::PropertyBool",
+    "ExtendVNeg": "App::PropertyFloatConstraint",
+    "ExtendVPos": "App::PropertyFloatConstraint",
+    "ExtendVSymetric": "App::PropertyBool",
+    "Face": "App::PropertyLinkSub",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Placement": "App::PropertyPlacement",
+    "SampleU": "App::PropertyIntegerConstraint",
+    "SampleV": "App::PropertyIntegerConstraint",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "Tolerance": "App::PropertyFloatConstraint",
+    "Visibility": "App::PropertyBool",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
+  "Surface::Filling": {
+   "exists": true,
+   "properties": {
+    "Anisotropy": "App::PropertyBool",
+    "BoundaryEdges": "App::PropertyLinkSubList",
+    "BoundaryFaces": "App::PropertyStringList",
+    "BoundaryOrder": "App::PropertyIntegerList",
+    "Degree": "App::PropertyInteger",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "FreeFaces": "App::PropertyLinkSubList",
+    "FreeOrder": "App::PropertyIntegerList",
+    "InitialFace": "App::PropertyLinkSub",
+    "Iterations": "App::PropertyInteger",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "MaximumDegree": "App::PropertyInteger",
+    "MaximumSegments": "App::PropertyInteger",
+    "Placement": "App::PropertyPlacement",
+    "Points": "App::PropertyLinkSubList",
+    "PointsOnCurve": "App::PropertyInteger",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "TolAngular": "App::PropertyFloat",
+    "TolCurvature": "App::PropertyFloat",
+    "Tolerance2d": "App::PropertyFloat",
+    "Tolerance3d": "App::PropertyFloat",
+    "UnboundEdges": "App::PropertyLinkSubList",
+    "UnboundFaces": "App::PropertyStringList",
+    "UnboundOrder": "App::PropertyIntegerList",
+    "Visibility": "App::PropertyBool",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
+  "Surface::GeomFillSurface": {
+   "enumerations": {
+    "FillType": [
+     "Stretched",
+     "Coons",
+     "Curved"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "BoundaryList": "App::PropertyLinkSubList",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "FillType": "App::PropertyEnumeration",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Placement": "App::PropertyPlacement",
+    "ReversedList": "App::PropertyBoolList",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "Visibility": "App::PropertyBool",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
+  "Surface::Sections": {
+   "exists": true,
+   "properties": {
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "NSections": "App::PropertyLinkSubList",
+    "Placement": "App::PropertyPlacement",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "Visibility": "App::PropertyBool",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
+  "TechDraw::DrawLeaderLine": {
+   "enumerations": {
+    "CaptionSnap": [
+     "Top",
+     "Bottom",
+     "Left",
+     "Right",
+     "NoSnap"
+    ],
+    "EndSymbol": [
+     "Filled arrow",
+     "Open arrow",
+     "Tick",
+     "Dot",
+     "Open circle",
+     "Fork",
+     "Filled triangle",
+     "None"
+    ],
+    "ScaleType": [
+     "Page",
+     "Automatic",
+     "Custom"
+    ],
+    "StartSymbol": [
+     "Filled arrow",
+     "Open arrow",
+     "Tick",
+     "Dot",
+     "Open circle",
+     "Fork",
+     "Filled triangle",
+     "None"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "AutoHorizontal": "App::PropertyBool",
+    "Caption": "App::PropertyString",
+    "CaptionLocation": "App::PropertyVector",
+    "CaptionSnap": "App::PropertyEnumeration",
+    "EndSymbol": "App::PropertyEnumeration",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "LeaderParent": "App::PropertyLink",
+    "LockPosition": "App::PropertyBool",
+    "RotatesWithParent": "App::PropertyBool",
+    "Rotation": "App::PropertyAngle",
+    "Scalable": "App::PropertyBool",
+    "Scale": "App::PropertyFloatConstraint",
+    "ScaleType": "App::PropertyEnumeration",
+    "StartSymbol": "App::PropertyEnumeration",
+    "Visibility": "App::PropertyBool",
+    "WayPoints": "App::PropertyVectorList",
+    "X": "App::PropertyDistance",
+    "Y": "App::PropertyDistance"
+   }
+  },
+  "TechDraw::DrawPage": {
+   "enumerations": {
+    "ProjectionType": [
+     "First angle",
+     "Third angle"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "KeepUpdated": "App::PropertyBool",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "NextBalloonIndex": "App::PropertyInteger",
+    "ProjectionType": "App::PropertyEnumeration",
+    "Scale": "App::PropertyFloatConstraint",
+    "Template": "App::PropertyLink",
+    "Views": "App::PropertyLinkList",
+    "Visibility": "App::PropertyBool"
+   }
+  },
+  "TechDraw::DrawProjGroup": {
+   "enumerations": {
+    "CaptionSnap": [
+     "Top",
+     "Bottom",
+     "Left",
+     "Right",
+     "NoSnap"
+    ],
+    "ProjectionType": [
+     "First angle",
+     "Third angle",
+     "Default"
+    ],
+    "ScaleType": [
+     "Page",
+     "Automatic",
+     "Custom"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "Anchor": "App::PropertyLink",
+    "AutoDistribute": "App::PropertyBool",
+    "Caption": "App::PropertyString",
+    "CaptionLocation": "App::PropertyVector",
+    "CaptionSnap": "App::PropertyEnumeration",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "LockPosition": "App::PropertyBool",
+    "ProjectionType": "App::PropertyEnumeration",
+    "Rotation": "App::PropertyAngle",
+    "Scale": "App::PropertyFloatConstraint",
+    "ScaleType": "App::PropertyEnumeration",
+    "Source": "App::PropertyLinkList",
+    "Views": "App::PropertyLinkList",
+    "Visibility": "App::PropertyBool",
+    "X": "App::PropertyDistance",
+    "XSource": "App::PropertyXLinkList",
+    "Y": "App::PropertyDistance",
+    "spacingX": "App::PropertyLength",
+    "spacingY": "App::PropertyLength"
+   }
+  },
+  "TechDraw::DrawProjGroupItem": {
+   "enumerations": {
+    "CaptionSnap": [
+     "Top",
+     "Bottom",
+     "Left",
+     "Right",
+     "NoSnap"
+    ],
+    "ScaleType": [
+     "Page",
+     "Automatic",
+     "Custom"
+    ],
+    "Type": [
+     "Front",
+     "Left",
+     "Right",
+     "Rear",
+     "Top",
+     "Bottom",
+     "FrontTopLeft",
+     "FrontTopRight",
+     "FrontBottomLeft",
+     "FrontBottomRight"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "Caption": "App::PropertyString",
+    "CaptionLocation": "App::PropertyVector",
+    "CaptionSnap": "App::PropertyEnumeration",
+    "CenterLines": "TechDraw::PropertyCenterLineList",
+    "CoarseView": "App::PropertyBool",
+    "CosmeticEdges": "TechDraw::PropertyCosmeticEdgeList",
+    "CosmeticVertexes": "TechDraw::PropertyCosmeticVertexList",
+    "Direction": "App::PropertyVector",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Focus": "App::PropertyDistance",
+    "GeomFormats": "TechDraw::PropertyGeomFormatList",
+    "HardHidden": "App::PropertyBool",
+    "IsoCount": "App::PropertyInteger",
+    "IsoHidden": "App::PropertyBool",
+    "IsoVisible": "App::PropertyBool",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "LockPosition": "App::PropertyBool",
+    "Perspective": "App::PropertyBool",
+    "Rotation": "App::PropertyAngle",
+    "RotationVector": "App::PropertyVector",
+    "Scale": "App::PropertyFloatConstraint",
+    "ScaleType": "App::PropertyEnumeration",
+    "ScrubCount": "App::PropertyInteger",
+    "SeamHidden": "App::PropertyBool",
+    "SeamVisible": "App::PropertyBool",
+    "SmoothHidden": "App::PropertyBool",
+    "SmoothVisible": "App::PropertyBool",
+    "Source": "App::PropertyLinkList",
+    "Type": "App::PropertyEnumeration",
+    "Visibility": "App::PropertyBool",
+    "X": "App::PropertyDistance",
+    "XDirection": "App::PropertyVector",
+    "XSource": "App::PropertyXLinkList",
+    "Y": "App::PropertyDistance"
+   }
+  },
+  "TechDraw::DrawSVGTemplate": {
+   "enumerations": {
+    "Orientation": [
+     "Portrait",
+     "Landscape"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "EditableTexts": "App::PropertyMap",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Height": "App::PropertyLength",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Orientation": "App::PropertyEnumeration",
+    "PageResult": "App::PropertyFileIncluded",
+    "Template": "App::PropertyFile",
+    "Visibility": "App::PropertyBool",
+    "Width": "App::PropertyLength"
+   }
+  },
+  "TechDraw::DrawViewAnnotation": {
+   "enumerations": {
+    "CaptionSnap": [
+     "Top",
+     "Bottom",
+     "Left",
+     "Right",
+     "NoSnap"
+    ],
+    "ScaleType": [
+     "Page",
+     "Automatic",
+     "Custom"
+    ],
+    "TextStyle": [
+     "Normal",
+     "Bold",
+     "Italic",
+     "Bold-Italic"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "Caption": "App::PropertyString",
+    "CaptionLocation": "App::PropertyVector",
+    "CaptionSnap": "App::PropertyEnumeration",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Font": "App::PropertyFont",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "LineSpace": "App::PropertyInteger",
+    "LockPosition": "App::PropertyBool",
+    "MaxWidth": "App::PropertyFloat",
+    "Owner": "App::PropertyLink",
+    "Rotation": "App::PropertyAngle",
+    "Scale": "App::PropertyFloatConstraint",
+    "ScaleType": "App::PropertyEnumeration",
+    "Text": "App::PropertyStringList",
+    "TextColor": "App::PropertyColor",
+    "TextSize": "App::PropertyLength",
+    "TextStyle": "App::PropertyEnumeration",
+    "Visibility": "App::PropertyBool",
+    "X": "App::PropertyDistance",
+    "Y": "App::PropertyDistance"
+   }
+  },
+  "TechDraw::DrawViewArch": {
+   "enumerations": {
+    "CaptionSnap": [
+     "Top",
+     "Bottom",
+     "Left",
+     "Right",
+     "NoSnap"
+    ],
+    "RenderMode": [
+     "Wireframe",
+     "Solid",
+     "Coin",
+     "Coin mono"
+    ],
+    "ScaleType": [
+     "Page",
+     "Automatic",
+     "Custom"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "AllOn": "App::PropertyBool",
+    "Caption": "App::PropertyString",
+    "CaptionLocation": "App::PropertyVector",
+    "CaptionSnap": "App::PropertyEnumeration",
+    "CutLineWidth": "App::PropertyFloat",
+    "EditableTexts": "App::PropertyStringList",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "FillSpaces": "App::PropertyBool",
+    "FontSize": "App::PropertyFloat",
+    "JoinArch": "App::PropertyBool",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "LineSpacing": "App::PropertyFloat",
+    "LineWidth": "App::PropertyFloat",
+    "LockPosition": "App::PropertyBool",
+    "Owner": "App::PropertyLink",
+    "RenderMode": "App::PropertyEnumeration",
+    "Rotation": "App::PropertyAngle",
+    "Scale": "App::PropertyFloatConstraint",
+    "ScaleType": "App::PropertyEnumeration",
+    "ShowFill": "App::PropertyBool",
+    "ShowHidden": "App::PropertyBool",
+    "Source": "App::PropertyLink",
+    "Symbol": "App::PropertyString",
+    "Visibility": "App::PropertyBool",
+    "X": "App::PropertyDistance",
+    "Y": "App::PropertyDistance"
+   }
+  },
+  "TechDraw::DrawViewBalloon": {
+   "enumerations": {
+    "BubbleShape": [
+     "Circular",
+     "None",
+     "Triangle",
+     "Inspection",
+     "Hexagon",
+     "Square",
+     "Rectangle",
+     "Line"
+    ],
+    "CaptionSnap": [
+     "Top",
+     "Bottom",
+     "Left",
+     "Right",
+     "NoSnap"
+    ],
+    "EndType": [
+     "Filled arrow",
+     "Open arrow",
+     "Tick",
+     "Dot",
+     "Open circle",
+     "Fork",
+     "Filled triangle",
+     "None"
+    ],
+    "ScaleType": [
+     "Page",
+     "Automatic",
+     "Custom"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "BubbleShape": "App::PropertyEnumeration",
+    "Caption": "App::PropertyString",
+    "CaptionLocation": "App::PropertyVector",
+    "CaptionSnap": "App::PropertyEnumeration",
+    "EndType": "App::PropertyEnumeration",
+    "EndTypeScale": "App::PropertyFloatConstraint",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "KinkLength": "App::PropertyDistance",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "LockPosition": "App::PropertyBool",
+    "OriginX": "App::PropertyDistance",
+    "OriginY": "App::PropertyDistance",
+    "Rotation": "App::PropertyAngle",
+    "Scale": "App::PropertyFloatConstraint",
+    "ScaleType": "App::PropertyEnumeration",
+    "ShapeScale": "App::PropertyFloatConstraint",
+    "SourceView": "App::PropertyLink",
+    "Text": "App::PropertyString",
+    "TextWrapLen": "App::PropertyFloat",
+    "Visibility": "App::PropertyBool",
+    "X": "App::PropertyDistance",
+    "Y": "App::PropertyDistance"
+   }
+  },
+  "TechDraw::DrawViewDetail": {
+   "enumerations": {
+    "CaptionSnap": [
+     "Top",
+     "Bottom",
+     "Left",
+     "Right",
+     "NoSnap"
+    ],
+    "ScaleType": [
+     "Page",
+     "Automatic",
+     "Custom"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "AnchorPoint": "App::PropertyVector",
+    "BaseView": "App::PropertyLink",
+    "Caption": "App::PropertyString",
+    "CaptionLocation": "App::PropertyVector",
+    "CaptionSnap": "App::PropertyEnumeration",
+    "CenterLines": "TechDraw::PropertyCenterLineList",
+    "CoarseView": "App::PropertyBool",
+    "CosmeticEdges": "TechDraw::PropertyCosmeticEdgeList",
+    "CosmeticVertexes": "TechDraw::PropertyCosmeticVertexList",
+    "Direction": "App::PropertyVector",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Focus": "App::PropertyDistance",
+    "GeomFormats": "TechDraw::PropertyGeomFormatList",
+    "HardHidden": "App::PropertyBool",
+    "IsoCount": "App::PropertyInteger",
+    "IsoHidden": "App::PropertyBool",
+    "IsoVisible": "App::PropertyBool",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "LockPosition": "App::PropertyBool",
+    "Perspective": "App::PropertyBool",
+    "Radius": "App::PropertyFloat",
+    "Reference": "App::PropertyString",
+    "Rotation": "App::PropertyAngle",
+    "Scale": "App::PropertyFloatConstraint",
+    "ScaleType": "App::PropertyEnumeration",
+    "ScrubCount": "App::PropertyInteger",
+    "SeamHidden": "App::PropertyBool",
+    "SeamVisible": "App::PropertyBool",
+    "ShowHighlight": "App::PropertyBool",
+    "ShowMatting": "App::PropertyBool",
+    "SmoothHidden": "App::PropertyBool",
+    "SmoothVisible": "App::PropertyBool",
+    "Source": "App::PropertyLinkList",
+    "Visibility": "App::PropertyBool",
+    "X": "App::PropertyDistance",
+    "XDirection": "App::PropertyVector",
+    "XSource": "App::PropertyXLinkList",
+    "Y": "App::PropertyDistance"
+   }
+  },
+  "TechDraw::DrawViewDimension": {
+   "enumerations": {
+    "CaptionSnap": [
+     "Top",
+     "Bottom",
+     "Left",
+     "Right",
+     "NoSnap"
+    ],
+    "MeasureType": [
+     "True",
+     "Projected"
+    ],
+    "ScaleType": [
+     "Page",
+     "Automatic",
+     "Custom"
+    ],
+    "Type": [
+     "Distance",
+     "DistanceX",
+     "DistanceY",
+     "DistanceZ",
+     "Radius",
+     "Diameter",
+     "Angle",
+     "Angle3Pt",
+     "Area"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "AngleOverride": "App::PropertyBool",
+    "Arbitrary": "App::PropertyBool",
+    "ArbitraryTolerances": "App::PropertyBool",
+    "AreaLeaderPoint": "App::PropertyVector",
+    "BoxCorners": "App::PropertyVectorList",
+    "Caption": "App::PropertyString",
+    "CaptionLocation": "App::PropertyVector",
+    "CaptionSnap": "App::PropertyEnumeration",
+    "EqualTolerance": "App::PropertyBool",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "ExtensionAngle": "App::PropertyAngle",
+    "FormatSpec": "App::PropertyString",
+    "FormatSpecOverTolerance": "App::PropertyString",
+    "FormatSpecUnderTolerance": "App::PropertyString",
+    "Inverted": "App::PropertyBool",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "LineAngle": "App::PropertyAngle",
+    "LockPosition": "App::PropertyBool",
+    "MeasureType": "App::PropertyEnumeration",
+    "OverTolerance": "App::PropertyQuantityConstraint",
+    "References2D": "App::PropertyLinkSubList",
+    "References3D": "App::PropertyLinkSubList",
+    "Rotation": "App::PropertyAngle",
+    "SavedGeometry": "Part::PropertyTopoShapeList",
+    "Scale": "App::PropertyFloatConstraint",
+    "ScaleType": "App::PropertyEnumeration",
+    "ShowSupplementary": "App::PropertyBool",
+    "ShowUnits": "App::PropertyBool",
+    "TheoreticalExact": "App::PropertyBool",
+    "Type": "App::PropertyEnumeration",
+    "UnderTolerance": "App::PropertyQuantityConstraint",
+    "UseActualArea": "App::PropertyBool",
+    "UseAreaLeaderPoint": "App::PropertyBool",
+    "Visibility": "App::PropertyBool",
+    "X": "App::PropertyDistance",
+    "Y": "App::PropertyDistance"
+   }
+  },
+  "TechDraw::DrawViewPart": {
+   "enumerations": {
+    "CaptionSnap": [
+     "Top",
+     "Bottom",
+     "Left",
+     "Right",
+     "NoSnap"
+    ],
+    "ScaleType": [
+     "Page",
+     "Automatic",
+     "Custom"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "Caption": "App::PropertyString",
+    "CaptionLocation": "App::PropertyVector",
+    "CaptionSnap": "App::PropertyEnumeration",
+    "CenterLines": "TechDraw::PropertyCenterLineList",
+    "CoarseView": "App::PropertyBool",
+    "CosmeticEdges": "TechDraw::PropertyCosmeticEdgeList",
+    "CosmeticVertexes": "TechDraw::PropertyCosmeticVertexList",
+    "Direction": "App::PropertyVector",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Focus": "App::PropertyDistance",
+    "GeomFormats": "TechDraw::PropertyGeomFormatList",
+    "HardHidden": "App::PropertyBool",
+    "IsoCount": "App::PropertyInteger",
+    "IsoHidden": "App::PropertyBool",
+    "IsoVisible": "App::PropertyBool",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "LockPosition": "App::PropertyBool",
+    "Perspective": "App::PropertyBool",
+    "Rotation": "App::PropertyAngle",
+    "Scale": "App::PropertyFloatConstraint",
+    "ScaleType": "App::PropertyEnumeration",
+    "ScrubCount": "App::PropertyInteger",
+    "SeamHidden": "App::PropertyBool",
+    "SeamVisible": "App::PropertyBool",
+    "SmoothHidden": "App::PropertyBool",
+    "SmoothVisible": "App::PropertyBool",
+    "Source": "App::PropertyLinkList",
+    "Visibility": "App::PropertyBool",
+    "X": "App::PropertyDistance",
+    "XDirection": "App::PropertyVector",
+    "XSource": "App::PropertyXLinkList",
+    "Y": "App::PropertyDistance"
+   }
+  },
+  "TechDraw::DrawViewSection": {
+   "enumerations": {
+    "CaptionSnap": [
+     "Top",
+     "Bottom",
+     "Left",
+     "Right",
+     "NoSnap"
+    ],
+    "CutSurfaceDisplay": [
+     "Hide",
+     "Color",
+     "SvgHatch",
+     "PatHatch"
+    ],
+    "ScaleType": [
+     "Page",
+     "Automatic",
+     "Custom"
+    ],
+    "SectionDirection": [
+     "Right",
+     "Left",
+     "Up",
+     "Down",
+     "Aligned"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "BaseView": "App::PropertyLink",
+    "Caption": "App::PropertyString",
+    "CaptionLocation": "App::PropertyVector",
+    "CaptionSnap": "App::PropertyEnumeration",
+    "CenterLines": "TechDraw::PropertyCenterLineList",
+    "CoarseView": "App::PropertyBool",
+    "CosmeticEdges": "TechDraw::PropertyCosmeticEdgeList",
+    "CosmeticVertexes": "TechDraw::PropertyCosmeticVertexList",
+    "CutSurfaceDisplay": "App::PropertyEnumeration",
+    "Direction": "App::PropertyVector",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "FileGeomPattern": "App::PropertyFile",
+    "FileHatchPattern": "App::PropertyFile",
+    "Focus": "App::PropertyDistance",
+    "FuseBeforeCut": "App::PropertyBool",
+    "GeomFormats": "TechDraw::PropertyGeomFormatList",
+    "HardHidden": "App::PropertyBool",
+    "HatchOffset": "App::PropertyVector",
+    "HatchRotation": "App::PropertyFloat",
+    "HatchScale": "App::PropertyFloat",
+    "IsoCount": "App::PropertyInteger",
+    "IsoHidden": "App::PropertyBool",
+    "IsoVisible": "App::PropertyBool",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "LockPosition": "App::PropertyBool",
+    "NameGeomPattern": "App::PropertyString",
+    "PatIncluded": "App::PropertyFileIncluded",
+    "Perspective": "App::PropertyBool",
+    "Rotation": "App::PropertyAngle",
+    "Scale": "App::PropertyFloatConstraint",
+    "ScaleType": "App::PropertyEnumeration",
+    "ScrubCount": "App::PropertyInteger",
+    "SeamHidden": "App::PropertyBool",
+    "SeamVisible": "App::PropertyBool",
+    "SectionDirection": "App::PropertyEnumeration",
+    "SectionLineStretch": "App::PropertyFloatConstraint",
+    "SectionNormal": "App::PropertyVector",
+    "SectionOrigin": "App::PropertyVector",
+    "SectionSymbol": "App::PropertyString",
+    "SmoothHidden": "App::PropertyBool",
+    "SmoothVisible": "App::PropertyBool",
+    "Source": "App::PropertyLinkList",
+    "SvgIncluded": "App::PropertyFileIncluded",
+    "TrimAfterCut": "App::PropertyBool",
+    "UsePreviousCut": "App::PropertyBool",
+    "Visibility": "App::PropertyBool",
+    "X": "App::PropertyDistance",
+    "XDirection": "App::PropertyVector",
+    "XSource": "App::PropertyXLinkList",
+    "Y": "App::PropertyDistance"
+   }
+  },
+  "TechDraw::DrawViewSpreadsheet": {
+   "enumerations": {
+    "CaptionSnap": [
+     "Top",
+     "Bottom",
+     "Left",
+     "Right",
+     "NoSnap"
+    ],
+    "ScaleType": [
+     "Page",
+     "Automatic",
+     "Custom"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "Caption": "App::PropertyString",
+    "CaptionLocation": "App::PropertyVector",
+    "CaptionSnap": "App::PropertyEnumeration",
+    "CellEnd": "App::PropertyString",
+    "CellStart": "App::PropertyString",
+    "EditableTexts": "App::PropertyStringList",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Font": "App::PropertyFont",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "LineWidth": "App::PropertyFloat",
+    "LockPosition": "App::PropertyBool",
+    "Owner": "App::PropertyLink",
+    "Rotation": "App::PropertyAngle",
+    "Scale": "App::PropertyFloatConstraint",
+    "ScaleType": "App::PropertyEnumeration",
+    "Source": "App::PropertyLink",
+    "Symbol": "App::PropertyString",
+    "TextColor": "App::PropertyColor",
+    "TextSize": "App::PropertyFloat",
+    "Visibility": "App::PropertyBool",
+    "X": "App::PropertyDistance",
+    "Y": "App::PropertyDistance"
+   }
+  }
+ }
+}
