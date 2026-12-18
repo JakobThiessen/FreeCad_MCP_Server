@@ -62,15 +62,16 @@ abschliessen und in `memory.md` und `CHANGELOG.md` festhalten.
   STEP-Roundtrip, Geometrieauswahl); `FREECAD_INTEGRATION_PATTERN` akzeptiert jetzt kommagetrennte Globs.
   Ein Host-Test stellt sicher, dass umbenannte Tests nicht still aus dem Smoke fallen.
 - Workflow `.github/workflows/freecad-smoke.yml`: nur `workflow_dispatch`, FreeCAD 1.1.4 mit SHA256-Pruefung
-  (URL und Hash aus dem Workflow von neka-nat uebernommen, von uns nicht gegengeprueft; bei Abweichung zuerst die
-  offizielle Release-Seite pruefen). 26.3.0 laeuft lokal, ist im Workflow noch nicht eingebunden (URL/Hash fehlen).
+  (Matrix 1.1.4 und 26.3.0; URL und SHA256 sind die offiziellen Release-Digests von GitHub, 1.1.4 deckt sich
+  mit dem Hash von neka-nat).
 - Lokal: 9/9 auf FreeCAD 1.1.4 (22 s Tests, 48 s gesamt) und auf 26.3.0 (28 s, 48 s gesamt), keine Prozessreste.
 - GitHub-Lauf (2026-12-18/19, Run 50406684342): **9/9 gruen auf FreeCAD 1.1.4**, SHA256 des Archivs bestaetigt. Drei Fehlversuche
   davor: (1) der Archivstamm enthaelt einen Launcher `FreeCAD.exe`, der sofort mit Code 0 endet; der Workflow nimmt jetzt
   `bin\freecad.exe`; (2)+(3) der Runner hat keine GPU (OpenGL 1.1, FreeCAD bricht ab): `QT_OPENGL=software` und
   `opengl32sw.dll` als `opengl32.dll` neben die Exe. Welche der beiden Software-OpenGL-Massnahmen noetig ist, wurde nicht
   einzeln geprueft.
-- Abnahme: erreicht (lokal 1.1.4/26.3.0, GitHub 1.1.4). Regel in AGENTS.md: vor Releases mit wichtigen Aenderungen ausfuehren.
+- Matrix-Lauf (2026-12-19, Run 50407683464): FreeCAD 1.1.4 und 26.3.0 beide gruen.
+- Abnahme: erreicht (lokal und GitHub, beide Versionen). Regel in AGENTS.md: vor Releases mit wichtigen Aenderungen ausfuehren.
 
 ### C5 Robustheitstests (umgesetzt 2026-12-18)
 - Timeout und Wiederholung ohne Dublette, Verbindungsabbruch/Reconnect, GUI-Executor-Thread-Sicherheit,

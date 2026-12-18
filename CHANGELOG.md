@@ -15,7 +15,7 @@ markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
 **Befund**: `freecadcmd` genuegt nicht, der Addon-Executor braucht die GUI-Ereignisschleife; deshalb GUI-Prozess statt Headless-Lauf.
 
-**Tests**: lokal 9/9 auf FreeCAD 1.1.4 und 26.3.0 (je ca. 48 s), Host 117/117. GitHub: Workflow `test` gruen (6 Jobs: Ubuntu 3.10/3.12/3.13, Windows 3.10, ungepinntes mcp, Wheel); `freecad-smoke` gruen (9/9, FreeCAD 1.1.4) nach Korrekturen: `bin\freecad.exe` statt Launcher, Software-OpenGL (`QT_OPENGL=software`, `opengl32sw.dll`) auf dem GPU-losen Runner; Archiv-SHA256 bestaetigt. Nicht geprueft: FreeCAD 26.3.0 im Workflow (URL/Hash fehlen).
+**Tests**: lokal 9/9 auf FreeCAD 1.1.4 und 26.3.0 (je ca. 48 s), Host 117/117. GitHub: Workflow `test` gruen (6 Jobs: Ubuntu 3.10/3.12/3.13, Windows 3.10, ungepinntes mcp, Wheel); `freecad-smoke` gruen (9/9, FreeCAD 1.1.4) nach Korrekturen: `bin\freecad.exe` statt Launcher, Software-OpenGL (`QT_OPENGL=software`, `opengl32sw.dll`) auf dem GPU-losen Runner; Archiv-SHA256 bestaetigt. Nachtrag 2026-12-19: Workflow als Matrix 1.1.4 und 26.3.0 mit den offiziellen GitHub-Digests der Release-Dateien (Hash von 1.1.4 gegen FreeCAD-Release gegengeprueft); Lauf 50407683464 beide gruen.
 
 ## 2026-12-18 - Test-CI C5: Robustheitstests und Fix paralleler Aufrufe (nicht committet)
 
