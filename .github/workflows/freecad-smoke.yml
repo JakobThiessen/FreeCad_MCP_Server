@@ -37,4 +37,8 @@ jobs:
           if (-not $gui) { throw 'freecad.exe missing' }
           "FREECAD_GUI=$($gui.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - name: Run native smoke subset in the FreeCAD GUI
+        env:
+          # The runner has no GPU (OpenGL 1.1); Qt's bundled software renderer (opengl32sw.dll) provides OpenGL 2+.
+          QT_OPENGL: software
+          QT_QUICK_BACKEND: software
         run: python scripts/ci_freecad_smoke.py --freecad "$env:FREECAD_GUI" --timeout 900
