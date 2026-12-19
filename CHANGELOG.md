@@ -9,6 +9,11 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-19 - Verbindungsfix `get_status` und Stage-12-Gesamtlauf auf C6-Stand (nicht committet)
+
+**Behoben**: `get_status` meldete gelegentlich "Not connected to FreeCAD", obwohl die Verbindung bestand. Ursache: Der XML-RPC-Proxy ist pro Thread angelegt (Fix fuer parallele Aufrufe); `is_connected` fand im Worker-Thread eines anderen Aufrufs als `connect` keinen Proxy. `is_connected` legt jetzt den Thread-Proxy an, wenn die Verbindung besteht (`src/freecad_mcp/connection.py`).
+**Tests**: neuer Hosttest `test_connected_state_is_visible_from_other_threads` (Host 118/118); `mcp_smoke` meldet unlesbare `get_status`-Antworten mit Rohtext. `--stage12-only` auf FreeCAD 1.1.4 (210 Tools): 50/50 PASS. Davor ein sporadischer Draft-Undo-Bounding-Box-Fehler (`Line001`), nicht reproduzierbar (Draft-Gate einzeln 6/6 PASS), Ursache offen. Nicht gelaufen: Linux, 26.3.0.
+
 ## 2026-12-19 - Test-CI C6: Modell-Lint `lint_document` (nicht committet)
 
 **Neu**: Tool `lint_document(doc_name, object_names?, limit?)` (Kern-Toolset, lesend, Addon-Modul `lint_ops.py`; Standardumfang 209 -> 210, `core` 74 -> 75). Liefert nach Schwere geordnete Befunde mit Objektreferenz: `object_invalid`, `object_touched`; Skizzen `sketch_solver_failed`, `sketch_conflicting_constraints`, `sketch_redundant_constraints`, `sketch_underconstrained`, `sketch_empty`, `sketch_open_profile` (nicht verbundene Endpunkte, Toleranz 1e-6 mm), `sketch_isolated_point`, `sketch_degenerate_geometry`, `sketch_unused`; Formen `null_shape`, `brep_invalid`, `open_shell`, `multiple_solids`, `zero_volume`; Bodies `body_empty`, `body_without_tip`, `tip_not_last`. Konstruktionsgeometrie wird ignoriert. `limit` (1..1000) begrenzt nur die Liste, die Zaehler bleiben vollstaendig (`truncated`).

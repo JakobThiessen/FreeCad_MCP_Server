@@ -163,6 +163,17 @@ class ConnectionRobustnessTests(unittest.TestCase):
         self.assertEqual(len(results), 80)
         self.assertTrue(all(key == value for key, value in results.items()))
 
+    def test_connected_state_is_visible_from_other_threads(self):
+        # get_status asks is_connected directly; the MCP SDK may run it in a different worker thread than connect.
+        self.assertTrue(self.conn.connect())
+        seen = []
+        thread = threading.Thread(target=lambda: seen.append(self.conn.is_connected))
+        thread.start()
+        thread.join(30)
+        self.assertEqual(seen, [True])
+        fresh = FreeCADConnection(host=self.conn.host, port=self.conn.port, timeout=5)
+        self.assertFalse(fresh.is_connected)  # never connected: still reported as not connected
+
 
 if __name__ == "__main__":
     unittest.main()

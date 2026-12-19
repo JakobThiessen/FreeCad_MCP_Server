@@ -9294,6 +9294,15 @@ async def main():
                 response = await session.call_tool(tool_identifier, arguments)
                 if response.is_error:
                     raise AssertionError(f"{tool_identifier}: {response.content}")
+                if tool_identifier == "get_status":  # Diagnose: unlesbare Antworten mit Rohtext melden (siehe memory.md, Gesamtlauf C6)
+                    text = response.content[0].text if response.content else None
+                    try:
+                        json.loads(text)
+                    except (TypeError, ValueError) as error:
+                        raise AssertionError(
+                            f"get_status returned non-JSON ({error}); is_error={response.is_error} "
+                            f"content_items={len(response.content)} text={text!r} "
+                            f"structured={response.structured_content!r} call#{progress['calls']}") from error
                 return response
 
             connection = await call("connect", port=int(os.environ.get("FREECAD_TEST_PORT", "9876")))

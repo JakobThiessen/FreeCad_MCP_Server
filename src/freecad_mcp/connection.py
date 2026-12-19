@@ -91,7 +91,11 @@ class FreeCADConnection:
     def is_connected(self) -> bool:
         """Check if connection is alive."""
         if not self._proxy:
-            return False
+            if not self._connected:
+                return False
+            # connect() ran in another worker thread: proxies are per thread, so build this thread's own.
+            self._proxy = xmlrpc.client.ServerProxy(
+                self.url, allow_none=True, transport=_TimeoutTransport(self.timeout))
         try:
             return self._proxy.ping() == "pong"
         except Exception:
