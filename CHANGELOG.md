@@ -9,6 +9,16 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-19 - Test-CI C6: Modell-Lint `lint_document` (nicht committet)
+
+**Neu**: Tool `lint_document(doc_name, object_names?, limit?)` (Kern-Toolset, lesend, Addon-Modul `lint_ops.py`; Standardumfang 209 -> 210, `core` 74 -> 75). Liefert nach Schwere geordnete Befunde mit Objektreferenz: `object_invalid`, `object_touched`; Skizzen `sketch_solver_failed`, `sketch_conflicting_constraints`, `sketch_redundant_constraints`, `sketch_underconstrained`, `sketch_empty`, `sketch_open_profile` (nicht verbundene Endpunkte, Toleranz 1e-6 mm), `sketch_isolated_point`, `sketch_degenerate_geometry`, `sketch_unused`; Formen `null_shape`, `brep_invalid`, `open_shell`, `multiple_solids`, `zero_volume`; Bodies `body_empty`, `body_without_tip`, `tip_not_last`. Konstruktionsgeometrie wird ignoriert. `limit` (1..1000) begrenzt nur die Liste, die Zaehler bleiben vollstaendig (`truncated`).
+
+**Luecke gegenueber vorhandener Diagnose**: DoF, Konflikte und Redundanzen lieferte schon `sketch_info`; neu sind offene Profile, einzelne Punkte, degenerierte Geometrie, ungueltige/ungenutzte Objekte und Body-Zustaende in einem Aufruf je Dokument.
+
+**Geaendert**: README EN/DE-Toolzahlen und `tests/test_tool_contracts.py`-Zahlen (210/234/222/246/213/249/223/262). Bridge-API und Paketversion bleiben bewusst unveraendert (Anhebung gehoert in den Release; ein aelteres Addon liefert `rpc_not_allowed`).
+
+**Tests**: Host 117/117 (Windows, `.venv`; die Konsistenz- und Registertests fuehrten die Zahlenstellen). Nativ `test_c6_lint_document` gruen auf FreeCAD 1.1.4 und 26.3.0 (isolierte Instanz): sauberes Pad-Profil ohne Befund, offene Skizze mit Punkt, offene Schale, leerer Body, Filter, Limit, unveraenderte Objektzustaende, Fehlerfaelle. Nicht gelaufen: Stage-12-Gesamtlauf, Linux-Lauf des neuen Tests, mcp_smoke gegen die neue Toolzahl.
+
 ## 2026-12-18 - Test-CI C4: FreeCAD-Smoke auf Abruf (Commit f35275c, GitHub-Lauf gruen 2026-12-19)
 
 **Neu**: `scripts/ci_freecad_smoke.py` (startet `freecad.exe` mit eigenem Profil und `tests/start_bridge.FCMacro`, 9 native Tests, beendet nur den eigenen Prozess), `.github/workflows/freecad-smoke.yml` (nur `workflow_dispatch`, Windows, FreeCAD 1.1.4 mit SHA256-Pruefung), Host-Test gegen umbenannte Smoke-Tests. `FREECAD_INTEGRATION_PATTERN` nimmt kommagetrennte Globs. AGENTS.md: Smoke vor Releases mit wichtigen Aenderungen.

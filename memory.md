@@ -5,6 +5,8 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 
 ## Aktuelle Uebergabe
 
+**2026-12-19 C6 (Modell-Lint) umgesetzt, nicht committet:** neues Tool `lint_document` (`freecad_addon/freecad_ai_bridge/lint_ops.py`, Server `lint_document`/`_lint_call`, Allowlist in `security.py`, lesend in `gui_executor.py`). Standard 210 Tools. Host 117/117; nativ `test_c6_lint_document` gruen auf 1.1.4 und 26.3.0. Bridge-API/Version nicht angehoben (beim naechsten Release mit 0.12.0 anheben). Offen: Linux-Lauf, Stage-12-Gesamtlauf, `mcp_smoke` gegen die neue Toolzahl, Proxy-Fix live gegen FreeCAD.
+
 **2026-12-18 C4 (FreeCAD-Smoke auf Abruf) umgesetzt:** `scripts/ci_freecad_smoke.py` + `freecad-smoke.yml`; lokal 9/9 auf 1.1.4 und 26.3.0; GitHub-Lauf gruen (Run 50406684342, 1.1.4, 9/9; Hash bestaetigt; Launcher/Software-OpenGL korrigiert); `test`-Workflow gruen (6 Jobs). Seit 2026-12-19 Matrix 1.1.4 und 26.3.0, beide gruen (Run 50407683464); Hashes sind die offiziellen Release-Digests. Headless via `freecadcmd` nicht moeglich (QTimer/GUI-Executor). Naechster Einstieg: Push nur auf Auftrag, dann `test`-Workflow und `freecad-smoke` einmal anstossen und Fehler korrigieren; C6/C7 nur auf Auftrag.
 
 **2026-12-18 C5 (Robustheit) umgesetzt:** `tests/test_connection_robustness.py` (Fake-Bridge) fand, dass parallele Aufrufe die gemeinsame XML-RPC-Verbindung zerstoerten; Fix: Proxy je Thread in `connection.py`. Host 116/116. Nicht live gegen FreeCAD geprueft.

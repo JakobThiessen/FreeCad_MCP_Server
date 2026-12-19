@@ -1103,7 +1103,7 @@ Dokumentstruktur kann weitere Aenderungen konservativ verhindern.
 
 | Bereich | Neue Tools |
 | --- | --- |
-| Dokument | `inspect_document`, `activate_document`, `recompute_document`, `save_document_safe`, `close_document_safe` |
+| Dokument | `inspect_document`, `lint_document` (lesender Modell-Lint, siehe CHANGELOG 2026-12-19), `activate_document`, `recompute_document`, `save_document_safe`, `close_document_safe` |
 | Container | `create_container`, `set_container_members`, `set_body_tip` |
 | Properties | `get_properties`, `set_properties` |
 | Parameter | `get_expressions`, `set_expression`, `create_spreadsheet`, `read_spreadsheet`, `set_spreadsheet_cells`, `set_spreadsheet_alias` |

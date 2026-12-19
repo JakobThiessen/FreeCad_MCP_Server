@@ -12,6 +12,7 @@ import unittest
 
 import FreeCAD
 import Part
+import Sketcher
 
 from freecad_ai_bridge import partdesign_ops as design
 from freecad_ai_bridge import sketcher_ops as sketcher
@@ -68,6 +69,81 @@ class FreeCADIntegrationTests(unittest.TestCase):
             call("repair_mesh", obj_name=nonmanifold["name"])
         self.assertEqual(caught.exception.code, "mesh_not_repairable")
         self.assertEqual(snapshot, call("inspect_mesh", obj_name=nonmanifold["name"]))
+
+    def test_c6_lint_document(self):
+        from freecad_ai_bridge.gui_executor import GuiExecutor
+        executor = GuiExecutor()
+
+        def lint(**arguments):
+            return executor._execute_function("freecad_ai_bridge.lint_ops", "lint_document",
+                json.dumps(dict(doc_name=self.doc.Name, **arguments)))
+
+        def codes(result, name=None):
+            return sorted(f["code"] for f in result["findings"] if name in (None, f["reference"]["object"]))
+
+        V = FreeCAD.Vector
+        body = self.doc.addObject("PartDesign::Body", "LintBody")
+        good = body.newObject("Sketcher::SketchObject", "LintClosed")
+        good.AttachmentSupport = [(body.Origin.OriginFeatures[3], "")]
+        good.MapMode = "FlatFace"
+        corners = [V(0, 0, 0), V(10, 0, 0), V(10, 10, 0), V(0, 10, 0)]
+        for i in range(4):
+            good.addGeometry(Part.LineSegment(corners[i], corners[(i + 1) % 4]), False)
+        for i in range(4):
+            good.addConstraint(Sketcher.Constraint("Coincident", i, 2, (i + 1) % 4, 1))
+        for constraint in (Sketcher.Constraint("Horizontal", 0), Sketcher.Constraint("Horizontal", 2),
+                           Sketcher.Constraint("Vertical", 1), Sketcher.Constraint("Vertical", 3),
+                           Sketcher.Constraint("DistanceX", 0, 1, 0, 2, 10), Sketcher.Constraint("DistanceY", 1, 1, 1, 2, 10),
+                           Sketcher.Constraint("DistanceX", -1, 1, 0, 1, 0), Sketcher.Constraint("DistanceY", -1, 1, 0, 1, 0)):
+            good.addConstraint(constraint)
+        pad = body.newObject("PartDesign::Pad", "LintPad")
+        pad.Profile = good
+        pad.Length = 5
+        bad = self.doc.addObject("Sketcher::SketchObject", "LintOpen")
+        bad.addGeometry(Part.LineSegment(V(0, 0, 0), V(10, 0, 0)), False)
+        bad.addGeometry(Part.LineSegment(V(10, 0, 0), V(10, 10, 0)), False)
+        bad.addGeometry(Part.Point(V(5, 5, 0)), False)
+        bad.addGeometry(Part.LineSegment(V(20, 0, 0), V(30, 0, 0)), True)  # construction line is ignored
+        open_shell = self.doc.addObject("Part::Feature", "LintShell")
+        open_shell.Shape = Part.makeShell(Part.makeBox(10, 10, 10).Faces[:5])
+        self.doc.addObject("PartDesign::Body", "LintEmpty")
+        self.doc.recompute()
+
+        result = lint()
+        self.assertEqual(result["reference"], {"document": self.doc.Name})
+        self.assertEqual(codes(result, "LintClosed"), [])
+        self.assertEqual(codes(result, "LintBody"), [])
+        open_codes = set(codes(result, "LintOpen"))
+        self.assertTrue({"sketch_open_profile", "sketch_isolated_point", "sketch_underconstrained",
+                         "sketch_unused"} <= open_codes, open_codes)
+        finding = next(f for f in result["findings"] if f["code"] == "sketch_open_profile")
+        self.assertEqual(finding["details"]["geometry_indices"], [0, 1])  # connected middle point is not dangling
+        self.assertEqual(len(finding["details"]["endpoints"]), 2)
+        isolated = next(f for f in result["findings"] if f["code"] == "sketch_isolated_point")
+        self.assertEqual(isolated["details"]["geometry_indices"], [2])
+        self.assertIn("open_shell", codes(result, "LintShell"))
+        self.assertIn("body_empty", codes(result, "LintEmpty"))
+        self.assertFalse(result["clean"])
+        self.assertEqual(result["summary"]["objects_checked"], len(self.doc.Objects))
+
+        filtered = lint(object_names=["LintClosed", "LintBody"])
+        self.assertTrue(filtered["clean"], filtered["findings"])
+        self.assertEqual(filtered["summary"]["objects_checked"], 2)
+        limited = lint(limit=1)
+        self.assertEqual(len(limited["findings"]), 1)
+        self.assertTrue(limited["truncated"])
+        self.assertEqual(limited["summary"], {**result["summary"]})
+        states = {obj.Name: list(obj.State) for obj in self.doc.Objects}
+        lint()
+        self.assertEqual(states, {obj.Name: list(obj.State) for obj in self.doc.Objects})
+
+        for arguments in ({"limit": 0}, {"limit": 1001}, {"object_names": []}, {"object_names": [1]}):
+            with self.assertRaises(ValueError) as caught:
+                lint(**arguments)
+            self.assertEqual(caught.exception.code, "invalid_arguments")
+        with self.assertRaises(ValueError) as caught:
+            lint(object_names=["Missing"])
+        self.assertEqual(caught.exception.code, "object_not_found")
 
     def test_stage11b_mesh_coordinates(self):
         from freecad_ai_bridge.gui_executor import GuiExecutor

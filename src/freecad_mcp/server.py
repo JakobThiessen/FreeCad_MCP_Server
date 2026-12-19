@@ -574,6 +574,28 @@ def inspect_document(doc_name: InternalName) -> ContractResponse:
     return _document_call("inspect_document", doc_name=doc_name)
 
 
+def _lint_call(function: str, **arguments) -> ContractResponse:
+    try:
+        result = _conn.call_function("freecad_ai_bridge.lint_ops", function, **arguments)
+        return ContractResponse(status="success", data=result, references=[result["reference"]], warnings=result.get("warnings", []))
+    except (FreeCADRemoteError, OSError, xmlrpc.client.Error) as error:
+        return _contract_failure(error)
+
+
+@mcp.tool()
+def lint_document(doc_name: InternalName,
+                  object_names: Annotated[list[InternalName] | None, Field(
+                      min_length=1, max_length=500,
+                      description="Check only these objects; omit to check the whole document.")] = None,
+                  limit: Annotated[int, Field(strict=True, ge=1, le=1000,
+                                              description="Maximum number of findings returned (counts stay complete).")] = 200
+                  ) -> ContractResponse:
+    """Read-only model quality check: invalid or touched objects, open or isolated sketch geometry, solver
+    conflicts, under-constrained sketches, invalid/open/multi-solid shapes, empty Bodies and tip problems.
+    Returns severity-ranked findings with object references; nothing is modified."""
+    return _lint_call("lint_document", doc_name=doc_name, object_names=object_names, limit=limit)
+
+
 @mcp.tool()
 def activate_document(doc_name: InternalName) -> ContractResponse:
     """Activate an explicitly named open document. Rejects foreign pending transactions."""

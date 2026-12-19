@@ -88,6 +88,10 @@ abschliessen und in `memory.md` und `CHANGELOG.md` festhalten.
 - Lint-Idee von blwfish: offene Wires, isolierte Sketch-Punkte, unterbestimmte Skizzen als strukturierte
   Diagnose. Teilweise durch vorhandene Sketch-Diagnose abgedeckt; erst Luecken gegen `docs/COVERAGE.md`
   pruefen, dann entscheiden.
+- Umgesetzt 2026-12-19: Luecken waren offene Profile, einzelne Punkte, degenerierte Geometrie, ungueltige oder
+  ungenutzte Objekte, Body-Zustaende (DoF/Konflikte deckte `sketch_info` ab). Entscheidung: ein lesendes Tool
+  `lint_document` im Kern-Toolset (Modul `lint_ops.py`), Befund-Codes siehe CHANGELOG. Abnahme: erreicht
+  (Host 117/117, nativ gruen auf 1.1.4 und 26.3.0). Bridge-API-Anhebung folgt mit dem Release.
 
 ### C7 Spaeter, nur bei Bedarf
 - CodeQL und pre-commit, Docker-Image, Headless-Betriebsmodus fuer Nutzer, Freigabedialoge im Addon,

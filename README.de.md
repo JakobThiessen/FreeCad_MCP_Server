@@ -13,7 +13,7 @@
 
 [English](README.md) | **Deutsch**
 
-Ein MCP Server der Claude (und andere AI-Assistenten) direkt mit einer laufenden FreeCAD-Instanz verbindet: 209 Werkzeuge fuer Dokumente, Parameter, Geometrieauswahl, Messung, Sketcher, Part, PartDesign, native Assembly, TechDraw, Draft, Mesh und Austausch. Die vereinbarten CAD-Aufgaben lassen sich ueber strukturierte Werkzeuge erledigen, ohne Python zu schreiben. Er deckt den vereinbarten Kernumfang ab, nicht saemtliche Workbenches oder Funktionen.
+Ein MCP Server der Claude (und andere AI-Assistenten) direkt mit einer laufenden FreeCAD-Instanz verbindet: 210 Werkzeuge fuer Dokumente, Parameter, Geometrieauswahl, Messung, Sketcher, Part, PartDesign, native Assembly, TechDraw, Draft, Mesh und Austausch. Die vereinbarten CAD-Aufgaben lassen sich ueber strukturierte Werkzeuge erledigen, ohne Python zu schreiben. Er deckt den vereinbarten Kernumfang ab, nicht saemtliche Workbenches oder Funktionen.
 
 <p align="center"><img src="docs/media/flange-shaft.gif" alt="Flanschwelle Schritt fuer Schritt per MCP-Aufruf aufgebaut: Profil, Revolution, Verrundungen, Fasen, Sicherungsringnut, Passfedernut, Senkbohrungen, Polarmuster" width="640"></p>
 <p align="center"><sub>**Flanschwelle** (118 mm, Flansch Ø60), ausschliesslich mit MCP-Werkzeugen gebaut: Profilskizze, Revolution, Verrundungen/Fasen, Nut, Passfedernut, Senkbohrungen und Polarmuster.</sub></p>
@@ -40,7 +40,7 @@ Ein MCP Server der Claude (und andere AI-Assistenten) direkt mit einer laufenden
 - Kollisions- und Kontaktpruefungen sind statisch; es gibt keine kontinuierliche Kollisions- oder Sicherheitszusage. Gueltige CAD-Geometrie sagt nichts ueber Festigkeit oder Fertigbarkeit aus.
 - Freie Python-Ausfuehrung ist im Normalmodus deaktiviert.
 
-**Stand:** Version 1.5.0 (Bridge-API 0.11.0), Referenzlaufzeit FreeCAD 1.1.4; FreeCAD 26.3.0 ist ebenfalls geprueft (Windows und Linux/WSL2). Neu in 1.5.0: Massenkennwerte (`get_mass_properties`), Explosionsansicht (`assembly_create_exploded_view`, `assembly_update_exploded_view`), Parameterstudie (`run_parameter_study`), `part_surface`, `partdesign_shapebinder`, MCP-Prompts/Ressourcen, TechDraw-Stueckliste und Positionsnummern (`techdraw_create_bom_table`, `techdraw_create_balloons`, `techdraw_update_bom_annotations`), BOM-Export als XLSX und `bim_create_element` (opt-in `bim`); 209 Standard-Tools. Zuvor 1.4.0: CAM-Fraesen als opt-in Toolset `cam` (13 `cam_*`-Tools: Job, Werkzeugcontroller, 2.5D-Operationen plus 3D-Oberflaeche, Dressups, G-Code-Export; Ziel GRBL; 200 Standard-Tools unveraendert). Seit 1.3.0: benutzerdefinierte Properties und Stueckliste (`add_properties`, `assembly_*_bom`, ...; opt-in Toolset `procurement`). BIM/Arch (Kern 14a-14e) und FEM (15b-15e: Analyse, Gmsh-Netz, CalculiX-Job, Ergebnisse; nur linear-statisch) sind als opt-in Toolsets verfuegbar. Addon und MCP-Paket gemeinsam aktualisieren und MCP neu starten; die Benutzerinstallation wird nicht automatisch geaendert.
+**Stand:** Version 1.5.0 (Bridge-API 0.11.0), Referenzlaufzeit FreeCAD 1.1.4; FreeCAD 26.3.0 ist ebenfalls geprueft (Windows und Linux/WSL2). Neu in 1.5.0: Massenkennwerte (`get_mass_properties`), Explosionsansicht (`assembly_create_exploded_view`, `assembly_update_exploded_view`), Parameterstudie (`run_parameter_study`), `part_surface`, `partdesign_shapebinder`, MCP-Prompts/Ressourcen, TechDraw-Stueckliste und Positionsnummern (`techdraw_create_bom_table`, `techdraw_create_balloons`, `techdraw_update_bom_annotations`), BOM-Export als XLSX und `bim_create_element` (opt-in `bim`); 210 Standard-Tools mit dem noch nicht veroeffentlichten `lint_document` (Modell-Lint). Zuvor 1.4.0: CAM-Fraesen als opt-in Toolset `cam` (13 `cam_*`-Tools: Job, Werkzeugcontroller, 2.5D-Operationen plus 3D-Oberflaeche, Dressups, G-Code-Export; Ziel GRBL; 200 Standard-Tools unveraendert). Seit 1.3.0: benutzerdefinierte Properties und Stueckliste (`add_properties`, `assembly_*_bom`, ...; opt-in Toolset `procurement`). BIM/Arch (Kern 14a-14e) und FEM (15b-15e: Analyse, Gmsh-Netz, CalculiX-Job, Ergebnisse; nur linear-statisch) sind als opt-in Toolsets verfuegbar. Addon und MCP-Paket gemeinsam aktualisieren und MCP neu starten; die Benutzerinstallation wird nicht automatisch geaendert.
 Details: [CHANGELOG.md](CHANGELOG.md), [docs/CONTRACTS.md](docs/CONTRACTS.md), [docs/COVERAGE.md](docs/COVERAGE.md), [memory.md](memory.md); verbleibende Grenzen: [Offene Punkte](#offene-punkte-und-roadmap).
 
 ## FreeCAD-Versionen
@@ -117,17 +117,17 @@ eigene GUI-Prozesse). Keine automatische Installation. Update: FreeCAD schliesse
 (alte Kopie loeschen, neue kopieren), Host mit `pip install --upgrade` aktualisieren, FreeCAD und MCP-Client neu starten.
 `FREECAD_MCP_TOOLSETS` (optional, Umgebung des MCP-Prozesses) begrenzt die angebotene Toolliste, z.B. `core,sketch,partdesign`
 (Toolsets: `core` immer, `sketch`, `part`, `partdesign`, `assembly`, `techdraw`, `draft`, `mesh`; unbekannter Name -> Startfehler; Standard
-leer/`all` = alle 209 Tools). Die vollstaendige Toolliste ist ca. 0,5 MB Schema; `core` allein sind 74 Tools.
+leer/`all` = alle 210 Tools). Die vollstaendige Toolliste ist ca. 0,5 MB Schema; `core` allein sind 75 Tools.
 Opt-in-Toolsets gehoeren nie zum Standard oder zu `all`; sie werden ausdruecklich genannt: `FREECAD_MCP_TOOLSETS=all,bim` fuegt die
-24 BIM/Arch-Tools zu den 209 hinzu (233 insgesamt; Praefix `bim_`: Struktur, Waende, Oeffnungen, Dach, Treppen, Achsen/Raster, Raeume, Mengen, Liste,
+24 BIM/Arch-Tools zu den 210 hinzu (234 insgesamt; Praefix `bim_`: Struktur, Waende, Oeffnungen, Dach, Treppen, Achsen/Raster, Raeume, Mengen, Liste,
 Schnittebene/-ansicht, IFC-Typ/Eigenschaften, Materialien, IFC4-Export/-Inspektion/-Import; IFC-Import nur Geometrie, B16-B19 Gelaender/Vorhangfassaden/
 Ausstattung/Spezialteile sind nicht umgesetzt). Details und Abnahme: [docs/BIM.md](docs/BIM.md).
-`FREECAD_MCP_TOOLSETS=all,fem` fuegt 12 FEM-Tools hinzu (221 insgesamt; `all,bim,fem` = 245): Analyseaufbau, Gmsh-Vernetzung, CalculiX-Solver-Job und
+`FREECAD_MCP_TOOLSETS=all,fem` fuegt 12 FEM-Tools hinzu (222 insgesamt; `all,bim,fem` = 246): Analyseaufbau, Gmsh-Vernetzung, CalculiX-Solver-Job und
 Ergebnisauswertung fuer linear-statische Analysen (FreeCAD FEM, Einheiten mm/N/MPa). Ergebnisse sind Solver-Beobachtungen, keine Festigkeitsfreigabe.
 Details und Abnahme: [docs/FEM.md](docs/FEM.md).
-`FREECAD_MCP_TOOLSETS=all,procurement` fuegt 3 Beschaffungs-Tools zu den 209 hinzu (212 insgesamt; `procurement` allein = 77 Tools: `core` plus 3; alle Opt-in-Sets zusammen `all,bim,fem,procurement` = 248):
+`FREECAD_MCP_TOOLSETS=all,procurement` fuegt 3 Beschaffungs-Tools zu den 210 hinzu (213 insgesamt; `procurement` allein = 78 Tools: `core` plus 3; alle Opt-in-Sets zusammen `all,bim,fem,procurement` = 249):
 Stuecklistenpruefung, Summen und Kopie in ein Spreadsheet (siehe "Eigenschaften und Stueckliste" unten, [docs/BOM.md](docs/BOM.md)).
-`FREECAD_MCP_TOOLSETS=all,cam` fuegt 13 CAM-Tools hinzu (222 insgesamt; `cam` allein = 87 Tools; alle Opt-in-Sets zusammen `all,bim,fem,procurement,cam` = 261): Fraes-Jobs mit Aufspannungen (G54-G59), Werkzeugcontroller, 2.5D-Operationen (Profil, Tasche, Planen, Bohren, Helix, Adaptiv, Nut, V-Carve, Entgraten, Gewindefraesen, Gravur) plus 3D-Oberflaeche mit Kugelfraeser, Dressups (Haltestege, Rampe, An-/Abfahren, Dogbone, Boundary, ...), Pruefung und G-Code-Export fuer GRBL. Je FreeCAD-Version verifizierte Postprozessoren stehen in `get_capabilities` (`cam_runtime.verified_postprocessors`); andere Posts exportieren mit Warnung. Nicht umgesetzt: Waterline, Gewindebohren (Tapping), Simulation, mehrachsig, Maschinenanbindung. Erzeugter G-Code ist **nicht maschinengeprueft**. Details und Abnahme: [docs/CAM.md](docs/CAM.md).
+`FREECAD_MCP_TOOLSETS=all,cam` fuegt 13 CAM-Tools hinzu (223 insgesamt; `cam` allein = 88 Tools; alle Opt-in-Sets zusammen `all,bim,fem,procurement,cam` = 262): Fraes-Jobs mit Aufspannungen (G54-G59), Werkzeugcontroller, 2.5D-Operationen (Profil, Tasche, Planen, Bohren, Helix, Adaptiv, Nut, V-Carve, Entgraten, Gewindefraesen, Gravur) plus 3D-Oberflaeche mit Kugelfraeser, Dressups (Haltestege, Rampe, An-/Abfahren, Dogbone, Boundary, ...), Pruefung und G-Code-Export fuer GRBL. Je FreeCAD-Version verifizierte Postprozessoren stehen in `get_capabilities` (`cam_runtime.verified_postprocessors`); andere Posts exportieren mit Warnung. Nicht umgesetzt: Waterline, Gewindebohren (Tapping), Simulation, mehrachsig, Maschinenanbindung. Erzeugter G-Code ist **nicht maschinengeprueft**. Details und Abnahme: [docs/CAM.md](docs/CAM.md).
 `FREECAD_MCP_TIMEOUT_SECONDS` (0,1..3600, Standard 30) setzt das Transport-Timeout des MCP-Prozesses; nach einem Timeout ist der
 Ausgang unbekannt (kein automatischer Retry), nach GUI-Verlust sind alte Job-IDs `unknown`.
 
@@ -269,7 +269,7 @@ Claude ruft auf:
 8. screenshot(view="isometric")
 ```
 
-## Verfügbare Tools (209; +24 BIM mit `FREECAD_MCP_TOOLSETS=all,bim`; +12 FEM mit `all,fem`; +3 Beschaffung mit `all,procurement`; +13 CAM mit `all,cam`)
+## Verfügbare Tools (210; +24 BIM mit `FREECAD_MCP_TOOLSETS=all,bim`; +12 FEM mit `all,fem`; +3 Beschaffung mit `all,procurement`; +13 CAM mit `all,cam`)
 
 ### Eigenschaften und Stueckliste (6 + 3 opt-in)
 

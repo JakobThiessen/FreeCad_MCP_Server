@@ -172,6 +172,10 @@ class GuiExecutor:
                 raise BridgeError("transaction_conflict", "Cannot export during another caller's transaction", [{"document": doc.Name}])
             if doc_name is None and function != "analyze_gcode":
                 raise BridgeError("invalid_arguments", "An explicit document Name is required")
+        if module == "freecad_ai_bridge.lint_ops":
+            mutates = False  # read-only model lint
+            if doc_name is None:
+                raise BridgeError("invalid_arguments", "An explicit document Name is required")
         if module == "freecad_ai_bridge.mesh_ops":
             mutates = function != "inspect_mesh"
             if doc_name is None:
