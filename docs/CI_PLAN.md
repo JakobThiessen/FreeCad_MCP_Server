@@ -93,9 +93,56 @@ abschliessen und in `memory.md` und `CHANGELOG.md` festhalten.
   `lint_document` im Kern-Toolset (Modul `lint_ops.py`), Befund-Codes siehe CHANGELOG. Abnahme: erreicht
   (Host 117/117, nativ gruen auf 1.1.4 und 26.3.0). Bridge-API-Anhebung folgt mit dem Release.
 
-### C7 Spaeter, nur bei Bedarf
-- CodeQL und pre-commit, Docker-Image, Headless-Betriebsmodus fuer Nutzer, Freigabedialoge im Addon,
-  Spatial-Comments-aehnliche Funktion. Das sind Produktfunktionen und eigene Entscheidungen.
+### C7 Hygiene und Produktfunktionen (Plan 2026-12-19, noch nichts umgesetzt)
+Der Benutzer hat C7 am 2026-12-19 zur Planung freigegeben. Zerlegung in Teilstufen, einzeln abnehmbar, jede nur auf Auftrag.
+Ausgangslage: Workflows `test`, `freecad-smoke`, `traffic`; keine CodeQL-, Dependabot-, pre-commit-, Ruff- oder
+Docker-Konfiguration; `freecadcmd` reicht fuer den Addon-Executor nicht (C4-Befund), Linux laeuft ueber Xvfb/WSLg.
+
+**C7a Statische Analyse und Abhaengigkeitspflege (klein, ohne Produktaenderung)**
+- CodeQL-Workflow (Python, `push`/`pull_request` auf `main` plus woechentlich) und `dependabot.yml` fuer
+  `github-actions` (pip nur Benachrichtigung, weil `requirements.lock` hash-gesperrt und von Hand erzeugt ist).
+- pre-commit mit Ruff nur als **Lint** (Fehler-Regeln E9/F), kein Autoformat, damit kein Massen-Diff entsteht;
+  dieselbe Pruefung als Job im `test`-Workflow.
+- Abnahme: Workflows gruen auf `main`; erste CodeQL-Befunde gesichtet und je entschieden (beheben oder begruendet
+  ausnehmen); Host-Tests unveraendert. Risiko: CodeQL meldet bei `rpc_server`/Executor vermutlich `exec`-Treffer
+  (gewollter Entwicklermodus, hinter `FREECAD_MCP_ALLOW_RAW_PYTHON`), diese brauchen eine dokumentierte Ausnahme.
+
+**C7b Docker-Image (Entscheidung Benutzer 2026-12-19: entfaellt)**
+- Ein Image des MCP-Servers allein nuetzt wenig: FreeCAD (GUI) laeuft beim Benutzer, der Server braucht nur Zugriff
+  auf dessen Bridge-Port. Sinnvoll waere hoechstens ein **CI-Image** (FreeCAD + Xvfb + Python) fuer die Linux-Gates.
+  Die laufen bereits ueber WSL2-Skripte und koennen als Job in `freecad-smoke` kommen (Linux-Runner), ohne eigenes Image.
+- Entschieden: Verzicht. Reihenfolge laut Benutzer: C7a, C7c, C7d; C7e wird zuerst geprueft.
+
+**C7c Headless-Betrieb fuer Nutzer (nur Dokumentation und Startskript)**
+- Echter Headless-Modus ist wegen der GUI-Ereignisschleife nicht moeglich. Machbar und bereits nachgewiesen: Xvfb.
+  Ergebnis: Abschnitt in README (Linux, Xvfb, Port, Umgebungsvariablen, Timeouts) und `scripts/run_headless_linux.sh`;
+  optional Linux-Runner-Job in `freecad-smoke` (nur `workflow_dispatch`).
+- Abnahme: Skript startet FreeCAD unter Xvfb, `mcp_smoke --contracts-only` gruen auf Linux 1.1.4 und 26.3.0.
+
+**C7d Freigabedialoge im Addon (Produktfunktion, Vertragsaenderung)**
+- Idee: riskante Operationen (Dokument loeschen/schliessen ohne Speichern, Datei ueberschreiben, Export, `delete_*`,
+  Entwicklermodus) zeigen im FreeCAD-Fenster einen Bestaetigungsdialog; der Benutzer sieht, was der Assistent tut.
+- Entwurf: opt-in ueber `FREECAD_MCP_CONFIRM=off|destructive|all` (Default `off`, keine Migration noetig); Dialog wird im
+  GUI-Executor aufgerufen, Zeitlimit (Default 60 s, dann `approval_timeout`); Ablehnung liefert strukturierten Fehler
+  `approval_denied` ohne Aenderung; `get_capabilities` meldet den Modus. Tests: Testhaken `FREECAD_TEST_CONFIRM=allow|deny`
+  (nie als Benutzer-Schalter), Host-Tests fuer die Entscheidungslogik, nativer Test fuer Ablehnung ohne Teilmodell.
+- Risiken: blockiert den GUI-Thread bis zur Antwort (Timeouts der Aufrufer, Jobs), Headless/Xvfb ohne Benutzer;
+  deshalb nur opt-in und Timeout-Verhalten explizit testen. Neuer Fehlercode = Vertragserweiterung (CONTRACTS.md).
+- Entscheidung noetig: Welche Operationen sind `destructive`? Vorschlag: `delete_object(s)`, `close_document*` mit
+  Verwerfen, `save_*` mit `overwrite`, `exchange_export`/`export_*` auf bestehende Datei, `execute_python`.
+
+**C7e Raeumliche Kommentare (Spatial Comments, Konzept offen)**
+- Meine Lesart des Stichworts aus dem Wettbewerbsvergleich (Quelle nicht erneut geprueft): eine Funktion, bei der der Benutzer im Modell an einer Stelle, Flaeche oder Kante
+  einen Kommentar hinterlaesst, den der Assistent lesen und darauf antworten kann. Das ist eine Produktfunktion mit
+  eigener Datenablage im Dokument (z. B. eigenes Objekt mit Referenz auf Objekt/Subelement/Punkt) und GUI-Bedienung.
+- Offene Fragen an den Benutzer: Soll es ueberhaupt kommen? GUI-Bedienung oder nur per Werkzeug (`add_comment`,
+  `list_comments`, `resolve_comment`)? Persistenz in der FCStd-Datei (Format-Nebenwirkung auf Fremdnutzer)? Ohne
+  Antwort nicht beginnen; bei Zustimmung eigenes Konzeptdokument vor jeder Implementierung.
+
+**Empfohlene Reihenfolge:** C7a -> C7c (nur Doku/Skript) -> C7d -> C7e nach Entscheidung; C7b entfaellt. Aufwand grob:
+C7a ein Arbeitsgang, C7c klein, C7d mittel (Vertrag, Tests), C7e gross.
+**Entscheidungen offen:** (1) C7a/C7c freigeben; (2) C7b Verzicht bestaetigen; (3) C7d Umfang der `destructive`-Liste;
+(4) C7e ob und in welcher Form.
 
 ## Reihenfolge und Aufwand (grob)
 C1 -> C2 -> C3 -> C5 -> C4 (so umgesetzt) -> C6/C7. C1 und C2 sind klein und liefern den meisten Nutzen; C4 ist
