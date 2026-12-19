@@ -70,6 +70,66 @@ class FreeCADIntegrationTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "mesh_not_repairable")
         self.assertEqual(snapshot, call("inspect_mesh", obj_name=nonmanifold["name"]))
 
+    def test_c7d_approval_dialogs(self):
+        from freecad_ai_bridge import approval
+        from freecad_ai_bridge.contracts import BridgeError
+        from freecad_ai_bridge.gui_executor import GuiExecutor
+        executor = GuiExecutor()
+        asked = []
+        answers = {"value": "allow"}
+
+        def decider(description, timeout):
+            asked.append(description)
+            return answers["value"]
+
+        def call(module, function, **arguments):
+            return executor._execute_function(module, function, json.dumps(arguments))
+
+        saved = os.environ.get("FREECAD_MCP_CONFIRM")
+        approval.set_decider(decider)
+        try:
+            os.environ["FREECAD_MCP_CONFIRM"] = "destructive"
+            call("freecad_ai_bridge.part_ops", "make_box", doc_name=self.doc.Name, name="ApprovalBox", length=1, width=1, height=1)
+            self.assertEqual(asked, [])  # creating is not destructive
+            answers["value"] = "deny"
+            with self.assertRaises(BridgeError) as caught:
+                call("freecad_ai_bridge.operations", "delete_object", obj_name="ApprovalBox", doc_name=self.doc.Name)
+            self.assertEqual(caught.exception.code, "approval_denied")
+            self.assertIsNotNone(self.doc.getObject("ApprovalBox"))
+            answers["value"] = "timeout"
+            with self.assertRaises(BridgeError) as caught:
+                call("freecad_ai_bridge.operations", "delete_object", obj_name="ApprovalBox", doc_name=self.doc.Name)
+            self.assertEqual(caught.exception.code, "approval_timeout")
+            self.assertIsNotNone(self.doc.getObject("ApprovalBox"))
+            with tempfile.TemporaryDirectory(prefix="freecad-approval-") as directory:
+                target = Path(directory) / "approval.FCStd"
+                call("freecad_ai_bridge.document_ops", "save_document_safe", doc_name=self.doc.Name, path=str(target))
+                before = target.read_bytes()
+                with self.assertRaises(BridgeError) as caught:
+                    call("freecad_ai_bridge.document_ops", "save_document_safe", doc_name=self.doc.Name, path=str(target), overwrite=True)
+                self.assertEqual(caught.exception.code, "approval_timeout")
+                self.assertEqual(target.read_bytes(), before)
+                answers["value"] = "allow"
+                call("freecad_ai_bridge.document_ops", "save_document_safe", doc_name=self.doc.Name, path=str(target), overwrite=True)
+            call("freecad_ai_bridge.operations", "delete_object", obj_name="ApprovalBox", doc_name=self.doc.Name)
+            self.assertIsNone(self.doc.getObject("ApprovalBox"))
+            self.assertTrue(asked)
+            os.environ["FREECAD_MCP_CONFIRM"] = "off"
+            asked.clear()
+            call("freecad_ai_bridge.part_ops", "make_box", doc_name=self.doc.Name, name="ApprovalOff", length=1, width=1, height=1)
+            call("freecad_ai_bridge.operations", "delete_object", obj_name="ApprovalOff", doc_name=self.doc.Name)
+            self.assertEqual(asked, [])
+            self.assertEqual(call("freecad_ai_bridge.operations", "get_capabilities")["approval"]["mode"], "off")
+            # the real Qt dialog: nobody answers, so it must come back as a timeout instead of blocking the GUI
+            approval.set_decider(None)
+            self.assertEqual(approval._dialog("native test: do not click", 1.0), "timeout")
+        finally:
+            approval.set_decider(None)
+            if saved is None:
+                os.environ.pop("FREECAD_MCP_CONFIRM", None)
+            else:
+                os.environ["FREECAD_MCP_CONFIRM"] = saved
+
     def test_c6_lint_document(self):
         from freecad_ai_bridge.gui_executor import GuiExecutor
         executor = GuiExecutor()

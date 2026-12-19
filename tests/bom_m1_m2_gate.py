@@ -46,11 +46,11 @@ async def gate(base):
         # 1. toolsets: the five tools are part of the default set; core alone has the property tools only
         async with ops.mcp_session(ROOT / "src") as host:
             names = await tool_names(host)
-            assert len(names) == 209 and NEW_TOOLS <= set(names), (len(names), NEW_TOOLS - set(names))
+            assert len(names) == 210 and NEW_TOOLS <= set(names), (len(names), NEW_TOOLS - set(names))
             results["default_tools"] = len(names)
         async with ops.mcp_session(ROOT / "src", FREECAD_MCP_TOOLSETS="all,procurement") as host:
             names = await tool_names(host)
-            assert len(names) == 212 and PROCUREMENT_TOOLS <= set(names), len(names)
+            assert len(names) == 213 and PROCUREMENT_TOOLS <= set(names), len(names)
             await host.ok("connect", port=PORT)
             await check_m3(host, results, base)
         async with ops.mcp_session(ROOT / "src") as host:

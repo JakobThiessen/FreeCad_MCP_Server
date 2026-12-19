@@ -33,7 +33,7 @@ async def gate(base):
     try:
         async with ops.mcp_session(ROOT / "src") as mcp:
             names = [tool.name for tool in (await mcp.session.list_tools()).tools]
-            assert len(names) == 209, len(names)
+            assert len(names) == 210, len(names)
             assert not any(name.startswith("cam_") for name in names), "13a registers no CAM tools"
             results["default_tools"] = len(names)
             await mcp.ok("connect", port=PORT)

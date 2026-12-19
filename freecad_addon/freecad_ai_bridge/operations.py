@@ -22,6 +22,13 @@ def execute_batch(steps: list, atomic: bool = True, preview: bool = False) -> di
     return run_batch(steps, atomic, preview)
 
 
+def _approval_capabilities() -> dict:
+    """C7d: optional human approval dialogs (FREECAD_MCP_CONFIRM), off by default."""
+    from freecad_ai_bridge import approval
+
+    return approval.describe()
+
+
 def _bridge_install_identity() -> dict:
     """Loaded package directory and SHA-256 over its sorted relative .py names and bytes."""
     import hashlib
@@ -128,6 +135,7 @@ def get_capabilities() -> dict:
             "structured_exchange": tested_runtime,
             "raw_python_enabled": raw_python_enabled(),
         },
+        "approval": _approval_capabilities(),
         "batch": {"operations": sorted(BATCH_OPERATIONS), "max_steps": 100, "max_bytes": 65536,
                   "references": "{'$ref': 'earlier_id'} resolves name; same document only",
                   "excluded": ["file_io", "document_lifecycle", "undo_redo", "nested_batch", "scripts"],

@@ -183,7 +183,7 @@ async def gate(base):
     try:
         async with ops.mcp_session(ROOT / "src", FREECAD_MCP_TOOLSETS="all,cam") as mcp:
             names = [tool.name for tool in (await mcp.session.list_tools()).tools]
-            assert len(names) == 222, len(names)
+            assert len(names) == 223, len(names)
             cam_tools = {"cam_create_job", "cam_inspect", "cam_edit_job", "cam_create_tool_controller", "cam_edit_tool_controller", "cam_delete",
                          "cam_create_operation", "cam_edit_operation", "cam_add_dressup", "cam_edit_dressup",
                          "cam_check", "cam_export_gcode", "cam_analyze_gcode"}

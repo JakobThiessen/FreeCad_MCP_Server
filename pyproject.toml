@@ -21,3 +21,12 @@ packages = ["src/freecad_mcp"]
 
 [tool.hatch.build.targets.wheel.force-include]
 "freecad_addon" = "freecad_mcp/_addon"
+
+[tool.ruff]
+target-version = "py310"
+extend-exclude = ["dist", ".venv"]
+
+[tool.ruff.lint]
+# Hard errors only (syntax, undefined names, invalid comparisons/format strings). The wider F rules
+# (unused imports/variables) stay out of the gate: the addon imports FreeCAD modules for side effects.
+select = ["E9", "F63", "F7", "F82"]

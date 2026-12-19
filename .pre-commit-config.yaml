@@ -1,0 +1,6 @@
+# Optional local hook: `pip install pre-commit && pre-commit install`. CI runs the same ruff check (see docs/CI_PLAN.md, C7a).
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.8
+    hooks:
+      - id: ruff-check

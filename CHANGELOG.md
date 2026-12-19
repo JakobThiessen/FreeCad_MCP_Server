@@ -9,6 +9,12 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-19 - Test-CI C7a/C7c/C7d: Analyse, Headless-Skript, Freigabedialoge (nicht committet)
+
+**Neu**: (C7d, opt-in) Freigabedialoge im Addon: `FREECAD_MCP_CONFIRM=off|destructive|all` (Standard `off`) fragt in FreeCAD vor Loeschen, Verwerfen ungespeicherter Aenderungen, Ueberschreiben vorhandener Dateien und Entwicklercode; Ablehnung `approval_denied`, Zeitablauf `approval_timeout` (Standard 20 s, unter dem GUI-Timeout), Modell unveraendert, atomare Batches rollen zurueck; `get_capabilities.approval`. (C7c) `scripts/run_headless_linux.sh` (Xvfb + Bridge, `--smoke`). (C7a) Ruff-Lint-Job (nur Fehlerregeln), `pre-commit`, CodeQL-Workflow, Dependabot fuer GitHub Actions.
+**Geaendert**: Vertragserweiterung ohne Versionsanhebung (Bridge-API 0.12.0 beim Release): neue Fehlercodes und `approval` in den Capabilities, siehe docs/CONTRACTS.md. Veraltete Toolzahlen (+1 seit C6) in neun Stage-Gate-Skripten angehoben.
+**Tests**: Host 126/126; nativ `test_c7d_approval_dialogs` (inkl. echtem Qt-Dialog mit Zeitablauf) und `test_c6_lint_document` gruen auf 1.1.4 und 26.3.0, Windows und Linux/WSL2; MCP-Gate `tests/stagec7d_approval.py` gruen auf 1.1.4 und 26.3.0 (Windows); `run_headless_linux.sh --smoke` gruen auf 1.1.4 und 26.3.0. Offen: GitHub-Lauf von `lint`/`codeql`, Dialog mit Mausbedienung, Modus `all` per MCP, Linux-MCP-Gate. Docker (C7b) entfaellt, C7e wartet auf Entscheidung.
+
 ## 2026-12-19 - Verbindungsfix `get_status` und Stage-12-Gesamtlauf auf C6-Stand (nicht committet)
 
 **Behoben**: `get_status` meldete gelegentlich "Not connected to FreeCAD", obwohl die Verbindung bestand. Ursache: Der XML-RPC-Proxy ist pro Thread angelegt (Fix fuer parallele Aufrufe); `is_connected` fand im Worker-Thread eines anderen Aufrufs als `connect` keinen Proxy. `is_connected` legt jetzt den Thread-Proxy an, wenn die Verbindung besteht (`src/freecad_mcp/connection.py`).

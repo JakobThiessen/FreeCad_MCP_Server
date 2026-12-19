@@ -486,10 +486,18 @@ The addon can be configured via FreeCAD preferences:
   The tool remains registered for API compatibility. The text filter in
   developer mode is **not a sandbox**; code runs with FreeCAD's privileges.
 - Opening, saving and exporting may read or overwrite local files. Check paths before calling.
+- Optional approval dialogs (off by default): set `FREECAD_MCP_CONFIRM=destructive` before starting FreeCAD to be asked
+  in FreeCAD before objects are deleted, unsaved changes are discarded, existing files are overwritten or developer-mode
+  code runs; `all` asks before every call that changes a document. Declining returns `approval_denied`, no answer within
+  `FREECAD_MCP_CONFIRM_TIMEOUT_SECONDS` (default 20 s, kept below the GUI timeout) returns `approval_timeout`; the model stays
+  unchanged. The dialog blocks FreeCAD's GUI executor until answered. This is a safety net for a user who watches
+  FreeCAD, not access control; `get_capabilities` reports it under `approval`.
 
 ## Known limitations
 
-- FreeCAD must be running (no headless mode for GUI updates)
+- FreeCAD must be running (no headless mode for GUI updates). On Linux without a desktop, run FreeCAD on a virtual
+  display: `scripts/run_headless_linux.sh <FreeCAD AppRun|freecad> [port] [--smoke]` starts Xvfb and the bridge (checked
+  with FreeCAD 1.1.4 and 26.3.0, `mcp_smoke --contracts-only`); FreeCAD itself stays a GUI process
 - Topological naming problem: edge/face names may change after a recompute
 - Thread safety is ensured by the queue pattern (no direct access)
 - FEM is limited to linear static analyses (opt-in toolset `fem`); no nonlinear, thermal, modal or contact analysis and no result colouring

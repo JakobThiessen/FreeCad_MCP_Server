@@ -98,7 +98,7 @@ Der Benutzer hat C7 am 2026-12-19 zur Planung freigegeben. Zerlegung in Teilstuf
 Ausgangslage: Workflows `test`, `freecad-smoke`, `traffic`; keine CodeQL-, Dependabot-, pre-commit-, Ruff- oder
 Docker-Konfiguration; `freecadcmd` reicht fuer den Addon-Executor nicht (C4-Befund), Linux laeuft ueber Xvfb/WSLg.
 
-**C7a Statische Analyse und Abhaengigkeitspflege (klein, ohne Produktaenderung)**
+**C7a Statische Analyse und Abhaengigkeitspflege (klein, ohne Produktaenderung)** - umgesetzt 2026-12-19, GitHub-Lauf offen
 - CodeQL-Workflow (Python, `push`/`pull_request` auf `main` plus woechentlich) und `dependabot.yml` fuer
   `github-actions` (pip nur Benachrichtigung, weil `requirements.lock` hash-gesperrt und von Hand erzeugt ist).
 - pre-commit mit Ruff nur als **Lint** (Fehler-Regeln E9/F), kein Autoformat, damit kein Massen-Diff entsteht;
@@ -113,13 +113,13 @@ Docker-Konfiguration; `freecadcmd` reicht fuer den Addon-Executor nicht (C4-Befu
   Die laufen bereits ueber WSL2-Skripte und koennen als Job in `freecad-smoke` kommen (Linux-Runner), ohne eigenes Image.
 - Entschieden: Verzicht. Reihenfolge laut Benutzer: C7a, C7c, C7d; C7e wird zuerst geprueft.
 
-**C7c Headless-Betrieb fuer Nutzer (nur Dokumentation und Startskript)**
+**C7c Headless-Betrieb fuer Nutzer (nur Dokumentation und Startskript)** - umgesetzt 2026-12-19 (Skript ohne Linux-Runner-Job)
 - Echter Headless-Modus ist wegen der GUI-Ereignisschleife nicht moeglich. Machbar und bereits nachgewiesen: Xvfb.
   Ergebnis: Abschnitt in README (Linux, Xvfb, Port, Umgebungsvariablen, Timeouts) und `scripts/run_headless_linux.sh`;
   optional Linux-Runner-Job in `freecad-smoke` (nur `workflow_dispatch`).
 - Abnahme: Skript startet FreeCAD unter Xvfb, `mcp_smoke --contracts-only` gruen auf Linux 1.1.4 und 26.3.0.
 
-**C7d Freigabedialoge im Addon (Produktfunktion, Vertragsaenderung)**
+**C7d Freigabedialoge im Addon (Produktfunktion, Vertragsaenderung)** - umgesetzt 2026-12-19
 - Idee: riskante Operationen (Dokument loeschen/schliessen ohne Speichern, Datei ueberschreiben, Export, `delete_*`,
   Entwicklermodus) zeigen im FreeCAD-Fenster einen Bestaetigungsdialog; der Benutzer sieht, was der Assistent tut.
 - Entwurf: opt-in ueber `FREECAD_MCP_CONFIRM=off|destructive|all` (Default `off`, keine Migration noetig); Dialog wird im
@@ -131,13 +131,26 @@ Docker-Konfiguration; `freecadcmd` reicht fuer den Addon-Executor nicht (C4-Befu
 - Entscheidung noetig: Welche Operationen sind `destructive`? Vorschlag: `delete_object(s)`, `close_document*` mit
   Verwerfen, `save_*` mit `overwrite`, `exchange_export`/`export_*` auf bestehende Datei, `execute_python`.
 
-**C7e Raeumliche Kommentare (Spatial Comments, Konzept offen)**
-- Meine Lesart des Stichworts aus dem Wettbewerbsvergleich (Quelle nicht erneut geprueft): eine Funktion, bei der der Benutzer im Modell an einer Stelle, Flaeche oder Kante
-  einen Kommentar hinterlaesst, den der Assistent lesen und darauf antworten kann. Das ist eine Produktfunktion mit
-  eigener Datenablage im Dokument (z. B. eigenes Objekt mit Referenz auf Objekt/Subelement/Punkt) und GUI-Bedienung.
-- Offene Fragen an den Benutzer: Soll es ueberhaupt kommen? GUI-Bedienung oder nur per Werkzeug (`add_comment`,
-  `list_comments`, `resolve_comment`)? Persistenz in der FCStd-Datei (Format-Nebenwirkung auf Fremdnutzer)? Ohne
-  Antwort nicht beginnen; bei Zustimmung eigenes Konzeptdokument vor jeder Implementierung.
+**C7e Raeumliche Kommentare (Spatial Comments, Konzept offen; Quelle geprueft 2026-12-19)**
+- Quelle: `neka-nat/freecad-mcp` (docs/tools.md, `addon/FreeCADMCP/rpc_server/comment_store.py`, `examples/spatial_comments.py`).
+  Der Benutzer waehlt in FreeCAD ein Objekt, eine Flaeche, Kante oder einen Punkt und legt per Addon-Befehl einen Kommentar
+  an ("Make the top face more oval", Art z. B. `edit_request`). Der Assistent liest die offenen Kommentare, aendert das
+  Modell und **schlaegt** eine Erledigung vor (`resolution_proposed`, Markierung orange -> gruen). Erst der Benutzer
+  bestaetigt in FreeCAD ("Confirm Comment Resolution"); der Assistent schliesst nie selbst ab.
+- Werkzeuge dort: `create_spatial_comment`, `list_spatial_comments`, `propose_spatial_comment_resolution`,
+  `delete_spatial_comment`, `get_current_selection_anchor`; Anker = Punkt, Objekt oder Subelement (+ Position).
+- Ablage dort: Sidecar-Datei `<modell>.FCStd.comments.json` (Version 1, Dokument-UID, atomares Schreiben, Save-As kopiert,
+  vor dem ersten Speichern Ablage im FreeCAD-Benutzerverzeichnis); Markierungen sind nummerierte Annotationen ohne
+  Festkoerper-Geometrie, "Sync" stellt sie aus der Datei wieder her. Dort nur im "trusted mode" verfuegbar.
+- Nutzen fuer uns: Der Benutzer zeigt dem Assistenten *wo* etwas zu aendern ist, ohne Namen wie `Face6` zu kennen
+  (loest das Auswahlproblem aus Stufe 4 von der Benutzerseite). Pflicht bei uns: Anker nach Topologieaenderung als
+  veraltet melden (kein stilles Neuzuordnen, AGENTS.md), `get_current_selection_anchor` ohne GUI-Auswahl-Mehrdeutigkeit.
+- Aufwand und Risiko: gross. Benoetigt GUI-Bedienelemente im Addon (Befehle/Workbench), Sidecar-Persistenz mit Save-As-
+  Randfaellen, neue Tools (4-5), neues Toolset `comments` (opt-in) und Vertragstext. Eine Sidecar-Datei ist kein FCStd-
+  Formatbruch, muss aber mit dem Modell mitkopiert werden (Nutzerfalle).
+- Offene Fragen an den Benutzer: Soll es kommen? GUI-Bedienung im Addon zwingend oder reicht ein Werkzeug (ohne GUI-
+  Kommentieren fehlt der Hauptnutzen)? Sidecar-Datei oder im Dokument (z. B. eigenes Objekt)? Ohne Antwort nicht
+  beginnen; bei Zustimmung zuerst ein Konzeptdokument.
 
 **Empfohlene Reihenfolge:** C7a -> C7c (nur Doku/Skript) -> C7d -> C7e nach Entscheidung; C7b entfaellt. Aufwand grob:
 C7a ein Arbeitsgang, C7c klein, C7d mittel (Vertrag, Tests), C7e gross.
@@ -154,3 +167,18 @@ unsicher (Headless-Machbarkeit).
 2. Python-Untergrenze bleibt 3.10; CI-Matrix 3.10/3.12/3.13. Anhebung nur bei konkretem Anlass.
 3. C4 laeuft **nur auf Abruf** (`workflow_dispatch`), dafuer Pflichtregel in AGENTS.md: vor jedem Release mit
    wichtigen Aenderungen ausfuehren.
+
+### C7 Umsetzungsstand (2026-12-19)
+- **C7a:** `pyproject.toml` `[tool.ruff]` (nur E9/F63/F7/F82, heute 0 Befunde; weitere F-Regeln melden 36 Treffer, bewusst nicht im
+  Gate), `.pre-commit-config.yaml` (ruff-check, Ruff v0.17.8), Job `lint` in `test.yml`, `.github/workflows/codeql.yml`
+  (Python, push/PR/woechentlich), `.github/dependabot.yml` (nur github-actions). Lokal geprueft: Ruff sauber, YAML parsebar.
+  **Offen:** erster GitHub-Lauf von `lint` und `codeql` und Sichtung der CodeQL-Befunde (erst nach Push moeglich).
+- **C7c:** `scripts/run_headless_linux.sh <AppRun|freecad> [port] [--smoke]` startet Xvfb und die Bridge; README-Hinweis. Geprueft auf
+  Linux/WSL2: `--smoke` (`mcp_smoke --contracts-only`, 210 Tools) gruen auf FreeCAD 1.1.4 und 26.3.0, keine Prozessreste.
+- **C7d:** neues Addon-Modul `approval.py`, Hook in `gui_executor._execute_function` (deckt Batch-Schritte ab) und `_execute_code`,
+  `get_capabilities.approval`, Fehler `approval_denied`/`approval_timeout`, Vertrag in `docs/CONTRACTS.md`. Geprueft: Host-Test
+  `tests/test_approval.py` (8), nativer Test `test_c7d_approval_dialogs` inkl. echtem Qt-Dialog mit Zeitablauf (gruen auf
+  FreeCAD 1.1.4 und 26.3.0, Windows und Linux/WSL2), MCP-Gate `tests/stagec7d_approval.py` (deny/allow/off, Batch-Rollback,
+  Ueberschreiben, Verwerfen; gruen auf 1.1.4 und 26.3.0 unter Windows). Nicht geprueft: Dialog mit echter Mausbedienung
+  (nur Zeitablauf), Modus `all` per MCP-Gate (nur Host-Test), Linux-MCP-Gate.
+- **C7e:** Entscheidung Benutzer 2026-12-19: nur Erweiterungswunsch, eventuell demnaechst; nichts begonnen, kein Konzept noetig vor Auftrag.

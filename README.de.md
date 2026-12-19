@@ -433,10 +433,18 @@ Das Addon kann über FreeCAD-Preferences konfiguriert werden:
   Das Tool bleibt zur API-Kompatibilitaet registriert. Der Textfilter im
   Entwicklermodus ist **keine Sandbox**; Code hat die Rechte von FreeCAD.
 - Öffnen, Speichern und Exportieren dürfen lokale Dateien lesen beziehungsweise überschreiben. Pfade vor dem Aufruf prüfen.
+- Optionale Freigabedialoge (standardmäßig aus): `FREECAD_MCP_CONFIRM=destructive` vor dem Start von FreeCAD setzen, dann
+  fragt FreeCAD vor dem Löschen von Objekten, Verwerfen ungespeicherter Änderungen, Überschreiben vorhandener Dateien und
+  Code im Entwicklermodus; `all` fragt vor jedem ändernden Aufruf. Ablehnen liefert `approval_denied`, keine Antwort innerhalb
+  `FREECAD_MCP_CONFIRM_TIMEOUT_SECONDS` (Standard 20 s, unter dem GUI-Timeout) liefert `approval_timeout`; das Modell bleibt
+  unverändert. Der Dialog blockiert den GUI-Executor bis zur Antwort. Das ist ein Sicherheitsnetz für einen Benutzer, der
+  FreeCAD beobachtet, keine Zugriffskontrolle; `get_capabilities` meldet es unter `approval`.
 
 ## Bekannte Einschränkungen
 
-- FreeCAD muss laufen (kein headless Mode für GUI-Updates)
+- FreeCAD muss laufen (kein headless Mode für GUI-Updates). Unter Linux ohne Desktop läuft FreeCAD auf einem virtuellen
+  Display: `scripts/run_headless_linux.sh <FreeCAD AppRun|freecad> [Port] [--smoke]` startet Xvfb und die Bridge (geprüft
+  mit FreeCAD 1.1.4 und 26.3.0, `mcp_smoke --contracts-only`); FreeCAD bleibt ein GUI-Prozess
 - Topology Naming Problem: Edge/Face-Namen können sich nach Recompute ändern
 - Thread-Safety wird durch Queue-Pattern sichergestellt (kein direkter Zugriff)
 - FEM nur linear-statisch (opt-in Toolset `fem`); keine nichtlinearen, thermischen, modalen oder Kontaktanalysen und keine Ergebnisfaerbung

@@ -105,6 +105,10 @@ class GuiExecutor:
 
     def _execute_code(self, code: str) -> Any:
         """Execute arbitrary Python code and return result."""
+        from freecad_ai_bridge import approval
+
+        if approval.mode() != "off":
+            approval.require("Run Python code (developer mode)")
         import FreeCAD
         import FreeCADGui
         global_ns = {"__builtins__": __builtins__, "FreeCAD": FreeCAD, "FreeCADGui": FreeCADGui}
@@ -210,6 +214,9 @@ class GuiExecutor:
                               [{"document": doc.Name}])
         if mutates and doc is None:
             raise BridgeError("document_not_found", "No active or explicit document")
+        from freecad_ai_bridge import approval
+
+        approval.check(module, function, dict(bound.arguments), mutates, doc)
         if doc:
             for key in ("obj_name", "base_name", "tool_name", "sketch_name", "feature_name", "spine_name", "body_name",
                         "assembly_name", "component_name", "joint_name", "analysis_name", "bom_name"):

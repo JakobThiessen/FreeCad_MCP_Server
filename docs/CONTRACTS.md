@@ -236,6 +236,19 @@ FreeCAD. Rasterkonturen werden mit 0,8 mm Strichbreiten-/Rastertoleranz geprueft
 Papierabmessungen mit 0,15 mm PDF-Rundungstoleranz. Siehe
 [ACCEPTANCE.md](ACCEPTANCE.md) und [memory.md](../memory.md).
 
+### Freigabedialoge (C7d, opt-in, Vertragserweiterung ohne Versionsanhebung)
+
+- `FREECAD_MCP_CONFIRM=off|destructive|all` (Prozessumgebung von FreeCAD, Standard `off`; unbekannter Wert wirkt wie
+  `destructive`). `destructive` fragt vor `delete_object(s)`, `close_document*` mit `discard_changes=true`,
+  `save_document*` mit `overwrite=true` auf eine vorhandene Datei, `export_*` auf eine vorhandene Datei und Code im
+  Entwicklermodus; `all` zusaetzlich vor jedem dokumentaendernden Aufruf. Der Dialog laeuft auf dem GUI-Thread und
+  blockiert den GUI-Executor bis zur Antwort; atomare Batches rollen bei Ablehnung eines Schritts komplett zurueck.
+- Fehler `approval_denied` / `approval_timeout` (Zustand `unchanged` bzw. `rolled_back`). Zeitlimit
+  `FREECAD_MCP_CONFIRM_TIMEOUT_SECONDS` (Standard 20 s, 1..3600), stets mindestens 5 s kleiner als das GUI-Timeout, damit
+  der Dialog vor dem Client-Timeout endet. `get_capabilities.approval` meldet Modus, Zeitlimit und die Liste.
+- `FREECAD_TEST_CONFIRM=allow|deny` entscheidet ohne Dialog und ist nur fuer automatische Gates gedacht. Kein
+  Zugriffsschutz: wer den FreeCAD-Prozess steuert, kann den Modus abschalten.
+
 ### Versionsaudit: Bridge 0.11.0
 
 - `execute`/`execute_python` sind standardmaessig gesperrt, Code
@@ -319,6 +332,8 @@ haben kein zugesagtes eigenes `ContractResponse`-Format.
 | `execution_timeout` | GUI-Auftrag wartend verworfen oder bereits laufend; Ergebniszustand unbekannt |
 | `operation_failed` | Sonstiger Bridgefehler; keine pauschale Rollbackzusage |
 | `transaction_conflict` | Fremde ausstehende Dokument- oder Anwendungstransaktion; vor Mutation abgelehnt |
+| `approval_denied` | Freigabedialog (opt-in `FREECAD_MCP_CONFIRM`) vom Benutzer abgelehnt; Modell unveraendert, in einem atomaren Batch wird zurueckgerollt |
+| `approval_timeout` | Freigabedialog nicht rechtzeitig beantwortet (`FREECAD_MCP_CONFIRM_TIMEOUT_SECONDS`, Standard 20 s, immer mindestens 5 s unter dem GUI-Timeout); Modell unveraendert |
 | `invalid_batch` | Batchstruktur, Typen, Grenzen, Operation oder Ergebnisreferenzen ungueltig |
 | `dependency_conflict` | Batchloeschziel wird referenziert; keine implizite rekursive Loeschung |
 | `transport_error` | Verbindungs-/XML-RPC-Fehler; keine automatische Wiederholung |
