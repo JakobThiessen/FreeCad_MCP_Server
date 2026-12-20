@@ -203,7 +203,7 @@ dazu (Schritt F).
 
 **Mehr-Agenten-Betrieb (A1-A4)**. Ist-Stand: je Agent ein eigener MCP-Prozess, alle an derselben Bruecke (`127.0.0.1:9875`);
 Ausfuehrung seriell im GUI-Thread; aktives Dokument, Undo-Verlauf, Auswahl und Jobs sind gemeinsamer Zustand; keine Anmeldung.
-- **A1 Eine FreeCAD-Instanz je Agent (Doku + Test):** Port-Wahl (`connect`, Startskript), Anleitung in README/`docs/`, Test mit zwei
+- **A1 Eine FreeCAD-Instanz je Agent (Doku + Test) - umgesetzt 2026-12-20, geprueft:** Port-Wahl (`connect`, Startskript), Anleitung in README/`docs/`, Test mit zwei
   Instanzen und zwei MCP-Prozessen gleichzeitig (keine Kreuzwirkung). Klein. Abnahme: Doku + Gate gruen auf Windows und Linux.
 - **A2 Dokument-Eigentuemer/Sperren (Vertrag):** Agent beansprucht ein Dokument, andere duerfen lesen, Schreibzugriffe liefern einen
   strukturierten Fehler (z. B. `document_locked`); Freigabe, Zeitablauf, Verhalten bei Verbindungsverlust. Zuerst Konzept und
@@ -221,3 +221,11 @@ Ausfuehrung seriell im GUI-Thread; aktives Dokument, Undo-Verlauf, Auswahl und J
 - **G CAM-Luecken:** Waterline (braucht opencamlib, Machbarkeit zuerst pruefen), Tapping, Simulation; jeweils erst Machbarkeitsprobe.
 - **H Testvergleich mit blwfish** (vom Benutzer zurueckgestellt, jetzt eingeplant).
 Vorschlag fuer die Reihenfolge: A1 -> F -> A3 -> A4 -> A2 -> D -> C -> B -> E -> G -> H (F frueh, weil sie jeden weiteren Schritt beschleunigt).
+
+**A1 Stand (2026-12-20):** `FREECAD_MCP_HOST`/`FREECAD_MCP_PORT` (Addon: ueberschreibt die Port-Einstellung, `endpoint.py`; Server:
+`default_endpoint()`, `connect` ohne Argumente folgt der Variable; ungueltiger Port = Fehler; Portkonflikt nennt die Variable). Gate
+`tests/stagea1_multi_instance.py --freecad <exe> [--ports a,b]` startet zwei isolierte GUIs und zwei MCP-Server, beide Agenten legen
+gleichnamige Dokumente an und aendern gleichzeitig; Undo/Loeschen in einer Instanz laesst die andere unberuehrt. Gruen auf FreeCAD 1.1.4
+und 26.3.0, Windows und Linux/WSL2; Host `tests/test_endpoint.py` (3). README (EN/DE) Abschnitt "Several agents". Nicht geprueft: mehr als
+zwei Instanzen, Instanzen unter verschiedenen Benutzerkonten, gemeinsame Instanz (A2). Beobachtung: `get_status` meldet vor `connect`
+"Not connected", obwohl andere Tools selbst verbinden (bestehendes Verhalten, nicht geaendert).

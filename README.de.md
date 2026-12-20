@@ -423,6 +423,24 @@ Das Addon kann über FreeCAD-Preferences konfiguriert werden:
 - **Host**: Standard 127.0.0.1 (nur lokal)
 - **AutoStart**: Standard True
 
+### Mehrere Agenten gleichzeitig (eine FreeCAD-Instanz je Agent)
+
+Alle Agenten teilen den Zustand der FreeCAD-Instanz, mit der sie sprechen: aktives Dokument, Undo-Verlauf, Auswahl und Jobs; die
+Bridge arbeitet Anfragen nacheinander ab. Zwei Agenten auf einer Instanz können sich daher Dokumente umschalten oder gegenseitig
+rückgängig machen. Sicher ist **eine FreeCAD-Instanz pro Agent, jede auf eigenem Port**:
+
+1. Jede FreeCAD-Instanz mit eigenem Port starten: `FREECAD_MCP_PORT=9875` für die erste, `FREECAD_MCP_PORT=9876` für die zweite
+   (Variable vor dem Start von FreeCAD setzen; sie überschreibt die gespeicherte Port-Einstellung; `FREECAD_MCP_HOST` ebenso, nur Loopback).
+   Bei Start von der Kommandozeile je Instanz ein eigenes Profil verwenden (`freecad -u user2.cfg -s system2.cfg`).
+2. Den MCP-Server jedes Agenten mit derselben Variable starten, z. B. im `env`-Block seiner MCP-Konfiguration
+   (`"env": {"FREECAD_MCP_PORT": "9876"}`), dann `connect` ohne Argumente aufrufen; unveränderte Standardwerte folgen der Variable.
+3. Dokumente dürfen in verschiedenen Instanzen sogar gleich heißen; nichts wird geteilt. Ein ungültiger `FREECAD_MCP_PORT` ist ein
+   Fehler und kein stiller Rückfall. Ist ein Port belegt, meldet die FreeCAD-Konsole das und nennt die Variable.
+
+Geprüft durch `tests/stagea1_multi_instance.py` (zwei Instanzen, zwei MCP-Server, gleichzeitige Änderungen, Undo/Löschen in einer
+Instanz lässt die andere unberührt): FreeCAD 1.1.4 und 26.3.0 unter Windows und Linux/WSL2. Eine Instanz von mehreren Agenten zu
+teilen bleibt möglich, ist aber nicht isoliert; eine Dokumentsperre ist geplant (docs/CI_PLAN.md, A2).
+
 ## Sicherheit
 
 - Der RPC-Server erzwingt eine lokale Loopback-Adresse und hat keine Authentifizierung. Nur vertrauenswürdige lokale Clients zulassen; den Port nicht weiterleiten.

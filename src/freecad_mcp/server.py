@@ -13,7 +13,7 @@ from typing import Annotated, Any, Literal
 from mcp.server.mcpserver import Image, MCPServer
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from freecad_mcp.connection import FreeCADConnection, FreeCADRemoteError
+from freecad_mcp.connection import FreeCADConnection, FreeCADRemoteError, default_endpoint
 from freecad_mcp.schema import OPT_IN_TOOLSETS, SchemaMCP, enabled_toolsets
 
 
@@ -294,6 +294,8 @@ def connect(host: str = "127.0.0.1", port: int = 9875) -> str:
     with the FreecadAIBridge addon loaded.
     """
     global _conn
+    if host == "127.0.0.1" and port == 9875:  # untouched defaults follow FREECAD_MCP_HOST / FREECAD_MCP_PORT
+        host, port = default_endpoint()
     _conn = FreeCADConnection(host=host, port=port)
     if _conn.connect():
         version = _conn.get_version()

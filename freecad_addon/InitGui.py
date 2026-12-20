@@ -29,10 +29,11 @@ def setup_rpc_server():
         auto_start = param.GetBool("AutoStart", True)
 
         if auto_start:
+            from freecad_ai_bridge.endpoint import resolve_endpoint
             from freecad_ai_bridge.rpc_server import start_server
 
-            host = param.GetString("Host", "127.0.0.1")
-            port = param.GetInt("Port", 9875)
+            # FREECAD_MCP_HOST / FREECAD_MCP_PORT override the preferences (one instance per agent)
+            host, port = resolve_endpoint(param.GetString("Host", "127.0.0.1"), param.GetInt("Port", 9875))
             start_server(host, port)
     except Exception as e:
         FreeCAD.Console.PrintError(f"FreecadAIBridge: Failed to start RPC server: {e}\n")

@@ -48,12 +48,28 @@ class _TimeoutTransport(xmlrpc.client.Transport):
         return connection
 
 
+def default_endpoint() -> tuple[str, int]:
+    """Bridge address: FREECAD_MCP_HOST / FREECAD_MCP_PORT, else 127.0.0.1:9875 (one FreeCAD instance per agent)."""
+    host = (os.environ.get("FREECAD_MCP_HOST") or "127.0.0.1").strip()
+    raw = (os.environ.get("FREECAD_MCP_PORT") or "").strip()
+    if not raw:
+        return host, 9875
+    try:
+        port = int(raw)
+    except ValueError:
+        raise ValueError(f"FREECAD_MCP_PORT must be an integer between 1 and 65535, got {raw!r}") from None
+    if not 1 <= port <= 65535:
+        raise ValueError(f"FREECAD_MCP_PORT must be between 1 and 65535, got {port}")
+    return host, port
+
+
 class FreeCADConnection:
     """Manages the XML-RPC connection to the FreeCAD AI Bridge addon."""
 
-    def __init__(self, host: str = "127.0.0.1", port: int = 9875, timeout: float | None = None):
-        self.host = host
-        self.port = port
+    def __init__(self, host: str | None = None, port: int | None = None, timeout: float | None = None):
+        default_host, default_port = default_endpoint()
+        self.host = default_host if host is None else host
+        self.port = default_port if port is None else port
         self.timeout = default_timeout() if timeout is None else timeout
         # xmlrpc.client.ServerProxy shares one HTTP connection and is not thread-safe, while the MCP SDK runs
         # synchronous tool handlers in worker threads. One proxy per thread keeps parallel calls apart.

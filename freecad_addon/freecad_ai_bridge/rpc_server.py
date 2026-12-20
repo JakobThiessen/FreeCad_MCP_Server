@@ -212,7 +212,9 @@ def start_server(host: str = "127.0.0.1", port: int = 9875):
             f"AI Bridge RPC server started on {host}:{port}\n"
         )
     except OSError as e:
-        FreeCAD.Console.PrintError(f"AI Bridge RPC server failed to start: {e}\n")
+        FreeCAD.Console.PrintError(
+            f"AI Bridge RPC server failed to start on {host}:{port}: {e}. Another FreeCAD instance may use this port; "
+            "start each instance with its own FREECAD_MCP_PORT.\n")
         _server = None
         _executor.stop()
         _executor = None

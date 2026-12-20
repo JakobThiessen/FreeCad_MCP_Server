@@ -9,6 +9,13 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-20 - A1: eine FreeCAD-Instanz je Agent (nicht committet)
+
+**Neu**: Umgebungsvariablen `FREECAD_MCP_HOST` / `FREECAD_MCP_PORT`. Addon (`InitGui.py`, neues Modul `freecad_ai_bridge/endpoint.py`): ueberschreiben die gespeicherten Einstellungen Host/Port; Server (`connection.default_endpoint()`): `FreeCADConnection()` und `connect` ohne Argumente (unveraenderte Standardwerte) folgen der Variable; ein ungueltiger Port ist ein Fehler, kein stiller Rueckfall. Portkonflikt beim Start nennt jetzt die Variable. Keine Vertrags- oder Schemaaenderung (Tool-Schemas und Toolzahl 210 unveraendert), Bridge-API bleibt 0.12.0.
+**Tests**: Host `tests/test_endpoint.py` (3), Host gesamt 129/129. Neues Gate `tests/stagea1_multi_instance.py`: zwei isolierte FreeCAD-GUIs (eigenes Profil und Port) plus zwei MCP-Server, gleichnamige Dokumente, gleichzeitige Aenderungen, Undo/Loeschen in einer Instanz laesst die andere unberuehrt; PASS auf FreeCAD 1.1.4 und 26.3.0 unter Windows und unter Linux/WSL2 (4 Laeufe).
+**Doku**: README EN/DE Abschnitt "Several agents at once", Stand in `docs/CI_PLAN.md`. Offen: A2-A4, Test mit mehr als zwei Instanzen.
+**Hinweis (Vorfall, kein Produktfehler)**: Beim ersten Linux-Versuch loeschte ein falsch aufgerufener `rsync --delete` (leere Variable, Ziel `/`) Dateien unter `D:\USB_STICK_ARBEIT\_Studium\BPP\source...` auf dem Windows-Laufwerk des Entwicklers; WSL haengt C:/D: jetzt schreibgeschuetzt ein (`/etc/wsl.conf` `[automount] options="ro"`, Sicherung `wsl.conf.bak-20261220`). Linux-Laeufe nur noch ueber Skripte im WSL-Home (`~/a1_linux.sh`, `~/run_linux_s12.sh`).
+
 ## 2026-12-20 - Release 1.6.0 (Default 210 Tools, Commit 26d5bf1, Tag v1.6.0)
 
 **Neu**: `lint_document` (C6), Freigabedialoge `FREECAD_MCP_CONFIRM` (C7d, opt-in), Ruff/pre-commit/CodeQL/Dependabot (C7a), `scripts/run_headless_linux.sh` (C7c); Details in den Eintraegen vom 2026-12-19. Bridge-API 0.11.0 -> **0.12.0** (additiv: `lint_document`, Fehlercodes `approval_denied`/`approval_timeout`, `get_capabilities.approval`; keine Migration), Paketversion 1.6.0.

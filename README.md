@@ -476,6 +476,24 @@ The addon can be configured via FreeCAD preferences:
 - **Host**: default 127.0.0.1 (local only)
 - **AutoStart**: default True
 
+### Several agents at once (one FreeCAD instance per agent)
+
+All agents share the state of the FreeCAD instance they talk to: active document, undo history, selection and jobs, and the
+bridge runs requests one after another. Two agents on one instance can therefore switch documents or undo each other's work.
+The safe setup is **one FreeCAD instance per agent, each on its own port**:
+
+1. Start each FreeCAD instance with its own port: `FREECAD_MCP_PORT=9875` for the first, `FREECAD_MCP_PORT=9876` for the second
+   (set the variable before starting FreeCAD; it overrides the stored Port preference; `FREECAD_MCP_HOST` likewise, loopback only).
+   Give each instance a separate profile if the instances are started from the command line (`freecad -u user2.cfg -s system2.cfg`).
+2. Start each agent's MCP server with the same variable, e.g. in the `env` block of that agent's MCP configuration
+   (`"env": {"FREECAD_MCP_PORT": "9876"}`), then call `connect` without arguments; untouched defaults follow the variable.
+3. Documents may even carry the same name in different instances; nothing is shared. An invalid `FREECAD_MCP_PORT` is an error
+   rather than a silent fallback. If a port is taken, FreeCAD's console says so and names the variable.
+
+Checked by `tests/stagea1_multi_instance.py` (two instances, two MCP servers, concurrent edits, undo/delete in one instance
+leaves the other untouched): FreeCAD 1.1.4 and 26.3.0 on Windows and Linux/WSL2. Sharing one instance between agents remains
+possible but is not isolated; a document lock is planned (docs/CI_PLAN.md, A2).
+
 ## Security
 
 - The RPC server enforces a local loopback address and has no authentication. Allow only trusted local clients; do not forward the port.
