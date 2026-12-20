@@ -1349,6 +1349,17 @@ stammen aus PR 3 von calebcsimmons; die Umsetzung hier ist ein Nachbau (Matrix, 
 - **Grenzen:** je Dokument, nicht je Objekt/Body; Schutz vor Versehen, keine Sicherheit (Agenten-ID ist ein Etikett; der Entwicklerpfad `execute` ist nicht abgedeckt; A3 wuerde Authentisierung liefern).
   Aktives Dokument/Auswahl bleiben gemeinsamer Zustand. Nicht geprueft: mehr als zwei Agenten, Sperren ueber Benutzerkonten.
 
+## Bridge-Token (A3, 2026-12-20, opt-in)
+
+- **Aktivierung:** Umgebungsvariable `FREECAD_MCP_TOKEN` in FreeCAD (Addon) und im MCP-Server (gleicher Wert; 16..512 druckbare Zeichen ohne Leerzeichen). Nicht gesetzt/leer = keine Authentisierung (Default unveraendert).
+- **Protokoll:** Der MCP-Server sendet bei jedem XML-RPC-Aufruf `Authorization: Bearer <Token>`. Die Bruecke prueft im `do_POST` **vor** dem Verarbeiten (`auth.reject_unauthorized`, `hmac.compare_digest`) und antwortet sonst
+  mit HTTP 401 (`WWW-Authenticate: Bearer`, leerer Body; der Request-Body wird bis 1 MiB gelesen und verworfen). Gilt fuer alle Methoden einschliesslich `ping`.
+- **Fehlerbilder:** `connect` meldet "Failed to connect ...: the bridge requires a token: set the same FREECAD_MCP_TOKEN ..."; andere Tools `ConnectionError` mit demselben Hinweis. Ein fehlerhaftes Token (zu kurz/lang, Leerzeichen, Steuerzeichen)
+  ist ein Startfehler der Bruecke (`start_server`, Konsole) bzw. ein klarer Fehler im MCP-Server (`FREECAD_MCP_TOKEN must be 16..512 printable characters without spaces`), nie ein stiller Rueckfall auf "offen".
+- **Geheimhaltung:** Das Token erscheint in keinem Log, keiner Fehlermeldung, keinem Tool-Ergebnis; `get_capabilities.authentication = {token_required, scheme: "Bearer", transport: "plain HTTP on loopback"}` nennt nur, ob eines verlangt wird.
+- **Grenzen:** Kein TLS (HTTP auf Loopback), kein Schutz vor einem Prozess desselben Benutzers (liest die Umgebung); kein Token-Wechsel im laufenden Betrieb (beide Seiten neu starten); eine Bruecke, ein Token (alle Agenten teilen es; Agenten-IDs aus A2/A4 bleiben Etiketten).
+  Loopback-Bindung und `execute_python`-Sperre bleiben unabhaengig davon bestehen.
+
 Pruefkriterien: [ACCEPTANCE.md](ACCEPTANCE.md). Aktueller Abnahmestatus und
 reproduzierbare Testbefehle stehen in [memory.md](../memory.md).
 

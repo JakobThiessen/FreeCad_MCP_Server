@@ -208,18 +208,18 @@ Ausfuehrung seriell im GUI-Thread; aktives Dokument, Undo-Verlauf, Auswahl und J
 - **A2 Dokument-Eigentuemer/Sperren (Vertrag) - umgesetzt 2026-12-20 nach Konzeptfreigabe (E1 je Dokument; E2-E4 Empfehlungen), geprueft:** Agent beansprucht ein Dokument, andere duerfen lesen, Schreibzugriffe liefern einen
   strukturierten Fehler (z. B. `document_locked`); Freigabe, Zeitablauf, Verhalten bei Verbindungsverlust. Zuerst Konzept und
   Vertrag in `docs/CONTRACTS.md`, dann Umsetzung. Ohne Zustimmung zum Konzept nicht beginnen. Gross.
-- **A3 Token fuer die Bruecke (opt-in):** gemeinsames Geheimnis zwischen MCP-Server und Addon, ohne es in Logs oder Antworten zu
+- **A3 Token fuer die Bruecke (opt-in) - umgesetzt 2026-12-20, geprueft:** gemeinsames Geheimnis zwischen MCP-Server und Addon, ohne es in Logs oder Antworten zu
   zeigen; Standard bleibt aus (Rueckwaertskompatibilitaet). Mittel.
 - **A4 Agentenkennung im Protokoll - umgesetzt 2026-12-20, geprueft:** Aufrufer-ID in Auftragsprotokoll/Fehlern, damit nachvollziehbar ist, wer was geaendert hat. Klein bis mittel.
 
 **Weitere Schritte**
-- **B Nutzerdoku:** Beispiel-Workflows, fertige Konfigurationen fuer Claude Desktop und weitere Clients.
+- **B Nutzerdoku - umgesetzt 2026-12-20 (`docs/USER_GUIDE.md`, Host-Test):** Beispiel-Workflows, fertige Konfigurationen fuer Claude Desktop und weitere Clients.
 - **C Lint schaerfen:** die 36 Treffer der weiteren Ruff-F-Regeln beheben, Regeln schrittweise ins Gate aufnehmen.
 - **D Freigabedialoge:** Test mit echter Mausbedienung, Modus `all` per MCP-Gate, Linux-MCP-Gate.
 - **E Plattformen:** native Linux-Rechner, Flatpak, macOS pruefen, soweit Hardware/Zugang vorhanden; sonst als ungeprueft ausweisen.
-- **F Stage-12-Laufzeit (S12-Laufzeit, siehe oben).**
+- **F Stage-12-Laufzeit (S12-Laufzeit, siehe oben) - umgesetzt 2026-12-20, geprueft (Ergebnisse unten).**
 - **G CAM-Luecken:** Waterline (braucht opencamlib, Machbarkeit zuerst pruefen), Tapping, Simulation; jeweils erst Machbarkeitsprobe.
-- **H Testvergleich mit blwfish** (vom Benutzer zurueckgestellt, jetzt eingeplant).
+- **H Testvergleich mit blwfish - umgesetzt 2026-12-20 (`docs/TESTVERGLEICH_BLWFISH.md`; Kandidaten nicht umgesetzt).**
 Vorschlag fuer die Reihenfolge: A1 -> F -> A3 -> A4 -> A2 -> D -> C -> B -> E -> G -> H (F frueh, weil sie jeden weiteren Schritt beschleunigt).
 
 **A1 Stand (2026-12-20):** `FREECAD_MCP_HOST`/`FREECAD_MCP_PORT` (Addon: ueberschreibt die Port-Einstellung, `endpoint.py`; Server:
@@ -281,3 +281,13 @@ A4 (Agenten-ID im Log) bleibt offen, kann aber die jetzt vorhandene Identitaet n
 `document_locked.diagnostics.requested_by`. Beim Live-Gate fiel eine A2-Luecke auf: Schreibzugriffe ohne `doc_name` (Standard = aktives Dokument, z. B. `undo`) umgingen die Sperre;
 jetzt `document_required`, solange ein anderer Agent eine gueltige Sperre haelt. Gate `tests/stagea2_locks.py` gruen auf 1.1.4 und 26.3.0, Windows und Linux/WSL2; Host 146 Tests (zuletzt die drei betroffenen Module erneut gruen).
 Nicht geprueft: Stage-12-Gesamtlauf und native Suite nach A2/A4. Naechster Schritt auf Benutzerwunsch: F (Stage-12-Laufzeit) vor A3.
+
+**F Stand (2026-12-20, S12-Laufzeit):** (1) *Messung:* `mcp_smoke.py` schreibt je Gate Sekunden je Tool in den Report (`tool_seconds`). Befund: Ein Aufruf kostet mindestens ca. 18 ms (Ping + Aufruf, je neue TCP-Verbindung)
+und der GUI-Executor wartete im 50-ms-Takt; teuerste Posten im Gate `stage12b_draft` waren `draft_inspect` (596 Aufrufe, ca. 0,4-0,95 s) und `list_objects`, im Gate `stage12b_partdesign_b` `list_objects`/`get_properties`/`measure`.
+(2) *Executor:* sofortige Weckung der GUI statt 50-ms-Polling (`gui_executor._make_waker`, queued Signal; Timer bleibt Sicherheitsnetz; keine Verschachtelung waehrend `updateGui`). Einzelgate ohne Last:
+`stage12b_draft` 806 s -> 541 s, `stage12b_partdesign_b` 720 s -> 551 s. (3) *Parallele Instanzen:* `tests/run_stage12_parallel.py` (`--workers N`, `--passes 1|2`, `--gates`, `--weights`), Aufgaben `--stage12-tasks=1:gate,...` in `mcp_smoke.py`;
+LPT-Verteilung nach gemessener Dauer, je Worker eine isolierte GUI (Profil, Port, Ready-Datei, Popups aus), vor jedem Gate werden uebrig gebliebene Dokumente geschlossen (A4 verlangt eine leere Instanz; in der ersten Linux-Verteilung brach A4 deshalb ab),
+Bericht wird zusammengefuehrt, Exit 0 nur bei allen 50 Aufgaben. Host `tests/test_stage12_parallel.py` haelt die Gate-Liste synchron. (4) *Durchgaenge:* Zwischenlaeufe duerfen `--passes 1`, Freigabepruefung behaelt beide (AGENTS.md). (5) *Gezielt:* `--gates`.
+*Nicht umgesetzt:* Gates `stage12b_draft`/`partdesign_b` aufteilen (Engpass bleibt je ca. 8-9 min pro Durchgang), Ping je Aufruf sparen (verworfen: bricht den Robustheitsvertrag `ConnectionError` nach Bruecken-Neustart; `test_connection_robustness`), `draft_inspect`/`list_objects` beschleunigen.
+*Gemessen (3 Worker, 4-Kern-Laptop, beide Durchgaenge, 50/50):* Windows 1.1.4 2941-2974 s (mit Last durch Videowiedergabe, Popups an), 2549 s auf dem A3-Stand, Windows 26.3.0 1899 s, Linux/WSL2 1.1.4 1384 s, Linux/WSL2 26.3.0 1711 s (seriell: 92-158 min). Ziel unter 40 min erreicht (ausser Windows 1.1.4 unter Last).
+Hinweis: WSL2 teilt `localhost` mit Windows; gleichzeitige Laeufe duerfen keine Ports teilen (Treiber ab 9960, A-Gates 99xx).

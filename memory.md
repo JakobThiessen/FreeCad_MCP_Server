@@ -5,6 +5,14 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 
 ## Aktuelle Uebergabe
 
+### 2026-12-20 F, A3, B, H erledigt (Stand fuer morgen)
+- **F** (Stage-12-Laufzeit): `tests/run_stage12_parallel.py`, sofortige GUI-Weckung im Executor, `mcp_smoke --stage12-tasks`; paralleler Gesamtlauf 50/50: Windows 26.3.0 1899 s, Linux 1.1.4 1384 s, Linux 26.3.0 1711 s, Windows 1.1.4 2549-2974 s (zuletzt 2549 s auf dem A3-Stand, 50/50). Popups in Testinstanzen aus (vom Benutzer bestaetigt). Offen: Gates `stage12b_draft`/`partdesign_b` teilen, native Suite nach dem Executor-Umbau.
+- **A3** Bruecken-Token `FREECAD_MCP_TOKEN` (opt-in): `auth.py`, 401 in `do_POST`, Client-Header, Fehlerhinweis; Host 156/156, Gate `tests/stagea3_token.py` gruen auf Windows und Linux, 1.1.4 und 26.3.0. Vertrag in `docs/CONTRACTS.md`.
+- **B** `docs/USER_GUIDE.md` + `tests/test_user_guide.py`; **H** `docs/TESTVERGLEICH_BLWFISH.md` (nur gelesen, Kandidaten nicht umgesetzt).
+- Kein Release: Version bleibt 1.6.0 plus ungeschnittene A1/A2/A3/A4/F/B/H; vor Release `freecad-smoke` und native Suite (nach Executor-Umbau noch nicht gelaufen) pflichtig.
+- **Morgen (Benutzerauftrag):** D (Freigabedialoge: echte Maus, Modus `all` per MCP-Gate, Linux-Gate), C (Ruff: 36 Treffer weiterer F-Regeln), danach E (native Linux/Flatpak/macOS) und G (CAM-Luecken, erst Machbarkeitsprobe). C7e ausgeschlossen. Jeweils committen und pushen ohne Rueckfrage, vorher offene PRs/Issues pruefen.
+
+
 ### 2026-12-20 A4 umgesetzt: Aktivitaetsprotokoll (nicht committet)
 - `activity.py` (neu), `rpc_server.py` (Protokoll in `execute_function`/`start_job`, RPC `get_activity_log`, `submitted_by` im Job-Record), `locks.py` (`is_write`, `check_explicit_document`, `requested_by`), Tool `get_activity_log` (Toolset `coordination`, 214 mit `all,coordination`, Default 210).
 - Luecke aus A2 behoben: Schreibzugriff ohne `doc_name` umging die Sperre; jetzt `document_required` bei fremder Sperre.

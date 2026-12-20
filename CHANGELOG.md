@@ -9,6 +9,25 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-20 - H: Testvergleich mit blwfish/freecad-mcp
+- Neu: `docs/TESTVERGLEICH_BLWFISH.md` (Kennzahlen, bereits uebernommene Ideen, bewusste Unterschiede, sechs Kandidaten; nur gelesen, deren Tests nicht ausgefuehrt). Kein Code geaendert; Kandidaten (u. a. "Nichts lief"-Wache in CI, Weekly-Snapshot) sind nicht umgesetzt.
+
+## 2026-12-20 - B: Benutzerhandbuch mit Client-Konfigurationen und Beispielablaeufen
+- Neu: `docs/USER_GUIDE.md` (Installation in drei Schritten, Konfigurationen fuer Claude Desktop, Claude Code, VS Code, Cursor u. a., uvx, Quellbaum, Mehr-Agenten-/Token-Beispiel; Tabelle aller `FREECAD_MCP_*`-Variablen; fuenf Beispielablaeufe; Fehlertabelle). README EN/DE verweisen darauf.
+- Tests: `tests/test_user_guide.py` (3 Tests: JSON-Bloecke gueltig, jede genannte Umgebungsvariable im Code vorhanden, jeder genannte Werkzeugname definiert). Die Beispielablaeufe selbst sind Gespraechsvorlagen und nicht automatisch ausgefuehrt.
+
+## 2026-12-20 - A3: optionales Bruecken-Token (`FREECAD_MCP_TOKEN`)
+- Neu (opt-in, Default unveraendert aus): gemeinsames Geheimnis zwischen MCP-Server und Addon. Der Server sendet `Authorization: Bearer <Token>`, die Bruecke prueft vor jeder Verarbeitung in konstanter Zeit (`auth.py`, `RequestHandler.do_POST`) und antwortet sonst mit HTTP 401. Gilt fuer alle Methoden einschliesslich `ping`. Das Token erscheint in keinem Log, Fehler oder Tool-Ergebnis; `get_capabilities.authentication.token_required` nennt nur, ob eines verlangt wird.
+- Fehlerbilder: `connect`/andere Tools melden "the bridge requires a token: set the same FREECAD_MCP_TOKEN ..."; ein fehlerhaftes Token (<16 oder >512 Zeichen, Leerzeichen, Steuerzeichen) stoppt Bruecke bzw. MCP-Server mit klarer Meldung statt still offen zu laufen. Grenzen: kein TLS, kein Schutz vor Prozessen desselben Benutzers (Umgebung lesbar); Vertrag in `docs/CONTRACTS.md` ("Bridge-Token"), README EN/DE.
+- Tests: Host `tests/test_auth.py` (7), Host gesamt 156/156 (Windows, venv Python 3.10); Gate `tests/stagea3_token.py` (zwei Instanzen: gesichert/offen; kein/falsches/fehlerhaftes Token abgelehnt, richtiges geht, Token in keiner Ausgabe) gruen auf Windows 1.1.4 und 26.3.0 sowie Linux/WSL2 1.1.4 und 26.3.0; Gate A2 nach der Aenderung erneut gruen (Windows 1.1.4).
+- Behoben nebenbei: `gui_executor` baute die Qt-Weckklasse beim Import (brach `test_approval` ohne echtes Qt); jetzt `_make_waker()` in `start()`, mit Rueckfall auf den 50-ms-Takt.
+
+## 2026-12-20 - F: Stage-12-Laufzeit (paralleler Treiber, schnellerer GUI-Executor)
+- Neu: `tests/run_stage12_parallel.py` (Stage 12 auf N isolierten FreeCAD-Instanzen, LPT-Verteilung, `--workers/--passes/--gates/--weights`, zusammengefuehrter Bericht); `mcp_smoke.py --stage12-tasks=1:gate,...` (gezielte Aufgaben, Dokumente vor jedem Gate schliessen) und Sekunden je Tool im Gate-Report; Host-Test `tests/test_stage12_parallel.py`.
+- Geaendert: `gui_executor.py` weckt die GUI sofort statt im 50-ms-Takt (Einzelgate `stage12b_draft` 806 -> 541 s, `stage12b_partdesign_b` 720 -> 551 s); Test-Instanzen starten ohne Fehler-Popups (`start_bridge.FCMacro`, Profil-Seed im Treiber; vom Benutzer bestaetigt).
+- Behoben (Test-Infrastruktur): Gate A4 setzt eine leere Instanz voraus und brach bei anderer Reihenfolge ab (Linux-Verteilung); der parallele Modus raeumt vor jedem Gate auf.
+- Tests: paralleler Lauf 50/50: Windows 26.3.0 1899 s, Linux/WSL2 1.1.4 1384 s, Linux/WSL2 26.3.0 1711 s, Windows 1.1.4 2549-2974 s (zuletzt 2549 s auf dem Stand mit Token/A3, ohne Last; seriell 92-158 min); Host 156/156. Offen: Gates `stage12b_draft`/`partdesign_b` aufteilen, `draft_inspect`/`list_objects` beschleunigen, native Suite nach dem Executor-Umbau.
+
 ## 2026-12-20 - A4: Aktivitaetsprotokoll mit Agenten-ID (opt-in Toolset `coordination`, nicht committet)
 - Neu: `get_activity_log(limit, agent)` (Ring von 500 aendernden Aufrufen: Zeit, Agenten-ID, Operation, Dokumente, Status/Fehlercode/`queued`+`job_id`; keine Argumente, keine Lesezugriffe); `get_job` meldet `submitted_by`; `document_locked` nennt `requested_by`. Toolset `coordination` jetzt 4 Tools (214 mit `all,coordination`, Default 210).
 - Geaendert (Nachtrag zu A2): Schreibzugriff ohne `doc_name` (z. B. `undo`, `delete_object` mit Default) wird mit `document_required` abgewiesen, solange ein anderer Agent eine gueltige Sperre haelt; vorher umging er die Sperre ueber das aktive Dokument (Luecke in A2, im Live-Gate aufgefallen). Ohne fremde Sperre unveraendert.

@@ -139,7 +139,14 @@ TEMP-Konfigurationen/Ready-Datei verwenden und
 `.venv\Scripts\python.exe -B tests\mcp_smoke.py --stage12-only` ausfuehren.
 Berichte, CAD-Dateien und Bilder entstehen unter TEMP; `success=true` dieses
 Runners bedeutet nur dessen 15 Gates, nicht alle Varianten V. Neue Chats pruefen
-Prozess, Port und Interpreter neu. Details und offene Gates: [memory.md](memory.md).
+Prozess, Port und Interpreter neu. Details und offene Gates: [memory.md](memory.md). Einrichtung, Client-Konfigurationen (Claude Desktop, Claude Code, VS Code, Cursor, uvx) und Beispielablaeufe: [docs/USER_GUIDE.md](docs/USER_GUIDE.md).
+
+**Schnellerer Gesamtlauf (parallele Instanzen):** `python tests/run_stage12_parallel.py --freecad <Pfad zur FreeCAD-GUI> [--workers 3] [--passes 2]`
+startet N isolierte FreeCAD-GUI-Instanzen (eigenes Profil, eigener Port, eigene Ready-Datei, Raw-Python aus, Popup-Benachrichtigungen aus) und verteilt die
+25 Gates x 2 Durchgaenge nach gemessener Dauer darauf (`--gates a,b` fuer eine Teilmenge, `--passes 1` fuer Zwischenpruefungen, `--weights report.json` verfeinert die
+Verteilung). Jeder Worker fuehrt `mcp_smoke.py --stage12-only --stage12-tasks=1:gate,2:gate,...` aus und schliesst vor jedem Gate uebrig gebliebene Dokumente; der Treiber fuehrt die Berichte
+zusammen, Exit-Code 0 nur bei 50 bestandenen Aufgaben. Gemessen mit 3 Workern auf einem 4-Kern-Laptop: FreeCAD 26.3.0 etwa 32 min, Linux/WSL2 1.1.4 etwa 23 min
+(seriell: 90-160 min). Zwischenpruefungen duerfen mit einem Durchgang laufen; die Freigabepruefung behaelt beide Durchgaenge. Der Bericht nennt Sekunden je Gate und je Tool.
 
 ## Architektur
 
@@ -475,6 +482,13 @@ Beanspruchen, fremder Schreibzugriff/Batch/Job abgewiesen, Eigentümer und freie
 ## Sicherheit
 
 - Der RPC-Server erzwingt eine lokale Loopback-Adresse und hat keine Authentifizierung. Nur vertrauenswürdige lokale Clients zulassen; den Port nicht weiterleiten.
+- **Optionales Bruecken-Token (`FREECAD_MCP_TOKEN`):** denselben Wert (16..512 druckbare Zeichen, keine Leerzeichen; z. B. `python -c "import secrets; print(secrets.token_urlsafe(24))"`)
+  in der Umgebung von FreeCAD **und** jedes MCP-Servers setzen (z. B. im `env`-Block der Client-Konfiguration). Die Bruecke beantwortet dann jede Anfrage ohne
+  `Authorization: Bearer <Token>` mit HTTP 401, bevor etwas verarbeitet wird (zeitkonstanter Vergleich); `connect` nennt die Ursache, und das Token steht nie in Logs, Fehlern oder
+  Tool-Ergebnissen (`get_capabilities` meldet nur `authentication.token_required`). Nicht gesetzt = unveraendert (keine Authentisierung); ein gesetztes, aber fehlerhaftes Token
+  stoppt den Start von Bruecke und MCP-Server mit klarer Meldung statt still offen zu laufen. Das haelt andere lokale Prozesse und Webseiten vom Port fern; es ist **keine**
+  Verschluesselung (einfaches HTTP auf Loopback) und kein Schutz vor einem boesartigen Prozess desselben Benutzers, der die Umgebung lesen kann.
+  Geprueft durch `tests/stagea3_token.py` und `tests/test_auth.py`.
 - Funktionsaufrufe sind auf öffentliche, im Addon definierte Operationen beschränkt. Fremde Module und private Hilfsfunktionen sind gesperrt.
 - `execute_python` und der XML-RPC-Pfad `execute` sind standardmaessig gesperrt
   (`raw_python_disabled`). Nur fuer vertrauenswuerdige Entwickler:

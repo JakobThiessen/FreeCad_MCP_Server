@@ -40,6 +40,19 @@ class FreeCADRemoteError(RuntimeError):
 
 
 AGENT_HEADER = "X-FreeCAD-MCP-Agent"
+TOKEN_ENVIRONMENT = "FREECAD_MCP_TOKEN"
+AUTH_HINT = ("the bridge requires a token: set the same FREECAD_MCP_TOKEN (16+ characters) in the environment of FreeCAD and of "
+             "this MCP server")
+
+
+def bearer_header():
+    """Authorization header value for FREECAD_MCP_TOKEN (A3, opt-in), or None. Never logged or echoed in errors."""
+    token = os.environ.get(TOKEN_ENVIRONMENT)
+    if not token:
+        return None
+    if token != token.strip() or not token.isprintable() or " " in token or not 16 <= len(token) <= 512:
+        raise ValueError(f"{TOKEN_ENVIRONMENT} must be 16..512 printable characters without spaces")
+    return f"Bearer {token}"
 
 
 def agent_id() -> str:
@@ -66,6 +79,9 @@ class _TimeoutTransport(xmlrpc.client.Transport):
     def send_headers(self, connection, headers):
         super().send_headers(connection, headers)
         connection.putheader(AGENT_HEADER, agent_id())
+        authorization = bearer_header()
+        if authorization is not None:
+            connection.putheader("Authorization", authorization)
 
     def make_connection(self, host):
         connection = super().make_connection(host)
@@ -100,6 +116,7 @@ class FreeCADConnection:
         # synchronous tool handlers in worker threads. One proxy per thread keeps parallel calls apart.
         self._local = threading.local()
         self._connected = False
+        self.auth_failed = False  # the bridge answered 401: token missing or wrong (A3)
 
     @property
     def _proxy(self):
@@ -123,7 +140,12 @@ class FreeCADConnection:
             )
             result = self._proxy.ping()
             self._connected = result == "pong"
+            self.auth_failed = False
             return self._connected
+        except xmlrpc.client.ProtocolError as error:
+            self._connected = False
+            self.auth_failed = error.errcode == 401
+            return False
         except Exception:
             self._connected = False
             return False
@@ -145,8 +167,11 @@ class FreeCADConnection:
 
     def ensure_connected(self):
         """Ensure connection is established, attempt reconnect if needed."""
+        bearer_header()  # a malformed FREECAD_MCP_TOKEN is reported by name instead of as "cannot connect"
         if not self.is_connected:
             if not self.connect():
+                if self.auth_failed:
+                    raise ConnectionError(f"FreeCAD AI Bridge at {self.url} rejected the connection: {AUTH_HINT}.")
                 raise ConnectionError(
                     f"Cannot connect to FreeCAD AI Bridge at {self.url}. "
                     "Make sure FreeCAD is running with the AI Bridge addon enabled."

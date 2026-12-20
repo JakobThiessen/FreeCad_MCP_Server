@@ -16,7 +16,7 @@ from xmlrpc.server import SimpleXMLRPCServer, SimpleXMLRPCRequestHandler
 
 import FreeCAD
 
-from freecad_ai_bridge import activity, locks
+from freecad_ai_bridge import activity, auth, locks
 from freecad_ai_bridge.gui_executor import GuiExecutor
 from freecad_ai_bridge.contracts import BridgeError, error_response
 from freecad_ai_bridge.security import check_command, check_module, raw_python_enabled
@@ -33,6 +33,8 @@ class RequestHandler(SimpleXMLRPCRequestHandler):
     rpc_paths = ("/RPC2",)
 
     def do_POST(self):
+        if auth.reject_unauthorized(self):  # A3: opt-in shared secret (FREECAD_MCP_TOKEN); 401 before anything is processed
+            return
         # A2: the MCP server names itself in a header; the service methods run on this thread and read it from locks.
         locks.set_current_agent(self.headers.get(locks.AGENT_HEADER))
         try:
@@ -234,6 +236,7 @@ def start_server(host: str = "127.0.0.1", port: int = 9875):
 
     if host != "localhost" and not ipaddress.ip_address(host).is_loopback:
         raise ValueError("The unauthenticated AI Bridge must bind to a loopback address")
+    auth.required_token()  # A3: a malformed FREECAD_MCP_TOKEN stops the start instead of silently running without authentication
 
     if _server is not None:
         FreeCAD.Console.PrintWarning("AI Bridge RPC server already running.\n")

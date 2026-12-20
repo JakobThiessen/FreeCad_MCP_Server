@@ -13,7 +13,7 @@ from typing import Annotated, Any, Literal
 from mcp.server.mcpserver import Image, MCPServer
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from freecad_mcp.connection import FreeCADConnection, FreeCADRemoteError, default_endpoint
+from freecad_mcp.connection import AUTH_HINT, FreeCADConnection, FreeCADRemoteError, bearer_header, default_endpoint
 from freecad_mcp.schema import OPT_IN_TOOLSETS, SchemaMCP, enabled_toolsets
 
 
@@ -296,10 +296,16 @@ def connect(host: str = "127.0.0.1", port: int = 9875) -> str:
     global _conn
     if host == "127.0.0.1" and port == 9875:  # untouched defaults follow FREECAD_MCP_HOST / FREECAD_MCP_PORT
         host, port = default_endpoint()
+    try:
+        bearer_header()  # validate FREECAD_MCP_TOKEN (A3) before connecting; the message never shows the value
+    except ValueError as error:
+        return f"Failed to connect to FreeCAD at {host}:{port}: {error}"
     _conn = FreeCADConnection(host=host, port=port)
     if _conn.connect():
         version = _conn.get_version()
         return f"Connected to FreeCAD {version} at {host}:{port}"
+    elif _conn.auth_failed:
+        return f"Failed to connect to FreeCAD at {host}:{port}: {AUTH_HINT}."
     else:
         return f"Failed to connect to FreeCAD at {host}:{port}. Is FreeCAD running with the AI Bridge addon?"
 

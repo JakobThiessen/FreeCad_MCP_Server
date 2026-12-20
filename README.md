@@ -145,7 +145,14 @@ TEMP configurations/ready file and run
 `.venv\Scripts\python.exe -B tests\mcp_smoke.py --stage12-only`.
 Reports, CAD files and images are created under TEMP; `success=true` of this
 runner only means its 15 gates, not all variants V. New chats must re-check
-process, port and interpreter. Details and open gates: [memory.md](memory.md).
+process, port and interpreter. Details and open gates: [memory.md](memory.md). Setup, client configurations (Claude Desktop, Claude Code, VS Code, Cursor, uvx) and example workflows: [docs/USER_GUIDE.md](docs/USER_GUIDE.md) (German).
+
+**Faster total run (parallel instances):** `python tests/run_stage12_parallel.py --freecad <path to freecad GUI executable> [--workers 3] [--passes 2]`
+starts N isolated FreeCAD GUI instances (own profile, port and ready file, raw Python off, pop-up notifications off) and spreads the 25 gates x 2 passes
+over them by measured duration (`--gates a,b` for a subset, `--passes 1` for interim checks, `--weights report.json` to refine the distribution). Each
+worker runs `mcp_smoke.py --stage12-only --stage12-tasks=1:gate,2:gate,...`, closes leftover documents before every gate, and the driver merges the reports;
+exit code 0 only if all 50 tasks passed. Measured with 3 workers on a 4-core laptop: FreeCAD 26.3.0 about 32 min and Linux/WSL2 1.1.4 about 23 min
+(serial: 90-160 min). Interim checks may use one pass; the release check keeps both passes. The report lists seconds per gate and per tool.
 
 ## Architecture
 
@@ -527,6 +534,13 @@ write/batch/job refused, owner and unclaimed documents writable, release, expiry
 ## Security
 
 - The RPC server enforces a local loopback address and has no authentication. Allow only trusted local clients; do not forward the port.
+- **Optional bridge token (`FREECAD_MCP_TOKEN`):** set the same value (16..512 printable characters, no spaces; e.g. `python -c "import secrets; print(secrets.token_urlsafe(24))"`)
+  in the environment of FreeCAD **and** of every MCP server (e.g. the `env` block of the client configuration). The bridge then answers every request without
+  `Authorization: Bearer <token>` with HTTP 401 before anything is processed (constant-time comparison), `connect` explains the cause, and the token is never written to
+  logs, errors or tool results (`get_capabilities` only reports `authentication.token_required`). Unset = unchanged default (no authentication); a set but malformed token
+  stops the bridge start and the MCP server with a clear message instead of silently running open. This keeps other local processes and web pages from using the
+  port; it is **not** encryption (plain HTTP on loopback) and not protection against a malicious process of the same user, which can read the environment.
+  Checked by `tests/stagea3_token.py` and `tests/test_auth.py`.
 - Function calls are restricted to public operations defined in the addon. Foreign modules and private helper functions are blocked.
 - `execute_python` and the XML-RPC path `execute` are blocked by default
   (`raw_python_disabled`). Only for trusted developers:

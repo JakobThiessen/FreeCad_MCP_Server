@@ -36,6 +36,13 @@ def _lock_capabilities() -> dict:
     return locks.describe()
 
 
+def _auth_capabilities() -> dict:
+    """A3: whether the bridge demands the shared secret (the value is never reported)."""
+    from freecad_ai_bridge import auth
+
+    return auth.describe()
+
+
 def _bridge_install_identity() -> dict:
     """Loaded package directory and SHA-256 over its sorted relative .py names and bytes."""
     import hashlib
@@ -144,6 +151,7 @@ def get_capabilities() -> dict:
         },
         "approval": _approval_capabilities(),
         "document_locks": _lock_capabilities(),
+        "authentication": _auth_capabilities(),
         "batch": {"operations": sorted(BATCH_OPERATIONS), "max_steps": 100, "max_bytes": 65536,
                   "references": "{'$ref': 'earlier_id'} resolves name; same document only",
                   "excluded": ["file_io", "document_lifecycle", "undo_redo", "nested_batch", "scripts"],
