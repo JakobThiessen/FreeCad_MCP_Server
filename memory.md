@@ -5,6 +5,13 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 
 ## Aktuelle Uebergabe
 
+### 2026-12-20 A4 umgesetzt: Aktivitaetsprotokoll (nicht committet)
+- `activity.py` (neu), `rpc_server.py` (Protokoll in `execute_function`/`start_job`, RPC `get_activity_log`, `submitted_by` im Job-Record), `locks.py` (`is_write`, `check_explicit_document`, `requested_by`), Tool `get_activity_log` (Toolset `coordination`, 214 mit `all,coordination`, Default 210).
+- Luecke aus A2 behoben: Schreibzugriff ohne `doc_name` umging die Sperre; jetzt `document_required` bei fremder Sperre.
+- Tests: Host 146 (4 neue in `tests/test_activity.py`; Consistency/Locks/Activity nach den README-Aenderungen erneut gruen); Gate `tests/stagea2_locks.py` gruen auf 1.1.4 und 26.3.0, Windows und Linux/WSL2. Nicht gelaufen: Stage 12 und native Suite.
+- Benutzer-Entscheidung: als Naechstes F (Stage-12-Laufzeit optimieren), erst danach A3.
+
+
 ### 2026-12-20 A2 umgesetzt: Dokumentsperren (nicht committet)
 - Nach Freigabe des Konzepts (E1 je Dokument): `freecad_addon/freecad_ai_bridge/locks.py` (neu), `rpc_server.py` (Header `X-FreeCAD-MCP-Agent`, `locks.enforce` in `execute_function`/`start_job`, RPC `claim_document`/`release_document`/`get_document_locks`), `connection.py` (`agent_id()`, Header im Transport), `schema.py` (opt-in Toolset `coordination`), `server.py` (3 Tools), `operations.py` (`get_capabilities.document_locks`). Default 210 Tools, mit `all,coordination` 213.
 - Tests: `tests/test_locks.py` (12, Host), Host gesamt 141/141; Live-Gate `tests/stagea2_locks.py --freecad <exe> [--ports a,b]` gruen auf 1.1.4 und 26.3.0, Windows und Linux/WSL2 (`~/a2_linux.sh <fc|fc263> <ports>`); A1-Gate nach der Aenderung gruen (1.1.4/Windows).

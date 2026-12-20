@@ -4100,6 +4100,23 @@ def get_document_locks() -> ContractResponse:
     return _coordination_call("get_document_locks")
 
 
+@mcp.tool()
+def get_activity_log(
+    limit: Annotated[int, Field(strict=True, ge=1, le=500, description="Newest entries to return (the bridge keeps the last 500).")] = 50,
+    agent: Annotated[str | None, Field(description="Only entries of this agent ID (FREECAD_MCP_AGENT_ID of the MCP server); omit for all.")] = None,
+) -> ContractResponse:
+    """Read who changed what: recent changing calls (time, agent ID, operation, documents, status ok/error code/queued, job_id), oldest first.
+
+    Reads are not logged. The log is in memory of the FreeCAD process (lost on restart); an agent ID is a label, not proof of identity.
+    Refused foreign writes appear with status document_locked.
+    """
+    try:
+        result = _conn.get_activity_log(limit, agent or "")
+        return ContractResponse(status="success", data=result)
+    except (FreeCADRemoteError, OSError, xmlrpc.client.Error) as error:
+        return _contract_failure(error)
+
+
 # --- MCP prompts and resources (no FreeCAD access; static workflow guidance) ---
 
 _WORKFLOW_GUIDES = {

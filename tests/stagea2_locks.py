@@ -109,6 +109,8 @@ async def scenario_locked(port):
             await b.locked("part_box", "agent-a", length=5, width=5, height=5, name="B1", doc_name=DOCUMENT)
             await b.locked("undo", "agent-a", doc_name=DOCUMENT)
             await b.locked("delete_object", "agent-a", obj_name="A1", doc_name=DOCUMENT)
+            raw = await sb.call_tool("undo", {})  # no doc_name while agent-a holds a claim: document_required
+            assert raw.is_error and "pass doc_name explicitly" in raw.content[0].text, raw
             await b.locked("execute_batch", "agent-a", atomic=True, steps=[
                 {"id": "s1", "operation": "part_box", "doc_name": DOCUMENT, "arguments": {"length": 1, "width": 1, "height": 1}}])
             await b.locked("start_batch_job", "agent-a", atomic=True, steps=[
@@ -139,6 +141,26 @@ async def scenario_locked(port):
             await asyncio.sleep(3.5)
             await a.call("part_box", length=1, width=1, height=1, name="A3", doc_name=DOCUMENT)
             assert (await a.call("get_document_locks"))["data"]["locks"] == []
+
+            # A4: the activity log says who changed what, including the refused attempts; reads are not logged
+            log = (await a.call("get_activity_log", limit=500))["data"]
+            entries = log["entries"]
+            assert all(item["agent"] in ("agent-a", "agent-b") for item in entries), entries
+            mine = [item for item in entries if item["agent"] == "agent-b" and item["status"] == "document_locked"]
+            assert {item["operation"] for item in mine} >= {"part_ops.make_box", "view_ops.undo", "operations.delete_object",
+                                                            "operations.execute_batch"}, mine
+            assert any(item["agent"] == "agent-b" and item["operation"] == "part_ops.make_box" and item["status"] == "ok"
+                       and item["documents"] == ["BDoc"] for item in entries), entries
+            assert any(item["agent"] == "agent-a" and item["operation"] == "part_ops.make_box" and item["status"] == "ok"
+                       and item["documents"] == [DOCUMENT] for item in entries), entries
+            assert not any(item["operation"].endswith(("list_objects", "inspect_document")) for item in entries), entries
+            assert any(item["agent"] == "agent-b" and item["operation"] == "view_ops.undo" and item["status"] == "document_required"
+                       for item in entries), entries
+            queued = [item for item in entries if item["status"] == "queued"]
+            assert queued == [] or queued[0]["agent"] == "agent-b", queued  # refused job was never queued
+            only_b = (await b.call("get_activity_log", agent="agent-b"))["data"]["entries"]
+            assert only_b and all(item["agent"] == "agent-b" for item in only_b), only_b
+            assert [item["seq"] for item in entries] == sorted(item["seq"] for item in entries)
 
 
 async def scenario_plain(port):

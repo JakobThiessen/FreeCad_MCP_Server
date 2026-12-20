@@ -9,6 +9,11 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-20 - A4: Aktivitaetsprotokoll mit Agenten-ID (opt-in Toolset `coordination`, nicht committet)
+- Neu: `get_activity_log(limit, agent)` (Ring von 500 aendernden Aufrufen: Zeit, Agenten-ID, Operation, Dokumente, Status/Fehlercode/`queued`+`job_id`; keine Argumente, keine Lesezugriffe); `get_job` meldet `submitted_by`; `document_locked` nennt `requested_by`. Toolset `coordination` jetzt 4 Tools (214 mit `all,coordination`, Default 210).
+- Geaendert (Nachtrag zu A2): Schreibzugriff ohne `doc_name` (z. B. `undo`, `delete_object` mit Default) wird mit `document_required` abgewiesen, solange ein anderer Agent eine gueltige Sperre haelt; vorher umging er die Sperre ueber das aktive Dokument (Luecke in A2, im Live-Gate aufgefallen). Ohne fremde Sperre unveraendert.
+- Tests: Host `tests/test_activity.py` (4) und erweiterte `tests/test_locks.py`; Gate `tests/stagea2_locks.py` prueft Protokoll und `document_required` live (Ergebnisse je Laufzeit siehe memory.md).
+
 ## 2026-12-20 - A2: Dokumentsperren fuer mehrere Agenten auf einer Instanz (opt-in, nicht committet)
 - Neu: Toolset `coordination` (`claim_document`, `release_document`, `get_document_locks`; Default 210 unveraendert, `all,coordination` = 213) und Addon-Schalter `FREECAD_MCP_LOCKS=1`. Sperre je Dokument, fremde Schreibzugriffe (Einzeltool, `execute_batch`, `start_batch_job`, Undo/Redo, Speichern, Schliessen) = `document_locked` mit Eigentuemer/Ablauf in `diagnostics`; Lesen und nicht beanspruchte Dokumente bleiben frei. Agenten-ID `FREECAD_MCP_AGENT_ID` per HTTP-Header. Ablauf per TTL (900 s, max. 4 h), kein Heartbeat.
 - Neu: `get_capabilities.document_locks`; Einstufung jeder Bridge-Operation als lesend/Sitzung/schreibend mit Host-Test (eine umbenannte Operation faellt nicht still auf "schreibend").

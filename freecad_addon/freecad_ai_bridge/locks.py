@@ -108,7 +108,7 @@ def _locked(document, record):
         "document_locked",
         f"Document '{document}' is claimed by agent '{record['owner']}' until {_iso(record['expires_at'])}; "
         "read access is allowed, wait for the release or the expiry",
-        [{"document": document}], _public(document, record))
+        [{"document": document}], {**_public(document, record), "requested_by": current_agent()})
 
 
 def _require_enabled():
@@ -176,6 +176,25 @@ def check_write(agent, documents, now=None):
                 raise _locked(document, record)
 
 
+def is_write(module, function):
+    """True for every structured operation that is neither a read nor a session call."""
+    key = (module.rsplit(".", 1)[-1], function)
+    return key not in READ_OPERATIONS and key not in SESSION_OPERATIONS
+
+
+def check_explicit_document(agent, now=None):
+    """While another agent holds a live claim, a write must name its document (the active document may be the claimed one)."""
+    now = time.time() if now is None else now
+    with _lock:
+        _purge(now)
+        foreign = [_public(name, record) for name, record in sorted(_locks.items()) if record["owner"] != agent]
+    if foreign:
+        raise BridgeError(
+            "document_required",
+            "Another agent holds document claims; pass doc_name explicitly so the call can be checked against them",
+            [{"document": item["document"]} for item in foreign], {"claims": foreign, "requested_by": agent})
+
+
 def write_targets(module, function, arguments):
     """Documents a call may change: [] for read/session operations, else the explicitly named document(s)."""
     key = (module.rsplit(".", 1)[-1], function)
@@ -198,9 +217,13 @@ def enforce(module, function, args_json, agent=None):
         arguments = json.loads(args_json)
     except (TypeError, ValueError):
         return  # malformed arguments are reported by the operation itself
+    agent = current_agent() if agent is None else agent
     targets = write_targets(module, function, arguments)
     if targets:
-        check_write(current_agent() if agent is None else agent, targets)
+        check_write(agent, targets)
+    elif is_write(module, function) and not (module.rsplit(".", 1)[-1] == "operations" and function == "execute_batch"):
+        # A write without an explicit document (doc_name omitted, the active document is meant) cannot be matched to a claim.
+        check_explicit_document(agent)
 
 
 def describe():

@@ -210,7 +210,7 @@ Ausfuehrung seriell im GUI-Thread; aktives Dokument, Undo-Verlauf, Auswahl und J
   Vertrag in `docs/CONTRACTS.md`, dann Umsetzung. Ohne Zustimmung zum Konzept nicht beginnen. Gross.
 - **A3 Token fuer die Bruecke (opt-in):** gemeinsames Geheimnis zwischen MCP-Server und Addon, ohne es in Logs oder Antworten zu
   zeigen; Standard bleibt aus (Rueckwaertskompatibilitaet). Mittel.
-- **A4 Agentenkennung im Protokoll:** Aufrufer-ID in Auftragsprotokoll/Fehlern, damit nachvollziehbar ist, wer was geaendert hat. Klein bis mittel.
+- **A4 Agentenkennung im Protokoll - umgesetzt 2026-12-20, geprueft:** Aufrufer-ID in Auftragsprotokoll/Fehlern, damit nachvollziehbar ist, wer was geaendert hat. Klein bis mittel.
 
 **Weitere Schritte**
 - **B Nutzerdoku:** Beispiel-Workflows, fertige Konfigurationen fuer Claude Desktop und weitere Clients.
@@ -276,3 +276,8 @@ Agenten-ID per HTTP-Header `X-FreeCAD-MCP-Agent`, Einstufung lesend/Sitzung/schr
 FreeCAD 1.1.4 und 26.3.0, Windows und Linux/WSL2; Host `tests/test_locks.py` (12), gesamt 141/141; A1-Gate danach gruen (1.1.4/Windows). Nicht geprueft: Stage-12-Gesamtlauf und
 native Suite nach A2 (Standardpfad nur durch den Header und einen Aufruf von `locks.enforce` beruehrt), mehr als zwei Agenten, ruff lokal (nicht installiert; CI prueft).
 A4 (Agenten-ID im Log) bleibt offen, kann aber die jetzt vorhandene Identitaet nutzen.
+
+**A4 Stand (2026-12-20):** `get_activity_log` (Toolset `coordination`, jetzt 4 Tools / 214), Ring von 500 aendernden Aufrufen mit Agenten-ID, Status und `job_id`; `get_job.submitted_by`;
+`document_locked.diagnostics.requested_by`. Beim Live-Gate fiel eine A2-Luecke auf: Schreibzugriffe ohne `doc_name` (Standard = aktives Dokument, z. B. `undo`) umgingen die Sperre;
+jetzt `document_required`, solange ein anderer Agent eine gueltige Sperre haelt. Gate `tests/stagea2_locks.py` gruen auf 1.1.4 und 26.3.0, Windows und Linux/WSL2; Host 146 Tests (zuletzt die drei betroffenen Module erneut gruen).
+Nicht geprueft: Stage-12-Gesamtlauf und native Suite nach A2/A4. Naechster Schritt auf Benutzerwunsch: F (Stage-12-Laufzeit) vor A3.

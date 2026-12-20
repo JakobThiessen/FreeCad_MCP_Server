@@ -47,13 +47,25 @@ class LockTests(unittest.TestCase):
         self.assertEqual(error.code, "document_locked")
         self.assertEqual(error.references, [{"document": "D"}])
         self.assertEqual(error.diagnostics["owner"], "a")
-        self.assertEqual(set(error.diagnostics), {"document", "owner", "since", "expires_at"})
+        self.assertEqual(set(error.diagnostics), {"document", "owner", "since", "expires_at", "requested_by"})
         locks.enforce(*CALL, json.dumps({"doc_name": "D"}), agent="a")  # owner writes
         locks.enforce(*CALL, json.dumps({"doc_name": "Other"}), agent="b")  # unclaimed document stays free
         for read in (("freecad_ai_bridge.document_ops", "inspect_document"), ("freecad_ai_bridge.view_ops", "export_step"),
                      ("freecad_ai_bridge.operations", "list_objects_page")):
             locks.enforce(*read, json.dumps({"doc_name": "D"}), agent="b")
         locks.enforce("freecad_ai_bridge.operations", "create_document", json.dumps({"name": "D"}), agent="b")
+
+    def test_write_without_document_needs_one_while_foreign_claims_exist(self):
+        locks.enforce(*CALL, json.dumps({"length": 1}), agent="b")  # no claims: unchanged behaviour
+        locks.claim("D", "a")
+        with self.assertRaises(locks.BridgeError) as raised:
+            locks.enforce("freecad_ai_bridge.view_ops", "undo", json.dumps({}), agent="b")
+        self.assertEqual(raised.exception.code, "document_required")
+        self.assertEqual(raised.exception.references, [{"document": "D"}])
+        locks.enforce("freecad_ai_bridge.view_ops", "undo", json.dumps({}), agent="a")  # the claim owner is not affected
+        locks.enforce("freecad_ai_bridge.document_ops", "inspect_document", json.dumps({}), agent="b")  # reads stay free
+        locks.enforce("freecad_ai_bridge.operations", "create_document", json.dumps({"name": "N"}), agent="b")
+        locks.enforce("freecad_ai_bridge.operations", "execute_batch", json.dumps({"steps": []}), agent="b")  # validated by the batch itself
 
     def test_save_close_use_name_argument(self):
         locks.claim("D", "a")

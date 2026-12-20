@@ -132,7 +132,7 @@ mechanism carries further optional domains as separate sets. Details and accepta
 Results are solver observations, not a strength approval. Details and acceptance: [docs/FEM.md](docs/FEM.md).
 `FREECAD_MCP_TOOLSETS=all,procurement` adds 3 procurement tools on top of the 210 (213 in total; `procurement` alone = 78 tools: `core` plus 3; all opt-in sets together `all,bim,fem,procurement` = 249):
 BOM check, totals and copy into a Spreadsheet (see "Custom properties and bill of materials" below, [docs/BOM.md](docs/BOM.md)).
-`FREECAD_MCP_TOOLSETS=all,coordination` adds 3 document-lock tools (213 in total; see "Several agents on one FreeCAD instance").
+`FREECAD_MCP_TOOLSETS=all,coordination` adds 4 coordination tools: document locks and the activity log (214 in total; see "Several agents on one FreeCAD instance").
 `FREECAD_MCP_TOOLSETS=all,cam` adds 13 CAM tools (223 in total; `cam` alone = 88 tools; all opt-in sets together `all,bim,fem,procurement,cam` = 262): milling jobs with fixtures (G54-G59), tool controllers, 2.5D operations (profile, pocket, face, drilling, helix, adaptive, slot, V-carve, deburr, thread milling, engrave) plus 3D surface finishing with a ball-end mill, dressups (tags, ramp, lead in/out, dogbone, boundary, ...), check and GRBL-targeted G-code export. Postprocessors verified per FreeCAD version are listed in `get_capabilities` (`cam_runtime.verified_postprocessors`); other posts export with a warning. Not implemented: waterline, tapping, simulation, multi-axis, machine connection. Generated G-code is **not machine-checked**. Details and acceptance: [docs/CAM.md](docs/CAM.md).
 `FREECAD_MCP_TIMEOUT_SECONDS` (0.1..3600, default 30) sets the transport timeout of the MCP process; after a timeout the
 outcome is unknown (no automatic retry); after GUI loss old job IDs are `unknown`.
@@ -307,7 +307,7 @@ no raw Python.
 > as a new file, leave the original unchanged, and tell me about anything that cannot be milled flat.
 > Show me the build live in FreeCAD.
 
-## Available tools (210 by default; +24 BIM tools with `FREECAD_MCP_TOOLSETS=all,bim`; +12 FEM tools with `all,fem`; +3 procurement tools with `all,procurement`; +13 CAM tools with `all,cam`; +3 coordination tools with `all,coordination`)
+## Available tools (210 by default; +24 BIM tools with `FREECAD_MCP_TOOLSETS=all,bim`; +12 FEM tools with `all,fem`; +3 procurement tools with `all,procurement`; +13 CAM tools with `all,cam`; +4 coordination tools with `all,coordination`)
 
 ### Custom properties and bill of materials (6 + 3 opt-in)
 
@@ -498,8 +498,8 @@ possible but is not isolated unless the opt-in document locks below are used.
 ### Several agents on one FreeCAD instance (opt-in document locks)
 
 If two agents must share one instance (for example one builds while another inspects), start FreeCAD with `FREECAD_MCP_LOCKS=1` and
-the MCP servers with `FREECAD_MCP_TOOLSETS=all,coordination` (3 more tools: `claim_document`, `release_document`,
-`get_document_locks`; 213 in total). Each MCP server identifies itself with `FREECAD_MCP_AGENT_ID` (1..64 characters of letters, digits,
+the MCP servers with `FREECAD_MCP_TOOLSETS=all,coordination` (4 more tools: `claim_document`, `release_document`,
+`get_document_locks`, `get_activity_log`; 214 in total). Each MCP server identifies itself with `FREECAD_MCP_AGENT_ID` (1..64 characters of letters, digits,
 `.`, `_`, `-`; default: a random `agent-...` ID per server process).
 
 - An agent **claims** a document (`claim_document`, default 15 minutes, at most 4 hours; repeating the call extends it). Everyone may
@@ -510,11 +510,14 @@ the MCP servers with `FREECAD_MCP_TOOLSETS=all,coordination` (3 more tools: `cla
   document does not redirect another agent's writes.
 - There is no heartbeat: an agent that disappears holds its claim until `expires_at`. Restarting FreeCAD clears all claims. Release
   early with `release_document`.
+- A write that omits `doc_name` (the active document is meant) is refused with `document_required` while another agent holds a live claim, because it cannot be checked against the claim; pass `doc_name` explicitly.
 - Granularity is the **document**, not objects or bodies (undo, recompute and transactions are per document in FreeCAD). To let two
   agents build one product at the same time, give each part its own document and join them in an Assembly.
 - Locks are **advisory protection against accidents, not security**: the agent ID is a label, the bridge has no authentication
   (see Security), and the developer-only `execute` path is not covered. Without `FREECAD_MCP_LOCKS=1`, `claim_document` reports
   `locks_disabled` and nothing is blocked; `get_capabilities` shows `document_locks.enabled`.
+
+**Who changed what (`get_activity_log`):** the bridge keeps the last 500 changing calls in memory (time, agent ID, operation such as `part_ops.make_box`, documents, status `ok`, an error code such as `document_locked`, or `queued` with `job_id` for batch jobs). Reads are not logged, arguments are not stored. Filter with `agent`. Job records (`get_job`) carry `submitted_by`. A refused write shows the requester in `diagnostics.requested_by`. The log is lost on restart; agent IDs are labels, not proof.
 
 Checked by `tests/stagea2_locks.py` (one locked and one plain instance, two MCP servers with different agent IDs: claim, foreign
 write/batch/job refused, owner and unclaimed documents writable, release, expiry, `locks_disabled`) and `tests/test_locks.py`

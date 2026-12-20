@@ -161,7 +161,7 @@ TOOLSETS = ("core",) + OPTIONAL_TOOLSETS + OPT_IN_TOOLSETS
 DEFAULT_TOOLSETS = ("core",) + OPTIONAL_TOOLSETS
 
 
-COORDINATION_TOOLS = ("claim_document", "release_document", "get_document_locks")  # A2, opt-in toolset "coordination"
+COORDINATION_TOOLS = ("claim_document", "release_document", "get_document_locks", "get_activity_log")  # A2, opt-in toolset "coordination"
 
 
 def toolset_of(tool_name):

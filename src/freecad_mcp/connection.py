@@ -182,6 +182,11 @@ class FreeCADConnection:
         self.ensure_connected()
         return self._parse_response(self._proxy.release_document(document))
 
+    def get_activity_log(self, limit: int, agent: str) -> dict:
+        """A4: recent changing calls with the agent ID that made them."""
+        self.ensure_connected()
+        return self._parse_response(self._proxy.get_activity_log(limit, agent))
+
     def get_document_locks(self) -> dict:
         self.ensure_connected()
         return self._parse_response(self._proxy.get_document_locks())

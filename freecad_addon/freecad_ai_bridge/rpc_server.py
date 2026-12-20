@@ -16,7 +16,7 @@ from xmlrpc.server import SimpleXMLRPCServer, SimpleXMLRPCRequestHandler
 
 import FreeCAD
 
-from freecad_ai_bridge import locks
+from freecad_ai_bridge import activity, locks
 from freecad_ai_bridge.gui_executor import GuiExecutor
 from freecad_ai_bridge.contracts import BridgeError, error_response
 from freecad_ai_bridge.security import check_command, check_module, raw_python_enabled
@@ -73,12 +73,16 @@ class FreecadRPCService:
         if not check_module(module) or function.startswith("_") or not function.isidentifier():
             return json.dumps(error_response(BridgeError("rpc_not_allowed", "Command blocked by security filter")))
 
+        agent = locks.current_agent()
         try:
             locks.enforce(module, function, args_json)
             result = _executor.run_function(module, function, args_json)
+            activity.record(agent, module, function, args_json, "ok")
             return json.dumps({"result": result})
         except Exception as e:
-            return json.dumps(error_response(e))
+            response = error_response(e)
+            activity.record(agent, module, function, args_json, response["error_details"]["code"])
+            return json.dumps(response)
 
     def start_job(self, module: str, function: str, args_json: str) -> str:
         """Queue an allowlisted structured operation and return a durable process-local ID."""
@@ -102,7 +106,9 @@ class FreecadRPCService:
                 _jobs[job_id] = {
                     "future": future,
                     "submitted_at": datetime.now(timezone.utc).isoformat(),
+                    "agent": locks.current_agent(),
                 }
+            activity.record(locks.current_agent(), module, function, normalized, "queued", job_id)
             return json.dumps({"result": _job_result(job_id)})
         except Exception as e:
             return json.dumps(error_response(e))
@@ -125,6 +131,13 @@ class FreecadRPCService:
         """A2: list live claims."""
         try:
             return json.dumps({"result": locks.list_locks(locks.current_agent())})
+        except Exception as e:
+            return json.dumps(error_response(e))
+
+    def get_activity_log(self, limit: int = activity.DEFAULT_LIMIT, agent: str = "") -> str:
+        """A4: recent changing calls with the agent ID that made them."""
+        try:
+            return json.dumps({"result": activity.get(limit, agent or None)})
         except Exception as e:
             return json.dumps(error_response(e))
 
@@ -186,6 +199,7 @@ def _job_result(job_id: str) -> dict:
         "result": None,
         "error": None,
         "submitted_at": submitted_at,
+        "submitted_by": record.get("agent"),
         "warnings": [],
     }
     if future.cancelled():

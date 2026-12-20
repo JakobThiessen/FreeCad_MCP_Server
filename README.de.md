@@ -127,7 +127,7 @@ Ergebnisauswertung fuer linear-statische Analysen (FreeCAD FEM, Einheiten mm/N/M
 Details und Abnahme: [docs/FEM.md](docs/FEM.md).
 `FREECAD_MCP_TOOLSETS=all,procurement` fuegt 3 Beschaffungs-Tools zu den 210 hinzu (213 insgesamt; `procurement` allein = 78 Tools: `core` plus 3; alle Opt-in-Sets zusammen `all,bim,fem,procurement` = 249):
 Stuecklistenpruefung, Summen und Kopie in ein Spreadsheet (siehe "Eigenschaften und Stueckliste" unten, [docs/BOM.md](docs/BOM.md)).
-`FREECAD_MCP_TOOLSETS=all,coordination` fuegt 3 Dokumentsperr-Tools hinzu (213 insgesamt; siehe "Mehrere Agenten auf einer FreeCAD-Instanz").
+`FREECAD_MCP_TOOLSETS=all,coordination` fuegt 4 Koordinations-Tools hinzu: Dokumentsperren und Aktivitaetsprotokoll (214 insgesamt; siehe "Mehrere Agenten auf einer FreeCAD-Instanz").
 `FREECAD_MCP_TOOLSETS=all,cam` fuegt 13 CAM-Tools hinzu (223 insgesamt; `cam` allein = 88 Tools; alle Opt-in-Sets zusammen `all,bim,fem,procurement,cam` = 262): Fraes-Jobs mit Aufspannungen (G54-G59), Werkzeugcontroller, 2.5D-Operationen (Profil, Tasche, Planen, Bohren, Helix, Adaptiv, Nut, V-Carve, Entgraten, Gewindefraesen, Gravur) plus 3D-Oberflaeche mit Kugelfraeser, Dressups (Haltestege, Rampe, An-/Abfahren, Dogbone, Boundary, ...), Pruefung und G-Code-Export fuer GRBL. Je FreeCAD-Version verifizierte Postprozessoren stehen in `get_capabilities` (`cam_runtime.verified_postprocessors`); andere Posts exportieren mit Warnung. Nicht umgesetzt: Waterline, Gewindebohren (Tapping), Simulation, mehrachsig, Maschinenanbindung. Erzeugter G-Code ist **nicht maschinengeprueft**. Details und Abnahme: [docs/CAM.md](docs/CAM.md).
 `FREECAD_MCP_TIMEOUT_SECONDS` (0,1..3600, Standard 30) setzt das Transport-Timeout des MCP-Prozesses; nach einem Timeout ist der
 Ausgang unbekannt (kein automatischer Retry), nach GUI-Verlust sind alte Job-IDs `unknown`.
@@ -270,7 +270,7 @@ Claude ruft auf:
 8. screenshot(view="isometric")
 ```
 
-## Verfügbare Tools (210; +24 BIM mit `FREECAD_MCP_TOOLSETS=all,bim`; +12 FEM mit `all,fem`; +3 Beschaffung mit `all,procurement`; +13 CAM mit `all,cam`; +3 Koordination mit `all,coordination`)
+## Verfügbare Tools (210; +24 BIM mit `FREECAD_MCP_TOOLSETS=all,bim`; +12 FEM mit `all,fem`; +3 Beschaffung mit `all,procurement`; +13 CAM mit `all,cam`; +4 Koordination mit `all,coordination`)
 
 ### Eigenschaften und Stueckliste (6 + 3 opt-in)
 
@@ -445,7 +445,7 @@ teilen bleibt möglich, ist aber ohne die opt-in Dokumentsperren unten nicht iso
 ### Mehrere Agenten auf einer FreeCAD-Instanz (opt-in Dokumentsperren)
 
 Müssen sich zwei Agenten eine Instanz teilen (z. B. einer baut, einer prüft), FreeCAD mit `FREECAD_MCP_LOCKS=1` und die MCP-Server mit
-`FREECAD_MCP_TOOLSETS=all,coordination` starten (3 weitere Tools: `claim_document`, `release_document`, `get_document_locks`; 213
+`FREECAD_MCP_TOOLSETS=all,coordination` starten (4 weitere Tools: `claim_document`, `release_document`, `get_document_locks`, `get_activity_log`; 214
 insgesamt). Jeder MCP-Server nennt sich über `FREECAD_MCP_AGENT_ID` (1..64 Zeichen aus Buchstaben, Ziffern, `.`, `_`, `-`; Standard: eine
 zufällige `agent-...`-ID je Serverprozess).
 
@@ -458,11 +458,14 @@ zufällige `agent-...`-ID je Serverprozess).
   `doc_name`, das Aktivieren eines Dokuments lenkt Schreibzugriffe anderer Agenten also nicht um.
 - Es gibt keinen Heartbeat: Ein verschwundener Agent hält seine Sperre bis `expires_at`. Ein Neustart von FreeCAD löscht alle Sperren.
   Früh freigeben mit `release_document`.
+- Eine Änderung ohne `doc_name` (gemeint ist das aktive Dokument) wird mit `document_required` abgewiesen, solange ein anderer Agent eine gültige Sperre hält, weil sie sich nicht gegen die Sperre prüfen lässt; `doc_name` ausdrücklich angeben.
 - Die Granularität ist das **Dokument**, nicht Objekt oder Body (Undo, Recompute und Transaktionen gelten in FreeCAD je Dokument).
   Sollen zwei Agenten gleichzeitig ein Produkt bauen, bekommt jedes Teil ein eigenes Dokument; zusammengefügt wird in einer Assembly.
 - Sperren sind **Schutz vor Versehen, keine Sicherheit**: Die Agenten-ID ist ein Etikett, die Bridge hat keine Authentifizierung
   (siehe Sicherheit), und der reine Entwicklerpfad `execute` ist nicht abgedeckt. Ohne `FREECAD_MCP_LOCKS=1` meldet `claim_document`
   `locks_disabled` und nichts wird blockiert; `get_capabilities` zeigt `document_locks.enabled`.
+
+**Wer hat was geändert (`get_activity_log`):** Die Bridge hält die letzten 500 ändernden Aufrufe im Speicher (Zeit, Agenten-ID, Operation wie `part_ops.make_box`, Dokumente, Status `ok`, ein Fehlercode wie `document_locked` oder `queued` mit `job_id` bei Batch-Jobs). Lesende Aufrufe werden nicht protokolliert, Argumente nicht gespeichert. Filter mit `agent`. Job-Einträge (`get_job`) tragen `submitted_by`. Ein abgewiesener Schreibzugriff nennt den Anfragenden in `diagnostics.requested_by`. Das Protokoll geht beim Neustart verloren; Agenten-IDs sind Etiketten, kein Beweis.
 
 Geprüft durch `tests/stagea2_locks.py` (eine gesperrte und eine normale Instanz, zwei MCP-Server mit verschiedenen Agenten-IDs:
 Beanspruchen, fremder Schreibzugriff/Batch/Job abgewiesen, Eigentümer und freie Dokumente schreibbar, Freigabe, Ablauf,
