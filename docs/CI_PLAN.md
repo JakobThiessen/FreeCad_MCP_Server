@@ -195,3 +195,29 @@ Ziel: kuerzere Laufzeit ohne Verlust an Pruefumfang. Nur auf Benutzerauftrag, ni
 4. **Durchgangszahl:** Zwischenlaeufe mit einem Durchgang, Vollpruefung mit zwei nur vor Freigaben (Regel in AGENTS.md abstimmen).
 5. **Zielgerichtete Laeufe:** Kern (Gates 1-15, ca. 5 min) plus nur das betroffene Gate bei Aenderungen in einem Bereich.
 Abnahme: Gesamtlaufzeit gemessen (Ziel grob unter 40 min), Ergebnisse gleichwertig zu einem seriellen Lauf (50/50 auf 1.1.4 und 26.3.0).
+
+## Folgeplan nach Release 1.6.0 (Benutzer, 2026-12-20)
+Reihenfolge wird Schritt fuer Schritt abgearbeitet; jeder Schritt einzeln auf Benutzerauftrag, mit Abnahme, `memory.md`- und
+CHANGELOG-Eintrag. C7e (Kommentieren im Modell) ist bewusst **nicht** enthalten. Der Wartungsschritt "S12-Laufzeit" (oben) gehoert
+dazu (Schritt F).
+
+**Mehr-Agenten-Betrieb (A1-A4)**. Ist-Stand: je Agent ein eigener MCP-Prozess, alle an derselben Bruecke (`127.0.0.1:9875`);
+Ausfuehrung seriell im GUI-Thread; aktives Dokument, Undo-Verlauf, Auswahl und Jobs sind gemeinsamer Zustand; keine Anmeldung.
+- **A1 Eine FreeCAD-Instanz je Agent (Doku + Test):** Port-Wahl (`connect`, Startskript), Anleitung in README/`docs/`, Test mit zwei
+  Instanzen und zwei MCP-Prozessen gleichzeitig (keine Kreuzwirkung). Klein. Abnahme: Doku + Gate gruen auf Windows und Linux.
+- **A2 Dokument-Eigentuemer/Sperren (Vertrag):** Agent beansprucht ein Dokument, andere duerfen lesen, Schreibzugriffe liefern einen
+  strukturierten Fehler (z. B. `document_locked`); Freigabe, Zeitablauf, Verhalten bei Verbindungsverlust. Zuerst Konzept und
+  Vertrag in `docs/CONTRACTS.md`, dann Umsetzung. Ohne Zustimmung zum Konzept nicht beginnen. Gross.
+- **A3 Token fuer die Bruecke (opt-in):** gemeinsames Geheimnis zwischen MCP-Server und Addon, ohne es in Logs oder Antworten zu
+  zeigen; Standard bleibt aus (Rueckwaertskompatibilitaet). Mittel.
+- **A4 Agentenkennung im Protokoll:** Aufrufer-ID in Auftragsprotokoll/Fehlern, damit nachvollziehbar ist, wer was geaendert hat. Klein bis mittel.
+
+**Weitere Schritte**
+- **B Nutzerdoku:** Beispiel-Workflows, fertige Konfigurationen fuer Claude Desktop und weitere Clients.
+- **C Lint schaerfen:** die 36 Treffer der weiteren Ruff-F-Regeln beheben, Regeln schrittweise ins Gate aufnehmen.
+- **D Freigabedialoge:** Test mit echter Mausbedienung, Modus `all` per MCP-Gate, Linux-MCP-Gate.
+- **E Plattformen:** native Linux-Rechner, Flatpak, macOS pruefen, soweit Hardware/Zugang vorhanden; sonst als ungeprueft ausweisen.
+- **F Stage-12-Laufzeit (S12-Laufzeit, siehe oben).**
+- **G CAM-Luecken:** Waterline (braucht opencamlib, Machbarkeit zuerst pruefen), Tapping, Simulation; jeweils erst Machbarkeitsprobe.
+- **H Testvergleich mit blwfish** (vom Benutzer zurueckgestellt, jetzt eingeplant).
+Vorschlag fuer die Reihenfolge: A1 -> F -> A3 -> A4 -> A2 -> D -> C -> B -> E -> G -> H (F frueh, weil sie jeden weiteren Schritt beschleunigt).
