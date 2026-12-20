@@ -21,7 +21,7 @@ stay opt-in (`all,bim` 234, `all,fem` 222, `all,cam` 223, all opt-in sets 262). 
 | FreeCAD 26.3.0, Linux (WSL2, Ubuntu 24.04) | **50/50** |
 
 Also: host tests 126/126; full native suite 119/119 on 1.1.4 and 26.3.0 (Windows); approval gate `stagec7d_approval` on 1.1.4 and 26.3.0.
-On-demand `freecad-smoke` (GitHub, 1.1.4 and 26.3.0): result in the release notes after the run.
+On-demand `freecad-smoke` (GitHub Actions run 50635942799, FreeCAD 1.1.4 and 26.3.0): success. CI `test` and `codeql` green on the release commit.
 
 ## Known limits
 
