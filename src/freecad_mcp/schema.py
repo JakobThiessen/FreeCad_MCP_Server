@@ -156,14 +156,19 @@ def _serialized(function):
 
 TOOLSETS_ENVIRONMENT = "FREECAD_MCP_TOOLSETS"
 OPTIONAL_TOOLSETS = ("sketch", "part", "partdesign", "assembly", "techdraw", "draft", "mesh")
-OPT_IN_TOOLSETS = ("bim", "fem", "procurement", "cam")  # not part of "all"/default; enabled only by naming them (e.g. FREECAD_MCP_TOOLSETS=all,bim,fem)
+OPT_IN_TOOLSETS = ("bim", "fem", "procurement", "cam", "coordination")  # not part of "all"/default; enabled only by naming them (e.g. FREECAD_MCP_TOOLSETS=all,bim,fem)
 TOOLSETS = ("core",) + OPTIONAL_TOOLSETS + OPT_IN_TOOLSETS
 DEFAULT_TOOLSETS = ("core",) + OPTIONAL_TOOLSETS
+
+
+COORDINATION_TOOLS = ("claim_document", "release_document", "get_document_locks")  # A2, opt-in toolset "coordination"
 
 
 def toolset_of(tool_name):
     """Toolset of a tool: workbench prefix for optional workbench sets, otherwise core."""
     prefix = tool_name.split("_", 1)[0]
+    if tool_name in COORDINATION_TOOLS:
+        return "coordination"
     if prefix == "boolean":
         return "part"
     if tool_name == "create_sketch":

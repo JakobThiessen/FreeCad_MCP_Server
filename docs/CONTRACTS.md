@@ -1328,6 +1328,25 @@ stammen aus PR 3 von calebcsimmons; die Umsetzung hier ist ein Nachbau (Matrix, 
 - Grenzen: Die BOM ist ein Snapshot; Masse, Kosten und Pruefungen (M07-M10) gibt es nicht (opt-in `procurement`, nur auf Auftrag); die Mengen zaehlt das native Assembly-Modul.
   Nicht umgesetzt: XLSX (neue Abhaengigkeit). M11 (TechDraw-Stueckliste): Tabelle seit M4a (2026-12-15, `techdraw_create_bom_table`, Default 201 Tools), Positionsnummern seit M4b (2026-12-15, `techdraw_create_balloons`, `techdraw_update_bom_annotations`, Default 203 Tools); Details in [BOM.md](BOM.md).
 
+## Dokumentsperren (A2, 2026-12-20, opt-in)
+
+- **Aktivierung:** Addon-Umgebung `FREECAD_MCP_LOCKS=1` (sonst Verhalten unveraendert; `get_capabilities.document_locks.enabled`). Toolset `coordination`
+  (`FREECAD_MCP_TOOLSETS=all,coordination`, Default bleibt 210 Tools, mit Toolset 213): `claim_document(doc_name, ttl_seconds=900)`, `release_document(doc_name)`,
+  `get_document_locks()`.
+- **Identitaet:** Der MCP-Server sendet bei jedem XML-RPC-Aufruf den HTTP-Header `X-FreeCAD-MCP-Agent` mit `FREECAD_MCP_AGENT_ID` (`[A-Za-z0-9_.-]{1,64}`, sonst
+  zufaellig `agent-<12 hex>` je Prozess; ungueltige ID = Startfehler). Die Bruecke liest den Header auf dem RPC-Thread (Signaturen von `execute_function`/`start_job`
+  unveraendert). Fehlt oder ist er ungueltig, gilt der Agent `anonymous`; er kann nichts beanspruchen (`agent_unidentified`), wird aber wie jeder fremde Agent gesperrt.
+- **Einstufung** (`locks.py`): `READ_OPERATIONS` (immer erlaubt), `SESSION_OPERATIONS` (`create_document`, `open_document`, `activate_document`, `set_view`, `fit_all`; immer erlaubt),
+  alles andere ist ein Schreibzugriff auf `doc_name` (bei `save_document`/`close_document` auf `name`; bei `execute_batch` auf die `doc_name` aller Schritte; Vorschau ist lesend).
+  Ein Host-Test erzwingt, dass jede Operation der Bridge-Module so eingestuft ist und jede schreibende ein `doc_name` hat; eine umbenannte Funktion faellt nicht still auf "schreibend".
+- **Durchsetzung:** vor dem Einreihen auf dem RPC-Thread (`execute_function`, `start_job`). Fremder Schreibzugriff auf ein beanspruchtes Dokument: Fehler `document_locked`,
+  `references=[{"document"}]`, `diagnostics={document, owner, since, expires_at}` (ISO-8601 UTC), Modell unveraendert (es lief nichts; `state` bleibt der Standardwert `unknown`). Nicht beanspruchte Dokumente sind frei.
+- **Tools:** `claim_document` (ttl 1..14400 s, wiederholt = verlaengern, `extended`), `release_document` (`released` false wenn frei; fremde Sperre = `document_locked`),
+  `get_document_locks` (`locks[]`). Ohne Schalter `locks_disabled`; ungueltige Werte `invalid_arguments`.
+- **Ablauf/Verlust:** nur Zeitablauf (Default 900 s, max. 4 h), kein Heartbeat; FreeCAD-Neustart loescht alle Sperren; Schliessen eines Dokuments gibt seine Sperre nicht frei (Ablauf).
+- **Grenzen:** je Dokument, nicht je Objekt/Body; Schutz vor Versehen, keine Sicherheit (Agenten-ID ist ein Etikett; der Entwicklerpfad `execute` ist nicht abgedeckt; A3 wuerde Authentisierung liefern).
+  Aktives Dokument/Auswahl bleiben gemeinsamer Zustand. Nicht geprueft: mehr als zwei Agenten, Sperren ueber Benutzerkonten.
+
 Pruefkriterien: [ACCEPTANCE.md](ACCEPTANCE.md). Aktueller Abnahmestatus und
 reproduzierbare Testbefehle stehen in [memory.md](../memory.md).
 

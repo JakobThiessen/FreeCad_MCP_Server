@@ -4061,6 +4061,45 @@ def cam_delete(
     return _cam_call("delete", doc_name=doc_name, obj_name=obj_name, confirmed_objects=confirmed_objects)
 
 
+# --- Coordination (A2; opt-in toolset "coordination"): advisory per-document claims between agents sharing one FreeCAD ---
+
+
+def _coordination_call(function: str, *arguments) -> ContractResponse:
+    try:
+        result = getattr(_conn, function)(*arguments)
+        references = [{"document": lock["document"]} for lock in result.get("locks", [])] or (
+            [{"document": result["document"]}] if "document" in result else [])
+        return ContractResponse(status="success", data=result, references=references)
+    except (FreeCADRemoteError, OSError, xmlrpc.client.Error) as error:
+        return _contract_failure(error)
+
+
+@mcp.tool()
+def claim_document(
+    doc_name: InternalName,
+    ttl_seconds: Annotated[int, Field(strict=True, ge=1, le=14400,
+                                      description="Claim lifetime in seconds; repeating the call by the same agent extends it. No heartbeat: an agent that vanishes holds the claim until it expires.")] = 900,
+) -> ContractResponse:
+    """Claim a document so other agents cannot change it (they may still read). Needs the bridge started with FREECAD_MCP_LOCKS=1.
+
+    Another agent's live claim is document_locked (owner, since, expires_at in the references). Documents nobody claimed stay writable by everyone.
+    Locks are advisory protection against accidents, not security, and are lost when FreeCAD restarts.
+    """
+    return _coordination_call("claim_document", doc_name, ttl_seconds)
+
+
+@mcp.tool()
+def release_document(doc_name: InternalName) -> ContractResponse:
+    """Release this agent's claim on a document. Releasing a document nobody holds reports released=false; another agent's claim is document_locked."""
+    return _coordination_call("release_document", doc_name)
+
+
+@mcp.tool()
+def get_document_locks() -> ContractResponse:
+    """List live document claims (document, owner agent ID, since, expires_at). Needs FREECAD_MCP_LOCKS=1 in the bridge, else locks_disabled."""
+    return _coordination_call("get_document_locks")
+
+
 # --- MCP prompts and resources (no FreeCAD access; static workflow guidance) ---
 
 _WORKFLOW_GUIDES = {

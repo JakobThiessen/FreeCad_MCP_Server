@@ -205,7 +205,7 @@ dazu (Schritt F).
 Ausfuehrung seriell im GUI-Thread; aktives Dokument, Undo-Verlauf, Auswahl und Jobs sind gemeinsamer Zustand; keine Anmeldung.
 - **A1 Eine FreeCAD-Instanz je Agent (Doku + Test) - umgesetzt 2026-12-20, geprueft:** Port-Wahl (`connect`, Startskript), Anleitung in README/`docs/`, Test mit zwei
   Instanzen und zwei MCP-Prozessen gleichzeitig (keine Kreuzwirkung). Klein. Abnahme: Doku + Gate gruen auf Windows und Linux.
-- **A2 Dokument-Eigentuemer/Sperren (Vertrag):** Agent beansprucht ein Dokument, andere duerfen lesen, Schreibzugriffe liefern einen
+- **A2 Dokument-Eigentuemer/Sperren (Vertrag) - umgesetzt 2026-12-20 nach Konzeptfreigabe (E1 je Dokument; E2-E4 Empfehlungen), geprueft:** Agent beansprucht ein Dokument, andere duerfen lesen, Schreibzugriffe liefern einen
   strukturierten Fehler (z. B. `document_locked`); Freigabe, Zeitablauf, Verhalten bei Verbindungsverlust. Zuerst Konzept und
   Vertrag in `docs/CONTRACTS.md`, dann Umsetzung. Ohne Zustimmung zum Konzept nicht beginnen. Gross.
 - **A3 Token fuer die Bruecke (opt-in):** gemeinsames Geheimnis zwischen MCP-Server und Addon, ohne es in Logs oder Antworten zu
@@ -268,3 +268,11 @@ Sicherheitsmerkmal gegen boesartige Clients (dafuer A3), sondern Schutz vor Vers
 (ok), B schreibt (`document_locked`, Modell unveraendert), A gibt frei, B schreibt (ok), Ablauf nach kurzer TTL, `document_required`, Undo von B
 trifft nicht das Dokument von A. Windows und Linux, 1.1.4 und 26.3.0; Default-Verhalten ohne Schalter unveraendert (Toolzahl, Schemas, Stage-12).
 **Nicht Teil:** Benutzerkonten, Netzwerk-Authentisierung, Sperren auf Dateiebene, Schutz vor absichtlichem Umgehen.
+
+**A2 Stand (2026-12-20):** Umgesetzt wie im Konzept freigegeben (E1 je Dokument, E2-E4 Empfehlungen): opt-in `FREECAD_MCP_LOCKS=1` im Addon plus Toolset `coordination`,
+Agenten-ID per HTTP-Header `X-FreeCAD-MCP-Agent`, Einstufung lesend/Sitzung/schreibend in `locks.py` (Host-Test erzwingt sie), Durchsetzung in `execute_function` und
+`start_job`. Abweichungen vom Entwurf: kein Fehler `document_required` (jede schreibende Operation verlangt ohnehin `doc_name`); Eigentuemer und Ablauf stehen in
+`diagnostics` (`references` kennt nur Standardfelder). Vertrag: `docs/CONTRACTS.md` "Dokumentsperren"; Doku: README EN/DE. Gate `tests/stagea2_locks.py --freecad <exe>` gruen auf
+FreeCAD 1.1.4 und 26.3.0, Windows und Linux/WSL2; Host `tests/test_locks.py` (12), gesamt 141/141; A1-Gate danach gruen (1.1.4/Windows). Nicht geprueft: Stage-12-Gesamtlauf und
+native Suite nach A2 (Standardpfad nur durch den Header und einen Aufruf von `locks.enforce` beruehrt), mehr als zwei Agenten, ruff lokal (nicht installiert; CI prueft).
+A4 (Agenten-ID im Log) bleibt offen, kann aber die jetzt vorhandene Identitaet nutzen.

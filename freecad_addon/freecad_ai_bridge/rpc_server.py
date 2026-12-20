@@ -16,6 +16,7 @@ from xmlrpc.server import SimpleXMLRPCServer, SimpleXMLRPCRequestHandler
 
 import FreeCAD
 
+from freecad_ai_bridge import locks
 from freecad_ai_bridge.gui_executor import GuiExecutor
 from freecad_ai_bridge.contracts import BridgeError, error_response
 from freecad_ai_bridge.security import check_command, check_module, raw_python_enabled
@@ -30,6 +31,14 @@ _MAX_JOBS = 256
 
 class RequestHandler(SimpleXMLRPCRequestHandler):
     rpc_paths = ("/RPC2",)
+
+    def do_POST(self):
+        # A2: the MCP server names itself in a header; the service methods run on this thread and read it from locks.
+        locks.set_current_agent(self.headers.get(locks.AGENT_HEADER))
+        try:
+            super().do_POST()
+        finally:
+            locks.clear_current_agent()
 
 
 class FreecadRPCService:
@@ -65,6 +74,7 @@ class FreecadRPCService:
             return json.dumps(error_response(BridgeError("rpc_not_allowed", "Command blocked by security filter")))
 
         try:
+            locks.enforce(module, function, args_json)
             result = _executor.run_function(module, function, args_json)
             return json.dumps({"result": result})
         except Exception as e:
@@ -79,6 +89,7 @@ class FreecadRPCService:
             arguments = json.loads(args_json)
             if not isinstance(arguments, dict):
                 raise BridgeError("invalid_arguments", "Job arguments must be an object")
+            locks.enforce(module, function, args_json)
             normalized = json.dumps(arguments, allow_nan=False)
             job_id = str(uuid.uuid4())
             with _jobs_lock:
@@ -93,6 +104,27 @@ class FreecadRPCService:
                     "submitted_at": datetime.now(timezone.utc).isoformat(),
                 }
             return json.dumps({"result": _job_result(job_id)})
+        except Exception as e:
+            return json.dumps(error_response(e))
+
+    def claim_document(self, document: str, ttl_seconds: int = locks.DEFAULT_TTL_SECONDS) -> str:
+        """A2: claim a document for the calling agent (opt-in, FREECAD_MCP_LOCKS=1)."""
+        try:
+            return json.dumps({"result": locks.claim(document, locks.current_agent(), ttl_seconds)})
+        except Exception as e:
+            return json.dumps(error_response(e))
+
+    def release_document(self, document: str) -> str:
+        """A2: release the calling agent's claim."""
+        try:
+            return json.dumps({"result": locks.release(document, locks.current_agent())})
+        except Exception as e:
+            return json.dumps(error_response(e))
+
+    def get_document_locks(self) -> str:
+        """A2: list live claims."""
+        try:
+            return json.dumps({"result": locks.list_locks(locks.current_agent())})
         except Exception as e:
             return json.dumps(error_response(e))
 

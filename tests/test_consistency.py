@@ -14,7 +14,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
-ALL_OPT_INS = "all,bim,fem,procurement,cam"
+ALL_OPT_INS = "all,bim,fem,procurement,cam"  # the sets the READMEs total up; "coordination" (A2) is documented separately
+REGISTRY_TOOLSETS = ALL_OPT_INS + ",coordination"
 
 
 def _read(relative: str) -> str:
@@ -25,7 +26,7 @@ def _tool_names_with_all_toolsets() -> list[str]:
     code = ("import asyncio, json; from freecad_mcp import server; "
             "print(json.dumps([t.name for t in asyncio.run(server.mcp.list_tools())]))")
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=180,
-                          env={**os.environ, "FREECAD_MCP_TOOLSETS": ALL_OPT_INS, "PYTHONPATH": str(SRC)})
+                          env={**os.environ, "FREECAD_MCP_TOOLSETS": REGISTRY_TOOLSETS, "PYTHONPATH": str(SRC)})
     if done.returncode != 0:
         raise AssertionError(done.stderr)
     return json.loads(done.stdout.strip().splitlines()[-1])
@@ -66,14 +67,14 @@ class ToolCountDocumentationTests(unittest.TestCase):
 
     def test_readme_tool_counts_match_the_registry(self):
         default = self.count("all")
-        bim, fem, proc, cam = (self.count(f"all,{x}") - default for x in ("bim", "fem", "procurement", "cam"))
+        bim, fem, proc, cam, coord = (self.count(f"all,{x}") - default for x in ("bim", "fem", "procurement", "cam", "coordination"))
         core = self.count("core")
         expected = {
             "README.md": [
                 f"{default} tools for documents",
                 f"## Available tools ({default} by default; +{bim} BIM tools with `FREECAD_MCP_TOOLSETS=all,bim`; "
                 f"+{fem} FEM tools with `all,fem`; +{proc} procurement tools with `all,procurement`; "
-                f"+{cam} CAM tools with `all,cam`)",
+                f"+{cam} CAM tools with `all,cam`; +{coord} coordination tools with `all,coordination`)",
                 f"{default} default tools",
                 f"all {default} tools). The full tool list is about 0.5 MB of schema; `core` alone is {core} tools",
                 f"{bim} BIM/Arch tools on top of the {default} ({default + bim} in total; `bim` alone = {self.count('bim')} tools",
@@ -90,7 +91,7 @@ class ToolCountDocumentationTests(unittest.TestCase):
                 f"{default} Werkzeuge fuer Dokumente",
                 f"{default} Standard-Tools",
                 f"## Verfügbare Tools ({default}; +{bim} BIM mit `FREECAD_MCP_TOOLSETS=all,bim`; +{fem} FEM mit `all,fem`; "
-                f"+{proc} Beschaffung mit `all,procurement`; +{cam} CAM mit `all,cam`)",
+                f"+{proc} Beschaffung mit `all,procurement`; +{cam} CAM mit `all,cam`; +{coord} Koordination mit `all,coordination`)",
                 f"alle {default} Tools). Die vollstaendige Toolliste ist ca. 0,5 MB Schema; `core` allein sind {core} Tools",
                 f"{bim} BIM/Arch-Tools zu den {default} hinzu ({default + bim} insgesamt; Praefix `bim_`",
                 f"fuegt {fem} FEM-Tools hinzu ({default + fem} insgesamt; `all,bim,fem` = {self.count('all,bim,fem')})",

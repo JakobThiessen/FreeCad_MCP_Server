@@ -6,7 +6,9 @@ Handles connection, reconnection, and health checks to the FreeCAD addon.
 import json
 import math
 import os
+import re
 import threading
+import uuid
 import xmlrpc.client
 from typing import Any
 
@@ -37,10 +39,33 @@ class FreeCADRemoteError(RuntimeError):
         self.details = details or {}
 
 
+AGENT_HEADER = "X-FreeCAD-MCP-Agent"
+
+
+def agent_id() -> str:
+    """Identity of this MCP server process for document locks: FREECAD_MCP_AGENT_ID, else a random ID per process."""
+    global _agent_id
+    configured = (os.environ.get("FREECAD_MCP_AGENT_ID") or "").strip()
+    if configured:
+        if not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", configured):
+            raise ValueError("FREECAD_MCP_AGENT_ID must be 1..64 characters of letters, digits, '.', '_' or '-'")
+        return configured
+    if _agent_id is None:
+        _agent_id = "agent-" + uuid.uuid4().hex[:12]
+    return _agent_id
+
+
+_agent_id = None
+
+
 class _TimeoutTransport(xmlrpc.client.Transport):
     def __init__(self, timeout):
         super().__init__()
         self.timeout = timeout
+
+    def send_headers(self, connection, headers):
+        super().send_headers(connection, headers)
+        connection.putheader(AGENT_HEADER, agent_id())
 
     def make_connection(self, host):
         connection = super().make_connection(host)
@@ -147,6 +172,19 @@ class FreeCADConnection:
         args_json = json.dumps(kwargs)
         response = self._proxy.execute_function(module, function, args_json)
         return self._parse_response(response)
+
+    def claim_document(self, document: str, ttl_seconds: int) -> dict:
+        """A2: claim a document for this agent (bridge started with FREECAD_MCP_LOCKS=1)."""
+        self.ensure_connected()
+        return self._parse_response(self._proxy.claim_document(document, ttl_seconds))
+
+    def release_document(self, document: str) -> dict:
+        self.ensure_connected()
+        return self._parse_response(self._proxy.release_document(document))
+
+    def get_document_locks(self) -> dict:
+        self.ensure_connected()
+        return self._parse_response(self._proxy.get_document_locks())
 
     def start_job(self, module: str, function: str, **kwargs) -> dict:
         """Queue a structured bridge operation and return its process-local job record."""

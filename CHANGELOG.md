@@ -9,6 +9,12 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-20 - A2: Dokumentsperren fuer mehrere Agenten auf einer Instanz (opt-in, nicht committet)
+- Neu: Toolset `coordination` (`claim_document`, `release_document`, `get_document_locks`; Default 210 unveraendert, `all,coordination` = 213) und Addon-Schalter `FREECAD_MCP_LOCKS=1`. Sperre je Dokument, fremde Schreibzugriffe (Einzeltool, `execute_batch`, `start_batch_job`, Undo/Redo, Speichern, Schliessen) = `document_locked` mit Eigentuemer/Ablauf in `diagnostics`; Lesen und nicht beanspruchte Dokumente bleiben frei. Agenten-ID `FREECAD_MCP_AGENT_ID` per HTTP-Header. Ablauf per TTL (900 s, max. 4 h), kein Heartbeat.
+- Neu: `get_capabilities.document_locks`; Einstufung jeder Bridge-Operation als lesend/Sitzung/schreibend mit Host-Test (eine umbenannte Operation faellt nicht still auf "schreibend").
+- Ohne Schalter unveraendert (kein Vertragsbruch). Doku: README EN/DE, `docs/CONTRACTS.md`, `docs/CI_PLAN.md`.
+- Tests: Host 141/141 (12 neue); Gate `tests/stagea2_locks.py` gruen auf FreeCAD 1.1.4 und 26.3.0, Windows und Linux/WSL2; A1-Gate danach gruen. Offen: Stage-12-Gesamtlauf und native Suite nicht neu gelaufen, ruff lokal nicht verfuegbar.
+
 ## 2026-12-20 - A2: Konzeptentwurf (keine Code-Aenderung)
 - `docs/CI_PLAN.md`: Entwurf fuer Dokument-Eigentuemer/Sperren (opt-in, Toolset `coordination`), offene Entscheidungen E1-E4. Nichts umgesetzt, nichts getestet.
 

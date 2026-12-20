@@ -5,6 +5,12 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 
 ## Aktuelle Uebergabe
 
+### 2026-12-20 A2 umgesetzt: Dokumentsperren (nicht committet)
+- Nach Freigabe des Konzepts (E1 je Dokument): `freecad_addon/freecad_ai_bridge/locks.py` (neu), `rpc_server.py` (Header `X-FreeCAD-MCP-Agent`, `locks.enforce` in `execute_function`/`start_job`, RPC `claim_document`/`release_document`/`get_document_locks`), `connection.py` (`agent_id()`, Header im Transport), `schema.py` (opt-in Toolset `coordination`), `server.py` (3 Tools), `operations.py` (`get_capabilities.document_locks`). Default 210 Tools, mit `all,coordination` 213.
+- Tests: `tests/test_locks.py` (12, Host), Host gesamt 141/141; Live-Gate `tests/stagea2_locks.py --freecad <exe> [--ports a,b]` gruen auf 1.1.4 und 26.3.0, Windows und Linux/WSL2 (`~/a2_linux.sh <fc|fc263> <ports>`); A1-Gate nach der Aenderung gruen (1.1.4/Windows).
+- Nicht geprueft: Stage-12-Gesamtlauf, native Suite, ruff lokal. Vertrag `docs/CONTRACTS.md`, README EN/DE, `docs/CI_PLAN.md` ("A2 Stand") aktualisiert. Naechster Schritt laut Plan: A4 (Agenten-ID im Log), dann D.
+
+
 ### 2026-12-20 A1 committet (f517c71), A2 nur als Konzept
 - A1 committet und gepusht (f517c71); keine offenen PRs/Issues.
 - A2: Konzeptentwurf in `docs/CI_PLAN.md` (Abschnitt "A2 Konzeptentwurf"), nichts implementiert. Wartet auf Entscheidungen E1-E4 des Benutzers; Empfehlung: A4 vor A2.

@@ -29,6 +29,13 @@ def _approval_capabilities() -> dict:
     return approval.describe()
 
 
+def _lock_capabilities() -> dict:
+    """A2: opt-in advisory document locks (FREECAD_MCP_LOCKS=1), off by default."""
+    from freecad_ai_bridge import locks
+
+    return locks.describe()
+
+
 def _bridge_install_identity() -> dict:
     """Loaded package directory and SHA-256 over its sorted relative .py names and bytes."""
     import hashlib
@@ -136,6 +143,7 @@ def get_capabilities() -> dict:
             "raw_python_enabled": raw_python_enabled(),
         },
         "approval": _approval_capabilities(),
+        "document_locks": _lock_capabilities(),
         "batch": {"operations": sorted(BATCH_OPERATIONS), "max_steps": 100, "max_bytes": 65536,
                   "references": "{'$ref': 'earlier_id'} resolves name; same document only",
                   "excluded": ["file_io", "document_lifecycle", "undo_redo", "nested_batch", "scripts"],

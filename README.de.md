@@ -127,6 +127,7 @@ Ergebnisauswertung fuer linear-statische Analysen (FreeCAD FEM, Einheiten mm/N/M
 Details und Abnahme: [docs/FEM.md](docs/FEM.md).
 `FREECAD_MCP_TOOLSETS=all,procurement` fuegt 3 Beschaffungs-Tools zu den 210 hinzu (213 insgesamt; `procurement` allein = 78 Tools: `core` plus 3; alle Opt-in-Sets zusammen `all,bim,fem,procurement` = 249):
 Stuecklistenpruefung, Summen und Kopie in ein Spreadsheet (siehe "Eigenschaften und Stueckliste" unten, [docs/BOM.md](docs/BOM.md)).
+`FREECAD_MCP_TOOLSETS=all,coordination` fuegt 3 Dokumentsperr-Tools hinzu (213 insgesamt; siehe "Mehrere Agenten auf einer FreeCAD-Instanz").
 `FREECAD_MCP_TOOLSETS=all,cam` fuegt 13 CAM-Tools hinzu (223 insgesamt; `cam` allein = 88 Tools; alle Opt-in-Sets zusammen `all,bim,fem,procurement,cam` = 262): Fraes-Jobs mit Aufspannungen (G54-G59), Werkzeugcontroller, 2.5D-Operationen (Profil, Tasche, Planen, Bohren, Helix, Adaptiv, Nut, V-Carve, Entgraten, Gewindefraesen, Gravur) plus 3D-Oberflaeche mit Kugelfraeser, Dressups (Haltestege, Rampe, An-/Abfahren, Dogbone, Boundary, ...), Pruefung und G-Code-Export fuer GRBL. Je FreeCAD-Version verifizierte Postprozessoren stehen in `get_capabilities` (`cam_runtime.verified_postprocessors`); andere Posts exportieren mit Warnung. Nicht umgesetzt: Waterline, Gewindebohren (Tapping), Simulation, mehrachsig, Maschinenanbindung. Erzeugter G-Code ist **nicht maschinengeprueft**. Details und Abnahme: [docs/CAM.md](docs/CAM.md).
 `FREECAD_MCP_TIMEOUT_SECONDS` (0,1..3600, Standard 30) setzt das Transport-Timeout des MCP-Prozesses; nach einem Timeout ist der
 Ausgang unbekannt (kein automatischer Retry), nach GUI-Verlust sind alte Job-IDs `unknown`.
@@ -269,7 +270,7 @@ Claude ruft auf:
 8. screenshot(view="isometric")
 ```
 
-## Verfügbare Tools (210; +24 BIM mit `FREECAD_MCP_TOOLSETS=all,bim`; +12 FEM mit `all,fem`; +3 Beschaffung mit `all,procurement`; +13 CAM mit `all,cam`)
+## Verfügbare Tools (210; +24 BIM mit `FREECAD_MCP_TOOLSETS=all,bim`; +12 FEM mit `all,fem`; +3 Beschaffung mit `all,procurement`; +13 CAM mit `all,cam`; +3 Koordination mit `all,coordination`)
 
 ### Eigenschaften und Stueckliste (6 + 3 opt-in)
 
@@ -439,7 +440,34 @@ rückgängig machen. Sicher ist **eine FreeCAD-Instanz pro Agent, jede auf eigen
 
 Geprüft durch `tests/stagea1_multi_instance.py` (zwei Instanzen, zwei MCP-Server, gleichzeitige Änderungen, Undo/Löschen in einer
 Instanz lässt die andere unberührt): FreeCAD 1.1.4 und 26.3.0 unter Windows und Linux/WSL2. Eine Instanz von mehreren Agenten zu
-teilen bleibt möglich, ist aber nicht isoliert; eine Dokumentsperre ist geplant (docs/CI_PLAN.md, A2).
+teilen bleibt möglich, ist aber ohne die opt-in Dokumentsperren unten nicht isoliert.
+
+### Mehrere Agenten auf einer FreeCAD-Instanz (opt-in Dokumentsperren)
+
+Müssen sich zwei Agenten eine Instanz teilen (z. B. einer baut, einer prüft), FreeCAD mit `FREECAD_MCP_LOCKS=1` und die MCP-Server mit
+`FREECAD_MCP_TOOLSETS=all,coordination` starten (3 weitere Tools: `claim_document`, `release_document`, `get_document_locks`; 213
+insgesamt). Jeder MCP-Server nennt sich über `FREECAD_MCP_AGENT_ID` (1..64 Zeichen aus Buchstaben, Ziffern, `.`, `_`, `-`; Standard: eine
+zufällige `agent-...`-ID je Serverprozess).
+
+- Ein Agent **beansprucht** ein Dokument (`claim_document`, Standard 15 Minuten, höchstens 4 Stunden; erneuter Aufruf verlängert).
+  **Lesen** dürfen weiterhin alle; jede **Änderung** eines anderen Agenten (einzelnes Tool, `execute_batch`, `start_batch_job`,
+  Undo/Redo, Speichern, Schließen, Löschen) endet mit `document_locked`. Der Fehler nennt Eigentümer, `since` und `expires_at` in
+  `diagnostics`; das Modell bleibt unverändert.
+- Nicht beanspruchte Dokumente bleiben für alle schreibbar, bestehende Abläufe blockieren also nicht plötzlich. `create_document`,
+  `open_document`, `activate_document` und Ansichtsänderungen sind immer erlaubt; jedes Modellier-Tool nennt sein Dokument mit
+  `doc_name`, das Aktivieren eines Dokuments lenkt Schreibzugriffe anderer Agenten also nicht um.
+- Es gibt keinen Heartbeat: Ein verschwundener Agent hält seine Sperre bis `expires_at`. Ein Neustart von FreeCAD löscht alle Sperren.
+  Früh freigeben mit `release_document`.
+- Die Granularität ist das **Dokument**, nicht Objekt oder Body (Undo, Recompute und Transaktionen gelten in FreeCAD je Dokument).
+  Sollen zwei Agenten gleichzeitig ein Produkt bauen, bekommt jedes Teil ein eigenes Dokument; zusammengefügt wird in einer Assembly.
+- Sperren sind **Schutz vor Versehen, keine Sicherheit**: Die Agenten-ID ist ein Etikett, die Bridge hat keine Authentifizierung
+  (siehe Sicherheit), und der reine Entwicklerpfad `execute` ist nicht abgedeckt. Ohne `FREECAD_MCP_LOCKS=1` meldet `claim_document`
+  `locks_disabled` und nichts wird blockiert; `get_capabilities` zeigt `document_locks.enabled`.
+
+Geprüft durch `tests/stagea2_locks.py` (eine gesperrte und eine normale Instanz, zwei MCP-Server mit verschiedenen Agenten-IDs:
+Beanspruchen, fremder Schreibzugriff/Batch/Job abgewiesen, Eigentümer und freie Dokumente schreibbar, Freigabe, Ablauf,
+`locks_disabled`) und `tests/test_locks.py` (Host: Regeln, Ablauf, Einstufung jeder Bridge-Operation als lesend, Sitzung oder schreibend mit `doc_name`).
+
 
 ## Sicherheit
 
