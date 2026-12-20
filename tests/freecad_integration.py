@@ -454,6 +454,30 @@ class FreeCADIntegrationTests(unittest.TestCase):
         rejects("invalid_arguments", "create_array", base_name=source["name"],
                 spec={"kind": "ortho_array", "counts": [2, 1, 1], "spacing": [2e9, 0, 0]})
 
+    def test_c7_draft_wire_restore_guard(self):
+        """Draft Wire.onChanged must not rewrite Points while undo/redo restore properties."""
+        from freecad_ai_bridge.gui_executor import GuiExecutor
+        from freecad_ai_bridge.transactions import draft_wire_restore_guard
+        executor = GuiExecutor()
+
+        def call(module, function, **arguments):
+            return executor._execute_function("freecad_ai_bridge." + module, function,
+                json.dumps(dict(doc_name=self.doc.Name, **arguments)))
+
+        created = call("draft_ops", "create_element", spec={"kind": "wire", "points": [[0, 0, 0], [10, 0, 0]], "position": [1, 2, 3]})
+        wire = self.doc.getObject(created["name"])
+        points = [FreeCAD.Vector(p) for p in wire.Points]
+        old_end, old_placement = FreeCAD.Vector(wire.End), FreeCAD.Placement(wire.Placement)
+        with draft_wire_restore_guard(self.doc):
+            wire.Placement = FreeCAD.Placement(FreeCAD.Vector(9, 9, 9), FreeCAD.Rotation())
+            wire.End = old_end  # unguarded this would rewrite Points[-1] with the new Placement
+            self.assertTrue(all(a.isEqual(b, 1e-9) for a, b in zip(wire.Points, points)), wire.Points)
+            wire.Placement = old_placement
+        self.assertFalse(type(wire.Proxy).__name__.startswith("_Bookkeeping"))
+        wire.End = FreeCAD.Vector(old_end.x + 1, old_end.y, old_end.z)  # guard released: Draft reacts again
+        self.assertAlmostEqual(wire.Points[-1].x, 11, places=6)
+        self.doc.recompute()
+
     def test_w2_draft_wire_unordered_restore_repair(self):
         from freecad_ai_bridge.gui_executor import GuiExecutor
         from freecad_ai_bridge.transactions import draft_wire_snapshot, repair_draft_wire_endpoints

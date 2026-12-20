@@ -17,6 +17,46 @@ def draft_wire_snapshot(doc):
             and {"Points", "Start", "End"} <= set(obj.PropertiesList)}
 
 
+@contextmanager
+def draft_wire_restore_guard(doc):
+    """Keep native Draft wires from reacting to property restoration during undo or redo (no open transaction).
+
+    Draft Wire.onChanged rewrites Points from Start/End/Length with whatever Placement is current, and
+    undo restores properties in unspecified order, so the result can drift (rigidly shifted points).
+    While the guard is active only the change bookkeeping of onChanged runs; every stored value is then
+    restored verbatim and stays mutually consistent.
+    """
+    swapped = []
+    for obj in doc.Objects:
+        proxy = getattr(obj, "Proxy", None)
+        if (type(proxy).__module__ == "draftobjects.wire" and hasattr(proxy, "props_changed_store")
+                and {"Points", "Start", "End"} <= set(obj.PropertiesList)):
+            swapped.append((obj, proxy))
+    for obj, proxy in swapped:
+        obj.Proxy = _BookkeepingOnlyProxy(proxy)
+    try:
+        yield
+    finally:
+        for obj, proxy in swapped:
+            try:
+                obj.Proxy = proxy
+            except Exception:
+                pass
+
+
+class _BookkeepingOnlyProxy:
+    """Delegates to a Draft wire proxy but reduces onChanged to its change bookkeeping."""
+
+    def __init__(self, proxy):
+        object.__setattr__(self, "_proxy", proxy)
+
+    def __getattr__(self, name):
+        return getattr(object.__getattribute__(self, "_proxy"), name)
+
+    def onChanged(self, obj, prop):
+        object.__getattribute__(self, "_proxy").props_changed_store(prop)
+
+
 def repair_draft_wire_endpoints(doc, placements):
     """Undo native Draft endpoint drift caused by unordered property restoration.
 

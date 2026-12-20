@@ -182,3 +182,16 @@ unsicher (Headless-Machbarkeit).
   Ueberschreiben, Verwerfen; gruen auf 1.1.4 und 26.3.0 unter Windows). Nicht geprueft: Dialog mit echter Mausbedienung
   (nur Zeitablauf), Modus `all` per MCP-Gate (nur Host-Test), Linux-MCP-Gate.
 - **C7e:** Entscheidung Benutzer 2026-12-19: nur Erweiterungswunsch, eventuell demnaechst; nichts begonnen, kein Konzept noetig vor Auftrag.
+
+## Wartungsschritt S12-Laufzeit (geplant, 2026-12-20, nach Release 1.6.0)
+Anlass: Der Stage-12-Gesamtlauf (`--stage12-only`, 25 Gates x 2 Durchgaenge, alle in einer GUI-Instanz nacheinander)
+braucht ca. 90 Minuten und ist auf einem gesperrten oder schlafenden Rechner nicht belastbar. Beobachtet (Lauf 2026-12-19/20,
+FreeCAD 1.1.4): `stage12b_partdesign_b` ca. 1000 s, `stage12b_partdesign_a` ca. 340-585 s, die ersten 15 Gates zusammen ca. 5 min.
+Ziel: kuerzere Laufzeit ohne Verlust an Pruefumfang. Nur auf Benutzerauftrag, nicht Teil des Releases.
+1. **Messung zuerst:** Zeit je Tool-Aufruf aus den Transkripten auswerten (Screenshots, Recomputes, Speichern/Oeffnen); erst danach Code aendern.
+2. **Lange Gates teilen:** `stage12b_partdesign_b` (und ggf. `_a`) in zwei Gates, damit der Engpass sinkt.
+3. **Parallele Instanzen:** Gates auf mehrere FreeCAD-GUI-Instanzen mit eigenem Port und eigenem Ready-File verteilen
+   (Durchgang 1 und 2 getrennt); Ergebnisbericht zusammenfuehren. Voraussetzung: Gates teilen keine Dateien/Dokumente.
+4. **Durchgangszahl:** Zwischenlaeufe mit einem Durchgang, Vollpruefung mit zwei nur vor Freigaben (Regel in AGENTS.md abstimmen).
+5. **Zielgerichtete Laeufe:** Kern (Gates 1-15, ca. 5 min) plus nur das betroffene Gate bei Aenderungen in einem Bereich.
+Abnahme: Gesamtlaufzeit gemessen (Ziel grob unter 40 min), Ergebnisse gleichwertig zu einem seriellen Lauf (50/50 auf 1.1.4 und 26.3.0).

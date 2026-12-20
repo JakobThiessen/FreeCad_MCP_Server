@@ -29,7 +29,7 @@ async def check_contracts(session, call):
     capabilities = response.structured_content
     assert capabilities["status"] == "success", capabilities
     assert capabilities["data"]["contract_version"] == "1.0"
-    assert capabilities["data"]["bridge_api_version"] == "0.11.0"
+    assert capabilities["data"]["bridge_api_version"] == "0.12.0"
     assert capabilities["data"]["features"]["atomic_batch"] is True
     assert capabilities["data"]["features"]["explicit_reference_resolution"] is True
     assert json.loads(response.content[0].text) == capabilities
@@ -1968,7 +1968,7 @@ async def check_stage12_security(session, call, directory):
 
 async def check_audit(session, call, directory):
     capabilities = (await call("get_capabilities")).structured_content["data"]
-    assert capabilities["bridge_api_version"] == "0.11.0"
+    assert capabilities["bridge_api_version"] == "0.12.0"
     assert not capabilities["features"]["raw_python_enabled"]
     assert capabilities["options"]["normal_mode"]["raw_python_disabled"]
     assert not capabilities["features"]["techdraw_drawings"]
@@ -8969,7 +8969,7 @@ async def check_stage12b_core(session, call, directory):
     try:
         # --- N01: capabilities, schemas and structured errors -------------------------------------------------------
         capabilities = (await call("get_capabilities")).structured_content["data"]
-        assert capabilities["contract_version"] == "1.0" and capabilities["bridge_api_version"] == "0.11.0", capabilities["contract_version"]
+        assert capabilities["contract_version"] == "1.0" and capabilities["bridge_api_version"] == "0.12.0", capabilities["contract_version"]
         assert capabilities["freecad_version"][:3] in (["1", "1", "4"], ["26", "3", "0"]) and capabilities["gui_available"] is True
         assert capabilities["features"]["raw_python_enabled"] is False
         for flag in ("structured_errors", "atomic_batch", "typed_properties", "spreadsheet_expressions", "geometry_selection", "revision_checked_subelements",

@@ -9,7 +9,7 @@ from contextlib import contextmanager
 import FreeCAD
 import FreeCADGui
 
-from freecad_ai_bridge.transactions import draft_wire_snapshot, repair_draft_wire_endpoints
+from freecad_ai_bridge.transactions import draft_wire_restore_guard, draft_wire_snapshot, repair_draft_wire_endpoints
 
 def _get_doc(doc_name=None):
     doc = FreeCAD.getDocument(doc_name) if doc_name else FreeCAD.ActiveDocument
@@ -334,7 +334,8 @@ def undo(doc_name: str = None) -> dict:
     """Undo last operation."""
     doc = _get_doc(doc_name)
     placements = draft_wire_snapshot(doc)
-    doc.undo()
+    with draft_wire_restore_guard(doc):
+        doc.undo()
     repaired = repair_draft_wire_endpoints(doc, placements)
     doc.recompute()
     if FreeCAD.GuiUp:
@@ -346,7 +347,8 @@ def redo(doc_name: str = None) -> dict:
     """Redo last undone operation."""
     doc = _get_doc(doc_name)
     placements = draft_wire_snapshot(doc)
-    doc.redo()
+    with draft_wire_restore_guard(doc):
+        doc.redo()
     repaired = repair_draft_wire_endpoints(doc, placements)
     doc.recompute()
     if FreeCAD.GuiUp:

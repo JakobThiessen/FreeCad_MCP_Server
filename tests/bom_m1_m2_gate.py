@@ -63,7 +63,7 @@ async def gate(base):
             await mcp.ok("connect", port=PORT)
             capabilities, _ = await mcp.data("get_capabilities")
             assert capabilities["features"]["raw_python_enabled"] is False
-            assert capabilities["bridge_api_version"] == "0.11.0", capabilities["bridge_api_version"]
+            assert capabilities["bridge_api_version"] == "0.12.0", capabilities["bridge_api_version"]
             await check_m1(mcp, results)
             await check_m2(mcp, results, base)
             raw = await mcp.call("execute_python", code="result = 1")

@@ -59,7 +59,7 @@ OLD_REF = os.environ.get("FREECAD_12C_OLD_REF", "730aa0f")
 # a Python that has mcp<2 (FREECAD_12C_OLD_PYTHON). Unset: use the current interpreter (as before).
 OLD_PYTHON = os.environ.get("FREECAD_12C_OLD_PYTHON") or sys.executable
 OLD_BRIDGE = "0.10.0"
-NEW_BRIDGE = "0.11.0"
+NEW_BRIDGE = "0.12.0"
 USER_MOD = _default_user_mod()
 
 
