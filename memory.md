@@ -5,6 +5,11 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 
 ## Aktuelle Uebergabe
 
+### 2026-12-20 A1 committet (f517c71), A2 nur als Konzept
+- A1 committet und gepusht (f517c71); keine offenen PRs/Issues.
+- A2: Konzeptentwurf in `docs/CI_PLAN.md` (Abschnitt "A2 Konzeptentwurf"), nichts implementiert. Wartet auf Entscheidungen E1-E4 des Benutzers; Empfehlung: A4 vor A2.
+
+
 **2026-12-20 A1 (eine FreeCAD-Instanz je Agent) umgesetzt und geprueft, nicht committet:** `FREECAD_MCP_HOST/PORT` fuer Addon und Server, Modul `endpoint.py`, Gate `tests/stagea1_multi_instance.py` (PASS 1.1.4 und 26.3.0 auf Windows und Linux/WSL2), Host 129/129, README EN/DE, Plan in `docs/CI_PLAN.md`. **Vorfall:** `wsl -- bash -c 'rsync --delete ... $REPO/'` mit leerer Variable synchronisierte gegen `/` und loeschte Dateien auf `D:` (`USB_STICK_ARBEIT\_Studium\BPP\source...`, 5 Ordner; `D:\Vaults` ist leer, war nur Obsidian-Test); der Benutzer gleicht mit seiner Sicherung ab. Gegenmassnahme: WSL-Laufwerke schreibgeschuetzt (`/etc/wsl.conf`, Sicherung `wsl.conf.bak-20261220`), nur Skripte im WSL-Home. Naechster Einstieg: A1 committen/pushen auf Auftrag; danach laut Folgeplan F (Stage-12-Laufzeit), A3, A4, A2.
 
 

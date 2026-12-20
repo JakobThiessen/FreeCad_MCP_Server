@@ -229,3 +229,42 @@ gleichnamige Dokumente an und aendern gleichzeitig; Undo/Loeschen in einer Insta
 und 26.3.0, Windows und Linux/WSL2; Host `tests/test_endpoint.py` (3). README (EN/DE) Abschnitt "Several agents". Nicht geprueft: mehr als
 zwei Instanzen, Instanzen unter verschiedenen Benutzerkonten, gemeinsame Instanz (A2). Beobachtung: `get_status` meldet vor `connect`
 "Not connected", obwohl andere Tools selbst verbinden (bestehendes Verhalten, nicht geaendert).
+
+## A2 Konzeptentwurf: Dokument-Eigentuemer und Sperren (2026-12-20, NICHT umgesetzt, wartet auf Zustimmung)
+
+Ausgangslage (geprueft im Code): Die Bruecke kennt keine Aufrufer-Identitaet; `execute_function(module, function, args_json)` laeuft seriell im
+GUI-Thread. Es gibt keine Klassifizierung "lesend/aendernd" je Tool (nur die Texte von `property_read_only`-Fehlern). Aktives Dokument, Undo-Verlauf
+und Auswahl sind pro Instanz gemeinsam; Undo/Redo wirkt auf das aktive Dokument, ein zweiter Agent kann also den Verlauf des ersten veraendern.
+
+**Ziel:** mehrere Agenten teilen eine Instanz (z. B. gleiche GUI, ein Agent baut, einer prueft), ohne sich still zu ueberschreiben. Kein
+Sicherheitsmerkmal gegen boesartige Clients (dafuer A3), sondern Schutz vor Versehen.
+
+**Vorschlag (opt-in, Default aus, `FREECAD_MCP_LOCKS=1` im Addon; ohne Schalter bleibt alles wie heute):**
+1. *Identitaet:* Der MCP-Server erhaelt eine Agenten-ID (`FREECAD_MCP_AGENT_ID`, sonst zufaellige UUID je Prozess) und sendet sie bei jedem
+   Aufruf als zusaetzlichen Wert. Weg: neue RPC-Methode `execute_function_as(agent, module, function, args_json)`; die alte Methode zaehlt als
+   anonymer Agent `unknown`. Die ID ist eine Kennung, kein Beweis (siehe A3/A4).
+2. *Klassifizierung:* Eine zentrale Tabelle `OPERATION_ACCESS` (Modul.Funktion -> `read` | `write` | `session`) im Addon; ein Host-Test
+   erzwingt, dass jedes registrierte Tool eingetragen ist (so wie der Smoke-Test umbenannte Tests erkennt). Unbekannte Funktionen gelten als `write`.
+3. *Sperrtabelle:* je Dokumentname ein Eintrag `{owner, since, expires_at}`; nur im Speicher der Instanz. Neue Tools (opt-in, Toolset `coordination`):
+   `claim_document(document, ttl_seconds=900)`, `release_document(document)`, `get_document_locks()`. Wiederholtes Beanspruchen durch denselben Agenten
+   verlaengert; `force=true` ist nicht vorgesehen.
+4. *Durchsetzung:* `write` auf ein Dokument mit fremdem Eigentuemer -> `document_locked` (Felder `owner`, `since`, `expires_at`, `document`), nichts
+   geaendert. `read` bleibt erlaubt. Ein nicht beanspruchtes Dokument ist frei: der erste schreibende Agent bekommt es nicht automatisch, damit
+   bestehende Ablaeufe nicht ploetzlich blockieren. Undo/Redo/Speichern/Schliessen zaehlen als `write` auf das betroffene Dokument; `create_document`
+   und `open_document` als `session`.
+5. *Ablauf und Verbindungsverlust:* Zeitablauf (Default 15 min, Obergrenze 4 h) gibt frei. Es gibt keinen Heartbeat und keinen Verbindungsabbruch-
+   Hook im XML-RPC; ein toter Agent haelt die Sperre also hoechstens bis `expires_at`. Neustart von FreeCAD loescht alle Sperren.
+6. *Aktives Dokument:* Tools ohne `document`-Argument wirken auf das aktive Dokument. Das ist der groesste Stolperstein: Agent B kann per
+   `activate_document` das aktive Dokument von Agent A wechseln. Vorschlag: bei aktiven Sperren verlangt ein `write` ohne explizites `document`
+   einen Treffer auf ein eigenes beanspruchtes Dokument, sonst Fehler `document_required` (nur im Sperrmodus, kein Eingriff in den Default).
+
+**Offene Entscheidungen (bitte klaeren):**
+- E1: Reicht eine Sperre je Dokument, oder sind Sperren je Objekt/Body gewuenscht? (Empfehlung: je Dokument; Objektebene waere gross und fehleranfaellig.)
+- E2: Soll ein Schreibzugriff auf ein nicht beanspruchtes Dokument im Sperrmodus erlaubt bleiben (Empfehlung: ja) oder Beanspruchen Pflicht sein?
+- E3: Neue Tools in einem opt-in Toolset `coordination` (Default bleibt 210 Tools) oder immer sichtbar? (Empfehlung: opt-in.)
+- E4: Reihenfolge: A2 erst nach A3 (Token) und A4 (Agenten-ID im Log), weil beide die Identitaet liefern (Empfehlung: A4 vor A2, wie im Plan).
+
+**Abnahme (Entwurf):** Host-Tests fuer Tabelle/Klassifizierung/Ablauf; Live-Gate mit einer Instanz und zwei MCP-Prozessen: A beansprucht, B liest
+(ok), B schreibt (`document_locked`, Modell unveraendert), A gibt frei, B schreibt (ok), Ablauf nach kurzer TTL, `document_required`, Undo von B
+trifft nicht das Dokument von A. Windows und Linux, 1.1.4 und 26.3.0; Default-Verhalten ohne Schalter unveraendert (Toolzahl, Schemas, Stage-12).
+**Nicht Teil:** Benutzerkonten, Netzwerk-Authentisierung, Sperren auf Dateiebene, Schutz vor absichtlichem Umgehen.

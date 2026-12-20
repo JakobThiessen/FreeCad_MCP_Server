@@ -9,6 +9,9 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-20 - A2: Konzeptentwurf (keine Code-Aenderung)
+- `docs/CI_PLAN.md`: Entwurf fuer Dokument-Eigentuemer/Sperren (opt-in, Toolset `coordination`), offene Entscheidungen E1-E4. Nichts umgesetzt, nichts getestet.
+
 ## 2026-12-20 - A1: eine FreeCAD-Instanz je Agent (nicht committet)
 
 **Neu**: Umgebungsvariablen `FREECAD_MCP_HOST` / `FREECAD_MCP_PORT`. Addon (`InitGui.py`, neues Modul `freecad_ai_bridge/endpoint.py`): ueberschreiben die gespeicherten Einstellungen Host/Port; Server (`connection.default_endpoint()`): `FreeCADConnection()` und `connect` ohne Argumente (unveraenderte Standardwerte) folgen der Variable; ein ungueltiger Port ist ein Fehler, kein stiller Rueckfall. Portkonflikt beim Start nennt jetzt die Variable. Keine Vertrags- oder Schemaaenderung (Tool-Schemas und Toolzahl 210 unveraendert), Bridge-API bleibt 0.12.0.
