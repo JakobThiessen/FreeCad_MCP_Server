@@ -35,6 +35,27 @@ def default_gui_timeout() -> float:
     return value if math.isfinite(value) and 1 <= value <= 3600 else 30.0
 
 
+def _make_waker(executor):
+    """Create the GUI-thread waker (called from start(), which runs on the GUI thread, so the object belongs to it).
+
+    A signal emitted from any thread runs the executor on the GUI thread at once (queued connection). Without it a call waited for the
+    next 50 ms polling tick: with 10-20 thousand calls in a total run that is minutes of idle time. The polling timer stays as the
+    safety net (a missed wake-up is picked up within 50 ms). The class is built here so that importing this module needs no real Qt."""
+
+    class _Waker(QtCore.QObject):
+        wake = QtCore.Signal()
+
+        def __init__(self):
+            super().__init__()
+            self.wake.connect(self._run, QtCore.Qt.QueuedConnection)
+
+        @QtCore.Slot()
+        def _run(self):
+            executor._drain()
+
+    return _Waker()
+
+
 class _Task:
     """A single operation to execute on the GUI thread."""
 
@@ -54,11 +75,25 @@ class GuiExecutor:
         self._timer = None
         self._running = False
         self._transaction_owner = None
+        self._draining = False
 
     def start(self):
         """Start the QTimer-based processing loop."""
         self._running = True
+        try:
+            self._waker = _make_waker(self)
+        except Exception:  # no usable Qt signal support: the polling timer alone still serves the queue
+            self._waker = None
         self._schedule_next()
+
+    def _notify(self):
+        """Wake the GUI thread for a freshly queued task (any thread)."""
+        waker = getattr(self, "_waker", None)
+        if waker is not None:
+            try:
+                waker.wake.emit()
+            except RuntimeError:
+                pass  # the waker is gone (shutdown); the polling timer still serves the queue
 
     def stop(self):
         """Stop processing."""
@@ -77,9 +112,25 @@ class GuiExecutor:
             QtCore.QTimer.singleShot(50, self._process_queue)
 
     def _process_queue(self):
-        """Process all pending tasks (runs on GUI thread)."""
+        """Polling tick (runs on GUI thread): drain the queue and schedule the next tick."""
         if not self._running:
             return
+        self._drain()
+        self._schedule_next()
+
+    def _drain(self):
+        """Process pending tasks, at most 10 per call (runs on GUI thread)."""
+        if not self._running or self._draining:
+            return  # never nest: a wake-up that arrives while a task pumps the Qt event loop (updateGui) waits for the outer loop
+        self._draining = True
+        try:
+            self._drain_locked()
+        finally:
+            self._draining = False
+        if not self._task_queue.empty():
+            self._notify()  # more than 10 queued, or arrived while draining: continue right away
+
+    def _drain_locked(self):
         processed = 0
         while not self._task_queue.empty() and processed < 10:
             try:
@@ -100,8 +151,6 @@ class GuiExecutor:
                 task.future.set_result(result)
             except Exception as e:
                 task.future.set_exception(e)
-
-        self._schedule_next()
 
     def _execute_code(self, code: str) -> Any:
         """Execute arbitrary Python code and return result."""
@@ -271,6 +320,7 @@ class GuiExecutor:
             raise RuntimeError("GUI executor is not running")
         task = _Task(module=module, function=function, args_json=args_json)
         self._task_queue.put(task)
+        self._notify()
         return task.future
 
     def _submit(self, task, timeout):
@@ -279,6 +329,7 @@ class GuiExecutor:
         if timeout is None:
             timeout = default_gui_timeout()
         self._task_queue.put(task)
+        self._notify()
         try:
             return task.future.result(timeout)
         except FutureTimeoutError as error:

@@ -19,6 +19,7 @@
   `workflow_dispatch`; locally `python scripts/ci_freecad_smoke.py --freecad <path>\\freecad.exe`; plan stage C4 in
   [docs/CI_PLAN.md](docs/CI_PLAN.md)) in addition to the per-release gates, and record its result in `memory.md`.
   If it cannot be run, say so explicitly instead of skipping it silently. Pure doc/CI changes are exempt.
+- Stage-12 runs: use `python tests/run_stage12_parallel.py --freecad <exe> [--workers 3]` (about 25-35 min instead of 90-160 min). Interim checks may use `--passes 1` or `--gates ...`; the release check keeps both passes (50/50). The serial `mcp_smoke.py --stage12-only` stays valid. Test instances run with pop-up notifications off.
 - Generate test models, exports, screenshots, and reports in temporary directories, not in the source tree. Do not commit caches, FreeCAD backups, or the local virtual environment.
 
 Planstand: 2026-09-16. Zusammengefuehrt: 2026-10-09. Aktualisiert: 2026-10-10.

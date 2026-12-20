@@ -9291,7 +9291,11 @@ async def main():
                     percent = f" {min(99, 100 * progress['calls'] // progress['expected'])}%" if progress["expected"] else ""
                     print(f"{time.strftime('%H:%M:%S')} PROGRESS run {progress['run']}/{progress['runs']} "
                           f"calls={progress['calls']}{percent} elapsed={int(time.time() - progress['started'])}s", flush=True)
+                call_started = time.monotonic()
                 response = await session.call_tool(tool_identifier, arguments)
+                spent = progress.setdefault("timing", {}).setdefault(tool_identifier, [0, 0.0])  # S12-Laufzeit: seconds per tool
+                spent[0] += 1
+                spent[1] += time.monotonic() - call_started
                 if response.is_error:
                     raise AssertionError(f"{tool_identifier}: {response.content}")
                 if tool_identifier == "get_status":  # Diagnose: unlesbare Antworten mit Rohtext melden (siehe memory.md, Gesamtlauf C6)
@@ -9333,15 +9337,34 @@ async def main():
                                ("stage12b_techdraw", check_stage12b_techdraw),
                                ("stage12b_core", check_stage12b_core)]
                 suite_started = time.monotonic()
+                # S12-Laufzeit: --stage12-tasks "1:gate,2:gate,..." runs exactly these (pass:gate) pairs in the given order, so the
+                # parallel driver (tests/run_stage12_parallel.py) can spread them over several FreeCAD instances. Default: both passes, all gates.
+                by_name = dict(checks)
+                option = next((item.split("=", 1)[1] for item in sys.argv if item.startswith("--stage12-tasks=")), None)
+                if option:
+                    plan = [(int(item.split(":")[0]) - 1, item.split(":", 1)[1]) for item in option.split(",") if item]
+                    unknown = [name for _, name in plan if name not in by_name]
+                    assert not unknown and all(index in (0, 1) for index, _ in plan), f"bad --stage12-tasks: {option} {unknown}"
+                else:
+                    plan = [(index, name) for index in range(2) for name, _ in checks]
                 try:
-                    for index in range(2):
-                        for name, check in checks:
+                    for index, name in plan:
+                        check = by_name[name]
+                        if True:
                             run_directory = directory / str(index + 1) / name
                             run_directory.mkdir(parents=True)
                             gate = {"run": index + 1, "id": name, "success": False, "directory": str(run_directory)}
                             report["gates"].append(gate)
                             gate_started = time.monotonic()
-                            print(f"{time.strftime('%H:%M:%S')} START {len(report['gates'])}/{2 * len(checks)} "
+                            progress["timing"] = {}
+                            if option:  # gates start from an empty instance in any order (A4 asserts it); serial runs keep their order
+                                for _ in range(6):
+                                    open_documents = list(json.loads((await call("get_status")).content[0].text)["documents"])
+                                    if not open_documents:
+                                        break
+                                    for document in reversed(open_documents):  # linked documents refuse while their dependants are open
+                                        await session.call_tool("close_document_safe", {"doc_name": document, "discard_changes": True})
+                            print(f"{time.strftime('%H:%M:%S')} START {len(report['gates'])}/{len(plan)} "
                                   f"run={index + 1} gate={name} (elapsed {time.monotonic() - suite_started:.0f}s)", flush=True)
                             if check is None:
                                 gate["result"] = await check_contracts(session, call)
@@ -9352,7 +9375,9 @@ async def main():
                             gate["success"] = True
                             (directory / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
                             gate["seconds"] = round(time.monotonic() - gate_started, 1)
-                            print(f"{time.strftime('%H:%M:%S')} PASS {len(report['gates'])}/{2 * len(checks)} "
+                            gate["tool_seconds"] = {tool: {"calls": count, "seconds": round(total, 1)} for tool, (count, total)
+                                                    in sorted(progress["timing"].items(), key=lambda item: -item[1][1])[:12]}
+                            print(f"{time.strftime('%H:%M:%S')} PASS {len(report['gates'])}/{len(plan)} "
                                   f"run={index + 1} gate={name} in {gate['seconds']}s", flush=True)
                     report["success"] = True
                 except BaseException as error:

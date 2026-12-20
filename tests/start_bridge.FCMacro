@@ -6,6 +6,15 @@ import sys
 
 import FreeCAD
 
+# Test instances report expected errors (negative tests) as pop-up notifications that steal the focus of the person using the PC.
+# Quiet them for this isolated test profile (the driver scripts also seed the profile before FreeCAD starts).
+for _group, _names in (("NotificationArea", ("NonIntrusiveNotificationsEnabled",)),
+                       ("OutputWindow", ("checkShowReportViewOnError", "checkShowReportViewOnWarning",
+                                         "checkShowReportViewOnCritical"))):
+    _parameters = FreeCAD.ParamGet("User parameter:BaseApp/Preferences/" + _group)
+    for _name in _names:
+        _parameters.SetBool(_name, False)
+
 root = Path(__file__).resolve().parents[1]
 addon_path = os.environ.get("FREECAD_TEST_ADDON_PATH", str(root / "freecad_addon"))
 sys.path.insert(0, addon_path)
