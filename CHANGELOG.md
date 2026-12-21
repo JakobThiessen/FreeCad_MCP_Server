@@ -9,6 +9,12 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-21 - E und G: Plattformen (nicht pruefbar), CAM-Waterline
+- Neu (G): CAM `kind: waterline` in `cam_create_operation`/`cam_edit_operation` (Konturen konstanter Z-Hoehe, `step_down_mm` als Lagenabstand, `sample_interval_mm`); keine neuen Tools. Korrektur: OpenCAMLib (`opencamlib` 2023.01.11) wird mit FreeCAD ausgeliefert (Windows und Linux-AppImages, 1.1.4 und 26.3.0); die fruehere Aussage "nicht ausgeliefert" kam vom Importnamen `ocl`.
+- Tests: `test_stage13m_cam_waterline_native` (1.1.4 und 26.3.0; Teilmenge CAM-Tests 12/12 auf 26.3.0), MCP-Gate `stage13e_cam_reference.py` mit Waterline gruen auf Windows und Linux/WSL2, je 1.1.4 und 26.3.0; Host 159/159, Ruff ohne Befund. Nicht gelaufen: Stage 12 danach.
+- Entscheidungen: Tapping nicht umgesetzt (GRBL-Post gibt G84 nicht aus, keine Schneidbewegung), Simulation bleibt ausgeschlossen.
+- E: Plattformen konnten nicht geprueft werden (kein Mac, kein natives Linux, WSL2 ohne sudo fuer Flatpak). Neu: `docs/PLATFORMS.md` mit Status und Pruefablauf fuer Dritte.
+
 ## 2026-12-21 - C: Ruff-Gate auf alle F-Regeln erweitert
 - Geaendert: `pyproject.toml` `select = ["E9", "F"]` (vorher nur `E9, F63, F7, F82`): jetzt auch ungenutzte Importe/Variablen und Neudefinitionen. 37 Treffer behoben: 8 echte unbenutzte Importe entfernt, Importe mit Nebenwirkung (`FreeCAD`, `FreeCADGui`, `Mesh`, `Part`) mit `# noqa: F401` und Begruendung markiert, absichtlich ungenutzte Rueckgabewerte in Tests mit Unterstrich benannt, doppelte Hilfsfunktion `prismatoid` in `mcp_smoke.py` entfernt, Schleifenvariable `part` in einem Test umbenannt (ueberdeckte ein Modul).
 - Tests: `ruff check src freecad_addon tests scripts` (0.17.8, wie in CI) ohne Befund; Host 159/159; native Suite 119/119 auf FreeCAD 1.1.4 (Windows). Nicht neu gelaufen: `--stage12-only` (Aenderungen nur in Testhilfen und ungenutzten Importen/Namen).

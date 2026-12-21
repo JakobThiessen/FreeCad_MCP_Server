@@ -267,7 +267,10 @@ async def c3(mcp, results):
     surf, _ = await mcp.data("cam_create_operation", doc_name=doc, job_name=job, kind="surface", controller_name=mill,
                              base=[{"object": cut, "subelements": top}], step_over_percent=50, sample_interval_mm=2)
     assert surf["operation"]["kind"] == "surface" and surf["operation"]["toolpath"]["cutting_length_mm"] > 100, surf
-    assert (await mcp.call("cam_create_operation", doc_name=doc, job_name=job, kind="waterline", controller_name=mill,
+    water, _ = await mcp.data("cam_create_operation", doc_name=doc, job_name=job, kind="waterline", controller_name=mill,
+                              base=[{"object": cut, "subelements": top}], step_down_mm=2, sample_interval_mm=2)
+    assert water["operation"]["kind"] == "waterline" and water["operation"]["step_down_mm"] == 2.0, water
+    assert (await mcp.call("cam_create_operation", doc_name=doc, job_name=job, kind="tapping", controller_name=mill,
                            base=[{"object": cut, "subelements": top}])).is_error   # not offered: rejected by the schema
     # fixtures (setups) over MCP: two work offsets output the whole program twice
     edited, _ = await mcp.data("cam_edit_job", doc_name=doc, job_name=job, fixtures=["G54", "G55"])

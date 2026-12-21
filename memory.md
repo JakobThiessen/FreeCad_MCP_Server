@@ -5,6 +5,9 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 
 ## Aktuelle Uebergabe
 
+### 2026-12-21 E und G bearbeitet
+- G: Waterline umgesetzt (13m, nativ + MCP-Gate gruen auf 4 Runtimes), Tapping bewusst nicht (GRBL ohne Festzyklus), Simulation ausgeschlossen. E: nicht pruefbar, `docs/PLATFORMS.md`. Offen: Stage 12 und `freecad-smoke` vor einem Release, kein Release geschnitten.
+
 ### 2026-12-21 C erledigt
 - Ruff-Gate = `E9` + alle `F`-Regeln; 37 Treffer behoben, Host 159/159, native Suite 119/119 (1.1.4, Windows). Nicht gelaufen: Stage 12 danach. Naechster Schritt laut Plan: E (Plattformen) und G (CAM-Luecken, erst Machbarkeitsprobe).
 

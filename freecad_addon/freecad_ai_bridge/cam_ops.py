@@ -33,7 +33,7 @@ MAX_GCODE_BYTES = 8 * 1024 * 1024
 GCODE_SUFFIXES = (".nc", ".gcode", ".ngc", ".tap", ".cnc", ".txt")
 MAX_BASE_ENTRIES = 16
 MAX_SUBELEMENTS = 64
-OPERATION_KINDS = ("profile", "pocket", "face", "drilling", "engrave", "helix", "adaptive", "slot", "vcarve", "deburr", "thread_mill", "surface")
+OPERATION_KINDS = ("profile", "pocket", "face", "drilling", "engrave", "helix", "adaptive", "slot", "vcarve", "deburr", "thread_mill", "surface", "waterline")
 _HOLE_KINDS = ("drilling", "helix", "thread_mill")
 _SIDE_KINDS = ("profile", "adaptive")
 _DIRECTION_KINDS = ("profile", "pocket", "face", "helix", "deburr")
@@ -803,7 +803,8 @@ def delete(doc_name: str, obj_name: str, confirmed_objects: list) -> dict:
 
 _KIND_MODULES = {"profile": "Path.Op.Profile", "pocket": "Path.Op.Pocket", "face": "Path.Op.MillFace", "drilling": "Path.Op.Drilling", "engrave": "Path.Op.Engrave",
                  "helix": "Path.Op.Helix", "adaptive": "Path.Op.Adaptive", "slot": "Path.Op.Slot",
-                 "vcarve": "Path.Op.Vcarve", "deburr": "Path.Op.Deburr", "thread_mill": "Path.Op.ThreadMilling", "surface": "Path.Op.Surface"}
+                 "vcarve": "Path.Op.Vcarve", "deburr": "Path.Op.Deburr", "thread_mill": "Path.Op.ThreadMilling", "surface": "Path.Op.Surface",
+                 "waterline": "Path.Op.Waterline"}
 
 
 def _kind_of(operation):
@@ -968,8 +969,8 @@ def _check_operation_values(kind, side, direction, step_down_mm, start_depth_mm,
                             operation_type=None, width_mm=None, thread=None, sample_interval_mm=None):
     if sample_interval_mm is not None:
         _number(sample_interval_mm, "sample_interval_mm", 0.05, 10)
-        if kind != "surface":
-            raise BridgeError("invalid_arguments", "sample_interval_mm applies to surface operations")
+        if kind not in ("surface", "waterline"):
+            raise BridgeError("invalid_arguments", "sample_interval_mm applies to surface and waterline operations")
     if thread:
         if kind != "thread_mill":
             raise BridgeError("invalid_arguments", "pitch_mm, major_diameter_mm, minor_diameter_mm and passes apply to thread_mill operations")
@@ -1059,7 +1060,11 @@ def create_operation(doc_name: str, job_name: str, kind: str, base: list, contro
     major_diameter_mm to minor + 1.0825 * pitch (ISO 60 degree thread).
 
     surface: 3D finishing of freeform faces by planar raster scan (any face types; use a ball-end tool); sample_interval_mm is the point
-    spacing along a scan line, step_over_percent the line spacing. Waterline is not offered (it needs opencamlib, which FreeCAD does not ship)."""
+    spacing along a scan line, step_over_percent the line spacing.
+
+    waterline: 3D finishing along constant-Z contours of freeform faces (any face types; use a ball-end tool), one contour per
+    step_down_mm layer between start_depth_mm and final_depth_mm; sample_interval_mm is the point spacing along a contour. Uses
+    OpenCAMLib, which ships with the FreeCAD builds checked here (Windows and Linux AppImage, 1.1.4 and 26.3.0)."""
     import importlib
 
     job = _job(doc_name, job_name)
@@ -1115,6 +1120,8 @@ def create_operation(doc_name: str, job_name: str, kind: str, base: list, contro
         operation.Base = [(clone, subs) for clone, subs in resolved]
         job.Proxy.addOperation(operation)
         operation.ToolController = controller
+        if kind == "waterline":
+            operation.LayerMode = "Multi-pass"   # the default single pass cuts only one contour at the final depth
         _apply_operation_values(operation, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm,
                                 operation_type, width_mm, thread, sample_interval_mm)
         _settle(document)
