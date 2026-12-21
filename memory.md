@@ -5,6 +5,9 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 
 ## Aktuelle Uebergabe
 
+### 2026-12-21 C erledigt
+- Ruff-Gate = `E9` + alle `F`-Regeln; 37 Treffer behoben, Host 159/159, native Suite 119/119 (1.1.4, Windows). Nicht gelaufen: Stage 12 danach. Naechster Schritt laut Plan: E (Plattformen) und G (CAM-Luecken, erst Machbarkeitsprobe).
+
 ### 2026-12-21 D erledigt
 - Gate `stagec7d_approval.py` um Modus `all` erweitert (gruen auf 4 Runtimes), echter Dialog vom Benutzer bedient (`stagec7d_mouse.py`). Naechster Schritt: C (Ruff), dann E/G.
 

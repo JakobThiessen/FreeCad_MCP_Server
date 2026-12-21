@@ -6,7 +6,6 @@ to the GUI thread via a queue + QTimer pattern for thread safety.
 
 import json
 import ipaddress
-import queue
 import threading
 import traceback
 import uuid

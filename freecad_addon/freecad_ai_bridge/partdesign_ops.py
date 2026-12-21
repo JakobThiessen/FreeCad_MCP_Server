@@ -7,7 +7,7 @@ and pattern operations.
 import math
 
 import FreeCAD
-import FreeCADGui
+import FreeCADGui  # noqa: F401  (imported for its side effects / availability check)
 from FreeCAD import Vector
 
 

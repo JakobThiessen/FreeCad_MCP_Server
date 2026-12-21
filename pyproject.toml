@@ -27,6 +27,6 @@ target-version = "py310"
 extend-exclude = ["dist", ".venv"]
 
 [tool.ruff.lint]
-# Hard errors only (syntax, undefined names, invalid comparisons/format strings). The wider F rules
-# (unused imports/variables) stay out of the gate: the addon imports FreeCAD modules for side effects.
-select = ["E9", "F63", "F7", "F82"]
+# Syntax errors and all pyflakes rules (F: undefined names, unused imports/variables, redefinitions). Imports kept for FreeCAD
+# side effects carry an explicit `# noqa: F401`; intentionally unused values are named with a leading underscore.
+select = ["E9", "F"]

@@ -9,6 +9,11 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-21 - C: Ruff-Gate auf alle F-Regeln erweitert
+- Geaendert: `pyproject.toml` `select = ["E9", "F"]` (vorher nur `E9, F63, F7, F82`): jetzt auch ungenutzte Importe/Variablen und Neudefinitionen. 37 Treffer behoben: 8 echte unbenutzte Importe entfernt, Importe mit Nebenwirkung (`FreeCAD`, `FreeCADGui`, `Mesh`, `Part`) mit `# noqa: F401` und Begruendung markiert, absichtlich ungenutzte Rueckgabewerte in Tests mit Unterstrich benannt, doppelte Hilfsfunktion `prismatoid` in `mcp_smoke.py` entfernt, Schleifenvariable `part` in einem Test umbenannt (ueberdeckte ein Modul).
+- Tests: `ruff check src freecad_addon tests scripts` (0.17.8, wie in CI) ohne Befund; Host 159/159; native Suite 119/119 auf FreeCAD 1.1.4 (Windows). Nicht neu gelaufen: `--stage12-only` (Aenderungen nur in Testhilfen und ungenutzten Importen/Namen).
+- Offen: weitere Regeln (E731 Lambda-Zuweisung, E702 Semikolon, B006, E402) bleiben ausserhalb des Gates.
+
 ## 2026-12-21 - D: Freigabedialoge, Modus `all` und echte Bedienung
 - Neu: Phasen `all_deny`/`all_allow` im Gate `tests/stagec7d_approval.py` (Modus `all`: aendernde Aufrufe an vorhandenen Dokumenten fragen, Lesen und Dokumentanlage nicht; abgelehnte Aenderung laesst das Dokument unveraendert); manuelles Gate `tests/stagec7d_mouse.py` fuer den echten Qt-Dialog (nicht automatisiert).
 - Tests: Gate gruen auf Windows 1.1.4 und 26.3.0, Linux/WSL2 1.1.4 und 26.3.0; echter Dialog vom Benutzer bedient: Nein -> `approval_denied`, Modell unveraendert; Ja -> Objekt geloescht. Kein Produktcode geaendert.

@@ -22,7 +22,7 @@ from freecad_ai_bridge import part_ops as part
 
 class FreeCADIntegrationTests(unittest.TestCase):
     def test_stage11b_mesh_native(self):
-        import Mesh
+        import Mesh  # noqa: F401  (imported for its side effects / availability check)
         import MeshPart
         from freecad_ai_bridge.gui_executor import GuiExecutor
 
@@ -1313,7 +1313,7 @@ class FreeCADIntegrationTests(unittest.TestCase):
         walls = [call("create_wall", spec={"base": {"kind": "points", "points": [corners[i], corners[(i + 1) % 4]]},
                                            "width": 200, "height": 2800, "level": level["name"]}, name=f"Wall{i}") for i in range(4)]
         slab = call("create_structure_element", kind="slab", length=6000, width=4000, height=300, position=[3000, 2000, -300], level=level["name"])
-        window = call("create_opening", host=walls[0]["name"], preset="Open 1-pane", width=1000, height=1200, offset=1000, sill=800)
+        _window = call("create_opening", host=walls[0]["name"], preset="Open 1-pane", width=1000, height=1200, offset=1000, sill=800)
         call("set_ifc", obj_name=slab["name"], ifc_type="Slab")
         with tempfile.TemporaryDirectory() as directory:
             target = str(Path(directory) / "house.ifc")
@@ -1443,7 +1443,7 @@ class FreeCADIntegrationTests(unittest.TestCase):
         failure("invalid_arguments", "create_schedule", name="Bad", rows=[{"label": "x", "quantity": "count", "objects": names, "kind": "door"}])
         failure("invalid_arguments", "create_schedule", name="Bad", rows=[])
         # row filters: IfcType and material
-        wall_material = call("set_material", obj_name=names[0], name="Brick", color=[0.8, 0.3, 0.2], density="1800 kg/m^3")
+        _wall_material = call("set_material", obj_name=names[0], name="Brick", color=[0.8, 0.3, 0.2], density="1800 kg/m^3")
         filtered = call("create_schedule", name="Filtered", rows=[
             {"label": "IfcWalls", "quantity": "count", "objects": names, "ifc_type": "Wall"},
             {"label": "Brick", "quantity": "count", "objects": names, "material": "Brick"}])
@@ -1668,7 +1668,7 @@ class FreeCADIntegrationTests(unittest.TestCase):
             self.assertEqual(before, {obj.Name for obj in self.doc.Objects})
             self.assertFalse(self.doc.HasPendingTransaction)
 
-        import Part
+        import Part  # noqa: F401  (imported for its side effects / availability check)
         box = self.doc.addObject("Part::Box", "PlateBox")
         box.Length, box.Width, box.Height = 60, 40, 10
         hole = self.doc.addObject("Part::Cylinder", "HoleTool")
@@ -1769,7 +1769,7 @@ class FreeCADIntegrationTests(unittest.TestCase):
         preview = call("preview_delete", obj_name=drilling_name)
         self.assertEqual((preview["kind"], preview["would_delete"]), ("operation", [drilling_name]))
         failure("confirmation_required", "delete", obj_name=drilling_name, confirmed_objects=[])
-        self.assertEqual(failure_free := call("delete", obj_name=drilling_name, confirmed_objects=preview["would_delete"])["deleted"], [drilling_name])
+        self.assertEqual(_failure_free := call("delete", obj_name=drilling_name, confirmed_objects=preview["would_delete"])["deleted"], [drilling_name])
         remaining = call("inspect_job", job_name=job)["job"]
         self.assertEqual([op["kind"] for op in remaining["operations"]], ["profile", "pocket", "face"])
         self.assertEqual(len(remaining["tool_controllers"]), 1)
@@ -1882,7 +1882,7 @@ class FreeCADIntegrationTests(unittest.TestCase):
         controller = call("inspect_job", job_name=job)["job"]["tool_controllers"][0]["reference"]["object"]
         profile = call("create_operation", job_name=job, kind="profile", base=[{"object": part.Name, "subelements": [bottom]}], side="Outside")
         before = profile["operation"]["toolpath"]["min_mm"][0]
-        tools_before = sorted(obj.Name for obj in self.doc.Objects if hasattr(obj, "ShapeType") or obj.Name.startswith("Endmill") or "ToolBit" in obj.Name)
+        _tools_before = sorted(obj.Name for obj in self.doc.Objects if hasattr(obj, "ShapeType") or obj.Name.startswith("Endmill") or "ToolBit" in obj.Name)
         edited = call("edit_tool_controller", controller_name=controller, diameter_mm=8, flutes=3)
         self.assertAlmostEqual(edited["controller"]["tool"]["diameter_mm"], 8.0)
         self.assertEqual(edited["controller"]["tool"]["flutes"], 3)
@@ -5116,7 +5116,7 @@ class FreeCADIntegrationTests(unittest.TestCase):
     def test_stage12b_legacy_save_close_view_and_screenshot_bounds(self):
         import tempfile
         from pathlib import Path
-        import FreeCADGui
+        import FreeCADGui  # noqa: F401  (imported for its side effects / availability check)
         from freecad_ai_bridge.gui_executor import GuiExecutor
         executor = GuiExecutor()
 
@@ -5402,7 +5402,6 @@ class FreeCADIntegrationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="mcp-m2-") as directory:
             directory = Path(directory)
             doc = FreeCAD.newDocument("BomNative")
-            reopened = None
             try:
                 call = self._property_bom_caller(doc)
 
@@ -5692,7 +5691,7 @@ class FreeCADIntegrationTests(unittest.TestCase):
                 data = asm("get_bom", bom_name=bom, refresh=False)
                 cells = doc.getObject("BomSheet")
                 self.assertEqual([cells.get(f"{letter}1") for letter in "ABCDEFG"], data["columns"])
-                rows = {row[1]: row for row in data["rows"]}
+                _rows = {row[1]: row for row in data["rows"]}
                 partA_row = 2 + [row[1] for row in data["rows"]].index("PartA")
                 # the native BOM evaluates a property text starting with "=" as a formula (here 2); the copy mirrors the BOM
                 self.assertEqual(data["rows"][partA_row - 2][4], 2)
@@ -5760,7 +5759,6 @@ class FreeCADIntegrationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="mcp-m4a-") as directory:
             directory = Path(directory)
             doc = FreeCAD.newDocument("BomTable")
-            reopened = None
             try:
                 call = self._property_bom_caller(doc)
 
@@ -5920,7 +5918,7 @@ class FreeCADIntegrationTests(unittest.TestCase):
                 doc.saveAs(str(path))
                 name = doc.Name
                 FreeCAD.closeDocument(name)
-                doc = reopened = FreeCAD.openDocument(str(path))
+                doc = FreeCAD.openDocument(str(path))
                 restored = doc.getObject(table["name"])
                 self.assertEqual((restored.Source.Name, restored.MCPTableSource, restored.CellEnd),
                                  (bom, bom, table["cell_range"].split(":")[1]))
@@ -5972,7 +5970,6 @@ class FreeCADIntegrationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="mcp-m4b-") as directory:
             directory = Path(directory)
             doc = FreeCAD.newDocument("BalloonNative")
-            reopened = None
             try:
                 call = self._property_bom_caller(doc)
 
@@ -6168,7 +6165,7 @@ class FreeCADIntegrationTests(unittest.TestCase):
                 doc.saveAs(str(path))
                 name = doc.Name
                 FreeCAD.closeDocument(name)
-                doc = reopened = FreeCAD.openDocument(str(path))
+                doc = FreeCAD.openDocument(str(path))
                 call = self._property_bom_caller(doc)
                 restored = call("update_page", module="techdraw_ops", page_name=page)["balloons"]
                 self.assertEqual(len(restored), 3)
@@ -6209,7 +6206,7 @@ class FreeCADIntegrationTests(unittest.TestCase):
             second.Placement.Base = FreeCAD.Vector(200, 50, 0)
             cylinder = doc.addObject("Part::Cylinder", "Rod")
             cylinder.Radius, cylinder.Height = 5, 40
-            plane = doc.addObject("Part::Plane", "Sheet")
+            _plane = doc.addObject("Part::Plane", "Sheet")
             doc.recompute()
             if doc.HasPendingTransaction:
                 doc.commitTransaction()
@@ -6609,7 +6606,7 @@ class FreeCADIntegrationTests(unittest.TestCase):
             box = doc.addObject("Part::Box", "Block")
             box.Length, box.Width, box.Height = 10, 20, 30
             box.Placement.Base = FreeCAD.Vector(100, 0, 0)
-            body = doc.addObject("PartDesign::Body", "Body")
+            _body = doc.addObject("PartDesign::Body", "Body")
             doc.recompute()
             settle()
             binder = call("create_shapebinder", module="partdesign_ops", body_name="Body",
@@ -6684,8 +6681,8 @@ class FreeCADIntegrationTests(unittest.TestCase):
         self.assertGreaterEqual(len(railing["parts"]), 2)  # at least one rail per stair side
         self.assertGreater(railing["volume_mm3_total"], 0)
         self.assertGreater(extent(railing)[0], 3500)
-        for part in railing["parts"]:
-            self.assertEqual(self.doc.getObject(part).MCPBimKind, "railing")
+        for part_name in railing["parts"]:
+            self.assertEqual(self.doc.getObject(part_name).MCPBimKind, "railing")
         leveled = call("create_element", kind="panel", length=100, width=100, thickness=10, level=level["name"], name="InLevel")
         self.assertIn(leveled["name"], [item.Name for item in self.doc.getObject(level["name"]).Group])
         # undo of a creation removes element and helper objects together

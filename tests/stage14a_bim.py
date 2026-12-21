@@ -353,7 +353,7 @@ async def check_ba1(mcp, results, base):
                                 (dict(obj_name=walls[2]["name"], container="Missing"), "object_not_found")]:
             assert (await mcp.failure("bim_set_containment", doc_name=doc, **arguments))["code"] == code, arguments
         # execute_batch: atomic success with $ref, atomic rollback, two documents non-atomic
-        names_before = await object_names(mcp, doc)
+        _names_before = await object_names(mcp, doc)
         ok_steps = [{"id": "lv", "operation": "bim_create_structure", "doc_name": doc,
                      "arguments": {"kind": "level", "name": "BatchLevel", "parent": building["name"], "elevation": 6000.0}},
                     {"id": "w", "operation": "bim_create_wall", "doc_name": doc,

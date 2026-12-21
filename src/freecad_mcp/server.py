@@ -10,7 +10,7 @@ import xmlrpc.client
 from importlib.metadata import PackageNotFoundError, version
 from typing import Annotated, Any, Literal
 
-from mcp.server.mcpserver import Image, MCPServer
+from mcp.server.mcpserver import Image
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from freecad_mcp.connection import AUTH_HINT, FreeCADConnection, FreeCADRemoteError, bearer_header, default_endpoint

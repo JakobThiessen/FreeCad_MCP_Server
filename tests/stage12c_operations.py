@@ -556,7 +556,7 @@ class FakeBridge:
 
 async def phase_timeout(context):
     """12c-T1..T4: transport timeout through the real MCP process, no blind retry, recovery, invalid setting."""
-    base, results = context["base"], {}
+    _base, results = context["base"], {}
     pair = context["new_pair"]
     port = free_port()
     stall, limit = 4.0, 1.0

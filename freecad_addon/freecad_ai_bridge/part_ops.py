@@ -7,7 +7,7 @@ import math
 import re
 
 import FreeCAD
-import FreeCADGui
+import FreeCADGui  # noqa: F401  (imported for its side effects / availability check)
 import Part
 from FreeCAD import Vector, Rotation, Placement
 

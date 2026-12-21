@@ -1247,7 +1247,7 @@ async def check_stage8_a2(session, call, directory):
         await invoke("partdesign_fillet", error="invalid_arguments", doc_name=document,
                      base_name=pattern["name"], edges=[stale], radius=1, name="StaleReference")
         await volume(document, body, 10144 * math.pi)
-        ambiguous = await failure("select_subelement", "selection_ambiguous", doc_name=document, obj_name=body, kind="edge",
+        _ambiguous = await failure("select_subelement", "selection_ambiguous", doc_name=document, obj_name=body, kind="edge",
                                   filters={"geometry_type": "circle", "radius": {"min": 2.999, "max": 3.001}})
         await failure("select_subelement", "selection_empty", doc_name=document, obj_name=body, kind="edge",
                       filters={"geometry_type": "circle", "radius": {"min": 3.5, "max": 3.6}})
@@ -5164,9 +5164,6 @@ async def check_stage12b_partdesign_b(session, call, directory):
         async def edit_reject(body, expected, feature_name, **arguments):
             return await reject("partdesign_edit_feature", body, expected, feature_name=feature_name, **arguments)
 
-        def prismatoid(wide, narrow, height=20):
-            return height / 3 * (wide * wide + wide * narrow + narrow * narrow)
-
         foreign_body = await new_body("EditForeign")
         await rect("EditForeignSketch", foreign_body, -3, -3, 3, 3)
 
@@ -5846,7 +5843,7 @@ async def check_stage12b_part(session, call, directory):
                                box_tol=1e-6, centroid=[(5000 - hole * 3) / (1000 - hole),
                                                        (5000 - hole * 4) / (1000 - hole), 5],
                                base_name=a, tool_name=tool, name="BoolDrilled")
-        drilled = result["name"]
+        _drilled = result["name"]
 
         # Parametric: editing an operand recomputes the fuse; Undo/Redo covers the edit.
         await mutate("set_properties", a, fuse2, obj_name=a, values={"Length": {"value": 20, "unit": "mm"}})
@@ -7893,7 +7890,7 @@ async def check_stage12b_mesh(session, call, directory):
                 near(box_of(item), bounds, 1e-4, f"{source} {schema} bbox")
                 if source == "XSphere":
                     assert any(curve["type"] == "degenerated" for curve in item["curves"]), item["curves"]
-        multi = await export(["XBox", "XCyl", "XSphere"], "multi.step", {"format": "step", "step_schema": "AP214"})
+        _multi = await export(["XBox", "XCyl", "XSphere"], "multi.step", {"format": "step", "step_schema": "AP214"})
         result = await imported("multi.step", "step")
         solids = [item for item in result["objects"] if item.get("solids") == 1]
         assert len(solids) == 3 and any(item["type"] == "App::Part" for item in result["objects"]), result
@@ -7944,9 +7941,9 @@ async def check_stage12b_mesh(session, call, directory):
             reference = await invoke("mesh_from_shape", doc_name=state["doc"], obj_name=source, name="Ref" + label,
                                      linear_deflection=0.05, angular_deflection=0.3)
             options = {"linear_deflection": 0.05, "angular_deflection": 0.3}
-            ascii_result = await export([source], f"{label}_a.stl", dict(options, format="stl", encoding="ascii"))
-            binary_result = await export([source], f"{label}_b.stl", dict(options, format="stl", encoding="binary"))
-            obj_result = await export([source], f"{label}.obj", dict(options, format="obj"))
+            _ascii_result = await export([source], f"{label}_a.stl", dict(options, format="stl", encoding="ascii"))
+            _binary_result = await export([source], f"{label}_b.stl", dict(options, format="stl", encoding="binary"))
+            _obj_result = await export([source], f"{label}.obj", dict(options, format="obj"))
             assert (files / f"{label}_b.stl").stat().st_size == 84 + 50 * reference["facets"], (label, reference["facets"])
             assert (files / f"{label}_a.stl").read_text().startswith("solid"), label
             lines = (files / f"{label}.obj").read_text().splitlines()
@@ -8001,7 +7998,7 @@ async def check_stage12b_mesh(session, call, directory):
             source_boxes.append(box_of(created))
         union = [min(b[i] for b in source_boxes) for i in range(3)] + [max(b[i + 3] for b in source_boxes) for i in range(3)]
         for fmt in ("dxf", "svg"):
-            exported = await export(names, f"planar.{fmt}", {"format": fmt})
+            _exported = await export(names, f"planar.{fmt}", {"format": fmt})
             text = (files / f"planar.{fmt}").read_text(errors="replace")
             if fmt == "svg":
                 assert 'mm"' in text and "viewBox" in text, text[:300]
@@ -8255,7 +8252,7 @@ async def check_stage12b_legacy(session, call, directory):
         saved = await invoke("save_document", name=doc, path=str(files / "legacy.FCStd"))
         assert saved["file_name"] == str(files / "legacy.FCStd") and saved["bytes"] == (files / "legacy.FCStd").stat().st_size > 0, saved
         assert (await status())[doc]["file_name"] == str(files / "legacy.FCStd")
-        first_size = saved["bytes"]
+        _first_size = saved["bytes"]
         await invoke("part_box", doc_name=doc, name="Bx2", length=1, width=1, height=1)
         again = await invoke("save_document", name=doc)                                        # own file, no overwrite flag
         assert again["file_name"] == saved["file_name"] and (files / "legacy.FCStd").stat().st_size == again["bytes"], again
@@ -8728,7 +8725,7 @@ async def check_stage12b_techdraw(session, call, directory):
                                               ("DHalfTop", "Half", [0, 0, 1], 160, 70), ("DBoxSkew", "Box", skew, 60, 70)):
             await view(doc, dpage, name, source, direction, x, y)
         edge = lambda **arguments: dict(kind="e", **arguments)
-        vertex = lambda index: dict(kind="v", index=index)
+        _vertex = lambda index: dict(kind="v", index=index)
         axis_edge = edge(length=20, index=0)
         skew_lengths = {"x": 30 * math.sqrt(13 / 14), "y": 20 * math.sqrt(10 / 14), "z": 10 * math.sqrt(5 / 14)}
         for kind, view_name, picks, expected in (

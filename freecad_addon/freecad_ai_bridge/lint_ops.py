@@ -6,7 +6,7 @@ Nothing here modifies the document. The only side effect is the sketch solver ru
 
 import math
 
-import FreeCAD
+import FreeCAD  # noqa: F401  (imported for its side effects / availability check)
 
 from freecad_ai_bridge.contracts import BridgeError
 

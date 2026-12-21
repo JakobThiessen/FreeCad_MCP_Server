@@ -6,7 +6,7 @@ Provides geometry creation and constraint management for Sketcher objects.
 import math
 
 import FreeCAD
-import FreeCADGui
+import FreeCADGui  # noqa: F401  (imported for its side effects / availability check)
 import Part
 import Sketcher
 from FreeCAD import Vector

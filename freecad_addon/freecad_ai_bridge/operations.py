@@ -3,8 +3,6 @@
 These functions run on the GUI thread and have full access to FreeCAD/FreeCADGui.
 """
 
-import json
-from typing import Any
 
 import FreeCAD
 import FreeCADGui

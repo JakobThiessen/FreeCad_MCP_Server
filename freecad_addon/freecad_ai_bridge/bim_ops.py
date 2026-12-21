@@ -1183,7 +1183,7 @@ def create_space(doc_name: str, name: str = "Space", walls: list = None, base: s
         if not convex:
             # Arch cuts a room with the infinite planes of its boundary faces, which is only right for convex rooms:
             # a non-convex ring becomes a room solid (outline minus the walls), a snapshot that is not parametric.
-            import Part
+            import Part  # noqa: F401  (imported for its side effects / availability check)
             floor = min(item.Shape.BoundBox.ZMin for item in objects)
             top = min(item.Shape.BoundBox.ZMax for item in objects)
             if top - floor <= MIN_LENGTH:
@@ -1531,7 +1531,7 @@ def export_ifc(doc_name: str, objects: list, path: str, overwrite: bool = False)
     import os
     import tempfile
 
-    document = _document(doc_name)
+    _document(doc_name)  # validates the document reference
     target = _ifc_path(path, writing=True)
     if type(overwrite) is not bool:
         raise BridgeError("invalid_arguments", "overwrite must be boolean")

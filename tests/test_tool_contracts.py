@@ -605,7 +605,7 @@ class ToolContractTests(unittest.TestCase):
             call.assert_called_once()
 
     def test_stage12b_mesh_exchange_schemas_bound_coordinates_and_tolerances(self):
-        triangle = [[0, 0, 0], [1, 0, 0], [0, 1, 0]]
+        _triangle = [[0, 0, 0], [1, 0, 0], [0, 1, 0]]
         cases = (("mesh_create", {"facets": [[[1e6 + 1, 0, 0], [1, 0, 0], [0, 1, 0]]]}),
                  ("mesh_inspect", {"obj_name": "M", "area_tolerance": 1e13}),
                  ("mesh_from_shape", {"obj_name": "S", "linear_deflection": 1e-4}),
