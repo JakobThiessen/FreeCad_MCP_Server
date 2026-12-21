@@ -9360,7 +9360,9 @@ async def main():
                                     if not open_documents:
                                         break
                                     for document in reversed(open_documents):  # linked documents refuse while their dependants are open
-                                        await session.call_tool("close_document_safe", {"doc_name": document, "discard_changes": True})
+                                        closed = await session.call_tool("close_document_safe", {"doc_name": document, "discard_changes": True})
+                                        if closed.isError:
+                                            print(f"cleanup before {name}: could not close '{document}': {closed.content[0].text[:300]}", flush=True)
                             print(f"{time.strftime('%H:%M:%S')} START {len(report['gates'])}/{len(plan)} "
                                   f"run={index + 1} gate={name} (elapsed {time.monotonic() - suite_started:.0f}s)", flush=True)
                             if check is None:

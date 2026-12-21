@@ -9,6 +9,15 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-21 - Stage 12 nach C und G (Windows 1.1.4)
+
+- **Tests:** Stage-12-Gesamtlauf (paralleler Treiber, 3 Instanzen, 2 Durchgaenge) 50/50 in 2982 s.
+  Zwei fruehere Laeufe waren ungueltig: 41/50 (Gate A4 brach ab, echte Ursache durch die
+  `finally`-Assertion verdeckt) und 0/50 (Temp-Verzeichnisse der Worker von aussen geloescht,
+  Ursache ungeklaert). Der dritte Lauf nutzte ein eigenes Temp-Basisverzeichnis.
+- **Geaendert (Tests):** `tests/mcp_smoke.py` zeigt Aufraeumfehler vor Gates und bei A4 an und
+  maskiert den eigentlichen Fehler nicht mehr. Der A4-Abbruch trat im gruenen Lauf nicht auf (nicht reproduziert).
+
 ## 2026-12-21 - E und G: Plattformen (nicht pruefbar), CAM-Waterline
 - Neu (G): CAM `kind: waterline` in `cam_create_operation`/`cam_edit_operation` (Konturen konstanter Z-Hoehe, `step_down_mm` als Lagenabstand, `sample_interval_mm`); keine neuen Tools. Korrektur: OpenCAMLib (`opencamlib` 2023.01.11) wird mit FreeCAD ausgeliefert (Windows und Linux-AppImages, 1.1.4 und 26.3.0); die fruehere Aussage "nicht ausgeliefert" kam vom Importnamen `ocl`.
 - Tests: `test_stage13m_cam_waterline_native` (1.1.4 und 26.3.0; Teilmenge CAM-Tests 12/12 auf 26.3.0), MCP-Gate `stage13e_cam_reference.py` mit Waterline gruen auf Windows und Linux/WSL2, je 1.1.4 und 26.3.0; Host 159/159, Ruff ohne Befund. Nicht gelaufen: Stage 12 danach.

@@ -3,6 +3,12 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
+## Stage 12 nach C und G (2026-12-21)
+
+Windows 1.1.4, `run_stage12_parallel.py --workers 3 --passes 2`: 50/50 in 2982 s. Vorlaeufe ungueltig:
+41/50 (A4-Abbruch, nicht reproduziert; Diagnose in `mcp_smoke.py` ergaenzt) und 0/50 (Temp-Ordner
+der Worker extern geloescht, Ursache ungeklaert). Nicht gelaufen: 26.3.0/Linux nach C und G, `freecad-smoke`.
+
 ## Aktuelle Uebergabe
 
 ### 2026-12-21 E und G bearbeitet
