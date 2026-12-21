@@ -372,7 +372,8 @@ class FreeCADIntegrationTests(unittest.TestCase):
 
         # Verified: coordinates >= 1e8 mm crashed Mesh with an access violation; 1e6 stays accepted.
         triangle = [[[0, 0, 0], [1, 0, 0], [0, 1, 0]]]
-        scaled = lambda factor: [[[value * factor for value in point] for point in facet] for facet in triangle]
+        def scaled(factor):
+            return [[[value * factor for value in point] for point in facet] for facet in triangle]
         self.assertEqual(call("mesh_ops", "create_mesh", facets=scaled(1e6))["facets"], 1)
         rejects("invalid_arguments", "mesh_ops", "create_mesh", facets=scaled(1e6 + 1))
         rejects("invalid_arguments", "mesh_ops", "create_mesh", facets=scaled(1e8))
@@ -1683,8 +1684,9 @@ class FreeCADIntegrationTests(unittest.TestCase):
         part.Base, part.Tool = first, recess
         self.doc.recompute()
         faces = part.Shape.Faces
-        by_z = lambda z: ["Face%d" % (i + 1) for i, face in enumerate(faces)
-                          if face.Surface.__class__.__name__ == "Plane" and abs(face.CenterOfMass.z - z) < 1e-6 and abs(face.normalAt(0, 0).z) > 0.99]
+        def by_z(z):
+            return ["Face%d" % (i + 1) for i, face in enumerate(faces)
+                                  if face.Surface.__class__.__name__ == "Plane" and abs(face.CenterOfMass.z - z) < 1e-6 and abs(face.normalAt(0, 0).z) > 0.99]
         bottom, floor, top = by_z(0)[0], by_z(6)[0], by_z(10)[0]
         wall = ["Face%d" % (i + 1) for i, face in enumerate(faces) if face.Surface.__class__.__name__ == "Cylinder"][0]
 
@@ -1694,11 +1696,14 @@ class FreeCADIntegrationTests(unittest.TestCase):
         def make(kind, face, **options):
             return call("create_operation", job_name=job, kind=kind, base=[{"object": part.Name, "subelements": [face]}], **options)
 
-        near = lambda actual, expected, tolerance=0.05: self.assertTrue(all(abs(a - e) <= tolerance for a, e in zip(actual, expected)), (actual, expected))
+        def near(actual, expected, tolerance=0.05):
+            return self.assertTrue(all(abs(a - e) <= tolerance for a, e in zip(actual, expected)), (actual, expected))
         profile = make("profile", bottom, side="Outside", step_down_mm=5)
         self.assertEqual(profile["operation"]["kind"], "profile")
         path = profile["operation"]["toolpath"]
-        near(path["min_mm"][:2], (-2.5, -2.5)); near(path["max_mm"][:2], (62.5, 42.5)); near(path["min_mm"][2:], (0.0,), 0.01)
+        near(path["min_mm"][:2], (-2.5, -2.5))
+        near(path["max_mm"][:2], (62.5, 42.5))
+        near(path["min_mm"][2:], (0.0,), 0.01)
         self.assertGreater(path["cutting_length_mm"], 2 * (60 + 40 + 5 * 3.14) * 2)    # two passes around the plate
         pocket = make("pocket", floor)
         path = pocket["operation"]["toolpath"]
@@ -1708,7 +1713,9 @@ class FreeCADIntegrationTests(unittest.TestCase):
         near(facing["operation"]["toolpath"]["min_mm"][2:], (10.0,), 0.01)
         drilling = make("drilling", wall)
         path = drilling["operation"]["toolpath"]
-        near(path["min_mm"][:2], (15.0, 20.0)); near(path["max_mm"][:2], (15.0, 20.0)); near(path["min_mm"][2:], (0.0,), 0.01)
+        near(path["min_mm"][:2], (15.0, 20.0))
+        near(path["max_mm"][:2], (15.0, 20.0))
+        near(path["min_mm"][2:], (0.0,), 0.01)
         summary = call("inspect_job", job_name=job)["job"]
         self.assertEqual([op["kind"] for op in summary["operations"]], ["profile", "pocket", "face", "drilling"])
         profile_name = profile["reference"]["object"]
@@ -1875,8 +1882,9 @@ class FreeCADIntegrationTests(unittest.TestCase):
         part.Base, part.Tool = box, recess
         self.doc.recompute()
         faces = part.Shape.Faces
-        pick = lambda z: ["Face%d" % (i + 1) for i, face in enumerate(faces)
-                          if face.Surface.__class__.__name__ == "Plane" and abs(face.CenterOfMass.z - z) < 1e-6 and abs(face.normalAt(0, 0).z) > 0.99][0]
+        def pick(z):
+            return ["Face%d" % (i + 1) for i, face in enumerate(faces)
+                                  if face.Surface.__class__.__name__ == "Plane" and abs(face.CenterOfMass.z - z) < 1e-6 and abs(face.normalAt(0, 0).z) > 0.99][0]
         floor, bottom = pick(6), pick(0)
         job = call("create_job", model_names=[part.Name])["reference"]["object"]
         controller = call("inspect_job", job_name=job)["job"]["tool_controllers"][0]["reference"]["object"]

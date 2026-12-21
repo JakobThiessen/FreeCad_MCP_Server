@@ -3160,8 +3160,8 @@ def assembly_add_component(
     source_document: Annotated[str, Field(strict=True, min_length=1, pattern=r"\S", description="Open source document Name; external documents must be saved.")],
     source_object: Annotated[str, Field(strict=True, min_length=1, pattern=r"\S", description="Source Part, Body, feature, or Assembly Name.")],
     name: Annotated[str, Field(strict=True, min_length=1, max_length=128, description="Requested component link Name.")] = "Component",
-    position: Vector3 = [0, 0, 0],
-    rotation: Annotated[Vector3, Field(description="Parent-local XYZ Euler rotation in degrees.")] = [0, 0, 0],
+    position: Vector3 = [0, 0, 0],  # noqa: B006 - Vector3 default is schema-only and never mutated
+    rotation: Annotated[Vector3, Field(description="Parent-local XYZ Euler rotation in degrees.")] = [0, 0, 0],  # noqa: B006 - Vector3 default is schema-only and never mutated
 ) -> ContractResponse:
     """Insert a local or cross-document source as a native Assembly component link."""
     return _assembly_call("add_component", doc_name=doc_name, assembly_name=assembly_name,
@@ -3192,10 +3192,10 @@ def assembly_create_joint(
     vertex1: Annotated[str, Field(strict=True, description="Optional first connector vertex; defaults to subelement1.")] = "",
     subelement2: Annotated[str, Field(strict=True, description="Second FaceN, EdgeN, VertexN, or empty whole-component connector.")] = "",
     vertex2: Annotated[str, Field(strict=True, description="Optional second connector vertex; defaults to subelement2.")] = "",
-    offset1_position: Vector3 = [0, 0, 0],
-    offset1_rotation: Annotated[Vector3, Field(description="First connector offset XYZ Euler rotation in degrees.")] = [0, 0, 0],
-    offset2_position: Vector3 = [0, 0, 0],
-    offset2_rotation: Annotated[Vector3, Field(description="Second connector offset XYZ Euler rotation in degrees.")] = [0, 0, 0],
+    offset1_position: Vector3 = [0, 0, 0],  # noqa: B006 - Vector3 default is schema-only and never mutated
+    offset1_rotation: Annotated[Vector3, Field(description="First connector offset XYZ Euler rotation in degrees.")] = [0, 0, 0],  # noqa: B006 - Vector3 default is schema-only and never mutated
+    offset2_position: Vector3 = [0, 0, 0],  # noqa: B006 - Vector3 default is schema-only and never mutated
+    offset2_rotation: Annotated[Vector3, Field(description="Second connector offset XYZ Euler rotation in degrees.")] = [0, 0, 0],  # noqa: B006 - Vector3 default is schema-only and never mutated
     length_min: Annotated[float | None, Field(description="Optional Slider/Cylindrical minimum travel in mm.")] = None,
     length_max: Annotated[float | None, Field(description="Optional Slider/Cylindrical maximum travel in mm.")] = None,
     angle_min: Annotated[float | None, Field(description="Optional Revolute/Cylindrical minimum angle in degrees.")] = None,

@@ -27,6 +27,6 @@ target-version = "py310"
 extend-exclude = ["dist", ".venv"]
 
 [tool.ruff.lint]
-# Syntax errors and all pyflakes rules (F: undefined names, unused imports/variables, redefinitions). Imports kept for FreeCAD
+# Syntax errors, all pyflakes rules (F), E402 (import order), E702 (semicolons), E731 (lambda assignment), B006 (mutable defaults). Imports kept for FreeCAD
 # side effects carry an explicit `# noqa: F401`; intentionally unused values are named with a leading underscore.
-select = ["E9", "F"]
+select = ["E9", "F", "E402", "E702", "E731", "B006"]

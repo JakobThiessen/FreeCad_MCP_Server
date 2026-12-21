@@ -14,8 +14,8 @@ from unittest.mock import Mock, patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from freecad_mcp import server
-from freecad_mcp.connection import FreeCADRemoteError
+from freecad_mcp import server  # noqa: E402 - sys.path must be set before this import
+from freecad_mcp.connection import FreeCADRemoteError  # noqa: E402 - sys.path must be set before this import
 
 
 class ToolContractTests(unittest.TestCase):

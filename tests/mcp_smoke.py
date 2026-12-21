@@ -4208,8 +4208,10 @@ async def check_stage12b_partdesign_a(session, call, directory):
         assert not json.loads((await call("get_status")).content[0].text)["documents"]
 
 
-async def check_stage12b_partdesign_b(session, call, directory):
-    """V audit of PartDesign holes, dress-ups, patterns, MultiTransform and edit_feature through MCP only."""
+async def _stage12b_partdesign_b_audit(session, call, directory, scope):
+    """V audit of PartDesign holes, dress-ups, patterns, MultiTransform and edit_feature through MCP only.
+    Scopes (split 2026-12-21 for the parallel driver): "features" = Hole/Fillet/Chamfer/Draft/Thickness, "patterns" = linear/polar/mirrored/
+    MultiTransform, "edits" = edit_feature of Pad/Pocket/Revolution/Groove/Hole/dress-ups/Loft; each scope ends with the file cycle."""
     transcript = []
     documents = []
     state = {}
@@ -4397,350 +4399,7 @@ async def check_stage12b_partdesign_b(session, call, directory):
         await invoke("part_box", doc_name=other, name="ForeignBox", length=5, width=5, height=5)
         state["doc"] = doc
 
-        # N12 Hole: simple, counterbore, countersink, blind and through-all, threads, several centers.
-        body = await new_body("HoleBody")
-        await block(body, "HolePad", -20, -20, 20, 20, 20)
-        base_volume, base_com = 32000.0, (0.0, 0.0, 10.0)
-        await circle("HoleOne", body, 0, 0, 2, offset=20)
-
-        async def hole_case(label, parts, **arguments):
-            removed = sum(part[0] for part in parts)
-            result, shape = await feature("partdesign_hole", body, base_volume - removed,
-                                          sketch_name="HoleOne", name=f"Hole_{label}", **arguments)
-            near(bbox(shape), [-20, -20, 0, 20, 20, 20])
-            near(com(shape), mass_com(base_volume, base_com, parts))
-            await undo()
-            return result
-
-        result = await hole_case("simple", drill_parts(20, 0, 0, 2, 10), diameter=4, depth=10)
-        assert (result["diameter"], result["depth"], result["depth_type"], result["cut_type"]) == (
-            4.0, 10.0, "Dimension", "simple"), result
-        result = await hole_case("through", drill_parts(20, 0, 0, 2, 20, through=True), diameter=4, depth=10,
-                                 through_all=True)
-        assert result["depth_type"] == "ThroughAll", result
-        cut = {"type": "counterbore", "radius": 4, "depth": 3}
-        await hole_case("cbore", drill_parts(20, 0, 0, 2, 10, cut), diameter=4, depth=10, cut_type="counterbore",
-                        cut_diameter=8, cut_depth=3)
-        await hole_case("cbore_through", drill_parts(20, 0, 0, 2, 20, cut, through=True), diameter=4, depth=10,
-                        through_all=True, cut_type="counterbore", cut_diameter=8, cut_depth=3)
-        for angle in (60, 90, 120):
-            depth = (4 - 2) / math.tan(math.radians(angle / 2))
-            cut = {"type": "countersink", "radius": 4, "depth": depth}
-            await hole_case(f"csink{angle}", drill_parts(20, 0, 0, 2, 10, cut), diameter=4, depth=10,
-                            cut_type="countersink", cut_diameter=8, countersink_angle=angle)
-        cut = {"type": "countersink", "radius": 4, "depth": 2.0}
-        await hole_case("csink_through", drill_parts(20, 0, 0, 2, 20, cut, through=True), diameter=4, depth=10,
-                        through_all=True, cut_type="countersink", cut_diameter=8, countersink_angle=90)
-
-        # Threads: the requested drill diameter is honoured, size/pitch/diameter reported.
-        threads = [("iso_m6", dict(thread_size="M6"), 5.0, ("ISOMetricProfile", "M6x1.0", 1.0, 6.0)),
-                   ("iso_m6_explicit", dict(thread_size="M6x1.0"), 5.0, ("ISOMetricProfile", "M6x1.0", 1.0, 6.0)),
-                   ("iso_m6_fine", dict(thread_size="M6", thread_pitch=0.75), 5.25,
-                    ("ISOMetricFineProfile", "M6x0.75", 0.75, 6.0)),
-                   ("iso_m8_fine_explicit", dict(thread_size="M8x1.0"), 7.0,
-                    ("ISOMetricFineProfile", "M8x1.0", 1.0, 8.0)),
-                   ("iso_m8_coarse_pitch", dict(thread_size="M8", thread_pitch=1.25), 6.8,
-                    ("ISOMetricProfile", "M8x1.25", 1.25, 8.0)),
-                   ("uts_quarter", dict(thread_type="UTS", thread_size="1/4"), 5.1,
-                    ("UNC", "1/4", None, 6.35))]
-        for label, options, diameter, (freecad_type, size, pitch, thread_diameter) in threads:
-            result = await hole_case(label, drill_parts(20, 0, 0, diameter / 2, 10), diameter=diameter, depth=10,
-                                     threaded=True, **options)
-            thread = result["thread"]
-            assert (thread["freecad_type"], thread["size"], thread["pitch"], thread["type"]) == (
-                freecad_type, size, pitch, options.get("thread_type", "ISO")), result
-            assert abs(thread["thread_diameter"] - thread_diameter) <= 1e-9 and result["diameter"] == diameter, result
-        result = await hole_case("thread_through", drill_parts(20, 0, 0, 2.5, 20, through=True), diameter=5,
-                                 depth=10, through_all=True, threaded=True, thread_size="M6")
-        assert result["thread"]["size"] == "M6x1.0", result
-
-        # Several hole centers in one sketch: circles or points.
-        centers = [(-10, -10), (10, 0), (0, 12)]
-        await circles("HoleThree", body, centers, 2, offset=20)
-        parts = [part for x, y in centers for part in drill_parts(20, x, y, 2, 10)]
-        result, shape = await feature("partdesign_hole", body, 32000 - sum(part[0] for part in parts),
-                                      sketch_name="HoleThree", diameter=4, depth=10, name="Hole_three")
-        near(com(shape), mass_com(32000.0, base_com, parts))
-        await undo()
-        await invoke("create_sketch", doc_name=doc, name="HolePoints", body_name=body, plane="XY", offset=20)
-        for x, y in centers:
-            await invoke("sketch_add_point", doc_name=doc, sketch_name="HolePoints", x=x, y=y)
-        result, shape = await feature("partdesign_hole", body, 32000 - sum(part[0] for part in parts),
-                                      sketch_name="HolePoints", diameter=4, depth=10, name="Hole_points")
-        near(com(shape), mass_com(32000.0, base_com, parts))
-        await undo()
-
-        # Negative and boundary cases: every rejection leaves objects, Tip and shape unchanged.
-        for expected, options in [
-                ("greater than 0", dict(diameter=0, depth=10)),
-                ("greater than 0", dict(diameter=-1, depth=10)),
-                ("greater than 0", dict(diameter=4, depth=0)),
-                ("greater than 0", dict(diameter=4, depth=-3)),
-                ("requires cut_diameter greater than diameter",
-                 dict(diameter=4, depth=10, cut_type="counterbore", cut_diameter=4, cut_depth=2)),
-                ("requires cut_diameter greater than diameter",
-                 dict(diameter=4, depth=10, cut_type="countersink", cut_diameter=3)),
-                ("requires cut_diameter greater than diameter",
-                 dict(diameter=4, depth=10, cut_type="counterbore", cut_depth=2)),
-                ("Counterbore requires positive cut_depth",
-                 dict(diameter=4, depth=10, cut_type="counterbore", cut_diameter=8)),
-                ("greater than 0", dict(diameter=4, depth=10, cut_type="counterbore", cut_diameter=8, cut_depth=0)),
-                ("greater than 0", dict(diameter=4, depth=10, cut_type="countersink", cut_diameter=8,
-                                        countersink_angle=0)),
-                ("less than 180", dict(diameter=4, depth=10, cut_type="countersink", cut_diameter=8,
-                                       countersink_angle=180)),
-                ("cut_type must be simple, counterbore, or countersink",
-                 dict(diameter=4, depth=10, cut_type="slotted")),
-                ("Unknown thread size 'M99'", dict(diameter=5, depth=10, threaded=True, thread_size="M99")),
-                ("Unknown thread size 'M6' with pitch 0.5",
-                 dict(diameter=5, depth=10, threaded=True, thread_size="M6", thread_pitch=0.5)),
-                ("disagree", dict(diameter=5, depth=10, threaded=True, thread_size="M6x1.0", thread_pitch=0.75)),
-                ("not supported for UTS", dict(diameter=5, depth=10, threaded=True, thread_type="UTS",
-                                               thread_size="1/4", thread_pitch=1.0)),
-                ("Unknown thread size", dict(diameter=5, depth=10, threaded=True, thread_type="UTS",
-                                             thread_size="M6")),
-                ("greater than 0", dict(diameter=5, depth=10, threaded=True, thread_size="M6", thread_pitch=0)),
-                ("Input should be 'ISO' or 'UTS'", dict(diameter=5, depth=10, threaded=True, thread_type="BSP",
-                                                        thread_size="1/4")),
-                ("thread_size must be a nonempty string", dict(diameter=5, depth=10, threaded=True,
-                                                               thread_size=" "))]:
-            await reject("partdesign_hole", body, expected, sketch_name="HoleOne", **options)
-        await reject("partdesign_hole", body, "must be a Sketcher sketch", sketch_name="HolePad", diameter=4,
-                     depth=10)
-        await reject("partdesign_hole", body, "is not in", sketch_name="NoSuchSketch", diameter=4, depth=10)
-        await circle("HoleOutside", body, 60, 60, 2, offset=20)
-        await reject("partdesign_hole", body, "had no effect", sketch_name="HoleOutside", diameter=4, depth=10)
-        empty = await new_body("HoleEmpty")
-        await circle("HoleNoBase", empty, 0, 0, 2)
-        await reject("partdesign_hole", empty, "requires an existing solid", sketch_name="HoleNoBase",
-                     diameter=4, depth=10)
-        await reject("partdesign_hole", body, "must be a Sketcher sketch", sketch_name="HoleBody", diameter=4,
-                     depth=10)
-
-        body = await new_body("DressBody")
-        base = await block(body, "DressPad", -10, -10, 10, 10, 20)
-        V0, C0 = 8000.0, (0.0, 0.0, 10.0)
-        await rect("DressScratch", body, 30, 30, 31, 31)
-        foreign_edge = (await invoke("select_subelement", doc_name=other, obj_name="ForeignBox", kind="edge",
-                                     filters={"position": [2.5, 0, 0]}))["selection"]
-
-        async def vedge(x, y):
-            return (await select(base, "edge", geometry_type="line", axis=[0, 0, 1], position=[x, y, 10]))["selection"]
-
-        async def tedge(x, y):
-            return (await select(base, "edge", geometry_type="line", position=[x, y, 20]))["selection"]
-
-        async def dressup(tool, name, parts, **arguments):
-            result, shape = await feature(tool, body, V0 - sum(part[0] for part in parts), base_name=base,
-                                          name=name, **arguments)
-            near(com(shape), mass_com(V0, C0, parts))
-            return result, shape
-
-        def fillet_removed(radius, length):
-            inset = radius * (5 / 6 - pi / 4) / (1 - pi / 4)
-            return (1 - pi / 4) * radius ** 2 * length, inset
-
-        # Fillet: constant radius on one and several edges, Tip-only base, analytic volume and centroid.
-        volume, inset = fillet_removed(2, 20)
-        edge = await vedge(10, 10)
-        result, shape = await dressup("partdesign_fillet", "Fillet_one", [(volume, (10 - inset, 10 - inset, 10))],
-                                      edges=[edge], radius=2)
-        near(bbox(shape), [-10, -10, 0, 10, 10, 20])
-        assert await count(result["name"], "face", geometry_type="cylinder", radius=span(2),
-                           area=span(pi * 2 * 20 / 2)) == 1
-        await undo()
-        edges = [await vedge(10, 10), await vedge(-10, -10)]
-        await dressup("partdesign_fillet", "Fillet_opposite",
-                      [(volume, (10 - inset, 10 - inset, 10)), (volume, (-10 + inset, -10 + inset, 10))],
-                      edges=edges, radius=2)
-        await undo()
-        edges = [await vedge(10, 10), await vedge(-10, 10)]
-        await dressup("partdesign_fillet", "Fillet_adjacent",
-                      [(volume, (10 - inset, 10 - inset, 10)), (volume, (-10 + inset, 10 - inset, 10))],
-                      edges=edges, radius=2)
-        await undo()
-        corners = [(10, 10), (-10, 10), (-10, -10), (10, -10)]
-        edges = [await vedge(x, y) for x, y in corners]
-        result, shape = await dressup("partdesign_fillet", "Fillet_vertical",
-                                      [(volume, (x * (10 - inset) / 10, y * (10 - inset) / 10, 10)) for x, y in corners],
-                                      edges=edges, radius=2)
-        assert await count(result["name"], "face", geometry_type="cylinder", radius=span(2)) == 4
-        await undo()
-        edge = (await select(base, "edge", geometry_type="line", axis=[0, 1, 0], position=[10, 0, 20]))["selection"]
-        await dressup("partdesign_fillet", "Fillet_top_edge", [(volume, (10 - inset, 0, 20 - inset))],
-                      edges=[edge], radius=2)
-        await undo()
-        edges = [await tedge(10, 0), await tedge(-10, 0), await tedge(0, 10), await tedge(0, -10)]
-        overlap = (5 / 3 - pi / 2) * 2 ** 3
-        result, shape = await feature("partdesign_fillet", body, V0 - (4 * volume - 4 * overlap), base_name=base,
-                                      edges=edges, radius=2, name="Fillet_top_loop")
-        near(com(shape)[:2], [0, 0])
-        near(bbox(shape), [-10, -10, 0, 10, 10, 20])
-        await undo()
-        big, big_inset = fillet_removed(10, 20)
-        edge = await vedge(10, 10)
-        await dressup("partdesign_fillet", "Fillet_half_width", [(big, (10 - big_inset, 10 - big_inset, 10))],
-                      edges=[edge], radius=10)
-        await undo()
-        edge = await vedge(10, 10)
-        await reject("partdesign_fillet", body, "may be too large", base_name=base, edges=[edge], radius=25)
-        edge = await vedge(10, 10)
-        await reject("partdesign_fillet", body, "greater than 0", base_name=base, edges=[edge], radius=0)
-        edge = await vedge(10, 10)
-        await reject("partdesign_fillet", body, "greater than 0", base_name=base, edges=[edge], radius=-1)
-        await reject("partdesign_fillet", body, "valid dictionary", base_name=base, edges=["Edge5"], radius=2)
-        await reject("partdesign_fillet", body, "valid dictionary", base_name=base, edges=["Face1"], radius=2)
-        await reject("partdesign_fillet", body, "at least 1 item", base_name=base, edges=[], radius=2)
-        face = (await select(base, "face", normal=[0, 0, 1]))["selection"]
-        await reject("partdesign_fillet", body, "different object or subelement kind", base_name=base,
-                     edges=[face], radius=2)
-        await reject("partdesign_fillet", body, "different object", base_name=base, edges=[foreign_edge], radius=2)
-        sketch_edge = (await select("DressPadSketch", "edge", geometry_type="line", position=[10, 0, 0]))["selection"]
-        await reject("partdesign_fillet", body, "different object", base_name=base, edges=[sketch_edge], radius=2)
-        edge = await vedge(10, 10)
-        await reject("partdesign_fillet", body, "must not contain duplicates", base_name=base, edges=[edge, edge],
-                     radius=2)
-        await reject("partdesign_fillet", body, "is not in", base_name="NoSuchBase", edges=[edge], radius=2)
-        edge = await vedge(10, 10)
-        await invoke("sketch_add_line", doc_name=doc, sketch_name="DressScratch", x1=0, y1=0, x2=1, y2=0)
-        await undo()
-        await reject("partdesign_fillet", body, "Document changed", base_name=base, edges=[edge], radius=2)
-
-        # Chamfer: equal and two distances, face areas, order of the distances, limits.
-        def chamfer_removed(first, second, length):
-            return first * second / 2 * length, (first / 3, second / 3)
-
-        volume, (leg, _) = chamfer_removed(2, 2, 20)
-        edge = await vedge(10, 10)
-        result, shape = await dressup("partdesign_chamfer", "Chamfer_equal",
-                                      [(volume, (10 - leg, 10 - leg, 10))], edges=[edge], size=2)
-        slanted = await listing(result["name"], "face", geometry_type="plane", normal=[math.sqrt(0.5), math.sqrt(0.5), 0])
-        assert len(slanted) == 1 and abs(slanted[0]["area"] - 2 * math.sqrt(2) * 20) <= 1e-9, slanted
-        await undo()
-        edge = await vedge(10, 10)
-        await dressup("partdesign_chamfer", "Chamfer_equal_pair", [(volume, (10 - leg, 10 - leg, 10))],
-                      edges=[edge], size=2, second_size=2)
-        await undo()
-        normals = {}
-        for first, second in ((2, 3), (3, 2)):
-            volume2, _ = chamfer_removed(first, second, 20)
-            edge = await vedge(10, 10)
-            result, shape = await feature("partdesign_chamfer", body, V0 - volume2, base_name=base, edges=[edge],
-                                          size=first, second_size=second, name=f"Chamfer_{first}_{second}")
-            faces = [item for item in await listing(result["name"], "face", geometry_type="plane")
-                     if item["normal"][0] > 0.1 and item["normal"][1] > 0.1]
-            assert len(faces) == 1 and abs(faces[0]["area"] - math.sqrt(13) * 20) <= 1e-9, faces
-            normals[(first, second)] = faces[0]["normal"]
-            await undo()
-        parallel(normals[(2, 3)], [2, 3, 0] if normals[(2, 3)][1] > normals[(2, 3)][0] else [3, 2, 0])
-        assert abs(normals[(2, 3)][0] - normals[(3, 2)][1]) <= 1e-9 and abs(normals[(2, 3)][1] - normals[(3, 2)][0]) <= 1e-9, normals
-        edges = [await vedge(x, y) for x, y in corners]
-        volume, (leg, _) = chamfer_removed(2, 2, 20)
-        await dressup("partdesign_chamfer", "Chamfer_vertical",
-                      [(volume, (x * (10 - leg) / 10, y * (10 - leg) / 10, 10)) for x, y in corners],
-                      edges=edges, size=2)
-        await undo()
-        edge = (await select(base, "edge", geometry_type="line", axis=[0, 1, 0], position=[10, 0, 20]))["selection"]
-        volume, (leg, _) = chamfer_removed(3, 3, 20)
-        await dressup("partdesign_chamfer", "Chamfer_top_edge", [(volume, (10 - leg, 0, 20 - leg))],
-                      edges=[edge], size=3)
-        await undo()
-        edge = await vedge(10, 10)
-        await reject("partdesign_chamfer", body, "failed", base_name=base, edges=[edge], size=30)
-        edge = await vedge(10, 10)
-        await reject("partdesign_chamfer", body, "failed", base_name=base, edges=[edge], size=2, second_size=30)
-        edge = await vedge(10, 10)
-        await reject("partdesign_chamfer", body, "greater than 0", base_name=base, edges=[edge], size=0)
-        await reject("partdesign_chamfer", body, "greater than 0", base_name=base, edges=[edge], size=-2)
-        await reject("partdesign_chamfer", body, "greater than 0", base_name=base, edges=[edge], size=2,
-                     second_size=0)
-        await reject("partdesign_chamfer", body, "valid dictionary", base_name=base, edges=["Edge5"], size=2)
-        await reject("partdesign_chamfer", body, "different object or subelement kind", base_name=base,
-                     edges=[(await select(base, "face", normal=[0, 0, 1]))["selection"]], size=2)
-        edge = await vedge(10, 10)
-        await reject("partdesign_chamfer", body, "must not contain duplicates", base_name=base, edges=[edge, edge],
-                     size=2)
-        await reject("partdesign_chamfer", body, "different object", base_name=base, edges=[foreign_edge], size=2)
-        edge = await vedge(10, 10)
-        await invoke("sketch_add_line", doc_name=doc, sketch_name="DressScratch", x1=0, y1=0, x2=1, y2=0)
-        await undo()
-        await reject("partdesign_chamfer", body, "Document changed", base_name=base, edges=[edge], size=2)
-
-        body = await new_body("ThickBody")
-        base = await block(body, "ThickPad", -10, -10, 10, 10, 20)
-        await rect("ThickScratch", body, 30, 30, 31, 31)
-        V0, C0 = 8000.0, (0.0, 0.0, 10.0)
-        foreign_face = (await invoke("select_subelement", doc_name=other, obj_name="ForeignBox", kind="face",
-                                     filters={"normal": [0, 0, 1]}))["selection"]
-
-        async def face(normal):
-            return (await select(base, "face", normal=normal))["selection"]
-
-        async def shell(label, expected, faces_normals, **arguments):
-            faces = [await face(normal) for normal in faces_normals]
-            return await feature("partdesign_thickness", body, expected, base_name=base, faces=faces,
-                                 name=f"Thick_{label}", **arguments)
-
-        cavity = 16 * 16 * 18
-        for join in ("arc", "intersection"):
-            result, shape = await shell(f"in_{join}", V0 - cavity, [[0, 0, 1]], value=2, join=join)
-            near(bbox(shape), [-10, -10, 0, 10, 10, 20])
-            near(com(shape), mass_com(V0, C0, [(cavity, (0, 0, 11))]))
-            assert await count(result["name"], "face", geometry_type="plane", normal=[0, 0, 1], area=span(144)) == 1
-            await undo()
-        outer_arc = (20 * 20 * 2 + 4 * (20 * 20 * 2) + 4 * (pi * 4 / 4 * 20) + 4 * (pi * 4 / 4 * 20)
-                     + 4 * (4 / 3 * pi * 8 / 8))
-        result, shape = await shell("out_arc", outer_arc, [[0, 0, 1]], value=2, direction="outside", join="arc")
-        near(bbox(shape), [-12, -12, -2, 12, 12, 20])
-        near(com(shape)[:2], [0, 0])
-        await undo()
-        result, shape = await shell("out_intersection", 24 * 24 * 22 - 8000, [[0, 0, 1]], value=2,
-                                    direction="outside", join="intersection")
-        near(bbox(shape), [-12, -12, -2, 12, 12, 20])
-        near(com(shape)[:2], [0, 0])
-        await undo()
-        result, shape = await shell("in_two_faces", V0 - 18 * 16 * 18, [[0, 0, 1], [1, 0, 0]], value=2)
-        near(bbox(shape), [-10, -10, 0, 10, 10, 20])
-        near(com(shape), mass_com(V0, C0, [(18 * 16 * 18, (1, 0, 11))]))
-        await undo()
-        result, shape = await shell("out_two_faces", 22 * 24 * 22 - 8000, [[0, 0, 1], [1, 0, 0]], value=2,
-                                    direction="outside", join="intersection")
-        near(bbox(shape), [-12, -12, -2, 10, 12, 20])
-        await undo()
-        result, shape = await shell("in_thin", V0 - 1 * 1 * 10.5, [[0, 0, 1]], value=9.5)
-        near(com(shape), mass_com(V0, C0, [(10.5, (0, 0, (9.5 + 20) / 2))]))
-        await undo()
-        top = await face([0, 0, 1])
-        await reject("partdesign_thickness", body, "invalid BRep geometry", base_name=base, faces=[top], value=10)
-        top = await face([0, 0, 1])
-        await reject("partdesign_thickness", body, "greater than 0", base_name=base, faces=[top], value=0)
-        await reject("partdesign_thickness", body, "greater than 0", base_name=base, faces=[top], value=-1)
-        await reject("partdesign_thickness", body, "Input should be 'inside' or 'outside'", base_name=base,
-                     faces=[top], value=2, direction="both")
-        await reject("partdesign_thickness", body, "Input should be 'arc' or 'intersection'", base_name=base,
-                     faces=[top], value=2, join="round")
-        await reject("partdesign_thickness", body, "valid dictionary", base_name=base, faces=["Face6"], value=2)
-        await reject("partdesign_thickness", body, "at least 1 item", base_name=base, faces=[], value=2)
-        await reject("partdesign_thickness", body, "must not contain duplicates", base_name=base,
-                     faces=[top, top], value=2)
-        await reject("partdesign_thickness", body, "different object", base_name=base, faces=[foreign_face], value=2)
-        edge = (await select(base, "edge", geometry_type="line", axis=[0, 0, 1], position=[10, 10, 10]))["selection"]
-        await reject("partdesign_thickness", body, "different object or subelement kind", base_name=base,
-                     faces=[edge], value=2)
-        every = [await face(normal) for normal in ([0, 0, 1], [0, 0, -1], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0])]
-        await reject("partdesign_thickness", body, "had no effect", base_name=base, faces=every, value=2)
-        top = await face([0, 0, 1])
-        await invoke("sketch_add_line", doc_name=doc, sketch_name="ThickScratch", x1=0, y1=0, x2=1, y2=0)
-        await undo()
-        await reject("partdesign_thickness", body, "Document changed", base_name=base, faces=[top], value=2)
-
-        body = await new_body("DraftBody")
-        base = await block(body, "DraftPad", -10, -10, 10, 10, 20)
-        await rect("DraftScratch", body, 30, 30, 31, 31)
-        t5 = math.tan(math.radians(5))
-        foreign_face = (await invoke("select_subelement", doc_name=other, obj_name="ForeignBox", kind="face",
-                                     filters={"normal": [0, 0, 1]}))["selection"]
-
+        # Shared helpers: the Draft features (scope features) and their edits (scope edits) use the same volume oracle.
         def prismatoid(wide, narrow, height=20):
             return height / 3 * (wide * wide + wide * narrow + narrow * narrow)
 
@@ -4748,774 +4407,1122 @@ async def check_stage12b_partdesign_b(session, call, directory):
             return height * (base_width ** 2 + 2 * base_width * top_width + 3 * top_width ** 2) / (
                 4 * (base_width ** 2 + base_width * top_width + top_width ** 2))
 
-        async def sides(obj=base):
-            return [item["selection"] for item in await listing(obj, "face", geometry_type="plane")
-                    if abs(item["normal"][2]) < 1e-9]
+        if scope == "features":
+            # N12 Hole: simple, counterbore, countersink, blind and through-all, threads, several centers.
+            body = await new_body("HoleBody")
+            await block(body, "HolePad", -20, -20, 20, 20, 20)
+            base_volume, base_com = 32000.0, (0.0, 0.0, 10.0)
+            await circle("HoleOne", body, 0, 0, 2, offset=20)
 
-        async def plane_face(normal, obj=base):
-            return (await select(obj, "face", normal=normal))["selection"]
+            async def hole_case(label, parts, **arguments):
+                removed = sum(part[0] for part in parts)
+                result, shape = await feature("partdesign_hole", body, base_volume - removed,
+                                              sketch_name="HoleOne", name=f"Hole_{label}", **arguments)
+                near(bbox(shape), [-20, -20, 0, 20, 20, 20])
+                near(com(shape), mass_com(base_volume, base_com, parts))
+                await undo()
+                return result
 
-        async def drafted(label, bottom_width, top_width, **arguments):
-            faces = await sides()
-            result, shape = await feature("partdesign_draft", body, prismatoid(bottom_width, top_width),
-                                          base_name=base, faces=faces, name=f"Draft_{label}", **arguments)
-            half = max(bottom_width, top_width) / 2
-            near(bbox(shape), [-half, -half, 0, half, half, 20])
+            result = await hole_case("simple", drill_parts(20, 0, 0, 2, 10), diameter=4, depth=10)
+            assert (result["diameter"], result["depth"], result["depth_type"], result["cut_type"]) == (
+                4.0, 10.0, "Dimension", "simple"), result
+            result = await hole_case("through", drill_parts(20, 0, 0, 2, 20, through=True), diameter=4, depth=10,
+                                     through_all=True)
+            assert result["depth_type"] == "ThroughAll", result
+            cut = {"type": "counterbore", "radius": 4, "depth": 3}
+            await hole_case("cbore", drill_parts(20, 0, 0, 2, 10, cut), diameter=4, depth=10, cut_type="counterbore",
+                            cut_diameter=8, cut_depth=3)
+            await hole_case("cbore_through", drill_parts(20, 0, 0, 2, 20, cut, through=True), diameter=4, depth=10,
+                            through_all=True, cut_type="counterbore", cut_diameter=8, cut_depth=3)
+            for angle in (60, 90, 120):
+                depth = (4 - 2) / math.tan(math.radians(angle / 2))
+                cut = {"type": "countersink", "radius": 4, "depth": depth}
+                await hole_case(f"csink{angle}", drill_parts(20, 0, 0, 2, 10, cut), diameter=4, depth=10,
+                                cut_type="countersink", cut_diameter=8, countersink_angle=angle)
+            cut = {"type": "countersink", "radius": 4, "depth": 2.0}
+            await hole_case("csink_through", drill_parts(20, 0, 0, 2, 20, cut, through=True), diameter=4, depth=10,
+                            through_all=True, cut_type="countersink", cut_diameter=8, countersink_angle=90)
+
+            # Threads: the requested drill diameter is honoured, size/pitch/diameter reported.
+            threads = [("iso_m6", dict(thread_size="M6"), 5.0, ("ISOMetricProfile", "M6x1.0", 1.0, 6.0)),
+                       ("iso_m6_explicit", dict(thread_size="M6x1.0"), 5.0, ("ISOMetricProfile", "M6x1.0", 1.0, 6.0)),
+                       ("iso_m6_fine", dict(thread_size="M6", thread_pitch=0.75), 5.25,
+                        ("ISOMetricFineProfile", "M6x0.75", 0.75, 6.0)),
+                       ("iso_m8_fine_explicit", dict(thread_size="M8x1.0"), 7.0,
+                        ("ISOMetricFineProfile", "M8x1.0", 1.0, 8.0)),
+                       ("iso_m8_coarse_pitch", dict(thread_size="M8", thread_pitch=1.25), 6.8,
+                        ("ISOMetricProfile", "M8x1.25", 1.25, 8.0)),
+                       ("uts_quarter", dict(thread_type="UTS", thread_size="1/4"), 5.1,
+                        ("UNC", "1/4", None, 6.35))]
+            for label, options, diameter, (freecad_type, size, pitch, thread_diameter) in threads:
+                result = await hole_case(label, drill_parts(20, 0, 0, diameter / 2, 10), diameter=diameter, depth=10,
+                                         threaded=True, **options)
+                thread = result["thread"]
+                assert (thread["freecad_type"], thread["size"], thread["pitch"], thread["type"]) == (
+                    freecad_type, size, pitch, options.get("thread_type", "ISO")), result
+                assert abs(thread["thread_diameter"] - thread_diameter) <= 1e-9 and result["diameter"] == diameter, result
+            result = await hole_case("thread_through", drill_parts(20, 0, 0, 2.5, 20, through=True), diameter=5,
+                                     depth=10, through_all=True, threaded=True, thread_size="M6")
+            assert result["thread"]["size"] == "M6x1.0", result
+
+            # Several hole centers in one sketch: circles or points.
+            centers = [(-10, -10), (10, 0), (0, 12)]
+            await circles("HoleThree", body, centers, 2, offset=20)
+            parts = [part for x, y in centers for part in drill_parts(20, x, y, 2, 10)]
+            result, shape = await feature("partdesign_hole", body, 32000 - sum(part[0] for part in parts),
+                                          sketch_name="HoleThree", diameter=4, depth=10, name="Hole_three")
+            near(com(shape), mass_com(32000.0, base_com, parts))
+            await undo()
+            await invoke("create_sketch", doc_name=doc, name="HolePoints", body_name=body, plane="XY", offset=20)
+            for x, y in centers:
+                await invoke("sketch_add_point", doc_name=doc, sketch_name="HolePoints", x=x, y=y)
+            result, shape = await feature("partdesign_hole", body, 32000 - sum(part[0] for part in parts),
+                                          sketch_name="HolePoints", diameter=4, depth=10, name="Hole_points")
+            near(com(shape), mass_com(32000.0, base_com, parts))
+            await undo()
+
+            # Negative and boundary cases: every rejection leaves objects, Tip and shape unchanged.
+            for expected, options in [
+                    ("greater than 0", dict(diameter=0, depth=10)),
+                    ("greater than 0", dict(diameter=-1, depth=10)),
+                    ("greater than 0", dict(diameter=4, depth=0)),
+                    ("greater than 0", dict(diameter=4, depth=-3)),
+                    ("requires cut_diameter greater than diameter",
+                     dict(diameter=4, depth=10, cut_type="counterbore", cut_diameter=4, cut_depth=2)),
+                    ("requires cut_diameter greater than diameter",
+                     dict(diameter=4, depth=10, cut_type="countersink", cut_diameter=3)),
+                    ("requires cut_diameter greater than diameter",
+                     dict(diameter=4, depth=10, cut_type="counterbore", cut_depth=2)),
+                    ("Counterbore requires positive cut_depth",
+                     dict(diameter=4, depth=10, cut_type="counterbore", cut_diameter=8)),
+                    ("greater than 0", dict(diameter=4, depth=10, cut_type="counterbore", cut_diameter=8, cut_depth=0)),
+                    ("greater than 0", dict(diameter=4, depth=10, cut_type="countersink", cut_diameter=8,
+                                            countersink_angle=0)),
+                    ("less than 180", dict(diameter=4, depth=10, cut_type="countersink", cut_diameter=8,
+                                           countersink_angle=180)),
+                    ("cut_type must be simple, counterbore, or countersink",
+                     dict(diameter=4, depth=10, cut_type="slotted")),
+                    ("Unknown thread size 'M99'", dict(diameter=5, depth=10, threaded=True, thread_size="M99")),
+                    ("Unknown thread size 'M6' with pitch 0.5",
+                     dict(diameter=5, depth=10, threaded=True, thread_size="M6", thread_pitch=0.5)),
+                    ("disagree", dict(diameter=5, depth=10, threaded=True, thread_size="M6x1.0", thread_pitch=0.75)),
+                    ("not supported for UTS", dict(diameter=5, depth=10, threaded=True, thread_type="UTS",
+                                                   thread_size="1/4", thread_pitch=1.0)),
+                    ("Unknown thread size", dict(diameter=5, depth=10, threaded=True, thread_type="UTS",
+                                                 thread_size="M6")),
+                    ("greater than 0", dict(diameter=5, depth=10, threaded=True, thread_size="M6", thread_pitch=0)),
+                    ("Input should be 'ISO' or 'UTS'", dict(diameter=5, depth=10, threaded=True, thread_type="BSP",
+                                                            thread_size="1/4")),
+                    ("thread_size must be a nonempty string", dict(diameter=5, depth=10, threaded=True,
+                                                                   thread_size=" "))]:
+                await reject("partdesign_hole", body, expected, sketch_name="HoleOne", **options)
+            await reject("partdesign_hole", body, "must be a Sketcher sketch", sketch_name="HolePad", diameter=4,
+                         depth=10)
+            await reject("partdesign_hole", body, "is not in", sketch_name="NoSuchSketch", diameter=4, depth=10)
+            await circle("HoleOutside", body, 60, 60, 2, offset=20)
+            await reject("partdesign_hole", body, "had no effect", sketch_name="HoleOutside", diameter=4, depth=10)
+            empty = await new_body("HoleEmpty")
+            await circle("HoleNoBase", empty, 0, 0, 2)
+            await reject("partdesign_hole", empty, "requires an existing solid", sketch_name="HoleNoBase",
+                         diameter=4, depth=10)
+            await reject("partdesign_hole", body, "must be a Sketcher sketch", sketch_name="HoleBody", diameter=4,
+                         depth=10)
+
+            body = await new_body("DressBody")
+            base = await block(body, "DressPad", -10, -10, 10, 10, 20)
+            V0, C0 = 8000.0, (0.0, 0.0, 10.0)
+            await rect("DressScratch", body, 30, 30, 31, 31)
+            foreign_edge = (await invoke("select_subelement", doc_name=other, obj_name="ForeignBox", kind="edge",
+                                         filters={"position": [2.5, 0, 0]}))["selection"]
+
+            async def vedge(x, y):
+                return (await select(base, "edge", geometry_type="line", axis=[0, 0, 1], position=[x, y, 10]))["selection"]
+
+            async def tedge(x, y):
+                return (await select(base, "edge", geometry_type="line", position=[x, y, 20]))["selection"]
+
+            async def dressup(tool, name, parts, **arguments):
+                result, shape = await feature(tool, body, V0 - sum(part[0] for part in parts), base_name=base,
+                                              name=name, **arguments)
+                near(com(shape), mass_com(V0, C0, parts))
+                return result, shape
+
+            def fillet_removed(radius, length):
+                inset = radius * (5 / 6 - pi / 4) / (1 - pi / 4)
+                return (1 - pi / 4) * radius ** 2 * length, inset
+
+            # Fillet: constant radius on one and several edges, Tip-only base, analytic volume and centroid.
+            volume, inset = fillet_removed(2, 20)
+            edge = await vedge(10, 10)
+            result, shape = await dressup("partdesign_fillet", "Fillet_one", [(volume, (10 - inset, 10 - inset, 10))],
+                                          edges=[edge], radius=2)
+            near(bbox(shape), [-10, -10, 0, 10, 10, 20])
+            assert await count(result["name"], "face", geometry_type="cylinder", radius=span(2),
+                               area=span(pi * 2 * 20 / 2)) == 1
+            await undo()
+            edges = [await vedge(10, 10), await vedge(-10, -10)]
+            await dressup("partdesign_fillet", "Fillet_opposite",
+                          [(volume, (10 - inset, 10 - inset, 10)), (volume, (-10 + inset, -10 + inset, 10))],
+                          edges=edges, radius=2)
+            await undo()
+            edges = [await vedge(10, 10), await vedge(-10, 10)]
+            await dressup("partdesign_fillet", "Fillet_adjacent",
+                          [(volume, (10 - inset, 10 - inset, 10)), (volume, (-10 + inset, 10 - inset, 10))],
+                          edges=edges, radius=2)
+            await undo()
+            corners = [(10, 10), (-10, 10), (-10, -10), (10, -10)]
+            edges = [await vedge(x, y) for x, y in corners]
+            result, shape = await dressup("partdesign_fillet", "Fillet_vertical",
+                                          [(volume, (x * (10 - inset) / 10, y * (10 - inset) / 10, 10)) for x, y in corners],
+                                          edges=edges, radius=2)
+            assert await count(result["name"], "face", geometry_type="cylinder", radius=span(2)) == 4
+            await undo()
+            edge = (await select(base, "edge", geometry_type="line", axis=[0, 1, 0], position=[10, 0, 20]))["selection"]
+            await dressup("partdesign_fillet", "Fillet_top_edge", [(volume, (10 - inset, 0, 20 - inset))],
+                          edges=[edge], radius=2)
+            await undo()
+            edges = [await tedge(10, 0), await tedge(-10, 0), await tedge(0, 10), await tedge(0, -10)]
+            overlap = (5 / 3 - pi / 2) * 2 ** 3
+            result, shape = await feature("partdesign_fillet", body, V0 - (4 * volume - 4 * overlap), base_name=base,
+                                          edges=edges, radius=2, name="Fillet_top_loop")
             near(com(shape)[:2], [0, 0])
-            assert abs(com(shape)[2] - prismatoid_com_z(bottom_width, top_width)) <= 1e-6, (label, com(shape))
+            near(bbox(shape), [-10, -10, 0, 10, 10, 20])
             await undo()
-            return result
-
-        # Positive angles narrow the section toward +Z, negative angles widen it; the neutral plane keeps its size.
-        bottom = await plane_face([0, 0, -1])
-        await drafted("bottom_name", 20, 20 - 40 * t5, angle=5, plane_name=f"{base}.{bottom['subelement']}")
-        await drafted("bottom_selection", 20, 20 - 40 * t5, angle=5, plane_selection=await plane_face([0, 0, -1]))
-        await drafted("bottom_negative", 20, 20 + 40 * t5, angle=-5, plane_selection=await plane_face([0, 0, -1]))
-        await drafted("top_neutral", 20 + 40 * t5, 20, angle=5, plane_selection=await plane_face([0, 0, 1]))
-        await drafted("bottom_pull_edge", 20, 20 - 40 * t5, angle=5, plane_selection=await plane_face([0, 0, -1]),
-                      pull_selection=(await select(base, "edge", geometry_type="line", axis=[0, 0, 1],
-                                                   position=[10, 10, 10]))["selection"])
-        await drafted("boundary_26", 20, 20 - 40 * math.tan(math.radians(26)), angle=26,
-                      plane_selection=await plane_face([0, 0, -1]))
-        await mutate("partdesign_datum", body, body_name=body, kind="plane", name="DraftBottomPlane")
-        await mutate("partdesign_datum", body, body_name=body, kind="plane", name="DraftMidPlane", z=10)
-        await drafted("datum_bottom", 20, 20 - 40 * t5, angle=5, plane_name="DraftBottomPlane")
-        await drafted("datum_mid", 20 + 20 * t5, 20 - 20 * t5, angle=5, plane_name="DraftMidPlane")
-        one = (await sides())[0]
-        result, shape = await feature("partdesign_draft", body, 8000 - 4000 * t5, base_name=base, faces=[one],
-                                      angle=5, plane_selection=await plane_face([0, 0, -1]), name="Draft_one_face")
-        near(bbox(shape), [-10, -10, 0, 10, 10, 20])
-        await undo()
-
-        bottom_name = f"{base}.{(await plane_face([0, 0, -1]))['subelement']}"
-        for expected, options in [("may be too large", dict(angle=27)),
-                                  ("nonzero with |angle| < 90", dict(angle=0)),
-                                  ("nonzero with |angle| < 90", dict(angle=90)),
-                                  ("nonzero with |angle| < 90", dict(angle=-90)),
-                                  ("nonzero with |angle| < 90", dict(angle=95))]:
-            await reject("partdesign_draft", body, expected, base_name=base, faces=await sides(),
-                         plane_selection=await plane_face([0, 0, -1]), **options)
-        await reject("partdesign_draft", body, "A neutral plane is required", base_name=base, faces=await sides(),
-                     angle=5)
-        await reject("partdesign_draft", body, "either plane_name or plane_selection", base_name=base,
-                     faces=await sides(), angle=5, plane_name=bottom_name,
-                     plane_selection=await plane_face([0, 0, -1]))
-        for expected, plane_name in [("must name a face", f"{base}.Edge1"),
-                                     ("must name a face", f"{bottom_name}.Face2"),
-                                     ("is not a face of", f"{base}.Face99"),
-                                     ("Object 'Nope' not found", "Nope.Face1"),
-                                     ("must be a datum plane or a face", "DraftPadSketch")]:
-            await reject("partdesign_draft", body, expected, base_name=base, faces=await sides(), angle=5,
-                         plane_name=plane_name)
-        async def vedge():
-            return (await select(base, "edge", geometry_type="line", axis=[0, 0, 1], position=[10, 10, 10]))["selection"]
-
-        faces = await sides()
-        await reject("partdesign_draft", body, "must not be one of the drafted faces", base_name=base, faces=faces,
-                     angle=5, plane_selection=faces[0])
-        faces = await sides()
-        await reject("partdesign_draft", body, "must not be one of the drafted faces", base_name=base, faces=faces,
-                     angle=5, plane_name=f"{base}.{faces[0]['subelement']}")
-        await reject("partdesign_draft", body, "must be a same-document face selection", base_name=base,
-                     faces=await sides(), angle=5, plane_selection=await vedge())
-        await reject("partdesign_draft", body, "requires a same-document edge selection", base_name=base,
-                     faces=await sides(), angle=5, plane_selection=await plane_face([0, 0, -1]),
-                     pull_selection=await plane_face([0, 0, 1]))
-        await reject("partdesign_draft", body, "requires a same-document edge selection", base_name=base,
-                     faces=await sides(), angle=5, plane_selection=await plane_face([0, 0, -1]),
-                     pull_selection=foreign_face)
-        await reject("partdesign_draft", body, "different object or subelement kind", base_name=base,
-                     faces=[await vedge()], angle=5, plane_name=bottom_name)
-        await reject("partdesign_draft", body, "different object", base_name=base, faces=[foreign_face], angle=5,
-                     plane_name=bottom_name)
-        faces = await sides()
-        await reject("partdesign_draft", body, "must not contain duplicates", base_name=base,
-                     faces=[faces[0], faces[0]], angle=5, plane_name=bottom_name)
-        await reject("partdesign_draft", body, "valid dictionary", base_name=base, faces=["Face1"], angle=5,
-                     plane_name=bottom_name)
-        await reject("partdesign_draft", body, "at least 1 item", base_name=base, faces=[], angle=5,
-                     plane_name=bottom_name)
-        faces = await sides()
-        await invoke("sketch_add_line", doc_name=doc, sketch_name="DraftScratch", x1=0, y1=0, x2=1, y2=0)
-        await undo()
-        await reject("partdesign_draft", body, "Document changed", base_name=base, faces=faces, angle=5,
-                     plane_name=bottom_name)
-
-        # A non-planar neutral plane is rejected before mutation.
-        round_body = await new_body("DraftRound")
-        round_base = await block(round_body, "RoundPad", -10, -10, 10, 10, 20)
-        edge = (await select(round_base, "edge", geometry_type="line", axis=[0, 0, 1], position=[10, 10, 10]))["selection"]
-        await feature("partdesign_fillet", round_body, 8000 - (1 - pi / 4) * 4 * 20, base_name=round_base,
-                      edges=[edge], radius=2, name="RoundFillet")
-        faces = await sides("RoundFillet")
-        cylinder = (await select("RoundFillet", "face", geometry_type="cylinder"))["selection"]
-        await reject("partdesign_draft", round_body, "must be planar", base_name="RoundFillet", faces=faces,
-                     angle=5, plane_selection=cylinder)
-
-        # Dress-ups only accept the Body Tip as base.
-        tip_body = await new_body("TipBody")
-        tip_base = await block(tip_body, "TipPad", -10, -10, 10, 10, 20)
-        await circle("TipCut", tip_body, 0, 0, 2, offset=20)
-        await feature("partdesign_pocket", tip_body, 8000 - pi * 4 * 5, sketch_name="TipCut", length=5,
-                      name="TipPocket")
-        expected = "must be the Tip of Body 'TipBody'"
-
-        async def tip_edge():
-            return (await select(tip_base, "edge", geometry_type="line", axis=[0, 0, 1], position=[10, 10, 10]))["selection"]
-
-        async def tip_face(normal):
-            return (await select(tip_base, "face", normal=normal))["selection"]
-
-        await reject("partdesign_fillet", tip_body, expected, base_name=tip_base, edges=[await tip_edge()], radius=2)
-        await reject("partdesign_chamfer", tip_body, expected, base_name=tip_base, edges=[await tip_edge()], size=2)
-        await reject("partdesign_thickness", tip_body, expected, base_name=tip_base,
-                     faces=[await tip_face([0, 0, 1])], value=2)
-        await reject("partdesign_draft", tip_body, expected, base_name=tip_base, faces=[await tip_face([1, 0, 0])],
-                     angle=5, plane_selection=await tip_face([0, 0, -1]))
-
-        plate_volume = 200000.0
-        hole_volume = pi * 4 * 5
-
-        async def plate(body, name):
-            return await block(body, name, -50, -50, 50, 50, 20, symmetric=True)
-
-        async def pocket_hole(body, name, x, y, radius, depth, before):
-            sketch = await circle(f"{name}Sketch", body, x, y, radius, offset=10)
-            volume = before - pi * radius ** 2 * depth
-            await feature("partdesign_pocket", body, volume, sketch_name=sketch, length=depth, name=name)
-            return volume
-
-        def hole_part(x, y, radius=2.0, depth=5.0, z=None):
-            return (pi * radius ** 2 * depth, (x, y, 10 - depth / 2 if z is None else z))
-
-        async def pattern(tool, body, label, parts, **arguments):
-            result, shape = await feature(tool, body, plate_volume - sum(part[0] for part in parts),
-                                          name=f"Pattern_{label}", **arguments)
-            near(bbox(shape), [-50, -50, -10, 50, 50, 10])
-            near(com(shape), mass_com(plate_volume, (0, 0, 0), parts))
+            big, big_inset = fillet_removed(10, 20)
+            edge = await vedge(10, 10)
+            await dressup("partdesign_fillet", "Fillet_half_width", [(big, (10 - big_inset, 10 - big_inset, 10))],
+                          edges=[edge], radius=10)
             await undo()
-            return result
-
-        body = await new_body("PatBody")
-        await plate(body, "PatPlate")
-        await pocket_hole(body, "PatHole", -40, -40, 2, 5, plate_volume)
-        original = hole_part(-40, -40)
-        await rect("PatScratch", body, 80, 80, 81, 81)
-        await mutate("partdesign_datum", body, body_name=body, kind="axis", name="PatAxisX", rotation_y=90)
-        await mutate("partdesign_datum", body, body_name=body, kind="axis", name="PatAxisY", rotation_x=-90)
-        await mutate("partdesign_datum", body, body_name=body, kind="plane", name="PatPlaneX", x=-20, rotation_y=90)
-
-        # Linear: body axes and datum axis, minimum and typical counts; the last copy lies `length` from the first.
-        for axis, step in (("X", (20, 0)), ("Y", (0, 20))):
-            parts = [hole_part(-40 + step[0] * k, -40 + step[1] * k) for k in range(4)]
-            result = await pattern("partdesign_linear_pattern", body, f"linear_{axis}", parts,
-                                   feature_name="PatHole", direction=axis, length=60, occurrences=4)
-            assert result["occurrences"] == 4 and result["originals"] == ["PatHole"], result
-        parts = [hole_part(-40 + 20 * k, -40) for k in range(4)]
-        await pattern("partdesign_linear_pattern", body, "linear_datum_x", parts, feature_name="PatHole",
-                      direction_name="PatAxisX", length=60, occurrences=4)
-        parts = [hole_part(-40, -40 + 20 * k) for k in range(4)]
-        await pattern("partdesign_linear_pattern", body, "linear_datum_y", parts, feature_name="PatHole",
-                      direction_name="PatAxisY", length=60, occurrences=4)
-        await pattern("partdesign_linear_pattern", body, "linear_two", [original, hole_part(20, -40)],
-                      feature_name="PatHole", direction="X", length=60, occurrences=2)
-
-        # Polar: full circle, datum-free about Z, evenly spread copies.
-        parts = [hole_part(x, y) for x, y in ((-40, -40), (40, -40), (40, 40), (-40, 40))]
-        await pattern("partdesign_polar_pattern", body, "polar_z_360", parts, feature_name="PatHole", axis="Z",
-                      angle=360, occurrences=4)
-        await pattern("partdesign_polar_pattern", body, "polar_z_180", [original, hole_part(40, 40)],
-                      feature_name="PatHole", axis="Z", angle=180, occurrences=2)
-        await pattern("partdesign_polar_pattern", body, "polar_z_360_two", [original, hole_part(40, 40)],
-                      feature_name="PatHole", axis="Z", angle=360, occurrences=2)
-
-        # Mirrored: three origin planes and a datum plane.
-        for plane, mirrored_at in (("XY", (-40, -40, -7.5)), ("XZ", (-40, 40, 7.5)), ("YZ", (40, -40, 7.5))):
-            result = await pattern("partdesign_mirrored", body, f"mirror_{plane}",
-                                   [original, (hole_volume, mirrored_at)], feature_name="PatHole", plane=plane)
-            assert result["originals"] == ["PatHole"], result
-        await pattern("partdesign_mirrored", body, "mirror_datum", [original, hole_part(0, -40)],
-                      feature_name="PatHole", plane_name="PatPlaneX")
-
-        # Occurrence and length limits.
-        for expected, tool, options in [
-                ("greater than or equal to 2", "partdesign_linear_pattern", dict(direction="X", length=60, occurrences=1)),
-                ("less than or equal to 100", "partdesign_linear_pattern", dict(direction="X", length=60, occurrences=101)),
-                ("valid integer", "partdesign_linear_pattern", dict(direction="X", length=60, occurrences=2.5)),
-                ("greater than 0", "partdesign_linear_pattern", dict(direction="X", length=0, occurrences=3)),
-                ("greater than 0", "partdesign_linear_pattern", dict(direction="X", length=-5, occurrences=3)),
-                ("Unknown axis 'W'", "partdesign_linear_pattern", dict(direction="W", length=60, occurrences=3)),
-                ("must be a PartDesign::Line in the same Body", "partdesign_linear_pattern",
-                 dict(direction_name="PatPlaneX", length=60, occurrences=3)),
-                ("Object 'NoAxis' not found", "partdesign_linear_pattern", dict(direction_name="NoAxis", length=60, occurrences=3)),
-                ("greater than 0", "partdesign_polar_pattern", dict(axis="Z", angle=0, occurrences=3)),
-                ("less than or equal to 360", "partdesign_polar_pattern", dict(axis="Z", angle=361, occurrences=3)),
-                ("greater than or equal to 2", "partdesign_polar_pattern", dict(axis="Z", angle=90, occurrences=1)),
-                ("less than or equal to 100", "partdesign_polar_pattern", dict(axis="Z", angle=90, occurrences=101)),
-                ("Unknown axis 'Q'", "partdesign_polar_pattern", dict(axis="Q", angle=90, occurrences=3)),
-                ("must be a PartDesign::Line in the same Body", "partdesign_polar_pattern",
-                 dict(axis_name="PatPlaneX", angle=90, occurrences=3)),
-                ("Unknown plane 'AB'", "partdesign_mirrored", dict(plane="AB")),
-                ("must be a PartDesign::Plane in the same Body", "partdesign_mirrored", dict(plane_name="PatAxisX"))]:
-            await reject(tool, body, expected, feature_name="PatHole", **options)
-        await reject("partdesign_linear_pattern", body, "Only additive and subtractive features",
-                     feature_name="PatScratch", direction="X", length=60, occurrences=3)
-        await reject("partdesign_linear_pattern", body, "is not in", feature_name="NoFeature", direction="X",
-                     length=60, occurrences=3)
-        await reject("partdesign_linear_pattern", body, "must belong to a PartDesign Body", feature_name=body,
-                     direction="X", length=60, occurrences=3)
-
-        # Foreign Body: originals and datums must come from the pattern's own Body.
-        foreign_body = await new_body("PatForeign")
-        await block(foreign_body, "ForeignPlate", -10, -10, 10, 10, 10)
-        await mutate("partdesign_datum", foreign_body, body_name=foreign_body, kind="axis", name="ForeignAxis")
-        await mutate("partdesign_datum", foreign_body, body_name=foreign_body, kind="plane", name="ForeignPlane")
-        await reject("partdesign_linear_pattern", body, "same PartDesign Body", feature_name="PatHole",
-                     feature_names=["ForeignPlate"], direction="X", length=60, occurrences=3)
-        await reject("partdesign_linear_pattern", body, "must be a PartDesign::Line in the same Body",
-                     feature_name="PatHole", direction_name="ForeignAxis", length=60, occurrences=3)
-        await reject("partdesign_polar_pattern", body, "must be a PartDesign::Line in the same Body",
-                     feature_name="PatHole", axis_name="ForeignAxis", angle=90, occurrences=3)
-        await reject("partdesign_mirrored", body, "must be a PartDesign::Plane in the same Body",
-                     feature_name="PatHole", plane_name="ForeignPlane")
-
-        # Maximum occurrence count with non-overlapping small holes.
-        tiny = await new_body("PatTiny")
-        await plate(tiny, "TinyPlate")
-        await pocket_hole(tiny, "TinyHole", -45, -45, 0.3, 5, plate_volume)
-        tiny_part = hole_part(-45, -45, radius=0.3)
-        parts = [hole_part(-45 + 90 * k / 99, -45, radius=0.3) for k in range(100)]
-        await pattern("partdesign_linear_pattern", tiny, "linear_100", parts, feature_name="TinyHole",
-                      direction="X", length=90, occurrences=100)
-        assert tiny_part == parts[0]
-
-        # Stacked pad copies along Z merge into one column.
-        column = await new_body("PatColumn")
-        await plate(column, "ColumnPlate")
-        await rect("ColumnBump", column, -42, -42, -38, -38, offset=10)
-        await feature("partdesign_pad", column, plate_volume + 64, sketch_name="ColumnBump", length=4, name="Bump")
-        result, shape = await feature("partdesign_linear_pattern", column, plate_volume + 192, feature_name="Bump",
-                                      direction="Z", length=8, occurrences=3, name="BumpColumn")
-        near(bbox(shape), [-50, -50, -10, 50, 50, 22])
-        near(com(shape), [192 * -40 / (plate_volume + 192), 192 * -40 / (plate_volume + 192),
-                          192 * 16 / (plate_volume + 192)])
-        await undo()
-
-        # Polar about X, Y, a datum axis and a partial angle (the last copy lies `angle` from the first).
-        for axis, original_at, copy_at in (("X", (-40, 0), (-40, -7.5, 0)), ("Y", (0, -40), (7.5, -40, 0))):
-            axis_body = await new_body(f"PatPolar{axis}")
-            await plate(axis_body, f"Polar{axis}Plate")
-            await pocket_hole(axis_body, f"Polar{axis}Hole", *original_at, 2, 5, plate_volume)
-            await pattern("partdesign_polar_pattern", axis_body, f"polar_{axis}",
-                          [hole_part(*original_at), (hole_volume, copy_at)],
-                          feature_name=f"Polar{axis}Hole", axis=axis, angle=90, occurrences=2)
-        datum_body = await new_body("PatPolarDatum")
-        await plate(datum_body, "DatumPlate")
-        await pocket_hole(datum_body, "DatumHole", -20, -20, 2, 5, plate_volume)
-        await mutate("partdesign_datum", datum_body, body_name=datum_body, kind="axis", name="VerticalAxis", x=10, y=10)
-        await pattern("partdesign_polar_pattern", datum_body, "polar_datum", [hole_part(-20, -20), hole_part(40, 40)],
-                      feature_name="DatumHole", axis_name="VerticalAxis", angle=180, occurrences=2)
-        partial = await new_body("PatPartial")
-        await plate(partial, "PartialPlate")
-        await pocket_hole(partial, "PartialHole", -30, -30, 2, 5, plate_volume)
-        radius_at, start = math.hypot(30, 30), math.radians(225)
-        parts = [hole_part(radius_at * math.cos(start + math.radians(30 * k)),
-                           radius_at * math.sin(start + math.radians(30 * k))) for k in range(4)]
-        await pattern("partdesign_polar_pattern", partial, "polar_partial", parts, feature_name="PartialHole",
-                      axis="Z", angle=90, occurrences=4)
-
-        # Several originals in one pattern.
-        multi = await new_body("PatMulti")
-        await plate(multi, "MultiPlate")
-        volume = await pocket_hole(multi, "HoleA", -40, -40, 2, 5, plate_volume)
-        await pocket_hole(multi, "HoleB", -30, 20, 1, 3, volume)
-        part_a, part_b = hole_part(-40, -40), hole_part(-30, 20, radius=1, depth=3)
-        result = await pattern("partdesign_mirrored", multi, "mirror_two", [
-            part_a, part_b, (part_a[0], (-40, 40, 7.5)), (part_b[0], (-30, -20, 8.5))],
-            feature_name="HoleA", feature_names=["HoleB"], plane="XZ")
-        assert result["originals"] == ["HoleA", "HoleB"], result
-        await pattern("partdesign_linear_pattern", multi, "linear_two_originals", [
-            part_a, part_b, (part_a[0], (-10, -40, 7.5)), (part_b[0], (0, 20, 8.5))],
-            feature_name="HoleA", feature_names=["HoleB"], direction="X", length=30, occurrences=2)
-        await pattern("partdesign_polar_pattern", multi, "polar_two_originals", [
-            part_a, part_b, (part_a[0], (40, 40, 7.5)), (part_b[0], (30, -20, 8.5))],
-            feature_name="HoleA", feature_names=["HoleB"], axis="Z", angle=180, occurrences=2)
-
-        plate_volume = 200000.0
-        hole_volume = pi * 4 * 5
-
-        def hole_part(x, y, radius=2.0, depth=5.0):
-            return (pi * radius ** 2 * depth, (x, y, 10 - depth / 2))
-
-        async def plate_hole(body, name, x, y, radius=2, depth=5, before=None):
-            await block(body, f"{name}Plate", -50, -50, 50, 50, 20, symmetric=True)
-            sketch = await circle(f"{name}Sketch", body, x, y, radius, offset=10)
-            volume = plate_volume - pi * radius ** 2 * depth
-            await feature("partdesign_pocket", body, volume, sketch_name=sketch, length=depth, name=name)
-            return volume
-
-        async def chain(label, parts, steps, names=None, **options):
-            feature_names = names or ["MultiHole"]
-            result, shape = await feature("partdesign_multi_transform", multi_body,
-                                          plate_volume - sum(part[0] for part in parts),
-                                          feature_names=feature_names, transformations=steps,
-                                          name=f"Multi_{label}", **options)
-            near(bbox(shape), [-50, -50, -10, 50, 50, 10])
-            near(com(shape), mass_com(plate_volume, (0, 0, 0), parts))
-            assert result["originals"] == feature_names, result
-            assert result["transformations"] == [f"Multi_{label}_{step['type'].title()}{index}"
-                                                 for index, step in enumerate(steps, 1)], result
+            edge = await vedge(10, 10)
+            await reject("partdesign_fillet", body, "may be too large", base_name=base, edges=[edge], radius=25)
+            edge = await vedge(10, 10)
+            await reject("partdesign_fillet", body, "greater than 0", base_name=base, edges=[edge], radius=0)
+            edge = await vedge(10, 10)
+            await reject("partdesign_fillet", body, "greater than 0", base_name=base, edges=[edge], radius=-1)
+            await reject("partdesign_fillet", body, "valid dictionary", base_name=base, edges=["Edge5"], radius=2)
+            await reject("partdesign_fillet", body, "valid dictionary", base_name=base, edges=["Face1"], radius=2)
+            await reject("partdesign_fillet", body, "at least 1 item", base_name=base, edges=[], radius=2)
+            face = (await select(base, "face", normal=[0, 0, 1]))["selection"]
+            await reject("partdesign_fillet", body, "different object or subelement kind", base_name=base,
+                         edges=[face], radius=2)
+            await reject("partdesign_fillet", body, "different object", base_name=base, edges=[foreign_edge], radius=2)
+            sketch_edge = (await select("DressPadSketch", "edge", geometry_type="line", position=[10, 0, 0]))["selection"]
+            await reject("partdesign_fillet", body, "different object", base_name=base, edges=[sketch_edge], radius=2)
+            edge = await vedge(10, 10)
+            await reject("partdesign_fillet", body, "must not contain duplicates", base_name=base, edges=[edge, edge],
+                         radius=2)
+            await reject("partdesign_fillet", body, "is not in", base_name="NoSuchBase", edges=[edge], radius=2)
+            edge = await vedge(10, 10)
+            await invoke("sketch_add_line", doc_name=doc, sketch_name="DressScratch", x1=0, y1=0, x2=1, y2=0)
             await undo()
-            return result
+            await reject("partdesign_fillet", body, "Document changed", base_name=base, edges=[edge], radius=2)
 
-        multi_body = await new_body("MultiBody")
-        await plate_hole(multi_body, "MultiHole", -30, -10)
-        await rect("MultiScratch", multi_body, 80, 80, 81, 81)
-        await mutate("partdesign_datum", multi_body, body_name=multi_body, kind="plane", name="MirrorPlane",
-                     x=-20, rotation_y=90)
-        await mutate("partdesign_datum", multi_body, body_name=multi_body, kind="axis", name="MultiAxis")
-        linear = {"type": "linear", "direction": "X", "length": 10, "occurrences": 2}
-        polar180 = {"type": "polar", "axis": "Z", "angle": 360, "occurrences": 2}
-        mirror_xz, mirror_yz = {"type": "mirrored", "plane": "XZ"}, {"type": "mirrored", "plane": "YZ"}
+            # Chamfer: equal and two distances, face areas, order of the distances, limits.
+            def chamfer_removed(first, second, length):
+                return first * second / 2 * length, (first / 3, second / 3)
 
-        # Ordered chains: the order of the steps changes the result.
-        await chain("polar_linear", [hole_part(-30, -10), hole_part(30, 10), hole_part(-20, -10), hole_part(40, 10)],
-                    [polar180, linear])
-        await chain("linear_polar", [hole_part(-30, -10), hole_part(-20, -10), hole_part(30, 10), hole_part(20, 10)],
-                    [linear, polar180])
-        await chain("mirror_linear", [hole_part(x, y) for x in (-30, -20, -10, 0) for y in (-10, 10)],
-                    [mirror_xz, {"type": "linear", "direction": "X", "length": 30, "occurrences": 4}])
-        await chain("mirror_mirror", [hole_part(x, y) for x in (-30, 30) for y in (-10, 10)], [mirror_yz, mirror_xz])
-        await chain("three_steps", [hole_part(x, y) for x in (-30, -20, 20, 30) for y in (-10, 10)],
-                    [mirror_xz, linear, polar180])
-        await chain("datum_plane", [hole_part(-30, -10), hole_part(-10, -10)],
-                    [{"type": "mirrored", "plane_name": "MirrorPlane"}])
-        await chain("single_linear", [hole_part(-30, -10), hole_part(-20, -10)], [linear])
-        datum_body = await new_body("MultiDatum")
-        await plate_hole(datum_body, "DatumHoleM", -20, -10)
-        await mutate("partdesign_datum", datum_body, body_name=datum_body, kind="axis", name="MultiVertical", x=10, y=10)
-        multi_body, result = datum_body, None
-        await chain("datum_axis", [hole_part(-20, -10), hole_part(40, 30), hole_part(-15, -10), hole_part(45, 30)],
-                    [{"type": "polar", "axis_name": "MultiVertical", "angle": 360, "occurrences": 2},
-                     {"type": "linear", "direction": "X", "length": 5, "occurrences": 2}], names=["DatumHoleM"])
-        two_body = await new_body("MultiTwo")
-        await block(two_body, "TwoPlate", -50, -50, 50, 50, 20, symmetric=True)
-        await rect("TwoSketchA", two_body, -42, -42, -38, -38, offset=10)
-        await feature("partdesign_pocket", two_body, plate_volume - 16 * 5, sketch_name="TwoSketchA", length=5,
-                      name="TwoA")
-        await rect("TwoSketchB", two_body, -33, 17, -27, 23, offset=10)
-        await feature("partdesign_pocket", two_body, plate_volume - 16 * 5 - 36 * 3, sketch_name="TwoSketchB",
-                      length=3, name="TwoB")
-        multi_body = two_body
-        await chain("two_originals", [(80, (-40, -40, 7.5)), (108, (-30, 20, 8.5)), (80, (-40, 40, 7.5)),
-                                      (108, (-30, -20, 8.5))], [mirror_xz], names=["TwoA", "TwoB"])
-        multi_body = "MultiBody"
-
-        # Invalid steps are rejected before any document change.
-        foreign_body = await new_body("MultiForeign")
-        await block(foreign_body, "MultiForeignPad", -10, -10, 10, 10, 10)
-        await mutate("partdesign_datum", foreign_body, body_name=foreign_body, kind="axis", name="MultiForeignAxis")
-        names_ = ["MultiHole"]
-        for expected, step in [
-                ("linear transformation requires length", {"type": "linear", "direction": "X", "occurrences": 2}),
-                ("linear transformation requires occurrences", {"type": "linear", "direction": "X", "length": 10}),
-                ("polar transformation requires angle", {"type": "polar", "axis": "Z", "occurrences": 2}),
-                ("polar transformation requires occurrences", {"type": "polar", "axis": "Z", "angle": 90}),
-                ("linear transformation does not accept angle", {**linear, "angle": 90}),
-                ("polar transformation does not accept length", {**polar180, "length": 10}),
-                ("mirrored transformation does not accept occurrences", {**mirror_xz, "occurrences": 2}),
-                ("mirrored transformation does not accept axis", {**mirror_xz, "axis": "Z"}),
-                ("takes either direction or direction_name", {**linear, "direction_name": "MultiAxis"}),
-                ("takes either axis or axis_name", {**polar180, "axis_name": "MultiAxis"}),
-                ("takes either plane or plane_name", {**mirror_xz, "plane_name": "MirrorPlane"}),
-                ("Input should be 'linear', 'polar' or 'mirrored'", {"type": "scale"}),
-                ("less than or equal to 360", {**polar180, "angle": 400}),
-                ("greater than 0", {**polar180, "angle": 0}),
-                ("greater than 0", {**linear, "length": 0}),
-                ("greater than or equal to 2", {**linear, "occurrences": 1}),
-                ("less than or equal to 100", {**linear, "occurrences": 101}),
-                ("Input should be 'X', 'Y' or 'Z'", {**linear, "direction": "W"}),
-                ("Extra inputs are not permitted", {**mirror_xz, "foo": 1})]:
-            await reject("partdesign_multi_transform", multi_body, expected, feature_names=names_,
-                         transformations=[step])
-        await reject("partdesign_multi_transform", multi_body, "at most 16 items", feature_names=names_,
-                     transformations=[mirror_xz] * 17)
-        await reject("partdesign_multi_transform", multi_body, "at least 1 item", feature_names=names_,
-                     transformations=[])
-        await reject("partdesign_multi_transform", multi_body, "at least 1 item", feature_names=[],
-                     transformations=[mirror_xz])
-        await reject("partdesign_multi_transform", multi_body, "limit is 100", feature_names=names_,
-                     transformations=[{**polar180, "occurrences": 10}, {**linear, "occurrences": 11}])
-        await reject("partdesign_multi_transform", multi_body, "limit is 100", feature_names=names_,
-                     transformations=[mirror_xz, {**linear, "occurrences": 51}])
-        await reject("partdesign_multi_transform", multi_body, "Object 'NoAxis' not found", feature_names=names_,
-                     transformations=[{**polar180, "axis": None, "axis_name": "NoAxis"}])
-        await reject("partdesign_multi_transform", multi_body, "must be a PartDesign::Line in the same Body",
-                     feature_names=names_, transformations=[{"type": "polar", "axis_name": "MirrorPlane",
-                                                             "angle": 90, "occurrences": 2}])
-        await reject("partdesign_multi_transform", multi_body, "must be a PartDesign::Plane in the same Body",
-                     feature_names=names_, transformations=[{"type": "mirrored", "plane_name": "MultiAxis"}])
-        await reject("partdesign_multi_transform", multi_body, "must be a PartDesign::Line in the same Body",
-                     feature_names=names_, transformations=[{"type": "linear", "direction_name": "MultiForeignAxis",
-                                                             "length": 10, "occurrences": 2}])
-        await reject("partdesign_multi_transform", multi_body, "same PartDesign Body",
-                     feature_names=["MultiHole", "MultiForeignPad"], transformations=[mirror_xz])
-        await reject("partdesign_multi_transform", multi_body, "Only additive and subtractive features",
-                     feature_names=["MultiScratch"], transformations=[mirror_xz])
-        await reject("partdesign_multi_transform", multi_body, "Object 'NoFeature' not found", feature_names=["NoFeature"],
-                     transformations=[mirror_xz])
-
-        plate_volume = 200000.0
-
-        def hole_part(x, y, radius=2.0, depth=5.0):
-            return (pi * radius ** 2 * depth, (x, y, 10 - depth / 2))
-
-        async def edit_reject(body, expected, feature_name, **arguments):
-            return await reject("partdesign_edit_feature", body, expected, feature_name=feature_name, **arguments)
-
-        foreign_body = await new_body("EditForeign")
-        await rect("EditForeignSketch", foreign_body, -3, -3, 3, 3)
-
-        # Pad: length, reversed, profile; modes ignoring a parameter reject it.
-        pad_body = await new_body("EditPadBody")
-        await rect("EPadA", pad_body, -10, -10, 10, 10)
-        await feature("partdesign_pad", pad_body, 4000, sketch_name="EPadA", length=10, name="EPad")
-        await rect("EPadB", pad_body, -5, -5, 5, 5)
-        result, shape = await edit(pad_body, "EPad", 6000, parameters={"length": 15})
-        near(bbox(shape), [-10, -10, 0, 10, 10, 15])
-        assert result["body"] == pad_body and result["name"] == "EPad", result
-        await undo()
-        result, shape = await edit(pad_body, "EPad", 4000, parameters={"reversed": True})
-        near(bbox(shape), [-10, -10, -10, 10, 10, 0])
-        await undo()
-        result, shape = await edit(pad_body, "EPad", 2000, parameters={"length": 5, "reversed": True})
-        near(bbox(shape), [-10, -10, -5, 10, 10, 0])
-        await undo()
-        result, shape = await edit(pad_body, "EPad", 1000, profile_names=["EPadB"])
-        near(bbox(shape), [-5, -5, 0, 5, 5, 10])
-        await undo()
-        result, shape = await edit(pad_body, "EPad", 2000, profile_names=["EPadB"], parameters={"length": 20})
-        near(bbox(shape), [-5, -5, 0, 5, 5, 20])
-        await undo()
-        for expected, arguments in [
-                ("requires an end condition with two lengths", dict(parameters={"second_length": 3})),
-                ("must be positive", dict(parameters={"length": 0})),
-                ("must be positive", dict(parameters={"length": -3})),
-                ("must be positive", dict(parameters={"length": True})),
-                ("must be positive", dict(parameters={"length": "5"})),
-                ("must be positive", dict(parameters={"length": 1e999})),
-                ("not editable for PartDesign::Pad", dict(parameters={"depth": 5})),
-                ("not editable for PartDesign::Pad", dict(parameters={"angle": 5})),
-                ("not editable for PartDesign::Pad", dict(parameters={"radius": 5})),
-                ("not editable for PartDesign::Pad", dict(parameters={"foo": 5})),
-                ("reversed must be boolean", dict(parameters={"reversed": 1})),
-                ("profile_names or parameters is required", dict()),
-                ("profile_names or parameters is required", dict(parameters={})),
-                ("must be a nonempty list", dict(profile_names=[])),
-                ("exactly one replacement profile", dict(profile_names=["EPadA", "EPadB"])),
-                ("must be distinct", dict(profile_names=["EPadB", "EPadB"])),
-                ("must be a Sketcher sketch", dict(profile_names=["EPad"])),
-                ("must belong to the same Body", dict(profile_names=["EditForeignSketch"])),
-                ("Object 'NoSketch' not found", dict(profile_names=["NoSketch"])),
-                ("must be positive", dict(profile_names=["EPadB"], parameters={"length": 0}))]:
-            await edit_reject(pad_body, expected, "EPad", **arguments)
-        await edit_reject(pad_body, "not editable for Sketcher::SketchObject", "EPadA", parameters={"length": 5})
-        await edit_reject(pad_body, "must belong to a PartDesign Body", pad_body, parameters={"length": 5})
-        await edit_reject(pad_body, "Object 'NoFeature' is not in", "NoFeature", parameters={"length": 5})
-
-        two_body = await new_body("EditTwoBody")
-        await rect("ETwoSketch", two_body, -10, -10, 10, 10)
-        await feature("partdesign_pad", two_body, 5600, sketch_name="ETwoSketch", end_condition="two_lengths",
-                      length=10, second_length=4, name="ETwo")
-        for parameters, volume, z_span in [({"second_length": 6}, 6400, (-6, 10)), ({"length": 12}, 6400, (-4, 12)),
-                                           ({"length": 12, "second_length": 6}, 7200, (-6, 12)),
-                                           ({"reversed": True}, 5600, (-10, 4))]:
-            result, shape = await edit(two_body, "ETwo", volume, parameters=parameters)
-            near(bbox(shape), [-10, -10, z_span[0], 10, 10, z_span[1]])
+            volume, (leg, _) = chamfer_removed(2, 2, 20)
+            edge = await vedge(10, 10)
+            result, shape = await dressup("partdesign_chamfer", "Chamfer_equal",
+                                          [(volume, (10 - leg, 10 - leg, 10))], edges=[edge], size=2)
+            slanted = await listing(result["name"], "face", geometry_type="plane", normal=[math.sqrt(0.5), math.sqrt(0.5), 0])
+            assert len(slanted) == 1 and abs(slanted[0]["area"] - 2 * math.sqrt(2) * 20) <= 1e-9, slanted
             await undo()
-        await edit_reject(two_body, "must be positive", "ETwo", parameters={"second_length": 0})
+            edge = await vedge(10, 10)
+            await dressup("partdesign_chamfer", "Chamfer_equal_pair", [(volume, (10 - leg, 10 - leg, 10))],
+                          edges=[edge], size=2, second_size=2)
+            await undo()
+            normals = {}
+            for first, second in ((2, 3), (3, 2)):
+                volume2, _ = chamfer_removed(first, second, 20)
+                edge = await vedge(10, 10)
+                result, shape = await feature("partdesign_chamfer", body, V0 - volume2, base_name=base, edges=[edge],
+                                              size=first, second_size=second, name=f"Chamfer_{first}_{second}")
+                faces = [item for item in await listing(result["name"], "face", geometry_type="plane")
+                         if item["normal"][0] > 0.1 and item["normal"][1] > 0.1]
+                assert len(faces) == 1 and abs(faces[0]["area"] - math.sqrt(13) * 20) <= 1e-9, faces
+                normals[(first, second)] = faces[0]["normal"]
+                await undo()
+            parallel(normals[(2, 3)], [2, 3, 0] if normals[(2, 3)][1] > normals[(2, 3)][0] else [3, 2, 0])
+            assert abs(normals[(2, 3)][0] - normals[(3, 2)][1]) <= 1e-9 and abs(normals[(2, 3)][1] - normals[(3, 2)][0]) <= 1e-9, normals
+            edges = [await vedge(x, y) for x, y in corners]
+            volume, (leg, _) = chamfer_removed(2, 2, 20)
+            await dressup("partdesign_chamfer", "Chamfer_vertical",
+                          [(volume, (x * (10 - leg) / 10, y * (10 - leg) / 10, 10)) for x, y in corners],
+                          edges=edges, size=2)
+            await undo()
+            edge = (await select(base, "edge", geometry_type="line", axis=[0, 1, 0], position=[10, 0, 20]))["selection"]
+            volume, (leg, _) = chamfer_removed(3, 3, 20)
+            await dressup("partdesign_chamfer", "Chamfer_top_edge", [(volume, (10 - leg, 0, 20 - leg))],
+                          edges=[edge], size=3)
+            await undo()
+            edge = await vedge(10, 10)
+            await reject("partdesign_chamfer", body, "failed", base_name=base, edges=[edge], size=30)
+            edge = await vedge(10, 10)
+            await reject("partdesign_chamfer", body, "failed", base_name=base, edges=[edge], size=2, second_size=30)
+            edge = await vedge(10, 10)
+            await reject("partdesign_chamfer", body, "greater than 0", base_name=base, edges=[edge], size=0)
+            await reject("partdesign_chamfer", body, "greater than 0", base_name=base, edges=[edge], size=-2)
+            await reject("partdesign_chamfer", body, "greater than 0", base_name=base, edges=[edge], size=2,
+                         second_size=0)
+            await reject("partdesign_chamfer", body, "valid dictionary", base_name=base, edges=["Edge5"], size=2)
+            await reject("partdesign_chamfer", body, "different object or subelement kind", base_name=base,
+                         edges=[(await select(base, "face", normal=[0, 0, 1]))["selection"]], size=2)
+            edge = await vedge(10, 10)
+            await reject("partdesign_chamfer", body, "must not contain duplicates", base_name=base, edges=[edge, edge],
+                         size=2)
+            await reject("partdesign_chamfer", body, "different object", base_name=base, edges=[foreign_edge], size=2)
+            edge = await vedge(10, 10)
+            await invoke("sketch_add_line", doc_name=doc, sketch_name="DressScratch", x1=0, y1=0, x2=1, y2=0)
+            await undo()
+            await reject("partdesign_chamfer", body, "Document changed", base_name=base, edges=[edge], size=2)
 
-        # Pocket: length, reversed, two lengths, through-all, profile.
-        pocket_body = await new_body("EditPocketBody")
-        await block(pocket_body, "EPocketBase", -10, -10, 10, 10, 10)
-        await rect("EPocketSketch", pocket_body, -5, -5, 5, 5, offset=10)
-        await feature("partdesign_pocket", pocket_body, 3600, sketch_name="EPocketSketch", length=4, name="EPocket")
-        await rect("EPocketB", pocket_body, -2, -2, 2, 2, offset=10)
-        await edit(pocket_body, "EPocket", 3200, parameters={"length": 8})
-        await undo()
-        result, shape = await edit(pocket_body, "EPocket", 4000, parameters={"reversed": True})
-        near(bbox(shape), [-10, -10, 0, 10, 10, 10])
-        await undo()
-        await edit(pocket_body, "EPocket", 4000 - 16 * 4, profile_names=["EPocketB"])
-        await undo()
-        await edit(pocket_body, "EPocketBase", 8000 - 400 - 0, parameters={"length": 20})
-        await undo()
-        await edit_reject(pocket_body, "not editable for PartDesign::Pocket", "EPocket", parameters={"depth": 3})
-        await edit_reject(pocket_body, "requires an end condition with two lengths", "EPocket",
-                          parameters={"second_length": 3})
-        through_body = await new_body("EditThroughBody")
-        await block(through_body, "EThroughBase", -10, -10, 10, 10, 10)
-        await rect("EThroughSketch", through_body, -5, -5, 5, 5, offset=10)
-        await feature("partdesign_pocket", through_body, 3000, sketch_name="EThroughSketch", through_all=True,
-                      length=1, name="EThrough")
-        await edit_reject(through_body, "is not used by the end condition ThroughAll", "EThrough",
-                          parameters={"length": 5})
-        two_pocket = await new_body("EditPocketTwo")
-        await block(two_pocket, "ETwoPocketBase", -10, -10, 10, 10, 10)
-        await rect("ETwoPocketSketch", two_pocket, -5, -5, 5, 5, offset=5)
-        await feature("partdesign_pocket", two_pocket, 3500, sketch_name="ETwoPocketSketch",
-                      end_condition="two_lengths", length=2, second_length=3, name="ETwoPocket")
-        for parameters, volume in [({"second_length": 5}, 3300), ({"length": 4}, 3300),
-                                   ({"length": 4, "second_length": 5}, 3100)]:
-            await edit(two_pocket, "ETwoPocket", volume, parameters=parameters)
+            body = await new_body("ThickBody")
+            base = await block(body, "ThickPad", -10, -10, 10, 10, 20)
+            await rect("ThickScratch", body, 30, 30, 31, 31)
+            V0, C0 = 8000.0, (0.0, 0.0, 10.0)
+            foreign_face = (await invoke("select_subelement", doc_name=other, obj_name="ForeignBox", kind="face",
+                                         filters={"normal": [0, 0, 1]}))["selection"]
+
+            async def face(normal):
+                return (await select(base, "face", normal=normal))["selection"]
+
+            async def shell(label, expected, faces_normals, **arguments):
+                faces = [await face(normal) for normal in faces_normals]
+                return await feature("partdesign_thickness", body, expected, base_name=base, faces=faces,
+                                     name=f"Thick_{label}", **arguments)
+
+            cavity = 16 * 16 * 18
+            for join in ("arc", "intersection"):
+                result, shape = await shell(f"in_{join}", V0 - cavity, [[0, 0, 1]], value=2, join=join)
+                near(bbox(shape), [-10, -10, 0, 10, 10, 20])
+                near(com(shape), mass_com(V0, C0, [(cavity, (0, 0, 11))]))
+                assert await count(result["name"], "face", geometry_type="plane", normal=[0, 0, 1], area=span(144)) == 1
+                await undo()
+            outer_arc = (20 * 20 * 2 + 4 * (20 * 20 * 2) + 4 * (pi * 4 / 4 * 20) + 4 * (pi * 4 / 4 * 20)
+                         + 4 * (4 / 3 * pi * 8 / 8))
+            result, shape = await shell("out_arc", outer_arc, [[0, 0, 1]], value=2, direction="outside", join="arc")
+            near(bbox(shape), [-12, -12, -2, 12, 12, 20])
+            near(com(shape)[:2], [0, 0])
+            await undo()
+            result, shape = await shell("out_intersection", 24 * 24 * 22 - 8000, [[0, 0, 1]], value=2,
+                                        direction="outside", join="intersection")
+            near(bbox(shape), [-12, -12, -2, 12, 12, 20])
+            near(com(shape)[:2], [0, 0])
+            await undo()
+            result, shape = await shell("in_two_faces", V0 - 18 * 16 * 18, [[0, 0, 1], [1, 0, 0]], value=2)
+            near(bbox(shape), [-10, -10, 0, 10, 10, 20])
+            near(com(shape), mass_com(V0, C0, [(18 * 16 * 18, (1, 0, 11))]))
+            await undo()
+            result, shape = await shell("out_two_faces", 22 * 24 * 22 - 8000, [[0, 0, 1], [1, 0, 0]], value=2,
+                                        direction="outside", join="intersection")
+            near(bbox(shape), [-12, -12, -2, 10, 12, 20])
+            await undo()
+            result, shape = await shell("in_thin", V0 - 1 * 1 * 10.5, [[0, 0, 1]], value=9.5)
+            near(com(shape), mass_com(V0, C0, [(10.5, (0, 0, (9.5 + 20) / 2))]))
+            await undo()
+            top = await face([0, 0, 1])
+            await reject("partdesign_thickness", body, "invalid BRep geometry", base_name=base, faces=[top], value=10)
+            top = await face([0, 0, 1])
+            await reject("partdesign_thickness", body, "greater than 0", base_name=base, faces=[top], value=0)
+            await reject("partdesign_thickness", body, "greater than 0", base_name=base, faces=[top], value=-1)
+            await reject("partdesign_thickness", body, "Input should be 'inside' or 'outside'", base_name=base,
+                         faces=[top], value=2, direction="both")
+            await reject("partdesign_thickness", body, "Input should be 'arc' or 'intersection'", base_name=base,
+                         faces=[top], value=2, join="round")
+            await reject("partdesign_thickness", body, "valid dictionary", base_name=base, faces=["Face6"], value=2)
+            await reject("partdesign_thickness", body, "at least 1 item", base_name=base, faces=[], value=2)
+            await reject("partdesign_thickness", body, "must not contain duplicates", base_name=base,
+                         faces=[top, top], value=2)
+            await reject("partdesign_thickness", body, "different object", base_name=base, faces=[foreign_face], value=2)
+            edge = (await select(base, "edge", geometry_type="line", axis=[0, 0, 1], position=[10, 10, 10]))["selection"]
+            await reject("partdesign_thickness", body, "different object or subelement kind", base_name=base,
+                         faces=[edge], value=2)
+            every = [await face(normal) for normal in ([0, 0, 1], [0, 0, -1], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0])]
+            await reject("partdesign_thickness", body, "had no effect", base_name=base, faces=every, value=2)
+            top = await face([0, 0, 1])
+            await invoke("sketch_add_line", doc_name=doc, sketch_name="ThickScratch", x1=0, y1=0, x2=1, y2=0)
+            await undo()
+            await reject("partdesign_thickness", body, "Document changed", base_name=base, faces=[top], value=2)
+
+            body = await new_body("DraftBody")
+            base = await block(body, "DraftPad", -10, -10, 10, 10, 20)
+            await rect("DraftScratch", body, 30, 30, 31, 31)
+            t5 = math.tan(math.radians(5))
+            foreign_face = (await invoke("select_subelement", doc_name=other, obj_name="ForeignBox", kind="face",
+                                         filters={"normal": [0, 0, 1]}))["selection"]
+
+            async def sides(obj=base):
+                return [item["selection"] for item in await listing(obj, "face", geometry_type="plane")
+                        if abs(item["normal"][2]) < 1e-9]
+
+            async def plane_face(normal, obj=base):
+                return (await select(obj, "face", normal=normal))["selection"]
+
+            async def drafted(label, bottom_width, top_width, **arguments):
+                faces = await sides()
+                result, shape = await feature("partdesign_draft", body, prismatoid(bottom_width, top_width),
+                                              base_name=base, faces=faces, name=f"Draft_{label}", **arguments)
+                half = max(bottom_width, top_width) / 2
+                near(bbox(shape), [-half, -half, 0, half, half, 20])
+                near(com(shape)[:2], [0, 0])
+                assert abs(com(shape)[2] - prismatoid_com_z(bottom_width, top_width)) <= 1e-6, (label, com(shape))
+                await undo()
+                return result
+
+            # Positive angles narrow the section toward +Z, negative angles widen it; the neutral plane keeps its size.
+            bottom = await plane_face([0, 0, -1])
+            await drafted("bottom_name", 20, 20 - 40 * t5, angle=5, plane_name=f"{base}.{bottom['subelement']}")
+            await drafted("bottom_selection", 20, 20 - 40 * t5, angle=5, plane_selection=await plane_face([0, 0, -1]))
+            await drafted("bottom_negative", 20, 20 + 40 * t5, angle=-5, plane_selection=await plane_face([0, 0, -1]))
+            await drafted("top_neutral", 20 + 40 * t5, 20, angle=5, plane_selection=await plane_face([0, 0, 1]))
+            await drafted("bottom_pull_edge", 20, 20 - 40 * t5, angle=5, plane_selection=await plane_face([0, 0, -1]),
+                          pull_selection=(await select(base, "edge", geometry_type="line", axis=[0, 0, 1],
+                                                       position=[10, 10, 10]))["selection"])
+            await drafted("boundary_26", 20, 20 - 40 * math.tan(math.radians(26)), angle=26,
+                          plane_selection=await plane_face([0, 0, -1]))
+            await mutate("partdesign_datum", body, body_name=body, kind="plane", name="DraftBottomPlane")
+            await mutate("partdesign_datum", body, body_name=body, kind="plane", name="DraftMidPlane", z=10)
+            await drafted("datum_bottom", 20, 20 - 40 * t5, angle=5, plane_name="DraftBottomPlane")
+            await drafted("datum_mid", 20 + 20 * t5, 20 - 20 * t5, angle=5, plane_name="DraftMidPlane")
+            one = (await sides())[0]
+            result, shape = await feature("partdesign_draft", body, 8000 - 4000 * t5, base_name=base, faces=[one],
+                                          angle=5, plane_selection=await plane_face([0, 0, -1]), name="Draft_one_face")
+            near(bbox(shape), [-10, -10, 0, 10, 10, 20])
             await undo()
 
-        # Revolution and Groove: angles, second angle, reversed, profile.
-        rev_body = await new_body("EditRevBody")
-        await rect("ERevA", rev_body, 2, 0, 4, 5)
-        await rect("ERevB", rev_body, 3, 0, 5, 5)
-        await feature("partdesign_revolution", rev_body, 60 * pi, sketch_name="ERevA", angle=360, axis="V",
-                      name="ERev")
-        await edit(rev_body, "ERev", 30 * pi, parameters={"angle": 180})
-        half_z = (await measure("ERev"))["center_of_mass"]["z"]
-        await undo()
-        await edit(rev_body, "ERev", 15 * pi, parameters={"angle": 90})
-        await undo()
-        await edit(rev_body, "ERev", 30 * pi, parameters={"angle": 180, "reversed": True})
-        reversed_z = (await measure("ERev"))["center_of_mass"]["z"]
-        assert abs(half_z) > 0.1 and abs(half_z + reversed_z) <= 1e-6, (half_z, reversed_z)
-        await undo()
-        await edit(rev_body, "ERev", 80 * pi, profile_names=["ERevB"])
-        await undo()
-        for expected, parameters in [("requires a two-angle rotation", {"second_angle": 90}),
-                                     ("must be positive and at most 360", {"angle": 0}),
-                                     ("must be positive and at most 360", {"angle": 361}),
-                                     ("must be positive and at most 360", {"angle": True}),
-                                     ("not editable for PartDesign::Revolution", {"length": 5})]:
-            await edit_reject(rev_body, expected, "ERev", parameters=parameters)
-        two_rev = await new_body("EditTwoRevBody")
-        await rect("ETwoRevA", two_rev, 2, 0, 4, 5)
-        await feature("partdesign_revolution", two_rev, 30 * pi, sketch_name="ETwoRevA", angle=90, second_angle=90,
-                      axis="V", name="ETwoRev")
-        await edit(two_rev, "ETwoRev", 45 * pi, parameters={"second_angle": 180})
-        await undo()
-        await edit(two_rev, "ETwoRev", 60 * pi * 290 / 360, parameters={"angle": 200})
-        await undo()
-        await edit_reject(two_rev, "must not exceed 360", "ETwoRev", parameters={"angle": 200, "second_angle": 180})
-        await edit_reject(two_rev, "must not exceed 360", "ETwoRev", parameters={"angle": 300})
-        groove_body = await new_body("EditGrooveBody")
-        await rect("EGrooveBase", groove_body, 2, 0, 4, 5)
-        await feature("partdesign_revolution", groove_body, 60 * pi, sketch_name="EGrooveBase", angle=360, axis="V",
-                      name="EGrooveRing")
-        await rect("EGrooveA", groove_body, 2.5, 1, 3.5, 2)
-        await rect("EGrooveB", groove_body, 2.5, 3, 3.5, 4)
-        await feature("partdesign_groove", groove_body, 54 * pi, sketch_name="EGrooveA", angle=360, axis="V",
-                      name="EGroove")
-        await edit(groove_body, "EGroove", 57 * pi, parameters={"angle": 180})
-        await undo()
-        before_y = (await measure("EGroove"))["center_of_mass"]["y"]
-        await edit(groove_body, "EGroove", 54 * pi, profile_names=["EGrooveB"])
-        assert abs((await measure("EGroove"))["center_of_mass"]["y"] - before_y) > 1e-4
-        await undo()
-        await edit_reject(groove_body, "requires a two-angle rotation", "EGroove", parameters={"second_angle": 90})
-        two_groove = await new_body("EditTwoGrooveBody")
-        await rect("ETwoGrooveBase", two_groove, 2, 0, 4, 5)
-        await feature("partdesign_revolution", two_groove, 60 * pi, sketch_name="ETwoGrooveBase", angle=360,
-                      axis="V", name="ETwoGrooveRing")
-        await rect("ETwoGrooveSketch", two_groove, 2.5, 1, 3.5, 2)
-        await feature("partdesign_groove", two_groove, 57 * pi, sketch_name="ETwoGrooveSketch", angle=90,
-                      second_angle=90, axis="V", name="ETwoGroove")
-        await edit(two_groove, "ETwoGroove", 60 * pi - 4.5 * pi, parameters={"second_angle": 180})
-        await undo()
+            bottom_name = f"{base}.{(await plane_face([0, 0, -1]))['subelement']}"
+            for expected, options in [("may be too large", dict(angle=27)),
+                                      ("nonzero with |angle| < 90", dict(angle=0)),
+                                      ("nonzero with |angle| < 90", dict(angle=90)),
+                                      ("nonzero with |angle| < 90", dict(angle=-90)),
+                                      ("nonzero with |angle| < 90", dict(angle=95))]:
+                await reject("partdesign_draft", body, expected, base_name=base, faces=await sides(),
+                             plane_selection=await plane_face([0, 0, -1]), **options)
+            await reject("partdesign_draft", body, "A neutral plane is required", base_name=base, faces=await sides(),
+                         angle=5)
+            await reject("partdesign_draft", body, "either plane_name or plane_selection", base_name=base,
+                         faces=await sides(), angle=5, plane_name=bottom_name,
+                         plane_selection=await plane_face([0, 0, -1]))
+            for expected, plane_name in [("must name a face", f"{base}.Edge1"),
+                                         ("must name a face", f"{bottom_name}.Face2"),
+                                         ("is not a face of", f"{base}.Face99"),
+                                         ("Object 'Nope' not found", "Nope.Face1"),
+                                         ("must be a datum plane or a face", "DraftPadSketch")]:
+                await reject("partdesign_draft", body, expected, base_name=base, faces=await sides(), angle=5,
+                             plane_name=plane_name)
+            async def vedge():
+                return (await select(base, "edge", geometry_type="line", axis=[0, 0, 1], position=[10, 10, 10]))["selection"]
 
-        # Hole: diameter, depth, profile; through-all rejects depth.
-        hole_body = await new_body("EditHoleBody")
-        await block(hole_body, "EHolePad", -20, -20, 20, 20, 20)
-        await circle("EHoleSketch", hole_body, 0, 0, 2, offset=20)
-        await circle("EHoleMoved", hole_body, 10, 0, 2, offset=20)
-        removed = drill_parts(20, 0, 0, 2, 10)
-        await feature("partdesign_hole", hole_body, 32000 - sum(part[0] for part in removed),
-                      sketch_name="EHoleSketch", diameter=4, depth=10, name="EHole")
-        for parameters, radius, depth in [({"diameter": 6}, 3, 10), ({"depth": 15}, 2, 15),
-                                          ({"diameter": 6, "depth": 15}, 3, 15)]:
-            parts = drill_parts(20, 0, 0, radius, depth)
-            result, shape = await edit(hole_body, "EHole", 32000 - sum(part[0] for part in parts), parameters=parameters)
+            faces = await sides()
+            await reject("partdesign_draft", body, "must not be one of the drafted faces", base_name=base, faces=faces,
+                         angle=5, plane_selection=faces[0])
+            faces = await sides()
+            await reject("partdesign_draft", body, "must not be one of the drafted faces", base_name=base, faces=faces,
+                         angle=5, plane_name=f"{base}.{faces[0]['subelement']}")
+            await reject("partdesign_draft", body, "must be a same-document face selection", base_name=base,
+                         faces=await sides(), angle=5, plane_selection=await vedge())
+            await reject("partdesign_draft", body, "requires a same-document edge selection", base_name=base,
+                         faces=await sides(), angle=5, plane_selection=await plane_face([0, 0, -1]),
+                         pull_selection=await plane_face([0, 0, 1]))
+            await reject("partdesign_draft", body, "requires a same-document edge selection", base_name=base,
+                         faces=await sides(), angle=5, plane_selection=await plane_face([0, 0, -1]),
+                         pull_selection=foreign_face)
+            await reject("partdesign_draft", body, "different object or subelement kind", base_name=base,
+                         faces=[await vedge()], angle=5, plane_name=bottom_name)
+            await reject("partdesign_draft", body, "different object", base_name=base, faces=[foreign_face], angle=5,
+                         plane_name=bottom_name)
+            faces = await sides()
+            await reject("partdesign_draft", body, "must not contain duplicates", base_name=base,
+                         faces=[faces[0], faces[0]], angle=5, plane_name=bottom_name)
+            await reject("partdesign_draft", body, "valid dictionary", base_name=base, faces=["Face1"], angle=5,
+                         plane_name=bottom_name)
+            await reject("partdesign_draft", body, "at least 1 item", base_name=base, faces=[], angle=5,
+                         plane_name=bottom_name)
+            faces = await sides()
+            await invoke("sketch_add_line", doc_name=doc, sketch_name="DraftScratch", x1=0, y1=0, x2=1, y2=0)
+            await undo()
+            await reject("partdesign_draft", body, "Document changed", base_name=base, faces=faces, angle=5,
+                         plane_name=bottom_name)
+
+            # A non-planar neutral plane is rejected before mutation.
+            round_body = await new_body("DraftRound")
+            round_base = await block(round_body, "RoundPad", -10, -10, 10, 10, 20)
+            edge = (await select(round_base, "edge", geometry_type="line", axis=[0, 0, 1], position=[10, 10, 10]))["selection"]
+            await feature("partdesign_fillet", round_body, 8000 - (1 - pi / 4) * 4 * 20, base_name=round_base,
+                          edges=[edge], radius=2, name="RoundFillet")
+            faces = await sides("RoundFillet")
+            cylinder = (await select("RoundFillet", "face", geometry_type="cylinder"))["selection"]
+            await reject("partdesign_draft", round_body, "must be planar", base_name="RoundFillet", faces=faces,
+                         angle=5, plane_selection=cylinder)
+
+            # Dress-ups only accept the Body Tip as base.
+            tip_body = await new_body("TipBody")
+            tip_base = await block(tip_body, "TipPad", -10, -10, 10, 10, 20)
+            await circle("TipCut", tip_body, 0, 0, 2, offset=20)
+            await feature("partdesign_pocket", tip_body, 8000 - pi * 4 * 5, sketch_name="TipCut", length=5,
+                          name="TipPocket")
+            expected = "must be the Tip of Body 'TipBody'"
+
+            async def tip_edge():
+                return (await select(tip_base, "edge", geometry_type="line", axis=[0, 0, 1], position=[10, 10, 10]))["selection"]
+
+            async def tip_face(normal):
+                return (await select(tip_base, "face", normal=normal))["selection"]
+
+            await reject("partdesign_fillet", tip_body, expected, base_name=tip_base, edges=[await tip_edge()], radius=2)
+            await reject("partdesign_chamfer", tip_body, expected, base_name=tip_base, edges=[await tip_edge()], size=2)
+            await reject("partdesign_thickness", tip_body, expected, base_name=tip_base,
+                         faces=[await tip_face([0, 0, 1])], value=2)
+            await reject("partdesign_draft", tip_body, expected, base_name=tip_base, faces=[await tip_face([1, 0, 0])],
+                         angle=5, plane_selection=await tip_face([0, 0, -1]))
+
+        if scope == "patterns":
+            plate_volume = 200000.0
+            hole_volume = pi * 4 * 5
+
+            async def plate(body, name):
+                return await block(body, name, -50, -50, 50, 50, 20, symmetric=True)
+
+            async def pocket_hole(body, name, x, y, radius, depth, before):
+                sketch = await circle(f"{name}Sketch", body, x, y, radius, offset=10)
+                volume = before - pi * radius ** 2 * depth
+                await feature("partdesign_pocket", body, volume, sketch_name=sketch, length=depth, name=name)
+                return volume
+
+            def hole_part(x, y, radius=2.0, depth=5.0, z=None):
+                return (pi * radius ** 2 * depth, (x, y, 10 - depth / 2 if z is None else z))
+
+            async def pattern(tool, body, label, parts, **arguments):
+                result, shape = await feature(tool, body, plate_volume - sum(part[0] for part in parts),
+                                              name=f"Pattern_{label}", **arguments)
+                near(bbox(shape), [-50, -50, -10, 50, 50, 10])
+                near(com(shape), mass_com(plate_volume, (0, 0, 0), parts))
+                await undo()
+                return result
+
+            body = await new_body("PatBody")
+            await plate(body, "PatPlate")
+            await pocket_hole(body, "PatHole", -40, -40, 2, 5, plate_volume)
+            original = hole_part(-40, -40)
+            await rect("PatScratch", body, 80, 80, 81, 81)
+            await mutate("partdesign_datum", body, body_name=body, kind="axis", name="PatAxisX", rotation_y=90)
+            await mutate("partdesign_datum", body, body_name=body, kind="axis", name="PatAxisY", rotation_x=-90)
+            await mutate("partdesign_datum", body, body_name=body, kind="plane", name="PatPlaneX", x=-20, rotation_y=90)
+
+            # Linear: body axes and datum axis, minimum and typical counts; the last copy lies `length` from the first.
+            for axis, step in (("X", (20, 0)), ("Y", (0, 20))):
+                parts = [hole_part(-40 + step[0] * k, -40 + step[1] * k) for k in range(4)]
+                result = await pattern("partdesign_linear_pattern", body, f"linear_{axis}", parts,
+                                       feature_name="PatHole", direction=axis, length=60, occurrences=4)
+                assert result["occurrences"] == 4 and result["originals"] == ["PatHole"], result
+            parts = [hole_part(-40 + 20 * k, -40) for k in range(4)]
+            await pattern("partdesign_linear_pattern", body, "linear_datum_x", parts, feature_name="PatHole",
+                          direction_name="PatAxisX", length=60, occurrences=4)
+            parts = [hole_part(-40, -40 + 20 * k) for k in range(4)]
+            await pattern("partdesign_linear_pattern", body, "linear_datum_y", parts, feature_name="PatHole",
+                          direction_name="PatAxisY", length=60, occurrences=4)
+            await pattern("partdesign_linear_pattern", body, "linear_two", [original, hole_part(20, -40)],
+                          feature_name="PatHole", direction="X", length=60, occurrences=2)
+
+            # Polar: full circle, datum-free about Z, evenly spread copies.
+            parts = [hole_part(x, y) for x, y in ((-40, -40), (40, -40), (40, 40), (-40, 40))]
+            await pattern("partdesign_polar_pattern", body, "polar_z_360", parts, feature_name="PatHole", axis="Z",
+                          angle=360, occurrences=4)
+            await pattern("partdesign_polar_pattern", body, "polar_z_180", [original, hole_part(40, 40)],
+                          feature_name="PatHole", axis="Z", angle=180, occurrences=2)
+            await pattern("partdesign_polar_pattern", body, "polar_z_360_two", [original, hole_part(40, 40)],
+                          feature_name="PatHole", axis="Z", angle=360, occurrences=2)
+
+            # Mirrored: three origin planes and a datum plane.
+            for plane, mirrored_at in (("XY", (-40, -40, -7.5)), ("XZ", (-40, 40, 7.5)), ("YZ", (40, -40, 7.5))):
+                result = await pattern("partdesign_mirrored", body, f"mirror_{plane}",
+                                       [original, (hole_volume, mirrored_at)], feature_name="PatHole", plane=plane)
+                assert result["originals"] == ["PatHole"], result
+            await pattern("partdesign_mirrored", body, "mirror_datum", [original, hole_part(0, -40)],
+                          feature_name="PatHole", plane_name="PatPlaneX")
+
+            # Occurrence and length limits.
+            for expected, tool, options in [
+                    ("greater than or equal to 2", "partdesign_linear_pattern", dict(direction="X", length=60, occurrences=1)),
+                    ("less than or equal to 100", "partdesign_linear_pattern", dict(direction="X", length=60, occurrences=101)),
+                    ("valid integer", "partdesign_linear_pattern", dict(direction="X", length=60, occurrences=2.5)),
+                    ("greater than 0", "partdesign_linear_pattern", dict(direction="X", length=0, occurrences=3)),
+                    ("greater than 0", "partdesign_linear_pattern", dict(direction="X", length=-5, occurrences=3)),
+                    ("Unknown axis 'W'", "partdesign_linear_pattern", dict(direction="W", length=60, occurrences=3)),
+                    ("must be a PartDesign::Line in the same Body", "partdesign_linear_pattern",
+                     dict(direction_name="PatPlaneX", length=60, occurrences=3)),
+                    ("Object 'NoAxis' not found", "partdesign_linear_pattern", dict(direction_name="NoAxis", length=60, occurrences=3)),
+                    ("greater than 0", "partdesign_polar_pattern", dict(axis="Z", angle=0, occurrences=3)),
+                    ("less than or equal to 360", "partdesign_polar_pattern", dict(axis="Z", angle=361, occurrences=3)),
+                    ("greater than or equal to 2", "partdesign_polar_pattern", dict(axis="Z", angle=90, occurrences=1)),
+                    ("less than or equal to 100", "partdesign_polar_pattern", dict(axis="Z", angle=90, occurrences=101)),
+                    ("Unknown axis 'Q'", "partdesign_polar_pattern", dict(axis="Q", angle=90, occurrences=3)),
+                    ("must be a PartDesign::Line in the same Body", "partdesign_polar_pattern",
+                     dict(axis_name="PatPlaneX", angle=90, occurrences=3)),
+                    ("Unknown plane 'AB'", "partdesign_mirrored", dict(plane="AB")),
+                    ("must be a PartDesign::Plane in the same Body", "partdesign_mirrored", dict(plane_name="PatAxisX"))]:
+                await reject(tool, body, expected, feature_name="PatHole", **options)
+            await reject("partdesign_linear_pattern", body, "Only additive and subtractive features",
+                         feature_name="PatScratch", direction="X", length=60, occurrences=3)
+            await reject("partdesign_linear_pattern", body, "is not in", feature_name="NoFeature", direction="X",
+                         length=60, occurrences=3)
+            await reject("partdesign_linear_pattern", body, "must belong to a PartDesign Body", feature_name=body,
+                         direction="X", length=60, occurrences=3)
+
+            # Foreign Body: originals and datums must come from the pattern's own Body.
+            foreign_body = await new_body("PatForeign")
+            await block(foreign_body, "ForeignPlate", -10, -10, 10, 10, 10)
+            await mutate("partdesign_datum", foreign_body, body_name=foreign_body, kind="axis", name="ForeignAxis")
+            await mutate("partdesign_datum", foreign_body, body_name=foreign_body, kind="plane", name="ForeignPlane")
+            await reject("partdesign_linear_pattern", body, "same PartDesign Body", feature_name="PatHole",
+                         feature_names=["ForeignPlate"], direction="X", length=60, occurrences=3)
+            await reject("partdesign_linear_pattern", body, "must be a PartDesign::Line in the same Body",
+                         feature_name="PatHole", direction_name="ForeignAxis", length=60, occurrences=3)
+            await reject("partdesign_polar_pattern", body, "must be a PartDesign::Line in the same Body",
+                         feature_name="PatHole", axis_name="ForeignAxis", angle=90, occurrences=3)
+            await reject("partdesign_mirrored", body, "must be a PartDesign::Plane in the same Body",
+                         feature_name="PatHole", plane_name="ForeignPlane")
+
+            # Maximum occurrence count with non-overlapping small holes.
+            tiny = await new_body("PatTiny")
+            await plate(tiny, "TinyPlate")
+            await pocket_hole(tiny, "TinyHole", -45, -45, 0.3, 5, plate_volume)
+            tiny_part = hole_part(-45, -45, radius=0.3)
+            parts = [hole_part(-45 + 90 * k / 99, -45, radius=0.3) for k in range(100)]
+            await pattern("partdesign_linear_pattern", tiny, "linear_100", parts, feature_name="TinyHole",
+                          direction="X", length=90, occurrences=100)
+            assert tiny_part == parts[0]
+
+            # Stacked pad copies along Z merge into one column.
+            column = await new_body("PatColumn")
+            await plate(column, "ColumnPlate")
+            await rect("ColumnBump", column, -42, -42, -38, -38, offset=10)
+            await feature("partdesign_pad", column, plate_volume + 64, sketch_name="ColumnBump", length=4, name="Bump")
+            result, shape = await feature("partdesign_linear_pattern", column, plate_volume + 192, feature_name="Bump",
+                                          direction="Z", length=8, occurrences=3, name="BumpColumn")
+            near(bbox(shape), [-50, -50, -10, 50, 50, 22])
+            near(com(shape), [192 * -40 / (plate_volume + 192), 192 * -40 / (plate_volume + 192),
+                              192 * 16 / (plate_volume + 192)])
+            await undo()
+
+            # Polar about X, Y, a datum axis and a partial angle (the last copy lies `angle` from the first).
+            for axis, original_at, copy_at in (("X", (-40, 0), (-40, -7.5, 0)), ("Y", (0, -40), (7.5, -40, 0))):
+                axis_body = await new_body(f"PatPolar{axis}")
+                await plate(axis_body, f"Polar{axis}Plate")
+                await pocket_hole(axis_body, f"Polar{axis}Hole", *original_at, 2, 5, plate_volume)
+                await pattern("partdesign_polar_pattern", axis_body, f"polar_{axis}",
+                              [hole_part(*original_at), (hole_volume, copy_at)],
+                              feature_name=f"Polar{axis}Hole", axis=axis, angle=90, occurrences=2)
+            datum_body = await new_body("PatPolarDatum")
+            await plate(datum_body, "DatumPlate")
+            await pocket_hole(datum_body, "DatumHole", -20, -20, 2, 5, plate_volume)
+            await mutate("partdesign_datum", datum_body, body_name=datum_body, kind="axis", name="VerticalAxis", x=10, y=10)
+            await pattern("partdesign_polar_pattern", datum_body, "polar_datum", [hole_part(-20, -20), hole_part(40, 40)],
+                          feature_name="DatumHole", axis_name="VerticalAxis", angle=180, occurrences=2)
+            partial = await new_body("PatPartial")
+            await plate(partial, "PartialPlate")
+            await pocket_hole(partial, "PartialHole", -30, -30, 2, 5, plate_volume)
+            radius_at, start = math.hypot(30, 30), math.radians(225)
+            parts = [hole_part(radius_at * math.cos(start + math.radians(30 * k)),
+                               radius_at * math.sin(start + math.radians(30 * k))) for k in range(4)]
+            await pattern("partdesign_polar_pattern", partial, "polar_partial", parts, feature_name="PartialHole",
+                          axis="Z", angle=90, occurrences=4)
+
+            # Several originals in one pattern.
+            multi = await new_body("PatMulti")
+            await plate(multi, "MultiPlate")
+            volume = await pocket_hole(multi, "HoleA", -40, -40, 2, 5, plate_volume)
+            await pocket_hole(multi, "HoleB", -30, 20, 1, 3, volume)
+            part_a, part_b = hole_part(-40, -40), hole_part(-30, 20, radius=1, depth=3)
+            result = await pattern("partdesign_mirrored", multi, "mirror_two", [
+                part_a, part_b, (part_a[0], (-40, 40, 7.5)), (part_b[0], (-30, -20, 8.5))],
+                feature_name="HoleA", feature_names=["HoleB"], plane="XZ")
+            assert result["originals"] == ["HoleA", "HoleB"], result
+            await pattern("partdesign_linear_pattern", multi, "linear_two_originals", [
+                part_a, part_b, (part_a[0], (-10, -40, 7.5)), (part_b[0], (0, 20, 8.5))],
+                feature_name="HoleA", feature_names=["HoleB"], direction="X", length=30, occurrences=2)
+            await pattern("partdesign_polar_pattern", multi, "polar_two_originals", [
+                part_a, part_b, (part_a[0], (40, 40, 7.5)), (part_b[0], (30, -20, 8.5))],
+                feature_name="HoleA", feature_names=["HoleB"], axis="Z", angle=180, occurrences=2)
+
+            plate_volume = 200000.0
+            hole_volume = pi * 4 * 5
+
+            def hole_part(x, y, radius=2.0, depth=5.0):
+                return (pi * radius ** 2 * depth, (x, y, 10 - depth / 2))
+
+            async def plate_hole(body, name, x, y, radius=2, depth=5, before=None):
+                await block(body, f"{name}Plate", -50, -50, 50, 50, 20, symmetric=True)
+                sketch = await circle(f"{name}Sketch", body, x, y, radius, offset=10)
+                volume = plate_volume - pi * radius ** 2 * depth
+                await feature("partdesign_pocket", body, volume, sketch_name=sketch, length=depth, name=name)
+                return volume
+
+            async def chain(label, parts, steps, names=None, **options):
+                feature_names = names or ["MultiHole"]
+                result, shape = await feature("partdesign_multi_transform", multi_body,
+                                              plate_volume - sum(part[0] for part in parts),
+                                              feature_names=feature_names, transformations=steps,
+                                              name=f"Multi_{label}", **options)
+                near(bbox(shape), [-50, -50, -10, 50, 50, 10])
+                near(com(shape), mass_com(plate_volume, (0, 0, 0), parts))
+                assert result["originals"] == feature_names, result
+                assert result["transformations"] == [f"Multi_{label}_{step['type'].title()}{index}"
+                                                     for index, step in enumerate(steps, 1)], result
+                await undo()
+                return result
+
+            multi_body = await new_body("MultiBody")
+            await plate_hole(multi_body, "MultiHole", -30, -10)
+            await rect("MultiScratch", multi_body, 80, 80, 81, 81)
+            await mutate("partdesign_datum", multi_body, body_name=multi_body, kind="plane", name="MirrorPlane",
+                         x=-20, rotation_y=90)
+            await mutate("partdesign_datum", multi_body, body_name=multi_body, kind="axis", name="MultiAxis")
+            linear = {"type": "linear", "direction": "X", "length": 10, "occurrences": 2}
+            polar180 = {"type": "polar", "axis": "Z", "angle": 360, "occurrences": 2}
+            mirror_xz, mirror_yz = {"type": "mirrored", "plane": "XZ"}, {"type": "mirrored", "plane": "YZ"}
+
+            # Ordered chains: the order of the steps changes the result.
+            await chain("polar_linear", [hole_part(-30, -10), hole_part(30, 10), hole_part(-20, -10), hole_part(40, 10)],
+                        [polar180, linear])
+            await chain("linear_polar", [hole_part(-30, -10), hole_part(-20, -10), hole_part(30, 10), hole_part(20, 10)],
+                        [linear, polar180])
+            await chain("mirror_linear", [hole_part(x, y) for x in (-30, -20, -10, 0) for y in (-10, 10)],
+                        [mirror_xz, {"type": "linear", "direction": "X", "length": 30, "occurrences": 4}])
+            await chain("mirror_mirror", [hole_part(x, y) for x in (-30, 30) for y in (-10, 10)], [mirror_yz, mirror_xz])
+            await chain("three_steps", [hole_part(x, y) for x in (-30, -20, 20, 30) for y in (-10, 10)],
+                        [mirror_xz, linear, polar180])
+            await chain("datum_plane", [hole_part(-30, -10), hole_part(-10, -10)],
+                        [{"type": "mirrored", "plane_name": "MirrorPlane"}])
+            await chain("single_linear", [hole_part(-30, -10), hole_part(-20, -10)], [linear])
+            datum_body = await new_body("MultiDatum")
+            await plate_hole(datum_body, "DatumHoleM", -20, -10)
+            await mutate("partdesign_datum", datum_body, body_name=datum_body, kind="axis", name="MultiVertical", x=10, y=10)
+            multi_body, result = datum_body, None
+            await chain("datum_axis", [hole_part(-20, -10), hole_part(40, 30), hole_part(-15, -10), hole_part(45, 30)],
+                        [{"type": "polar", "axis_name": "MultiVertical", "angle": 360, "occurrences": 2},
+                         {"type": "linear", "direction": "X", "length": 5, "occurrences": 2}], names=["DatumHoleM"])
+            two_body = await new_body("MultiTwo")
+            await block(two_body, "TwoPlate", -50, -50, 50, 50, 20, symmetric=True)
+            await rect("TwoSketchA", two_body, -42, -42, -38, -38, offset=10)
+            await feature("partdesign_pocket", two_body, plate_volume - 16 * 5, sketch_name="TwoSketchA", length=5,
+                          name="TwoA")
+            await rect("TwoSketchB", two_body, -33, 17, -27, 23, offset=10)
+            await feature("partdesign_pocket", two_body, plate_volume - 16 * 5 - 36 * 3, sketch_name="TwoSketchB",
+                          length=3, name="TwoB")
+            multi_body = two_body
+            await chain("two_originals", [(80, (-40, -40, 7.5)), (108, (-30, 20, 8.5)), (80, (-40, 40, 7.5)),
+                                          (108, (-30, -20, 8.5))], [mirror_xz], names=["TwoA", "TwoB"])
+            multi_body = "MultiBody"
+
+            # Invalid steps are rejected before any document change.
+            foreign_body = await new_body("MultiForeign")
+            await block(foreign_body, "MultiForeignPad", -10, -10, 10, 10, 10)
+            await mutate("partdesign_datum", foreign_body, body_name=foreign_body, kind="axis", name="MultiForeignAxis")
+            names_ = ["MultiHole"]
+            for expected, step in [
+                    ("linear transformation requires length", {"type": "linear", "direction": "X", "occurrences": 2}),
+                    ("linear transformation requires occurrences", {"type": "linear", "direction": "X", "length": 10}),
+                    ("polar transformation requires angle", {"type": "polar", "axis": "Z", "occurrences": 2}),
+                    ("polar transformation requires occurrences", {"type": "polar", "axis": "Z", "angle": 90}),
+                    ("linear transformation does not accept angle", {**linear, "angle": 90}),
+                    ("polar transformation does not accept length", {**polar180, "length": 10}),
+                    ("mirrored transformation does not accept occurrences", {**mirror_xz, "occurrences": 2}),
+                    ("mirrored transformation does not accept axis", {**mirror_xz, "axis": "Z"}),
+                    ("takes either direction or direction_name", {**linear, "direction_name": "MultiAxis"}),
+                    ("takes either axis or axis_name", {**polar180, "axis_name": "MultiAxis"}),
+                    ("takes either plane or plane_name", {**mirror_xz, "plane_name": "MirrorPlane"}),
+                    ("Input should be 'linear', 'polar' or 'mirrored'", {"type": "scale"}),
+                    ("less than or equal to 360", {**polar180, "angle": 400}),
+                    ("greater than 0", {**polar180, "angle": 0}),
+                    ("greater than 0", {**linear, "length": 0}),
+                    ("greater than or equal to 2", {**linear, "occurrences": 1}),
+                    ("less than or equal to 100", {**linear, "occurrences": 101}),
+                    ("Input should be 'X', 'Y' or 'Z'", {**linear, "direction": "W"}),
+                    ("Extra inputs are not permitted", {**mirror_xz, "foo": 1})]:
+                await reject("partdesign_multi_transform", multi_body, expected, feature_names=names_,
+                             transformations=[step])
+            await reject("partdesign_multi_transform", multi_body, "at most 16 items", feature_names=names_,
+                         transformations=[mirror_xz] * 17)
+            await reject("partdesign_multi_transform", multi_body, "at least 1 item", feature_names=names_,
+                         transformations=[])
+            await reject("partdesign_multi_transform", multi_body, "at least 1 item", feature_names=[],
+                         transformations=[mirror_xz])
+            await reject("partdesign_multi_transform", multi_body, "limit is 100", feature_names=names_,
+                         transformations=[{**polar180, "occurrences": 10}, {**linear, "occurrences": 11}])
+            await reject("partdesign_multi_transform", multi_body, "limit is 100", feature_names=names_,
+                         transformations=[mirror_xz, {**linear, "occurrences": 51}])
+            await reject("partdesign_multi_transform", multi_body, "Object 'NoAxis' not found", feature_names=names_,
+                         transformations=[{**polar180, "axis": None, "axis_name": "NoAxis"}])
+            await reject("partdesign_multi_transform", multi_body, "must be a PartDesign::Line in the same Body",
+                         feature_names=names_, transformations=[{"type": "polar", "axis_name": "MirrorPlane",
+                                                                 "angle": 90, "occurrences": 2}])
+            await reject("partdesign_multi_transform", multi_body, "must be a PartDesign::Plane in the same Body",
+                         feature_names=names_, transformations=[{"type": "mirrored", "plane_name": "MultiAxis"}])
+            await reject("partdesign_multi_transform", multi_body, "must be a PartDesign::Line in the same Body",
+                         feature_names=names_, transformations=[{"type": "linear", "direction_name": "MultiForeignAxis",
+                                                                 "length": 10, "occurrences": 2}])
+            await reject("partdesign_multi_transform", multi_body, "same PartDesign Body",
+                         feature_names=["MultiHole", "MultiForeignPad"], transformations=[mirror_xz])
+            await reject("partdesign_multi_transform", multi_body, "Only additive and subtractive features",
+                         feature_names=["MultiScratch"], transformations=[mirror_xz])
+            await reject("partdesign_multi_transform", multi_body, "Object 'NoFeature' not found", feature_names=["NoFeature"],
+                         transformations=[mirror_xz])
+
+            plate_volume = 200000.0
+
+        if scope == "edits":
+            def hole_part(x, y, radius=2.0, depth=5.0):
+                return (pi * radius ** 2 * depth, (x, y, 10 - depth / 2))
+
+            async def edit_reject(body, expected, feature_name, **arguments):
+                return await reject("partdesign_edit_feature", body, expected, feature_name=feature_name, **arguments)
+
+            foreign_body = await new_body("EditForeign")
+            await rect("EditForeignSketch", foreign_body, -3, -3, 3, 3)
+
+            # Pad: length, reversed, profile; modes ignoring a parameter reject it.
+            pad_body = await new_body("EditPadBody")
+            await rect("EPadA", pad_body, -10, -10, 10, 10)
+            await feature("partdesign_pad", pad_body, 4000, sketch_name="EPadA", length=10, name="EPad")
+            await rect("EPadB", pad_body, -5, -5, 5, 5)
+            result, shape = await edit(pad_body, "EPad", 6000, parameters={"length": 15})
+            near(bbox(shape), [-10, -10, 0, 10, 10, 15])
+            assert result["body"] == pad_body and result["name"] == "EPad", result
+            await undo()
+            result, shape = await edit(pad_body, "EPad", 4000, parameters={"reversed": True})
+            near(bbox(shape), [-10, -10, -10, 10, 10, 0])
+            await undo()
+            result, shape = await edit(pad_body, "EPad", 2000, parameters={"length": 5, "reversed": True})
+            near(bbox(shape), [-10, -10, -5, 10, 10, 0])
+            await undo()
+            result, shape = await edit(pad_body, "EPad", 1000, profile_names=["EPadB"])
+            near(bbox(shape), [-5, -5, 0, 5, 5, 10])
+            await undo()
+            result, shape = await edit(pad_body, "EPad", 2000, profile_names=["EPadB"], parameters={"length": 20})
+            near(bbox(shape), [-5, -5, 0, 5, 5, 20])
+            await undo()
+            for expected, arguments in [
+                    ("requires an end condition with two lengths", dict(parameters={"second_length": 3})),
+                    ("must be positive", dict(parameters={"length": 0})),
+                    ("must be positive", dict(parameters={"length": -3})),
+                    ("must be positive", dict(parameters={"length": True})),
+                    ("must be positive", dict(parameters={"length": "5"})),
+                    ("must be positive", dict(parameters={"length": 1e999})),
+                    ("not editable for PartDesign::Pad", dict(parameters={"depth": 5})),
+                    ("not editable for PartDesign::Pad", dict(parameters={"angle": 5})),
+                    ("not editable for PartDesign::Pad", dict(parameters={"radius": 5})),
+                    ("not editable for PartDesign::Pad", dict(parameters={"foo": 5})),
+                    ("reversed must be boolean", dict(parameters={"reversed": 1})),
+                    ("profile_names or parameters is required", dict()),
+                    ("profile_names or parameters is required", dict(parameters={})),
+                    ("must be a nonempty list", dict(profile_names=[])),
+                    ("exactly one replacement profile", dict(profile_names=["EPadA", "EPadB"])),
+                    ("must be distinct", dict(profile_names=["EPadB", "EPadB"])),
+                    ("must be a Sketcher sketch", dict(profile_names=["EPad"])),
+                    ("must belong to the same Body", dict(profile_names=["EditForeignSketch"])),
+                    ("Object 'NoSketch' not found", dict(profile_names=["NoSketch"])),
+                    ("must be positive", dict(profile_names=["EPadB"], parameters={"length": 0}))]:
+                await edit_reject(pad_body, expected, "EPad", **arguments)
+            await edit_reject(pad_body, "not editable for Sketcher::SketchObject", "EPadA", parameters={"length": 5})
+            await edit_reject(pad_body, "must belong to a PartDesign Body", pad_body, parameters={"length": 5})
+            await edit_reject(pad_body, "Object 'NoFeature' is not in", "NoFeature", parameters={"length": 5})
+
+            two_body = await new_body("EditTwoBody")
+            await rect("ETwoSketch", two_body, -10, -10, 10, 10)
+            await feature("partdesign_pad", two_body, 5600, sketch_name="ETwoSketch", end_condition="two_lengths",
+                          length=10, second_length=4, name="ETwo")
+            for parameters, volume, z_span in [({"second_length": 6}, 6400, (-6, 10)), ({"length": 12}, 6400, (-4, 12)),
+                                               ({"length": 12, "second_length": 6}, 7200, (-6, 12)),
+                                               ({"reversed": True}, 5600, (-10, 4))]:
+                result, shape = await edit(two_body, "ETwo", volume, parameters=parameters)
+                near(bbox(shape), [-10, -10, z_span[0], 10, 10, z_span[1]])
+                await undo()
+            await edit_reject(two_body, "must be positive", "ETwo", parameters={"second_length": 0})
+
+            # Pocket: length, reversed, two lengths, through-all, profile.
+            pocket_body = await new_body("EditPocketBody")
+            await block(pocket_body, "EPocketBase", -10, -10, 10, 10, 10)
+            await rect("EPocketSketch", pocket_body, -5, -5, 5, 5, offset=10)
+            await feature("partdesign_pocket", pocket_body, 3600, sketch_name="EPocketSketch", length=4, name="EPocket")
+            await rect("EPocketB", pocket_body, -2, -2, 2, 2, offset=10)
+            await edit(pocket_body, "EPocket", 3200, parameters={"length": 8})
+            await undo()
+            result, shape = await edit(pocket_body, "EPocket", 4000, parameters={"reversed": True})
+            near(bbox(shape), [-10, -10, 0, 10, 10, 10])
+            await undo()
+            await edit(pocket_body, "EPocket", 4000 - 16 * 4, profile_names=["EPocketB"])
+            await undo()
+            await edit(pocket_body, "EPocketBase", 8000 - 400 - 0, parameters={"length": 20})
+            await undo()
+            await edit_reject(pocket_body, "not editable for PartDesign::Pocket", "EPocket", parameters={"depth": 3})
+            await edit_reject(pocket_body, "requires an end condition with two lengths", "EPocket",
+                              parameters={"second_length": 3})
+            through_body = await new_body("EditThroughBody")
+            await block(through_body, "EThroughBase", -10, -10, 10, 10, 10)
+            await rect("EThroughSketch", through_body, -5, -5, 5, 5, offset=10)
+            await feature("partdesign_pocket", through_body, 3000, sketch_name="EThroughSketch", through_all=True,
+                          length=1, name="EThrough")
+            await edit_reject(through_body, "is not used by the end condition ThroughAll", "EThrough",
+                              parameters={"length": 5})
+            two_pocket = await new_body("EditPocketTwo")
+            await block(two_pocket, "ETwoPocketBase", -10, -10, 10, 10, 10)
+            await rect("ETwoPocketSketch", two_pocket, -5, -5, 5, 5, offset=5)
+            await feature("partdesign_pocket", two_pocket, 3500, sketch_name="ETwoPocketSketch",
+                          end_condition="two_lengths", length=2, second_length=3, name="ETwoPocket")
+            for parameters, volume in [({"second_length": 5}, 3300), ({"length": 4}, 3300),
+                                       ({"length": 4, "second_length": 5}, 3100)]:
+                await edit(two_pocket, "ETwoPocket", volume, parameters=parameters)
+                await undo()
+
+            # Revolution and Groove: angles, second angle, reversed, profile.
+            rev_body = await new_body("EditRevBody")
+            await rect("ERevA", rev_body, 2, 0, 4, 5)
+            await rect("ERevB", rev_body, 3, 0, 5, 5)
+            await feature("partdesign_revolution", rev_body, 60 * pi, sketch_name="ERevA", angle=360, axis="V",
+                          name="ERev")
+            await edit(rev_body, "ERev", 30 * pi, parameters={"angle": 180})
+            half_z = (await measure("ERev"))["center_of_mass"]["z"]
+            await undo()
+            await edit(rev_body, "ERev", 15 * pi, parameters={"angle": 90})
+            await undo()
+            await edit(rev_body, "ERev", 30 * pi, parameters={"angle": 180, "reversed": True})
+            reversed_z = (await measure("ERev"))["center_of_mass"]["z"]
+            assert abs(half_z) > 0.1 and abs(half_z + reversed_z) <= 1e-6, (half_z, reversed_z)
+            await undo()
+            await edit(rev_body, "ERev", 80 * pi, profile_names=["ERevB"])
+            await undo()
+            for expected, parameters in [("requires a two-angle rotation", {"second_angle": 90}),
+                                         ("must be positive and at most 360", {"angle": 0}),
+                                         ("must be positive and at most 360", {"angle": 361}),
+                                         ("must be positive and at most 360", {"angle": True}),
+                                         ("not editable for PartDesign::Revolution", {"length": 5})]:
+                await edit_reject(rev_body, expected, "ERev", parameters=parameters)
+            two_rev = await new_body("EditTwoRevBody")
+            await rect("ETwoRevA", two_rev, 2, 0, 4, 5)
+            await feature("partdesign_revolution", two_rev, 30 * pi, sketch_name="ETwoRevA", angle=90, second_angle=90,
+                          axis="V", name="ETwoRev")
+            await edit(two_rev, "ETwoRev", 45 * pi, parameters={"second_angle": 180})
+            await undo()
+            await edit(two_rev, "ETwoRev", 60 * pi * 290 / 360, parameters={"angle": 200})
+            await undo()
+            await edit_reject(two_rev, "must not exceed 360", "ETwoRev", parameters={"angle": 200, "second_angle": 180})
+            await edit_reject(two_rev, "must not exceed 360", "ETwoRev", parameters={"angle": 300})
+            groove_body = await new_body("EditGrooveBody")
+            await rect("EGrooveBase", groove_body, 2, 0, 4, 5)
+            await feature("partdesign_revolution", groove_body, 60 * pi, sketch_name="EGrooveBase", angle=360, axis="V",
+                          name="EGrooveRing")
+            await rect("EGrooveA", groove_body, 2.5, 1, 3.5, 2)
+            await rect("EGrooveB", groove_body, 2.5, 3, 3.5, 4)
+            await feature("partdesign_groove", groove_body, 54 * pi, sketch_name="EGrooveA", angle=360, axis="V",
+                          name="EGroove")
+            await edit(groove_body, "EGroove", 57 * pi, parameters={"angle": 180})
+            await undo()
+            before_y = (await measure("EGroove"))["center_of_mass"]["y"]
+            await edit(groove_body, "EGroove", 54 * pi, profile_names=["EGrooveB"])
+            assert abs((await measure("EGroove"))["center_of_mass"]["y"] - before_y) > 1e-4
+            await undo()
+            await edit_reject(groove_body, "requires a two-angle rotation", "EGroove", parameters={"second_angle": 90})
+            two_groove = await new_body("EditTwoGrooveBody")
+            await rect("ETwoGrooveBase", two_groove, 2, 0, 4, 5)
+            await feature("partdesign_revolution", two_groove, 60 * pi, sketch_name="ETwoGrooveBase", angle=360,
+                          axis="V", name="ETwoGrooveRing")
+            await rect("ETwoGrooveSketch", two_groove, 2.5, 1, 3.5, 2)
+            await feature("partdesign_groove", two_groove, 57 * pi, sketch_name="ETwoGrooveSketch", angle=90,
+                          second_angle=90, axis="V", name="ETwoGroove")
+            await edit(two_groove, "ETwoGroove", 60 * pi - 4.5 * pi, parameters={"second_angle": 180})
+            await undo()
+
+            # Hole: diameter, depth, profile; through-all rejects depth.
+            hole_body = await new_body("EditHoleBody")
+            await block(hole_body, "EHolePad", -20, -20, 20, 20, 20)
+            await circle("EHoleSketch", hole_body, 0, 0, 2, offset=20)
+            await circle("EHoleMoved", hole_body, 10, 0, 2, offset=20)
+            removed = drill_parts(20, 0, 0, 2, 10)
+            await feature("partdesign_hole", hole_body, 32000 - sum(part[0] for part in removed),
+                          sketch_name="EHoleSketch", diameter=4, depth=10, name="EHole")
+            for parameters, radius, depth in [({"diameter": 6}, 3, 10), ({"depth": 15}, 2, 15),
+                                              ({"diameter": 6, "depth": 15}, 3, 15)]:
+                parts = drill_parts(20, 0, 0, radius, depth)
+                result, shape = await edit(hole_body, "EHole", 32000 - sum(part[0] for part in parts), parameters=parameters)
+                near(com(shape), mass_com(32000.0, (0, 0, 10), parts))
+                await undo()
+            parts = drill_parts(20, 10, 0, 2, 10)
+            result, shape = await edit(hole_body, "EHole", 32000 - sum(part[0] for part in parts),
+                                       profile_names=["EHoleMoved"])
             near(com(shape), mass_com(32000.0, (0, 0, 10), parts))
             await undo()
-        parts = drill_parts(20, 10, 0, 2, 10)
-        result, shape = await edit(hole_body, "EHole", 32000 - sum(part[0] for part in parts),
-                                   profile_names=["EHoleMoved"])
-        near(com(shape), mass_com(32000.0, (0, 0, 10), parts))
-        await undo()
-        for expected, parameters in [("must be positive", {"diameter": 0}), ("must be positive", {"depth": -1}),
-                                     ("not editable for PartDesign::Hole", {"length": 4}),
-                                     ("not editable for PartDesign::Hole", {"radius": 4})]:
-            await edit_reject(hole_body, expected, "EHole", parameters=parameters)
-        through_hole = await new_body("EditHoleThrough")
-        await block(through_hole, "EThroughPad", -20, -20, 20, 20, 20)
-        await circle("EThroughSketch2", through_hole, 0, 0, 2, offset=20)
-        await feature("partdesign_hole", through_hole, 32000 - pi * 4 * 20, sketch_name="EThroughSketch2", diameter=4,
-                      depth=10, through_all=True, name="EThroughHole")
-        await edit(through_hole, "EThroughHole", 32000 - pi * 9 * 20, parameters={"diameter": 6})
-        await undo()
-        await edit_reject(through_hole, "not used by a through-all hole", "EThroughHole", parameters={"depth": 5})
+            for expected, parameters in [("must be positive", {"diameter": 0}), ("must be positive", {"depth": -1}),
+                                         ("not editable for PartDesign::Hole", {"length": 4}),
+                                         ("not editable for PartDesign::Hole", {"radius": 4})]:
+                await edit_reject(hole_body, expected, "EHole", parameters=parameters)
+            through_hole = await new_body("EditHoleThrough")
+            await block(through_hole, "EThroughPad", -20, -20, 20, 20, 20)
+            await circle("EThroughSketch2", through_hole, 0, 0, 2, offset=20)
+            await feature("partdesign_hole", through_hole, 32000 - pi * 4 * 20, sketch_name="EThroughSketch2", diameter=4,
+                          depth=10, through_all=True, name="EThroughHole")
+            await edit(through_hole, "EThroughHole", 32000 - pi * 9 * 20, parameters={"diameter": 6})
+            await undo()
+            await edit_reject(through_hole, "not used by a through-all hole", "EThroughHole", parameters={"depth": 5})
 
-        # Dress-ups: radius, size, second size, wall thickness, draft angle, reversed.
-        dress = await new_body("EditDressBody")
-        await block(dress, "EDPad", -10, -10, 10, 10, 20)
-        await circle("EDCircle", dress, 0, 0, 5)
-        fillet_removed = lambda radius, length: (1 - pi / 4) * radius ** 2 * length
-        edge = (await select("EDPad", "edge", geometry_type="line", axis=[0, 0, 1], position=[10, 10, 10]))["selection"]
-        await feature("partdesign_fillet", dress, 8000 - fillet_removed(2, 20), base_name="EDPad", edges=[edge],
-                      radius=2, name="EFillet")
-        await edit(dress, "EFillet", 8000 - fillet_removed(3, 20), parameters={"radius": 3})
-        await undo()
-        await edit(dress, "EDPad", 12000 - fillet_removed(2, 30), parameters={"length": 30})
-        await undo()
-        await edit_reject(dress, "failed", "EFillet", parameters={"radius": 25})
-        await edit_reject(dress, "must be positive", "EFillet", parameters={"radius": 0})
-        await edit_reject(dress, "not editable for PartDesign::Fillet", "EFillet", parameters={"size": 2})
-        await edit_reject(dress, "invalidated", "EDPad", profile_names=["EDCircle"])
-        chamfer_body = await new_body("EditChamferBody")
-        await block(chamfer_body, "ECPad", -10, -10, 10, 10, 20)
-        edge = (await select("ECPad", "edge", geometry_type="line", axis=[0, 0, 1], position=[10, 10, 10]))["selection"]
-        await feature("partdesign_chamfer", chamfer_body, 8000 - 60, base_name="ECPad", edges=[edge], size=2,
-                      second_size=3, name="EChamfer")
-        await edit(chamfer_body, "EChamfer", 8000 - 90, parameters={"size": 3})
-        await undo()
-        await edit(chamfer_body, "EChamfer", 8000 - 80, parameters={"second_size": 4})
-        await undo()
-        await edit_reject(chamfer_body, "not editable for PartDesign::Chamfer", "EChamfer", parameters={"reversed": True})
-        await edit_reject(chamfer_body, "must be positive", "EChamfer", parameters={"second_size": 0})
-        equal_body = await new_body("EditEqualBody")
-        await block(equal_body, "EEPad", -10, -10, 10, 10, 20)
-        edge = (await select("EEPad", "edge", geometry_type="line", axis=[0, 0, 1], position=[10, 10, 10]))["selection"]
-        await feature("partdesign_chamfer", equal_body, 8000 - 40, base_name="EEPad", edges=[edge], size=2,
-                      name="EEqual")
-        await edit(equal_body, "EEqual", 8000 - 90, parameters={"size": 3})
-        await undo()
-        await edit_reject(equal_body, "requires a two-distances chamfer", "EEqual", parameters={"second_size": 3})
-        thick_body = await new_body("EditThickBody")
-        await block(thick_body, "ETPad", -10, -10, 10, 10, 20)
-        top = (await select("ETPad", "face", normal=[0, 0, 1]))["selection"]
-        await feature("partdesign_thickness", thick_body, 8000 - 16 * 16 * 18, base_name="ETPad", faces=[top],
-                      value=2, name="EThickness")
-        await edit(thick_body, "EThickness", 8000 - 14 * 14 * 17, parameters={"value": 3})
-        await undo()
-        outer_arc = (20 * 20 * 2 + 4 * (20 * 20 * 2) + 4 * (pi * 4 / 4 * 20) + 4 * (pi * 4 / 4 * 20)
-                     + 4 * (4 / 3 * pi * 8 / 8))
-        result, shape = await edit(thick_body, "EThickness", outer_arc, parameters={"reversed": False})
-        near(bbox(shape), [-12, -12, -2, 12, 12, 20])
-        await undo()
-        await edit_reject(thick_body, "must be positive", "EThickness", parameters={"value": 0})
-        await edit_reject(thick_body, "not editable for PartDesign::Thickness", "EThickness", parameters={"radius": 1})
-        draft_body = await new_body("EditDraftBody")
-        await block(draft_body, "EDrPad", -10, -10, 10, 10, 20)
-        bottom = (await select("EDrPad", "face", normal=[0, 0, -1]))["selection"]
-        sides = [item["selection"] for item in await listing("EDrPad", "face", geometry_type="plane")
-                 if abs(item["normal"][2]) < 1e-9]
-        t5, t8 = math.tan(math.radians(5)), math.tan(math.radians(8))
-        await feature("partdesign_draft", draft_body, prismatoid(20, 20 - 40 * t5), base_name="EDrPad", faces=sides,
-                      angle=5, plane_selection=bottom, name="EDraft")
-        await edit(draft_body, "EDraft", prismatoid(20, 20 - 40 * t8), parameters={"angle": 8})
-        await undo()
-        await edit(draft_body, "EDraft", prismatoid(20, 20 + 40 * t5), parameters={"angle": -5})
-        await undo()
-        await edit(draft_body, "EDraft", prismatoid(20, 20 + 40 * t5), parameters={"reversed": True})
-        await undo()
-        for expected, angle in [("nonzero with |angle| < 90", 0), ("nonzero with |angle| < 90", 90),
-                                ("nonzero with |angle| < 90", -90), ("nonzero with |angle| < 90", 100),
-                                ("failed", 27)]:
-            await edit_reject(draft_body, expected, "EDraft", parameters={"angle": angle})
-        await edit_reject(draft_body, "not editable for PartDesign::Draft", "EDraft", parameters={"length": 3})
+            # Dress-ups: radius, size, second size, wall thickness, draft angle, reversed.
+            dress = await new_body("EditDressBody")
+            await block(dress, "EDPad", -10, -10, 10, 10, 20)
+            await circle("EDCircle", dress, 0, 0, 5)
+            def fillet_removed(radius, length):
+                return (1 - pi / 4) * radius ** 2 * length
+            edge = (await select("EDPad", "edge", geometry_type="line", axis=[0, 0, 1], position=[10, 10, 10]))["selection"]
+            await feature("partdesign_fillet", dress, 8000 - fillet_removed(2, 20), base_name="EDPad", edges=[edge],
+                          radius=2, name="EFillet")
+            await edit(dress, "EFillet", 8000 - fillet_removed(3, 20), parameters={"radius": 3})
+            await undo()
+            await edit(dress, "EDPad", 12000 - fillet_removed(2, 30), parameters={"length": 30})
+            await undo()
+            await edit_reject(dress, "failed", "EFillet", parameters={"radius": 25})
+            await edit_reject(dress, "must be positive", "EFillet", parameters={"radius": 0})
+            await edit_reject(dress, "not editable for PartDesign::Fillet", "EFillet", parameters={"size": 2})
+            await edit_reject(dress, "invalidated", "EDPad", profile_names=["EDCircle"])
+            chamfer_body = await new_body("EditChamferBody")
+            await block(chamfer_body, "ECPad", -10, -10, 10, 10, 20)
+            edge = (await select("ECPad", "edge", geometry_type="line", axis=[0, 0, 1], position=[10, 10, 10]))["selection"]
+            await feature("partdesign_chamfer", chamfer_body, 8000 - 60, base_name="ECPad", edges=[edge], size=2,
+                          second_size=3, name="EChamfer")
+            await edit(chamfer_body, "EChamfer", 8000 - 90, parameters={"size": 3})
+            await undo()
+            await edit(chamfer_body, "EChamfer", 8000 - 80, parameters={"second_size": 4})
+            await undo()
+            await edit_reject(chamfer_body, "not editable for PartDesign::Chamfer", "EChamfer", parameters={"reversed": True})
+            await edit_reject(chamfer_body, "must be positive", "EChamfer", parameters={"second_size": 0})
+            equal_body = await new_body("EditEqualBody")
+            await block(equal_body, "EEPad", -10, -10, 10, 10, 20)
+            edge = (await select("EEPad", "edge", geometry_type="line", axis=[0, 0, 1], position=[10, 10, 10]))["selection"]
+            await feature("partdesign_chamfer", equal_body, 8000 - 40, base_name="EEPad", edges=[edge], size=2,
+                          name="EEqual")
+            await edit(equal_body, "EEqual", 8000 - 90, parameters={"size": 3})
+            await undo()
+            await edit_reject(equal_body, "requires a two-distances chamfer", "EEqual", parameters={"second_size": 3})
+            thick_body = await new_body("EditThickBody")
+            await block(thick_body, "ETPad", -10, -10, 10, 10, 20)
+            top = (await select("ETPad", "face", normal=[0, 0, 1]))["selection"]
+            await feature("partdesign_thickness", thick_body, 8000 - 16 * 16 * 18, base_name="ETPad", faces=[top],
+                          value=2, name="EThickness")
+            await edit(thick_body, "EThickness", 8000 - 14 * 14 * 17, parameters={"value": 3})
+            await undo()
+            outer_arc = (20 * 20 * 2 + 4 * (20 * 20 * 2) + 4 * (pi * 4 / 4 * 20) + 4 * (pi * 4 / 4 * 20)
+                         + 4 * (4 / 3 * pi * 8 / 8))
+            result, shape = await edit(thick_body, "EThickness", outer_arc, parameters={"reversed": False})
+            near(bbox(shape), [-12, -12, -2, 12, 12, 20])
+            await undo()
+            await edit_reject(thick_body, "must be positive", "EThickness", parameters={"value": 0})
+            await edit_reject(thick_body, "not editable for PartDesign::Thickness", "EThickness", parameters={"radius": 1})
+            draft_body = await new_body("EditDraftBody")
+            await block(draft_body, "EDrPad", -10, -10, 10, 10, 20)
+            bottom = (await select("EDrPad", "face", normal=[0, 0, -1]))["selection"]
+            sides = [item["selection"] for item in await listing("EDrPad", "face", geometry_type="plane")
+                     if abs(item["normal"][2]) < 1e-9]
+            t5, t8 = math.tan(math.radians(5)), math.tan(math.radians(8))
+            await feature("partdesign_draft", draft_body, prismatoid(20, 20 - 40 * t5), base_name="EDrPad", faces=sides,
+                          angle=5, plane_selection=bottom, name="EDraft")
+            await edit(draft_body, "EDraft", prismatoid(20, 20 - 40 * t8), parameters={"angle": 8})
+            await undo()
+            await edit(draft_body, "EDraft", prismatoid(20, 20 + 40 * t5), parameters={"angle": -5})
+            await undo()
+            await edit(draft_body, "EDraft", prismatoid(20, 20 + 40 * t5), parameters={"reversed": True})
+            await undo()
+            for expected, angle in [("nonzero with |angle| < 90", 0), ("nonzero with |angle| < 90", 90),
+                                    ("nonzero with |angle| < 90", -90), ("nonzero with |angle| < 90", 100),
+                                    ("failed", 27)]:
+                await edit_reject(draft_body, expected, "EDraft", parameters={"angle": angle})
+            await edit_reject(draft_body, "not editable for PartDesign::Draft", "EDraft", parameters={"length": 3})
 
-        plate_volume = 200000.0
+            plate_volume = 200000.0
 
-        def hole_part(x, y, radius=2.0, depth=5.0):
-            return (pi * radius ** 2 * depth, (x, y, 10 - depth / 2))
+            def hole_part(x, y, radius=2.0, depth=5.0):
+                return (pi * radius ** 2 * depth, (x, y, 10 - depth / 2))
 
-        async def edit_reject(body, expected, feature_name, **arguments):
-            return await reject("partdesign_edit_feature", body, expected, feature_name=feature_name, **arguments)
+            async def edit_reject(body, expected, feature_name, **arguments):
+                return await reject("partdesign_edit_feature", body, expected, feature_name=feature_name, **arguments)
 
-        async def pattern_edit(body, name, parts, **arguments):
-            result, shape = await edit(body, name, plate_volume - sum(part[0] for part in parts), **arguments)
-            near(bbox(shape), [-50, -50, -10, 50, 50, 10])
-            near(com(shape), mass_com(plate_volume, (0, 0, 0), parts))
+            async def pattern_edit(body, name, parts, **arguments):
+                result, shape = await edit(body, name, plate_volume - sum(part[0] for part in parts), **arguments)
+                near(bbox(shape), [-50, -50, -10, 50, 50, 10])
+                near(com(shape), mass_com(plate_volume, (0, 0, 0), parts))
+                await undo()
+
+            lin = await new_body("EditLinBody")
+            await block(lin, "ELinPlate", -50, -50, 50, 50, 20, symmetric=True)
+            await circle("ELinSketch", lin, -40, -40, 2, offset=10)
+            await feature("partdesign_pocket", lin, plate_volume - pi * 20, sketch_name="ELinSketch", length=5,
+                          name="ELinHole")
+            await feature("partdesign_linear_pattern", lin, plate_volume - 4 * pi * 20, feature_name="ELinHole",
+                          direction="X", length=60, occurrences=4, name="ELin")
+            await pattern_edit(lin, "ELin", [hole_part(-40 + 10 * k, -40) for k in range(4)], parameters={"length": 30})
+            await pattern_edit(lin, "ELin", [hole_part(-40 + 30 * k, -40) for k in range(3)], parameters={"occurrences": 3})
+            await pattern_edit(lin, "ELin", [hole_part(-40, -40), hole_part(20, -40)], parameters={"occurrences": 2})
+            await pattern_edit(lin, "ELin", [hole_part(-40, -40)], parameters={"reversed": True})
+            await pattern_edit(lin, "ELin", [hole_part(-40 + 15 * k, -40) for k in range(3)],
+                               parameters={"length": 30, "occurrences": 3})
+            for expected, parameters in [("occurrences must be an integer >= 2", {"occurrences": 1}),
+                                         ("occurrences must be an integer >= 2", {"occurrences": 2.5}),
+                                         ("occurrences must be an integer >= 2", {"occurrences": "3"}),
+                                         ("occurrences must be an integer >= 2", {"occurrences": True}),
+                                         ("occurrences must not exceed 100", {"occurrences": 101}),
+                                         ("must be positive", {"length": 0}),
+                                         ("not editable for PartDesign::LinearPattern", {"angle": 90}),
+                                         ("not editable for PartDesign::LinearPattern", {"second_length": 3})]:
+                await edit_reject(lin, expected, "ELin", parameters=parameters)
+            await undo()
+            await feature("partdesign_mirrored", lin, plate_volume - 2 * pi * 20, feature_name="ELinHole", plane="XZ",
+                          name="EMirror")
+            await edit_reject(lin, "not editable for PartDesign::Mirrored", "EMirror", parameters={"reversed": True})
+            await edit_reject(lin, "not editable for PartDesign::Mirrored", "EMirror", parameters={"occurrences": 3})
+            await undo()
+            await feature("partdesign_multi_transform", lin, plate_volume - 2 * pi * 20, feature_names=["ELinHole"],
+                          transformations=[{"type": "mirrored", "plane": "XZ"}], name="EMulti")
+            await edit_reject(lin, "not editable for PartDesign::MultiTransform", "EMulti", parameters={"occurrences": 3})
             await undo()
 
-        lin = await new_body("EditLinBody")
-        await block(lin, "ELinPlate", -50, -50, 50, 50, 20, symmetric=True)
-        await circle("ELinSketch", lin, -40, -40, 2, offset=10)
-        await feature("partdesign_pocket", lin, plate_volume - pi * 20, sketch_name="ELinSketch", length=5,
-                      name="ELinHole")
-        await feature("partdesign_linear_pattern", lin, plate_volume - 4 * pi * 20, feature_name="ELinHole",
-                      direction="X", length=60, occurrences=4, name="ELin")
-        await pattern_edit(lin, "ELin", [hole_part(-40 + 10 * k, -40) for k in range(4)], parameters={"length": 30})
-        await pattern_edit(lin, "ELin", [hole_part(-40 + 30 * k, -40) for k in range(3)], parameters={"occurrences": 3})
-        await pattern_edit(lin, "ELin", [hole_part(-40, -40), hole_part(20, -40)], parameters={"occurrences": 2})
-        await pattern_edit(lin, "ELin", [hole_part(-40, -40)], parameters={"reversed": True})
-        await pattern_edit(lin, "ELin", [hole_part(-40 + 15 * k, -40) for k in range(3)],
-                           parameters={"length": 30, "occurrences": 3})
-        for expected, parameters in [("occurrences must be an integer >= 2", {"occurrences": 1}),
-                                     ("occurrences must be an integer >= 2", {"occurrences": 2.5}),
-                                     ("occurrences must be an integer >= 2", {"occurrences": "3"}),
-                                     ("occurrences must be an integer >= 2", {"occurrences": True}),
-                                     ("occurrences must not exceed 100", {"occurrences": 101}),
-                                     ("must be positive", {"length": 0}),
-                                     ("not editable for PartDesign::LinearPattern", {"angle": 90}),
-                                     ("not editable for PartDesign::LinearPattern", {"second_length": 3})]:
-            await edit_reject(lin, expected, "ELin", parameters=parameters)
-        await undo()
-        await feature("partdesign_mirrored", lin, plate_volume - 2 * pi * 20, feature_name="ELinHole", plane="XZ",
-                      name="EMirror")
-        await edit_reject(lin, "not editable for PartDesign::Mirrored", "EMirror", parameters={"reversed": True})
-        await edit_reject(lin, "not editable for PartDesign::Mirrored", "EMirror", parameters={"occurrences": 3})
-        await undo()
-        await feature("partdesign_multi_transform", lin, plate_volume - 2 * pi * 20, feature_names=["ELinHole"],
-                      transformations=[{"type": "mirrored", "plane": "XZ"}], name="EMulti")
-        await edit_reject(lin, "not editable for PartDesign::MultiTransform", "EMulti", parameters={"occurrences": 3})
-        await undo()
+            polar = await new_body("EditPolarBody")
+            await block(polar, "EPolarPlate", -50, -50, 50, 50, 20, symmetric=True)
+            await circle("EPolarSketch", polar, -30, -30, 2, offset=10)
+            await feature("partdesign_pocket", polar, plate_volume - pi * 20, sketch_name="EPolarSketch", length=5,
+                          name="EPolarHole")
+            radius_at = math.hypot(30, 30)
 
-        polar = await new_body("EditPolarBody")
-        await block(polar, "EPolarPlate", -50, -50, 50, 50, 20, symmetric=True)
-        await circle("EPolarSketch", polar, -30, -30, 2, offset=10)
-        await feature("partdesign_pocket", polar, plate_volume - pi * 20, sketch_name="EPolarSketch", length=5,
-                      name="EPolarHole")
-        radius_at = math.hypot(30, 30)
+            def ring(step, count, sign=1):
+                return [hole_part(radius_at * math.cos(math.radians(225 + sign * step * k)),
+                                  radius_at * math.sin(math.radians(225 + sign * step * k))) for k in range(count)]
 
-        def ring(step, count, sign=1):
-            return [hole_part(radius_at * math.cos(math.radians(225 + sign * step * k)),
-                              radius_at * math.sin(math.radians(225 + sign * step * k))) for k in range(count)]
+            await feature("partdesign_polar_pattern", polar, plate_volume - 4 * pi * 20, feature_name="EPolarHole",
+                          axis="Z", angle=90, occurrences=4, name="EPolar")
+            await pattern_edit(polar, "EPolar", ring(20, 4), parameters={"angle": 60})
+            await pattern_edit(polar, "EPolar", ring(90, 2), parameters={"occurrences": 2})
+            await pattern_edit(polar, "EPolar", ring(30, 4, -1), parameters={"reversed": True})
+            await edit_reject(polar, "must be positive and at most 360", "EPolar", parameters={"angle": 0})
+            await edit_reject(polar, "must be positive and at most 360", "EPolar", parameters={"angle": 361})
+            await edit_reject(polar, "occurrences must not exceed 100", "EPolar", parameters={"occurrences": 101})
+            await edit_reject(polar, "not editable for PartDesign::PolarPattern", "EPolar", parameters={"length": 5})
 
-        await feature("partdesign_polar_pattern", polar, plate_volume - 4 * pi * 20, feature_name="EPolarHole",
-                      axis="Z", angle=90, occurrences=4, name="EPolar")
-        await pattern_edit(polar, "EPolar", ring(20, 4), parameters={"angle": 60})
-        await pattern_edit(polar, "EPolar", ring(90, 2), parameters={"occurrences": 2})
-        await pattern_edit(polar, "EPolar", ring(30, 4, -1), parameters={"reversed": True})
-        await edit_reject(polar, "must be positive and at most 360", "EPolar", parameters={"angle": 0})
-        await edit_reject(polar, "must be positive and at most 360", "EPolar", parameters={"angle": 361})
-        await edit_reject(polar, "occurrences must not exceed 100", "EPolar", parameters={"occurrences": 101})
-        await edit_reject(polar, "not editable for PartDesign::PolarPattern", "EPolar", parameters={"length": 5})
-
-        # Loft: two or more replacement profiles of the same Body.
-        loft_foreign = await new_body("EditLoftForeign")
-        await rect("EditLoftForeignSketch", loft_foreign, -3, -3, 3, 3)
-        loft = await new_body("EditLoftBody")
-        for index, offset in enumerate((0, 10, 20), 1):
-            await rect(f"EL{index}", loft, -5, -5, 5, 5, offset=offset)
-        await feature("partdesign_loft", loft, 1000, sketch_names=["EL1", "EL2"], ruled=True, name="ELoft")
-        result, shape = await edit(loft, "ELoft", 2000, profile_names=["EL1", "EL2", "EL3"])
-        near(bbox(shape), [-5, -5, 0, 5, 5, 20])
-        await undo()
-        result, shape = await edit(loft, "ELoft", 2000, profile_names=["EL1", "EL3"])
-        near(bbox(shape), [-5, -5, 0, 5, 5, 20])
-        await undo()
-        for expected, arguments in [("at least two profiles", dict(profile_names=["EL1"])),
-                                    ("must be distinct", dict(profile_names=["EL1", "EL1"])),
-                                    ("must belong to the same Body", dict(profile_names=["EL1", "EditLoftForeignSketch"])),
-                                    ("must be a Sketcher sketch", dict(profile_names=["EL1", "ELoft"])),
-                                    ("not editable for PartDesign::AdditiveLoft", dict(parameters={"length": 3}))]:
-            await edit_reject(loft, expected, "ELoft", **arguments)
+            # Loft: two or more replacement profiles of the same Body.
+            loft_foreign = await new_body("EditLoftForeign")
+            await rect("EditLoftForeignSketch", loft_foreign, -3, -3, 3, 3)
+            loft = await new_body("EditLoftBody")
+            for index, offset in enumerate((0, 10, 20), 1):
+                await rect(f"EL{index}", loft, -5, -5, 5, 5, offset=offset)
+            await feature("partdesign_loft", loft, 1000, sketch_names=["EL1", "EL2"], ruled=True, name="ELoft")
+            result, shape = await edit(loft, "ELoft", 2000, profile_names=["EL1", "EL2", "EL3"])
+            near(bbox(shape), [-5, -5, 0, 5, 5, 20])
+            await undo()
+            result, shape = await edit(loft, "ELoft", 2000, profile_names=["EL1", "EL3"])
+            near(bbox(shape), [-5, -5, 0, 5, 5, 20])
+            await undo()
+            for expected, arguments in [("at least two profiles", dict(profile_names=["EL1"])),
+                                        ("must be distinct", dict(profile_names=["EL1", "EL1"])),
+                                        ("must belong to the same Body", dict(profile_names=["EL1", "EditLoftForeignSketch"])),
+                                        ("must be a Sketcher sketch", dict(profile_names=["EL1", "ELoft"])),
+                                        ("not editable for PartDesign::AdditiveLoft", dict(parameters={"length": 3}))]:
+                await edit_reject(loft, expected, "ELoft", **arguments)
         # File cycle: every audited body survives save/close/reopen; a second change works on the reopened document.
         bodies = sorted(item["name"] for item in await invoke("list_objects", doc_name=doc)
                         if item["type"] == "PartDesign::Body")
@@ -5536,15 +5543,17 @@ async def check_stage12b_partdesign_b(session, call, directory):
         documents.append(doc)
         for name in bodies:
             same(values(await snap(name)), saved[name], name)
-        await edit(dress, "EFillet", 8000 - fillet_removed(3, 20), parameters={"radius": 3})
-        await undo()
-        await pattern_edit(polar, "EPolar", ring(20, 4), parameters={"angle": 60})
-        parts = drill_parts(20, 0, 0, 2, 10)
-        await feature("partdesign_hole", "HoleBody", 32000 - sum(part[0] for part in parts), sketch_name="HoleOne",
-                      diameter=4, depth=10, name="HoleReopened")
-        top = (await select("ThickPad", "face", normal=[0, 0, 1]))["selection"]
-        await feature("partdesign_thickness", "ThickBody", 8000 - 16 * 16 * 18, base_name="ThickPad", faces=[top],
-                      value=2, name="ThickReopened")
+        if scope == "edits":
+            await edit(dress, "EFillet", 8000 - fillet_removed(3, 20), parameters={"radius": 3})
+            await undo()
+            await pattern_edit(polar, "EPolar", ring(20, 4), parameters={"angle": 60})
+        if scope == "features":
+            parts = drill_parts(20, 0, 0, 2, 10)
+            await feature("partdesign_hole", "HoleBody", 32000 - sum(part[0] for part in parts), sketch_name="HoleOne",
+                          diameter=4, depth=10, name="HoleReopened")
+            top = (await select("ThickPad", "face", normal=[0, 0, 1]))["selection"]
+            await feature("partdesign_thickness", "ThickBody", 8000 - 16 * 16 * 18, base_name="ThickPad", faces=[top],
+                          value=2, name="ThickReopened")
         await invoke("save_document_safe", doc_name=doc, path=path, overwrite=True)
         failures = sum(1 for entry in transcript if entry.get("is_error"))
         return {"calls": len(transcript), "negative_checks": failures, "fcstd": path, "bodies": len(bodies)}
@@ -5553,6 +5562,18 @@ async def check_stage12b_partdesign_b(session, call, directory):
             await invoke("close_document_safe", doc_name=document, discard_changes=True)
         (directory / "mcp-transcript.json").write_text(json.dumps(transcript, indent=2), encoding="utf-8")
         assert not json.loads((await call("get_status")).content[0].text)["documents"]
+
+
+async def check_stage12b_partdesign_b(session, call, directory):
+    return await _stage12b_partdesign_b_audit(session, call, directory, "features")
+
+
+async def check_stage12b_partdesign_b_patterns(session, call, directory):
+    return await _stage12b_partdesign_b_audit(session, call, directory, "patterns")
+
+
+async def check_stage12b_partdesign_b_edits(session, call, directory):
+    return await _stage12b_partdesign_b_audit(session, call, directory, "edits")
 
 
 async def check_stage12b_part(session, call, directory):
@@ -5883,7 +5904,8 @@ async def check_stage12b_part(session, call, directory):
             return (await select(obj, "edge", **filters))["selection"]
 
         base = await dressed_box("DressBox")
-        removed_fillet = lambda radius, length: (1 - pi / 4) * radius ** 2 * length
+        def removed_fillet(radius, length):
+            return (1 - pi / 4) * radius ** 2 * length
         # Single top-front edge along X (length 20), radius 2 and half the face width 5.
         for radius in (2, 5):
             volume = 2000 - removed_fillet(radius, 20)
@@ -6246,13 +6268,15 @@ async def check_stage12b_part(session, call, directory):
         volume, centroid = frustum(10, 6, 5)
         await make("part_loft", *three, volume=2 * volume, box=[-5, -5, 0, 5, 5, 10], centroid=[0, 0, 5],
                    section_names=three, ruled=True, name="LoftRuled3")
-        smooth_w = lambda z: 0.08 * z * z - 0.8 * z + 5
+        def smooth_w(z):
+            return 0.08 * z * z - 0.8 * z + 5
         steps = 2000
         smooth_volume = sum(4 * smooth_w((i + 0.5) * 10 / steps) ** 2 for i in range(steps)) * 10 / steps
         await make("part_loft", *three, volume=smooth_volume, box=[-5, -5, 0, 5, 5, 10], centroid=[0, 0, 5],
                    tol=1e-6, section_names=three, name="LoftSmooth3")
         bulge = await stack("LoftBulge", "circle", [(0, 2), (5, 4), (10, 2)])
-        radius_at = lambda z: -0.08 * z * z + 0.8 * z + 2
+        def radius_at(z):
+            return -0.08 * z * z + 0.8 * z + 2
         bulge_volume = pi * sum(radius_at((i + 0.5) * 10 / steps) ** 2 for i in range(steps)) * 10 / steps
         await make("part_loft", *bulge, volume=bulge_volume, box=[-4, -4, 0, 4, 4, 10], box_tol=0.02, centroid=[0, 0, 5],
                    tol=1e-6, com_tol=1e-4, section_names=bulge, name="LoftBulge3")
@@ -7095,8 +7119,9 @@ async def check_stage12b_assembly(session, call, directory):
         assert not json.loads((await call("get_status")).content[0].text)["documents"]
 
 
-async def check_stage12b_draft(session, call, directory):
-    """V audit of Draft element placement, arcs, bounds, rectangular/polar arrays, edits and persistence."""
+async def _stage12b_draft_audit(session, call, directory, scope):
+    """V audit of Draft: scope "elements" = placement, edits, arcs, bounds; scope "arrays" = polar/rectangular arrays, sources, edits.
+    Both scopes end with Save, reopen and second edits (split 2026-12-21 so the two halves run as separate parallel gates)."""
     transcript = []
     documents = []
     state = {}
@@ -7256,265 +7281,275 @@ async def check_stage12b_draft(session, call, directory):
         await invoke("activate_document", doc_name=other)
         other_before = await invoke("inspect_document", doc_name=other)
 
-        # N20 placement: every element kind under six rotations; geometry compared with an independent oracle.
-        elements = {}
-        geometry_specs = [
-            {"kind": "line", "points": [[1, 0, 0], [11, 2, -3]]},
-            {"kind": "wire", "points": [[0, 0, 0], [10, 0, 0], [10, 5, 0], [4, 7, 2]], "closed": False},
-            {"kind": "wire", "points": [[0, 0, 0], [10, 0, 0], [10, 5, 0]], "closed": True},
-            {"kind": "rectangle", "length": 10, "width": 4},
-            {"kind": "circle", "radius": 3},
-            {"kind": "arc", "radius": 3, "start_angle": 20, "end_angle": 250}]
-        for spec in geometry_specs:
+        if scope == "elements":
+            # N20 placement: every element kind under six rotations; geometry compared with an independent oracle.
+            elements = {}
+            geometry_specs = [
+                {"kind": "line", "points": [[1, 0, 0], [11, 2, -3]]},
+                {"kind": "wire", "points": [[0, 0, 0], [10, 0, 0], [10, 5, 0], [4, 7, 2]], "closed": False},
+                {"kind": "wire", "points": [[0, 0, 0], [10, 0, 0], [10, 5, 0]], "closed": True},
+                {"kind": "rectangle", "length": 10, "width": 4},
+                {"kind": "circle", "radius": 3},
+                {"kind": "arc", "radius": 3, "start_angle": 20, "end_angle": 250}]
+            for spec in geometry_specs:
+                for label, quaternion in quaternions.items():
+                    full = dict(spec, position=[1, 2, 3], quaternion=quaternion)
+                    tag = spec["kind"] + ("c" if spec.get("closed") else "o" if spec["kind"] == "wire" else "")
+                    result = await create(full, name=f"{tag}_{label}")
+                    tolerance = 1e-6 if spec["kind"] in {"line", "wire", "rectangle"} else 5e-3
+                    near(bbox(result), extent(placed(full, local_points(full))), tolerance, f"{spec['kind']} {label}")
+                    near(result["placement"]["position"], [1, 2, 3], 1e-9, "position")
+                    near(result["placement"]["quaternion"], quaternion, 1e-9, "quaternion")
+                    if spec["kind"] == "wire":
+                        assert result["closed"] == spec["closed"] and result["edges"] == len(spec["points"]) - (0 if spec["closed"] else 1) , result
+                    # Same-spec edit is an identity: create and edit agree on geometry (wire placement regression).
+                    edited = await invoke("draft_edit_element", doc_name=state["doc"], obj_name=result["name"], spec=full)
+                    near(bbox(edited), bbox(result), 1e-9, f"{spec['kind']} {label} same-spec edit")
+                    elements[f"{tag}_{label}"] = (result["name"], full)
+            assert (await inspect(elements["wirec_identity"][0]))["closed"] is True
+            assert (await inspect(elements["wireo_identity"][0]))["closed"] is False
             for label, quaternion in quaternions.items():
-                full = dict(spec, position=[1, 2, 3], quaternion=quaternion)
-                tag = spec["kind"] + ("c" if spec.get("closed") else "o" if spec["kind"] == "wire" else "")
-                result = await create(full, name=f"{tag}_{label}")
-                tolerance = 1e-6 if spec["kind"] in {"line", "wire", "rectangle"} else 5e-3
-                near(bbox(result), extent(placed(full, local_points(full))), tolerance, f"{spec['kind']} {label}")
-                near(result["placement"]["position"], [1, 2, 3], 1e-9, "position")
-                near(result["placement"]["quaternion"], quaternion, 1e-9, "quaternion")
-                if spec["kind"] == "wire":
-                    assert result["closed"] == spec["closed"] and result["edges"] == len(spec["points"]) - (0 if spec["closed"] else 1) , result
-                # Same-spec edit is an identity: create and edit agree on geometry (wire placement regression).
-                edited = await invoke("draft_edit_element", doc_name=state["doc"], obj_name=result["name"], spec=full)
-                near(bbox(edited), bbox(result), 1e-9, f"{spec['kind']} {label} same-spec edit")
-                elements[f"{tag}_{label}"] = (result["name"], full)
-        assert (await inspect(elements["wirec_identity"][0]))["closed"] is True
-        assert (await inspect(elements["wireo_identity"][0]))["closed"] is False
-        for label, quaternion in quaternions.items():
-            for spec in ({"kind": "text", "text": ["Note", "second line"], "size": 5},
-                         {"kind": "label", "text": ["Leader"], "size": 2.5, "target_point": [7, 8, 9]}):
-                full = dict(spec, position=[4, 5, 6], quaternion=quaternion)
-                result = await create(full, name=f"{spec['kind']}_{label}")
-                assert result["text"] == spec["text"] and result["size_mm"] == spec["size"], result
-                near(result["placement"]["quaternion"], quaternion, 1e-9, "annotation quaternion")
-                near(result["placement"]["position"], [4, 5, 6], 1e-9, "annotation position")
-                if spec["kind"] == "label":
-                    near(result["target_point_mm"], [7, 8, 9], 1e-9, "target point")
-                elements[f"{spec['kind']}_{label}"] = (result["name"], full)
-        unicode_text = await create({"kind": "text", "text": ["äöü €", "a\tb"]}, name="unicode")
-        assert unicode_text["text"] == ["äöü €", "a\tb"], unicode_text
-        elements["unicode"] = (unicode_text["name"], {"kind": "text", "text": ["äöü €", "a\tb"]})
-        duplicate = await create({"kind": "circle", "radius": 1}, name="Twin")
-        twin = await create({"kind": "circle", "radius": 1}, name="Twin")
-        assert duplicate["name"] != twin["name"] and duplicate["label"] == "Twin" and twin["label"].startswith("Twin"), (duplicate, twin)  # FreeCAD uniquifies labels
+                for spec in ({"kind": "text", "text": ["Note", "second line"], "size": 5},
+                             {"kind": "label", "text": ["Leader"], "size": 2.5, "target_point": [7, 8, 9]}):
+                    full = dict(spec, position=[4, 5, 6], quaternion=quaternion)
+                    result = await create(full, name=f"{spec['kind']}_{label}")
+                    assert result["text"] == spec["text"] and result["size_mm"] == spec["size"], result
+                    near(result["placement"]["quaternion"], quaternion, 1e-9, "annotation quaternion")
+                    near(result["placement"]["position"], [4, 5, 6], 1e-9, "annotation position")
+                    if spec["kind"] == "label":
+                        near(result["target_point_mm"], [7, 8, 9], 1e-9, "target point")
+                    elements[f"{spec['kind']}_{label}"] = (result["name"], full)
+            unicode_text = await create({"kind": "text", "text": ["äöü €", "a\tb"]}, name="unicode")
+            assert unicode_text["text"] == ["äöü €", "a\tb"], unicode_text
+            elements["unicode"] = (unicode_text["name"], {"kind": "text", "text": ["äöü €", "a\tb"]})
+            duplicate = await create({"kind": "circle", "radius": 1}, name="Twin")
+            twin = await create({"kind": "circle", "radius": 1}, name="Twin")
+            assert duplicate["name"] != twin["name"] and duplicate["label"] == "Twin" and twin["label"].startswith("Twin"), (duplicate, twin)  # FreeCAD uniquifies labels
 
-        # Edits: parametric re-placement with Undo/Redo; the oracle follows the new spec.
-        for key in ("line_z90", "wireo_x90", "rectangle_y90", "circle_tilted", "arc_z180"):
-            name, spec = elements[key]
-            for label in ("identity", "tilted"):
-                moved = dict(spec, position=[-5, 6, 7], quaternion=quaternions[label])
-                if "radius" in moved:
-                    moved["radius"] = 4
-                if "length" in moved:
-                    moved["length"] = 12
-                if "points" in moved and moved["kind"] == "wire":
-                    moved["points"] = moved["points"][:3] + [[0, 5, 5]]
-                result = await edit("draft_edit_element", name, moved)
-                tolerance = 1e-6 if moved["kind"] in {"line", "wire", "rectangle"} else 5e-3
-                near(bbox(result), extent(placed(moved, local_points(moved))), tolerance, f"edit {key} {label}")
-            elements[key] = (name, moved)
-        text_name, text_spec = elements["text_identity"]
-        edited_text = await edit("draft_edit_element", text_name,
-                                 dict(text_spec, text=["only one"], size=8, position=[0, 0, 1], quaternion=quaternions["z90"]))
-        assert edited_text["text"] == ["only one"] and edited_text["size_mm"] == 8, edited_text
-        label_name, label_spec = elements["label_identity"]
-        edited_label = await edit("draft_edit_element", label_name, dict(label_spec, target_point=[-1, -2, -3], size=4))
-        near(edited_label["target_point_mm"], [-1, -2, -3], 1e-9, "edited target")
-        # Omitted placement defaults reset: documented full-specification replacement.
-        reset = await invoke("draft_edit_element", doc_name=state["doc"], obj_name=elements["rectangle_z90"][0],
-                             spec={"kind": "rectangle", "length": 10, "width": 4})
-        near(bbox(reset), [0, 0, 0, 10, 4, 0], 1e-9, "defaults reset placement")
+            # Edits: parametric re-placement with Undo/Redo; the oracle follows the new spec.
+            for key in ("line_z90", "wireo_x90", "rectangle_y90", "circle_tilted", "arc_z180"):
+                name, spec = elements[key]
+                for label in ("identity", "tilted"):
+                    moved = dict(spec, position=[-5, 6, 7], quaternion=quaternions[label])
+                    if "radius" in moved:
+                        moved["radius"] = 4
+                    if "length" in moved:
+                        moved["length"] = 12
+                    if "points" in moved and moved["kind"] == "wire":
+                        moved["points"] = moved["points"][:3] + [[0, 5, 5]]
+                    result = await edit("draft_edit_element", name, moved)
+                    tolerance = 1e-6 if moved["kind"] in {"line", "wire", "rectangle"} else 5e-3
+                    near(bbox(result), extent(placed(moved, local_points(moved))), tolerance, f"edit {key} {label}")
+                elements[key] = (name, moved)
+            text_name, text_spec = elements["text_identity"]
+            edited_text = await edit("draft_edit_element", text_name,
+                                     dict(text_spec, text=["only one"], size=8, position=[0, 0, 1], quaternion=quaternions["z90"]))
+            assert edited_text["text"] == ["only one"] and edited_text["size_mm"] == 8, edited_text
+            label_name, label_spec = elements["label_identity"]
+            edited_label = await edit("draft_edit_element", label_name, dict(label_spec, target_point=[-1, -2, -3], size=4))
+            near(edited_label["target_point_mm"], [-1, -2, -3], 1e-9, "edited target")
+            # Omitted placement defaults reset: documented full-specification replacement.
+            reset = await invoke("draft_edit_element", doc_name=state["doc"], obj_name=elements["rectangle_z90"][0],
+                                 spec={"kind": "rectangle", "length": 10, "width": 4})
+            near(bbox(reset), [0, 0, 0, 10, 4, 0], 1e-9, "defaults reset placement")
 
-        # N20 arcs: sweeps, boundary angles and degenerate sweeps.
-        for start, end in ((0, 90), (90, 180), (180, 270), (270, 360), (0, 359.999), (359, 360), (300, 360),
-                           (0, 180.5), (10, 10.001), (45, 315)):
-            result = await create({"kind": "arc", "radius": 2, "start_angle": start, "end_angle": end})
-            expected_length = 2 * math.radians(end - start)
-            close(result["length_mm"], expected_length, 1e-6 * max(1, expected_length), f"arc {start}-{end} length")
-            near(result["angles_deg"], [start, end], 1e-9, f"arc {start}-{end} angles")
-            assert result["closed"] is False and result["edges"] == 1, result
-            near(bbox(result), extent(circle_points(2, start, end, 3600)), 5e-3, f"arc {start}-{end} bbox")
-        for start, end, expected in ((0, 360, "invalid_arguments"), (10, 10, "invalid_arguments"),
-                                     (45, 44, "invalid_arguments"), (0, 0.0005, "invalid_arguments"),
-                                     (0, 1e-9, "invalid_arguments"), (-1, 90, "schema"), (360, 361, "schema"),
-                                     (0, 361, "schema"), (0, 0, "schema")):
-            await reject("draft_create_element", expected, spec={"kind": "arc", "radius": 2, "start_angle": start, "end_angle": end})
+            # N20 arcs: sweeps, boundary angles and degenerate sweeps.
+            for start, end in ((0, 90), (90, 180), (180, 270), (270, 360), (0, 359.999), (359, 360), (300, 360),
+                               (0, 180.5), (10, 10.001), (45, 315)):
+                result = await create({"kind": "arc", "radius": 2, "start_angle": start, "end_angle": end})
+                expected_length = 2 * math.radians(end - start)
+                close(result["length_mm"], expected_length, 1e-6 * max(1, expected_length), f"arc {start}-{end} length")
+                near(result["angles_deg"], [start, end], 1e-9, f"arc {start}-{end} angles")
+                assert result["closed"] is False and result["edges"] == 1, result
+                near(bbox(result), extent(circle_points(2, start, end, 3600)), 5e-3, f"arc {start}-{end} bbox")
+            for start, end, expected in ((0, 360, "invalid_arguments"), (10, 10, "invalid_arguments"),
+                                         (45, 44, "invalid_arguments"), (0, 0.0005, "invalid_arguments"),
+                                         (0, 1e-9, "invalid_arguments"), (-1, 90, "schema"), (360, 361, "schema"),
+                                         (0, 361, "schema"), (0, 0, "schema")):
+                await reject("draft_create_element", expected, spec={"kind": "arc", "radius": 2, "start_angle": start, "end_angle": end})
 
-        # N20 bounds: sizes, coordinates, text and wire limits accept the boundary and reject beyond it.
-        boundary_ok = [{"kind": "circle", "radius": 1e-6}, {"kind": "circle", "radius": 1e8},
-                       {"kind": "rectangle", "length": 1e-6, "width": 1e-6}, {"kind": "rectangle", "length": 1e8, "width": 1e8},
-                       {"kind": "circle", "radius": 1, "position": [1e9, -1e9, 1e9]},
-                       {"kind": "line", "points": [[0, 0, 0], [1e-6, 0, 0]]}, {"kind": "line", "points": [[-1e9, 0, 0], [1e9, 0, 0]]},
-                       {"kind": "text", "text": ["x"], "size": 1e6}, {"kind": "text", "text": ["x"], "size": 1e-6},
-                       {"kind": "text", "text": ["x" * 4096]}, {"kind": "text", "text": ["x"] * 32},
-                       {"kind": "label", "text": ["x"], "target_point": [1e9, 1e9, 1e9]},
-                       {"kind": "wire", "points": [[i, (i * i) % 7, 0] for i in range(256)]}]
-        for spec in boundary_ok:
-            result = await create(spec)
-            assert "Draft" not in str(result.get("error", "")), result
-        boundary_bad = [{"kind": "circle", "radius": 1e-7}, {"kind": "circle", "radius": 1.0001e8}, {"kind": "circle", "radius": 1e300},
-                        {"kind": "circle", "radius": 1, "position": [1e9 + 1, 0, 0]},
-                        {"kind": "circle", "radius": 1, "position": [1e300, 0, 0]},
-                        {"kind": "rectangle", "length": 1e-7, "width": 1}, {"kind": "rectangle", "length": 1, "width": 2e8},
-                        {"kind": "line", "points": [[0, 0, 0], [0, 0, 0]]}, {"kind": "line", "points": [[0, 0, 0], [1e300, 0, 0]]},
-                        {"kind": "text", "text": ["x"], "size": 2e6}, {"kind": "text", "text": ["x"], "size": 1e-7},
-                        {"kind": "text", "text": ["x" * 4097]}, {"kind": "text", "text": ["x"] * 33}, {"kind": "text", "text": []},
-                        {"kind": "text", "text": ["ok", ""]}, {"kind": "text", "text": [" "]},
-                        {"kind": "label", "text": ["x"], "target_point": [1e300, 0, 0]},
-                        {"kind": "label", "text": ["x"]},
-                        {"kind": "wire", "points": [[i, 0, 0] for i in range(257)]},
-                        {"kind": "wire", "points": [[0, 0, 0]]},
-                        {"kind": "wire", "points": [[0, 0, 0], [1, 0, 0]], "closed": True},
-                        {"kind": "wire", "points": [[0, 0, 0], [1, 0, 0], [1, 0, 0]]},
-                        {"kind": "wire", "points": [[0, 0, 0], [1, 0, 0], [0, 0, 0]]},
-                        {"kind": "polygon", "points": [[0, 0, 0], [1, 0, 0]]}, {"kind": "circle", "radius": 1, "extra": 1},
-                        {"kind": "circle", "radius": 1, "quaternion": [0, 0, 0, 1.0001]},
-                        {"kind": "circle", "radius": 1, "quaternion": [0, 0, 0, 0]},
-                        {"kind": "circle", "radius": 1, "quaternion": [0, 0, 1]},
-                        {"kind": "circle", "radius": 1, "position": [0, 0]}]
-        invalid_arguments_cases = [{"kind": "wire", "points": [[0, 0, 0], [1, 0, 0]], "closed": True},
-                                   {"kind": "wire", "points": [[0, 0, 0], [1, 0, 0], [1, 0, 0]]},
-                                   {"kind": "wire", "points": [[0, 0, 0], [1, 0, 0], [0, 0, 0]]},
-                                   {"kind": "line", "points": [[0, 0, 0], [0, 0, 0]]},
-                                   {"kind": "text", "text": [" "]},
-                                   {"kind": "circle", "radius": 1, "quaternion": [0, 0, 0, 1.0001]},
-                                   {"kind": "circle", "radius": 1, "quaternion": [0, 0, 0, 0]}]
-        for spec in boundary_bad:
-            expected = "invalid_arguments" if spec in invalid_arguments_cases else "schema"
-            await reject("draft_create_element", expected, spec=spec)
-        await reject("draft_create_element", "schema", spec={"kind": "circle", "radius": 1}, name="n" * 129)
-        await reject("draft_create_element", "schema", spec={"kind": "circle", "radius": 1}, name=" ")
-        await invoke("draft_create_element", error="document_not_found", doc_name="NoSuchDocument",
-                     spec={"kind": "circle", "radius": 1})
+            # N20 bounds: sizes, coordinates, text and wire limits accept the boundary and reject beyond it.
+            boundary_ok = [{"kind": "circle", "radius": 1e-6}, {"kind": "circle", "radius": 1e8},
+                           {"kind": "rectangle", "length": 1e-6, "width": 1e-6}, {"kind": "rectangle", "length": 1e8, "width": 1e8},
+                           {"kind": "circle", "radius": 1, "position": [1e9, -1e9, 1e9]},
+                           {"kind": "line", "points": [[0, 0, 0], [1e-6, 0, 0]]}, {"kind": "line", "points": [[-1e9, 0, 0], [1e9, 0, 0]]},
+                           {"kind": "text", "text": ["x"], "size": 1e6}, {"kind": "text", "text": ["x"], "size": 1e-6},
+                           {"kind": "text", "text": ["x" * 4096]}, {"kind": "text", "text": ["x"] * 32},
+                           {"kind": "label", "text": ["x"], "target_point": [1e9, 1e9, 1e9]},
+                           {"kind": "wire", "points": [[i, (i * i) % 7, 0] for i in range(256)]}]
+            for spec in boundary_ok:
+                result = await create(spec)
+                assert "Draft" not in str(result.get("error", "")), result
+            boundary_bad = [{"kind": "circle", "radius": 1e-7}, {"kind": "circle", "radius": 1.0001e8}, {"kind": "circle", "radius": 1e300},
+                            {"kind": "circle", "radius": 1, "position": [1e9 + 1, 0, 0]},
+                            {"kind": "circle", "radius": 1, "position": [1e300, 0, 0]},
+                            {"kind": "rectangle", "length": 1e-7, "width": 1}, {"kind": "rectangle", "length": 1, "width": 2e8},
+                            {"kind": "line", "points": [[0, 0, 0], [0, 0, 0]]}, {"kind": "line", "points": [[0, 0, 0], [1e300, 0, 0]]},
+                            {"kind": "text", "text": ["x"], "size": 2e6}, {"kind": "text", "text": ["x"], "size": 1e-7},
+                            {"kind": "text", "text": ["x" * 4097]}, {"kind": "text", "text": ["x"] * 33}, {"kind": "text", "text": []},
+                            {"kind": "text", "text": ["ok", ""]}, {"kind": "text", "text": [" "]},
+                            {"kind": "label", "text": ["x"], "target_point": [1e300, 0, 0]},
+                            {"kind": "label", "text": ["x"]},
+                            {"kind": "wire", "points": [[i, 0, 0] for i in range(257)]},
+                            {"kind": "wire", "points": [[0, 0, 0]]},
+                            {"kind": "wire", "points": [[0, 0, 0], [1, 0, 0]], "closed": True},
+                            {"kind": "wire", "points": [[0, 0, 0], [1, 0, 0], [1, 0, 0]]},
+                            {"kind": "wire", "points": [[0, 0, 0], [1, 0, 0], [0, 0, 0]]},
+                            {"kind": "polygon", "points": [[0, 0, 0], [1, 0, 0]]}, {"kind": "circle", "radius": 1, "extra": 1},
+                            {"kind": "circle", "radius": 1, "quaternion": [0, 0, 0, 1.0001]},
+                            {"kind": "circle", "radius": 1, "quaternion": [0, 0, 0, 0]},
+                            {"kind": "circle", "radius": 1, "quaternion": [0, 0, 1]},
+                            {"kind": "circle", "radius": 1, "position": [0, 0]}]
+            invalid_arguments_cases = [{"kind": "wire", "points": [[0, 0, 0], [1, 0, 0]], "closed": True},
+                                       {"kind": "wire", "points": [[0, 0, 0], [1, 0, 0], [1, 0, 0]]},
+                                       {"kind": "wire", "points": [[0, 0, 0], [1, 0, 0], [0, 0, 0]]},
+                                       {"kind": "line", "points": [[0, 0, 0], [0, 0, 0]]},
+                                       {"kind": "text", "text": [" "]},
+                                       {"kind": "circle", "radius": 1, "quaternion": [0, 0, 0, 1.0001]},
+                                       {"kind": "circle", "radius": 1, "quaternion": [0, 0, 0, 0]}]
+            for spec in boundary_bad:
+                expected = "invalid_arguments" if spec in invalid_arguments_cases else "schema"
+                await reject("draft_create_element", expected, spec=spec)
+            await reject("draft_create_element", "schema", spec={"kind": "circle", "radius": 1}, name="n" * 129)
+            await reject("draft_create_element", "schema", spec={"kind": "circle", "radius": 1}, name=" ")
+            await invoke("draft_create_element", error="document_not_found", doc_name="NoSuchDocument",
+                         spec={"kind": "circle", "radius": 1})
 
-        # N20 polar arrays: counts, spans, axes and centres against rotated-circle oracles.
-        source = await create({"kind": "circle", "radius": 1, "position": [10, 0, 0]}, name="ArraySource")
-        source_name = source["name"]
+        if scope == "arrays":
+            elements = {}
+            for key, spec, label in (("wirec_identity", {"kind": "wire", "points": [[0, 0, 0], [10, 0, 0], [10, 5, 0]], "closed": True}, "identity"),
+                                     ("rectangle_z90", {"kind": "rectangle", "length": 10, "width": 4}, "z90"),
+                                     ("text_identity", {"kind": "text", "text": ["Note", "second line"], "size": 5}, "identity"),
+                                     ("label_identity", {"kind": "label", "text": ["Leader"], "size": 2.5, "target_point": [7, 8, 9]}, "identity")):
+                full = dict(spec, position=[1, 2, 3], quaternion=quaternions[label])
+                created = await create(full, name=key)
+                elements[key] = (created["name"], full)
+            # N20 polar arrays: counts, spans, axes and centres against rotated-circle oracles.
+            source = await create({"kind": "circle", "radius": 1, "position": [10, 0, 0]}, name="ArraySource")
+            source_name = source["name"]
 
-        def polar_oracle(count, angle, axis, center):
-            step = angle / (count - 1) if angle < 360 and count > 1 else angle / count
-            points = []
-            for index in range(count):
-                quaternion = axis_quaternion(axis, step * index)
-                for point in placed({"position": [10, 0, 0]}, circle_points(1, steps=180)):
-                    rotated = qrot(quaternion, [point[i] - center[i] for i in range(3)])
-                    points.append([center[i] + rotated[i] for i in range(3)])
-            return extent(points)
+            def polar_oracle(count, angle, axis, center):
+                step = angle / (count - 1) if angle < 360 and count > 1 else angle / count
+                points = []
+                for index in range(count):
+                    quaternion = axis_quaternion(axis, step * index)
+                    for point in placed({"position": [10, 0, 0]}, circle_points(1, steps=180)):
+                        rotated = qrot(quaternion, [point[i] - center[i] for i in range(3)])
+                        points.append([center[i] + rotated[i] for i in range(3)])
+                return extent(points)
 
-        polar_cases = [(4, 360, [0, 0, 1], [0, 0, 0]), (4, 180, [0, 0, 1], [0, 0, 0]), (4, 90, [0, 0, 1], [0, 0, 0]),
-                       (2, 360, [0, 0, 1], [0, 0, 0]), (1, 90, [0, 0, 1], [0, 0, 0]), (1, 360, [0, 0, 1], [0, 0, 0]),
-                       (3, 360, [1, 0, 0], [0, 0, 0]), (3, 180, [0, 1, 0], [0, 0, 0]), (4, 360, [0, 0, 1], [5, 0, 0]),
-                       (4, 270, [0, 0, -1], [0, 0, 0]), (3, 120, [1, 1, 1], [0, 0, 0]), (5, 200, [1, 2, 3], [2, -1, 4]),
-                       (4, 360, [0, 0, 5], [0, 0, 0]), (12, 360, [0, 0, 1], [0, 0, 0]), (6, 30, [0, 1, 0], [10, 0, 0]),
-                       (2, 0.5, [0, 0, 1], [0, 0, 0]), (1000, 360, [0, 0, 1], [0, 0, 0])]
-        polar_arrays = []
-        for count, angle, axis, center in polar_cases:
-            spec = {"kind": "polar_array", "count": count, "angle": angle, "center": center, "axis": axis}
-            result = await array(source_name, spec)
-            assert result["instances"] == count and result["fused"] is False and result["source"]["object"] == source_name, result
-            close(result["length_mm"], count * 2 * math.pi, 1e-6 * count, f"polar length {count}")
-            near(bbox(result), polar_oracle(count, angle, axis, center), 6e-3, f"polar {count} {angle} {axis} {center}")
-            polar_arrays.append((result["name"], spec))
-        for spec in ({"kind": "polar_array", "count": 0, "angle": 360, "center": [0, 0, 0], "axis": [0, 0, 1]},
-                     {"kind": "polar_array", "count": 1001, "angle": 360, "center": [0, 0, 0], "axis": [0, 0, 1]},
-                     {"kind": "polar_array", "count": 3, "angle": 361, "center": [0, 0, 0], "axis": [0, 0, 1]},
-                     {"kind": "polar_array", "count": 3, "angle": 0, "center": [0, 0, 0], "axis": [0, 0, 1]},
-                     {"kind": "polar_array", "count": 3, "angle": -90, "center": [0, 0, 0], "axis": [0, 0, 1]},
-                     {"kind": "polar_array", "count": 3, "center": [0, 0, 0]},
-                     {"kind": "polar_array", "count": 3, "angle": 90, "center": [0, 0, 0], "axis": [0, 0, 1], "fuse": True},
-                     {"kind": "polar_array", "count": 3, "angle": 90, "center": [5e9, 0, 0], "axis": [0, 0, 1]},
-                     {"kind": "polar_array", "count": 3.5, "angle": 90, "center": [0, 0, 0], "axis": [0, 0, 1]}):
-            await reject("draft_create_array", "schema", base_name=source_name, spec=spec)
-        await reject("draft_create_array", "invalid_arguments", base_name=source_name,
-                     spec={"kind": "polar_array", "count": 3, "angle": 90, "center": [0, 0, 0], "axis": [0, 0, 0]})
+            polar_cases = [(4, 360, [0, 0, 1], [0, 0, 0]), (4, 180, [0, 0, 1], [0, 0, 0]), (4, 90, [0, 0, 1], [0, 0, 0]),
+                           (2, 360, [0, 0, 1], [0, 0, 0]), (1, 90, [0, 0, 1], [0, 0, 0]), (1, 360, [0, 0, 1], [0, 0, 0]),
+                           (3, 360, [1, 0, 0], [0, 0, 0]), (3, 180, [0, 1, 0], [0, 0, 0]), (4, 360, [0, 0, 1], [5, 0, 0]),
+                           (4, 270, [0, 0, -1], [0, 0, 0]), (3, 120, [1, 1, 1], [0, 0, 0]), (5, 200, [1, 2, 3], [2, -1, 4]),
+                           (4, 360, [0, 0, 5], [0, 0, 0]), (12, 360, [0, 0, 1], [0, 0, 0]), (6, 30, [0, 1, 0], [10, 0, 0]),
+                           (2, 0.5, [0, 0, 1], [0, 0, 0]), (1000, 360, [0, 0, 1], [0, 0, 0])]
+            polar_arrays = []
+            for count, angle, axis, center in polar_cases:
+                spec = {"kind": "polar_array", "count": count, "angle": angle, "center": center, "axis": axis}
+                result = await array(source_name, spec)
+                assert result["instances"] == count and result["fused"] is False and result["source"]["object"] == source_name, result
+                close(result["length_mm"], count * 2 * math.pi, 1e-6 * count, f"polar length {count}")
+                near(bbox(result), polar_oracle(count, angle, axis, center), 6e-3, f"polar {count} {angle} {axis} {center}")
+                polar_arrays.append((result["name"], spec))
+            for spec in ({"kind": "polar_array", "count": 0, "angle": 360, "center": [0, 0, 0], "axis": [0, 0, 1]},
+                         {"kind": "polar_array", "count": 1001, "angle": 360, "center": [0, 0, 0], "axis": [0, 0, 1]},
+                         {"kind": "polar_array", "count": 3, "angle": 361, "center": [0, 0, 0], "axis": [0, 0, 1]},
+                         {"kind": "polar_array", "count": 3, "angle": 0, "center": [0, 0, 0], "axis": [0, 0, 1]},
+                         {"kind": "polar_array", "count": 3, "angle": -90, "center": [0, 0, 0], "axis": [0, 0, 1]},
+                         {"kind": "polar_array", "count": 3, "center": [0, 0, 0]},
+                         {"kind": "polar_array", "count": 3, "angle": 90, "center": [0, 0, 0], "axis": [0, 0, 1], "fuse": True},
+                         {"kind": "polar_array", "count": 3, "angle": 90, "center": [5e9, 0, 0], "axis": [0, 0, 1]},
+                         {"kind": "polar_array", "count": 3.5, "angle": 90, "center": [0, 0, 0], "axis": [0, 0, 1]}):
+                await reject("draft_create_array", "schema", base_name=source_name, spec=spec)
+            await reject("draft_create_array", "invalid_arguments", base_name=source_name,
+                         spec={"kind": "polar_array", "count": 3, "angle": 90, "center": [0, 0, 0], "axis": [0, 0, 0]})
 
-        # N20 rectangular arrays: counts, signs, boundaries and the 1000-instance cap.
-        def ortho_oracle(counts, spacing):
-            base = extent(placed({"position": [10, 0, 0]}, circle_points(1, steps=180)))
-            low, high = list(base[:3]), list(base[3:])
-            for axis in range(3):
-                span = (counts[axis] - 1) * spacing[axis]
-                low[axis] += min(0, span)
-                high[axis] += max(0, span)
-            return low + high
+            # N20 rectangular arrays: counts, signs, boundaries and the 1000-instance cap.
+            def ortho_oracle(counts, spacing):
+                base = extent(placed({"position": [10, 0, 0]}, circle_points(1, steps=180)))
+                low, high = list(base[:3]), list(base[3:])
+                for axis in range(3):
+                    span = (counts[axis] - 1) * spacing[axis]
+                    low[axis] += min(0, span)
+                    high[axis] += max(0, span)
+                return low + high
 
-        ortho_cases = [([1, 1, 1], [0, 0, 0]), ([2, 1, 1], [5, 0, 0]), ([2, 1, 1], [-5, 0, 0]), ([1, 3, 1], [0, 4, 0]),
-                       ([1, 1, 4], [0, 0, 2.5]), ([2, 2, 2], [3, 4, 5]), ([3, 2, 1], [-3, 4, 99]), ([10, 10, 10], [1, 1, 1]),
-                       ([1, 1000, 1], [0, 3, 0]), ([1000, 1, 1], [0.5, 0, 0]), ([2, 1, 1], [1e9, 0, 0]),
-                       ([2, 3, 4], [-1e8, 1e8, -1e8]), ([2, 1, 1], [1e-6, 0, 0])]
-        ortho_arrays = []
-        for counts, spacing in ortho_cases:
-            spec = {"kind": "ortho_array", "counts": counts, "spacing": spacing}
-            result = await array(source_name, spec)
-            instances = counts[0] * counts[1] * counts[2]
-            assert result["instances"] == instances and result["fused"] is False, result
-            close(result["length_mm"], instances * 2 * math.pi, 1e-6 * instances, f"ortho length {counts}")
-            near(bbox(result), ortho_oracle(counts, spacing), 6e-3 if max(map(abs, spacing)) < 1e6 else 1.0, f"ortho {counts} {spacing}")
-            ortho_arrays.append((result["name"], spec))
-        for counts, spacing, expected in (([11, 10, 10], [1, 1, 1], "invalid_arguments"), ([1001, 1, 1], [1, 0, 0], "schema"),
-                                          ([0, 1, 1], [1, 0, 0], "schema"), ([2, 1, 1], [0, 5, 0], "invalid_arguments"),
-                                          ([1, 2, 1], [5, 0, 0], "invalid_arguments"), ([2, 1, 1], [1e-8, 0, 0], "invalid_arguments"),
-                                          ([2, 1, 1], [2e9, 0, 0], "schema"), ([2, 1], [1, 0, 0], "schema"), ([2, 1, 1], [1, 0], "schema")):
-            await reject("draft_create_array", expected, base_name=source_name,
-                         spec={"kind": "ortho_array", "counts": counts, "spacing": spacing})
+            ortho_cases = [([1, 1, 1], [0, 0, 0]), ([2, 1, 1], [5, 0, 0]), ([2, 1, 1], [-5, 0, 0]), ([1, 3, 1], [0, 4, 0]),
+                           ([1, 1, 4], [0, 0, 2.5]), ([2, 2, 2], [3, 4, 5]), ([3, 2, 1], [-3, 4, 99]), ([10, 10, 10], [1, 1, 1]),
+                           ([1, 1000, 1], [0, 3, 0]), ([1000, 1, 1], [0.5, 0, 0]), ([2, 1, 1], [1e9, 0, 0]),
+                           ([2, 3, 4], [-1e8, 1e8, -1e8]), ([2, 1, 1], [1e-6, 0, 0])]
+            ortho_arrays = []
+            for counts, spacing in ortho_cases:
+                spec = {"kind": "ortho_array", "counts": counts, "spacing": spacing}
+                result = await array(source_name, spec)
+                instances = counts[0] * counts[1] * counts[2]
+                assert result["instances"] == instances and result["fused"] is False, result
+                close(result["length_mm"], instances * 2 * math.pi, 1e-6 * instances, f"ortho length {counts}")
+                near(bbox(result), ortho_oracle(counts, spacing), 6e-3 if max(map(abs, spacing)) < 1e6 else 1.0, f"ortho {counts} {spacing}")
+                ortho_arrays.append((result["name"], spec))
+            for counts, spacing, expected in (([11, 10, 10], [1, 1, 1], "invalid_arguments"), ([1001, 1, 1], [1, 0, 0], "schema"),
+                                              ([0, 1, 1], [1, 0, 0], "schema"), ([2, 1, 1], [0, 5, 0], "invalid_arguments"),
+                                              ([1, 2, 1], [5, 0, 0], "invalid_arguments"), ([2, 1, 1], [1e-8, 0, 0], "invalid_arguments"),
+                                              ([2, 1, 1], [2e9, 0, 0], "schema"), ([2, 1], [1, 0, 0], "schema"), ([2, 1, 1], [1, 0], "schema")):
+                await reject("draft_create_array", expected, base_name=source_name,
+                             spec={"kind": "ortho_array", "counts": counts, "spacing": spacing})
 
-        # N20 array sources: element kinds, nested arrays, Part solids; unsupported sources roll back.
-        wire_source = elements["wirec_identity"][0]
-        rect_source = elements["rectangle_z90"][0]
-        for base in (wire_source, rect_source):
-            result = await array(base, {"kind": "ortho_array", "counts": [2, 2, 1], "spacing": [30, 30, 0]})
-            assert result["instances"] == 4, result
-        nested = await array(polar_arrays[0][0], {"kind": "ortho_array", "counts": [1, 1, 2], "spacing": [0, 0, 50]})
-        assert nested["instances"] == 2 and abs(nested["length_mm"] - 2 * 4 * 2 * math.pi) < 1e-6, nested
-        await invoke("part_box", doc_name=doc, name="PartBox", length=5, width=5, height=5)
-        part_array = await array("PartBox", {"kind": "polar_array", "count": 3, "angle": 360, "center": [0, 0, 0], "axis": [0, 0, 1]},
-                                 watch_base=False)
-        assert part_array["instances"] == 3 and part_array["edges"] == 36, part_array
-        for annotation in (elements["text_identity"][0], elements["label_identity"][0]):
-            await reject("draft_create_array", "invalid_geometry", base_name=annotation,
+            # N20 array sources: element kinds, nested arrays, Part solids; unsupported sources roll back.
+            wire_source = elements["wirec_identity"][0]
+            rect_source = elements["rectangle_z90"][0]
+            for base in (wire_source, rect_source):
+                result = await array(base, {"kind": "ortho_array", "counts": [2, 2, 1], "spacing": [30, 30, 0]})
+                assert result["instances"] == 4, result
+            nested = await array(polar_arrays[0][0], {"kind": "ortho_array", "counts": [1, 1, 2], "spacing": [0, 0, 50]})
+            assert nested["instances"] == 2 and abs(nested["length_mm"] - 2 * 4 * 2 * math.pi) < 1e-6, nested
+            await invoke("part_box", doc_name=doc, name="PartBox", length=5, width=5, height=5)
+            part_array = await array("PartBox", {"kind": "polar_array", "count": 3, "angle": 360, "center": [0, 0, 0], "axis": [0, 0, 1]},
+                                     watch_base=False)
+            assert part_array["instances"] == 3 and part_array["edges"] == 36, part_array
+            for annotation in (elements["text_identity"][0], elements["label_identity"][0]):
+                await reject("draft_create_array", "invalid_geometry", base_name=annotation,
+                             spec={"kind": "ortho_array", "counts": [2, 1, 1], "spacing": [10, 0, 0]})
+            await reject("draft_create_array", "object_not_found", base_name="NoSuchObject",
                          spec={"kind": "ortho_array", "counts": [2, 1, 1], "spacing": [10, 0, 0]})
-        await reject("draft_create_array", "object_not_found", base_name="NoSuchObject",
-                     spec={"kind": "ortho_array", "counts": [2, 1, 1], "spacing": [10, 0, 0]})
-        await invoke("draft_create_array", error="document_not_found", doc_name="NoSuchDocument", base_name=source_name,
-                     spec={"kind": "ortho_array", "counts": [2, 1, 1], "spacing": [10, 0, 0]})
+            await invoke("draft_create_array", error="document_not_found", doc_name="NoSuchDocument", base_name=source_name,
+                         spec={"kind": "ortho_array", "counts": [2, 1, 1], "spacing": [10, 0, 0]})
 
-        # Array edits and source propagation with Undo/Redo.
-        polar_name, polar_spec = polar_arrays[0]
-        ortho_name, ortho_spec = ortho_arrays[1]
-        for spec in (dict(polar_spec, count=6, angle=180), dict(polar_spec, center=[1, 1, 0], axis=[1, 0, 0])):
-            result = await edit("draft_edit_array", polar_name, spec)
-            near(bbox(result), polar_oracle(spec["count"], spec["angle"], spec["axis"], spec["center"]), 6e-3, "edited polar")
-        for spec in (dict(ortho_spec, counts=[3, 2, 1], spacing=[5, 4, 0]), dict(ortho_spec, spacing=[-7, 0, 0], counts=[4, 1, 1])):
-            result = await edit("draft_edit_array", ortho_name, spec)
-            near(bbox(result), ortho_oracle(spec["counts"], spec["spacing"]), 6e-3, "edited ortho")
-        await reject("draft_edit_array", "invalid_arguments", obj_name=ortho_name,
-                     spec=dict(ortho_spec, spacing=[0, 0, 0]))
-        await reject("draft_edit_array", "invalid_arguments", obj_name=polar_name,
-                     spec=dict(polar_spec, axis=[0, 0, 0]))
-        await reject("draft_edit_array", "invalid_arguments", obj_name=ortho_name, spec=polar_spec)
-        await reject("draft_edit_array", "invalid_arguments", obj_name=polar_name, spec=ortho_spec)
-        await reject("draft_edit_array", "invalid_arguments", obj_name=source_name, spec=ortho_spec)
-        await reject("draft_edit_element", "invalid_arguments", obj_name=ortho_name,
-                     spec={"kind": "circle", "radius": 1})
-        await reject("draft_edit_element", "invalid_arguments", obj_name=source_name, spec={"kind": "rectangle", "length": 1, "width": 1})
-        await reject("draft_edit_element", "object_not_found", obj_name="NoSuchObject", spec={"kind": "circle", "radius": 1})
-        await reject("draft_inspect", "unsupported_feature", obj_name="PartBox")
-        await reject("draft_inspect", "object_not_found", obj_name="NoSuchObject")
-        await invoke("draft_inspect", error="document_not_found", doc_name="NoSuchDocument", obj_name=source_name)
-        before_array = await inspect(polar_name)
-        propagated = await edit("draft_edit_element", source_name,
-                                {"kind": "circle", "radius": 2, "position": [10, 0, 0]}, polar_name, ortho_name)
-        assert propagated["radius_mm"] == 2.0
-        assert (await inspect(polar_name))["length_mm"] > before_array["length_mm"] * 1.5
-        await edit("draft_edit_element", source_name, {"kind": "circle", "radius": 1, "position": [10, 0, 0]}, polar_name, ortho_name)
-        await reject("delete_object", "schema", obj_name=source_name)
-        await invoke("set_properties", doc_name=doc, obj_name=polar_name, values={"Base": None})
-        await invoke("draft_inspect", error="draft_reference_lost", doc_name=doc, obj_name=polar_name)
-        await invoke("draft_edit_array", error="draft_reference_lost", doc_name=doc, obj_name=polar_name, spec=polar_spec)
-        await invoke("undo", doc_name=doc)
-        await inspect(polar_name)
+            # Array edits and source propagation with Undo/Redo.
+            polar_name, polar_spec = polar_arrays[0]
+            ortho_name, ortho_spec = ortho_arrays[1]
+            for spec in (dict(polar_spec, count=6, angle=180), dict(polar_spec, center=[1, 1, 0], axis=[1, 0, 0])):
+                result = await edit("draft_edit_array", polar_name, spec)
+                near(bbox(result), polar_oracle(spec["count"], spec["angle"], spec["axis"], spec["center"]), 6e-3, "edited polar")
+            for spec in (dict(ortho_spec, counts=[3, 2, 1], spacing=[5, 4, 0]), dict(ortho_spec, spacing=[-7, 0, 0], counts=[4, 1, 1])):
+                result = await edit("draft_edit_array", ortho_name, spec)
+                near(bbox(result), ortho_oracle(spec["counts"], spec["spacing"]), 6e-3, "edited ortho")
+            await reject("draft_edit_array", "invalid_arguments", obj_name=ortho_name,
+                         spec=dict(ortho_spec, spacing=[0, 0, 0]))
+            await reject("draft_edit_array", "invalid_arguments", obj_name=polar_name,
+                         spec=dict(polar_spec, axis=[0, 0, 0]))
+            await reject("draft_edit_array", "invalid_arguments", obj_name=ortho_name, spec=polar_spec)
+            await reject("draft_edit_array", "invalid_arguments", obj_name=polar_name, spec=ortho_spec)
+            await reject("draft_edit_array", "invalid_arguments", obj_name=source_name, spec=ortho_spec)
+            await reject("draft_edit_element", "invalid_arguments", obj_name=ortho_name,
+                         spec={"kind": "circle", "radius": 1})
+            await reject("draft_edit_element", "invalid_arguments", obj_name=source_name, spec={"kind": "rectangle", "length": 1, "width": 1})
+            await reject("draft_edit_element", "object_not_found", obj_name="NoSuchObject", spec={"kind": "circle", "radius": 1})
+            await reject("draft_inspect", "unsupported_feature", obj_name="PartBox")
+            await reject("draft_inspect", "object_not_found", obj_name="NoSuchObject")
+            await invoke("draft_inspect", error="document_not_found", doc_name="NoSuchDocument", obj_name=source_name)
+            before_array = await inspect(polar_name)
+            propagated = await edit("draft_edit_element", source_name,
+                                    {"kind": "circle", "radius": 2, "position": [10, 0, 0]}, polar_name, ortho_name)
+            assert propagated["radius_mm"] == 2.0
+            assert (await inspect(polar_name))["length_mm"] > before_array["length_mm"] * 1.5
+            await edit("draft_edit_element", source_name, {"kind": "circle", "radius": 1, "position": [10, 0, 0]}, polar_name, ortho_name)
+            await reject("delete_object", "schema", obj_name=source_name)
+            await invoke("set_properties", doc_name=doc, obj_name=polar_name, values={"Base": None})
+            await invoke("draft_inspect", error="draft_reference_lost", doc_name=doc, obj_name=polar_name)
+            await invoke("draft_edit_array", error="draft_reference_lost", doc_name=doc, obj_name=polar_name, spec=polar_spec)
+            await invoke("undo", doc_name=doc)
+            await inspect(polar_name)
 
         # Isolation, persistence: Save, close, reopen, same inspections, then second edits.
         assert (await invoke("inspect_document", doc_name=other))["objects"] == other_before["objects"]
@@ -7540,19 +7575,22 @@ async def check_stage12b_draft(session, call, directory):
                     return [strip_document(v) for v in value]
                 return value
             same(strip_document(await inspect(name)), strip_document(snapshot), name)
-        for key in ("wirec_identity", "circle_tilted", "arc_z180", "text_identity", "label_identity"):
-            name, spec = elements[key]
-            moved = dict(spec, position=[20, 21, 22])
-            if moved["kind"] in {"text", "label"}:
-                moved["text"] = ["After reopen"]
-            result = await invoke("draft_edit_element", doc_name=doc, obj_name=name, spec=moved)
-            near(result["placement"]["position"], [20, 21, 22], 1e-9, "reopened edit")
-        await invoke("draft_edit_array", doc_name=doc, obj_name=ortho_name, spec=dict(ortho_spec, counts=[2, 1, 1]))
-        assert (await inspect(ortho_name))["instances"] == 2
+        if scope == "elements":
+            for key in ("wirec_identity", "circle_tilted", "arc_z180", "text_identity", "label_identity"):
+                name, spec = elements[key]
+                moved = dict(spec, position=[20, 21, 22])
+                if moved["kind"] in {"text", "label"}:
+                    moved["text"] = ["After reopen"]
+                result = await invoke("draft_edit_element", doc_name=doc, obj_name=name, spec=moved)
+                near(result["placement"]["position"], [20, 21, 22], 1e-9, "reopened edit")
+        else:
+            await invoke("draft_edit_array", doc_name=doc, obj_name=ortho_name, spec=dict(ortho_spec, counts=[2, 1, 1]))
+            assert (await inspect(ortho_name))["instances"] == 2
         await invoke("save_document_safe", doc_name=doc, overwrite=True)
         assert (await invoke("inspect_document", doc_name=other))["objects"] == other_before["objects"]
-        return {"calls": len(transcript), "fcstd": str(paths["doc"]), "elements": len(elements) + 1,
-                "polar_cases": len(polar_cases), "ortho_cases": len(ortho_cases)}
+        if scope == "elements":
+            return {"calls": len(transcript), "fcstd": str(paths["doc"]), "elements": len(elements) + 1}
+        return {"calls": len(transcript), "fcstd": str(paths["doc"]), "polar_cases": len(polar_cases), "ortho_cases": len(ortho_cases)}
     finally:
         for document in reversed(documents):
             response = await session.call_tool("close_document_safe", {"doc_name": document, "discard_changes": True})
@@ -7560,6 +7598,14 @@ async def check_stage12b_draft(session, call, directory):
                                "is_error": response.is_error})
         (directory / "mcp-transcript.json").write_text(json.dumps(transcript, indent=2), encoding="utf-8")
         assert not json.loads((await call("get_status")).content[0].text)["documents"]
+
+
+async def check_stage12b_draft(session, call, directory):
+    return await _stage12b_draft_audit(session, call, directory, "elements")
+
+
+async def check_stage12b_draft_arrays(session, call, directory):
+    return await _stage12b_draft_audit(session, call, directory, "arrays")
 
 
 async def check_stage12b_mesh(session, call, directory):
@@ -8733,8 +8779,10 @@ async def check_stage12b_techdraw(session, call, directory):
         for name, source, direction, x, y in (("DCylTop", "Cyl", [0, 0, 1], 60, 150), ("DCylSide", "Cyl", [0, -1, 0], 160, 150),
                                               ("DHalfTop", "Half", [0, 0, 1], 160, 70), ("DBoxSkew", "Box", skew, 60, 70)):
             await view(doc, dpage, name, source, direction, x, y)
-        edge = lambda **arguments: dict(kind="e", **arguments)
-        _vertex = lambda index: dict(kind="v", index=index)
+        def edge(**arguments):
+            return dict(kind="e", **arguments)
+        def _vertex(index):
+            return dict(kind="v", index=index)
         axis_edge = edge(length=20, index=0)
         skew_lengths = {"x": 30 * math.sqrt(13 / 14), "y": 20 * math.sqrt(10 / 14), "z": 10 * math.sqrt(5 / 14)}
         for kind, view_name, picks, expected in (
@@ -8751,7 +8799,8 @@ async def check_stage12b_techdraw(session, call, directory):
             close(result["value"], expected, 1e-3, (kind, view_name, picks))
         geometry = await invoke("techdraw_list_geometry", doc_name=doc, page_name=dpage, view_name="DCylSide")
         points = {item["selection"]["subelement"]: item["point_mm"] for item in geometry["vertices"]}
-        pair = lambda test: next((a, b) for a in sorted(points) for b in sorted(points) if a < b and test(points[a], points[b]))
+        def pair(test):
+            return next((a, b) for a in sorted(points) for b in sorted(points) if a < b and test(points[a], points[b]))
         horizontal = pair(lambda a, b: abs(a[1] - b[1]) < 1e-6 and abs(abs(a[0] - b[0]) - 10) < 1e-6)
         vertical = pair(lambda a, b: abs(a[0] - b[0]) < 1e-6 and abs(abs(a[1] - b[1]) - 20) < 1e-6)
         for kind, names_, expected in (("distance_x", horizontal, 10), ("distance_y", vertical, 20), ("distance", vertical, 20), ("distance", horizontal, 10)):
@@ -9335,9 +9384,12 @@ async def main():
                                ("stage12b_sketcher", check_stage12b_sketcher),
                                ("stage12b_partdesign_a", check_stage12b_partdesign_a),
                                ("stage12b_partdesign_b", check_stage12b_partdesign_b),
+                               ("stage12b_partdesign_b_patterns", check_stage12b_partdesign_b_patterns),
+                               ("stage12b_partdesign_b_edits", check_stage12b_partdesign_b_edits),
                                ("stage12b_part", check_stage12b_part),
                                ("stage12b_assembly", check_stage12b_assembly),
                                ("stage12b_draft", check_stage12b_draft),
+                               ("stage12b_draft_arrays", check_stage12b_draft_arrays),
                                ("stage12b_mesh", check_stage12b_mesh),
                                ("stage12b_legacy", check_stage12b_legacy),
                                ("stage12b_techdraw", check_stage12b_techdraw),
@@ -9398,9 +9450,12 @@ async def main():
             gates12b = {"--stage12b-sketcher-only": ("stage12b_sketcher", check_stage12b_sketcher),
                         "--stage12b-partdesign-a-only": ("stage12b_partdesign_a", check_stage12b_partdesign_a),
                         "--stage12b-partdesign-b-only": ("stage12b_partdesign_b", check_stage12b_partdesign_b),
+                        "--stage12b-partdesign-b-patterns-only": ("stage12b_partdesign_b_patterns", check_stage12b_partdesign_b_patterns),
+                        "--stage12b-partdesign-b-edits-only": ("stage12b_partdesign_b_edits", check_stage12b_partdesign_b_edits),
                         "--stage12b-part-only": ("stage12b_part", check_stage12b_part),
                         "--stage12b-assembly-only": ("stage12b_assembly", check_stage12b_assembly),
                         "--stage12b-draft-only": ("stage12b_draft", check_stage12b_draft),
+                        "--stage12b-draft-arrays-only": ("stage12b_draft_arrays", check_stage12b_draft_arrays),
                         "--stage12b-mesh-only": ("stage12b_mesh", check_stage12b_mesh),
                         "--stage12b-legacy-only": ("stage12b_legacy", check_stage12b_legacy),
                         "--stage12b-techdraw-only": ("stage12b_techdraw", check_stage12b_techdraw),

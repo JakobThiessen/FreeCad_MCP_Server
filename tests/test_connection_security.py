@@ -9,8 +9,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "freecad_addon"))
 
-from freecad_mcp.connection import FreeCADConnection, FreeCADRemoteError, _TimeoutTransport
-from freecad_ai_bridge.security import raw_python_enabled, resolve_function
+from freecad_mcp.connection import FreeCADConnection, FreeCADRemoteError, _TimeoutTransport  # noqa: E402 - sys.path must be set before this import
+from freecad_ai_bridge.security import raw_python_enabled, resolve_function  # noqa: E402 - sys.path must be set before this import
 
 
 class ConnectionSecurityTests(unittest.TestCase):

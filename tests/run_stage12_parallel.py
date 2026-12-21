@@ -29,8 +29,8 @@ ROOT = Path(__file__).resolve().parents[1]
 GATE_SECONDS = {
     "normal_mode": 10, "contracts": 9, "document_parameters": 14, "geometry": 17, "sketcher": 7, "partdesign": 5, "part": 4,
     "A1": 20, "A2": 20, "A3": 57, "A4": 39, "techdraw_pages": 10, "A5": 30, "draft": 18, "mesh_exchange": 16,
-    "stage12b_sketcher": 97, "stage12b_partdesign_a": 395, "stage12b_partdesign_b": 720, "stage12b_part": 435,
-    "stage12b_assembly": 202, "stage12b_draft": 806, "stage12b_mesh": 126, "stage12b_legacy": 44, "stage12b_techdraw": 159,
+    "stage12b_sketcher": 97, "stage12b_partdesign_a": 395, "stage12b_partdesign_b": 90, "stage12b_partdesign_b_patterns": 105, "stage12b_partdesign_b_edits": 155, "stage12b_part": 435,
+    "stage12b_assembly": 202, "stage12b_draft": 430, "stage12b_draft_arrays": 240, "stage12b_mesh": 126, "stage12b_legacy": 44, "stage12b_techdraw": 159,
     "stage12b_core": 49,
 }
 

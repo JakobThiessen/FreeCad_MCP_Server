@@ -16,7 +16,7 @@ class ParallelDriverTests(unittest.TestCase):
         text = (ROOT / "tests" / "mcp_smoke.py").read_text(encoding="utf-8")
         block = text[text.index('checks = [("normal_mode"'):text.index("suite_started = time.monotonic()")]
         names = re.findall(r'\("([A-Za-z0-9_]+)", (?:check_\w+|None)\)', block)
-        self.assertEqual(len(names), 25, names)
+        self.assertEqual(len(names), 28, names)
         self.assertEqual(set(names), set(driver.GATE_SECONDS), "tests/run_stage12_parallel.py GATE_SECONDS drifted from mcp_smoke.py")
 
     def test_distribution_covers_every_task_once_and_balances(self):

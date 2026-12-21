@@ -92,7 +92,10 @@ async def ca1(mcp, base, results):
     drilling, _ = await mcp.data("cam_create_operation", doc_name=doc, job_name=job, kind="drilling", controller_name=drill_name,
                                  base=[{"object": part, "subelements": walls}])
     path = contour["operation"]["toolpath"]
-    near(path["min_mm"][0], -2.5); near(path["max_mm"][0], 102.5); near(path["min_mm"][1], -2.5); near(path["max_mm"][1], 62.5)
+    near(path["min_mm"][0], -2.5)
+    near(path["max_mm"][0], 102.5)
+    near(path["min_mm"][1], -2.5)
+    near(path["max_mm"][1], 62.5)
     near(path["min_mm"][2], 0.0, 0.01)
     near(pocket_op["operation"]["toolpath"]["min_mm"][2], 6.0, 0.01)
     contour_name = contour["reference"]["object"]
@@ -105,7 +108,10 @@ async def ca1(mcp, base, results):
         exported, payload = await mcp.data("cam_export_gcode", doc_name=doc, job_name=job, path=str(target))
         analysis = exported["analysis"]
         cut = analysis["cutting_bounding_box_mm"]
-        near(cut["min"][0], -2.5); near(cut["max"][0], 102.5); near(cut["min"][1], -2.5); near(cut["max"][1], 62.5)
+        near(cut["min"][0], -2.5)
+        near(cut["max"][0], 102.5)
+        near(cut["min"][1], -2.5)
+        near(cut["max"][1], 62.5)
         near(cut["min"][2], 0.0, 0.01)                       # the contour reaches the plate bottom; drill cycles end at Z 0 too
         assert analysis["spindle_rpm"] == {"min": 4000.0, "max": 12000.0}, analysis["spindle_rpm"]
         assert any("not machine-checked" in warning for warning in payload["warnings"]), payload["warnings"]
@@ -120,7 +126,8 @@ async def ca1(mcp, base, results):
                                    spindle_speed_rpm=12000, horizontal_feed_mm_min=900, vertical_feed_mm_min=300)
         edited, _ = await mcp.data("cam_edit_operation", doc_name=doc, operation_name=contour_name,
                                    controller_name=bigger["reference"]["object"], final_depth_mm=3)
-        near(edited["operation"]["toolpath"]["min_mm"][0], -4.0); near(edited["operation"]["toolpath"]["min_mm"][2], 3.0, 0.01)
+        near(edited["operation"]["toolpath"]["min_mm"][0], -4.0)
+        near(edited["operation"]["toolpath"]["min_mm"][2], 3.0, 0.01)
         await mcp.ok("undo", doc_name=doc)
         undone = (await mcp.data("cam_inspect", doc_name=doc, job_name=job))[0]["job"]["operations"][0]
         near(undone["toolpath"]["min_mm"][0], -2.5)
@@ -170,7 +177,8 @@ async def ca3(mcp, results):
                               spindle_speed_rpm=4000, horizontal_feed_mm_min=300, vertical_feed_mm_min=120)
     contour, _ = await mcp.data("cam_create_operation", doc_name=doc, job_name=job, kind="profile", controller_name=mill,
                                 base=[{"object": body, "subelements": bottom}], side="Outside", step_down_mm=5)
-    near(contour["operation"]["toolpath"]["min_mm"][0], -52.5); near(contour["operation"]["toolpath"]["max_mm"][0], 52.5)
+    near(contour["operation"]["toolpath"]["min_mm"][0], -52.5)
+    near(contour["operation"]["toolpath"]["max_mm"][0], 52.5)
     await mcp.data("cam_create_operation", doc_name=doc, job_name=job, kind="drilling", controller_name=drill["reference"]["object"],
                    base=[{"object": body, "subelements": walls}])
     with tempfile.TemporaryDirectory(prefix="cam13e-ca3-") as directory:
@@ -179,7 +187,9 @@ async def ca3(mcp, results):
         positions = plunge_positions(target.read_text(encoding="utf-8"))
         assert {(float(x), float(y)) for x, y in centers} <= positions, (positions, centers)
         cut = exported["analysis"]["cutting_bounding_box_mm"]
-        near(cut["min"][0], -52.5); near(cut["max"][1], 52.5); near(cut["min"][2], 0.0, 0.01)
+        near(cut["min"][0], -52.5)
+        near(cut["max"][1], 52.5)
+        near(cut["min"][2], 0.0, 0.01)
         results["ca3"] = {"lines": exported["analysis"]["lines"], "holes": sorted(positions)}
     await mcp.call("close_document_safe", doc_name=doc, discard_changes=True)
 

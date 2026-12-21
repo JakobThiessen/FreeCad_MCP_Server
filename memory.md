@@ -19,6 +19,8 @@ Windows 1.1.4, `run_stage12_parallel.py --workers 3 --passes 2`: 50/50 in 2982 s
 41/50 (A4-Abbruch, nicht reproduziert; Diagnose in `mcp_smoke.py` ergaenzt) und 0/50 (Temp-Ordner
 der Worker extern geloescht, Ursache ungeklaert). Nicht gelaufen: 26.3.0/Linux nach C und G, `freecad-smoke`.
 
+**2026-12-21 Ruff-Regeln (E402/E702/E731/B006) und Gate-Aufteilung (nicht auf Linux/26.3.0 gelaufen):** `pyproject.toml` `select = ["E9","F","E402","E702","E731","B006"]`, 35 Treffer behoben (siehe CHANGELOG). Gates geteilt: `stage12b_draft` (Elemente, 430 s) + `stage12b_draft_arrays` (240 s); `stage12b_partdesign_b` (87 s) + `_patterns` (103 s) + `_edits` (154 s) auf Windows 1.1.4; `GATE_SECONDS` in `tests/run_stage12_parallel.py` entsprechend, `test_stage12_parallel` erwartet 28 Gates. Befund: erste Teilung 0/3 wegen bereichsuebergreifender Namen im Abschnitt nach dem Wiederoeffnen und bei `prismatoid`; jetzt je Bereich getrennt, per AST-Skript geprueft. Nachweis: Host 159/159; native Suite 1.1.4 120/120 (175 s, eigene GUI Port 9971, per PID beendet); `run_stage12_parallel.py --workers 3 --passes 2` Windows 1.1.4 **56/56 in 1649 s** (vorher 2982 s). Zwei Vorlaeufe scheiterten an vollem C: (`Errno 28`, nicht am Code). Nicht gelaufen: 26.3.0, Linux, `freecad-smoke`. Naechster Einstieg: Stage 12 auf 26.3.0/Linux mit der neuen Aufteilung, vor Release `freecad-smoke`.
+
 ## Aktuelle Uebergabe
 
 ### 2026-12-21 E und G bearbeitet

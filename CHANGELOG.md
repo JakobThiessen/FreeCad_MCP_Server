@@ -9,6 +9,21 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-21 - Ruff-Regeln erweitert, langsamste Stage-12-Gates aufgeteilt
+
+**Geaendert (nur Test-/Lint-Infrastruktur, keine Tool- oder Vertragsaenderung):**
+- Ruff `select` um E402, E702, E731, B006 erweitert; 35 Treffer behoben (11 Lambdas zu `def`, 14 Semikolon-Zeilen getrennt,
+  6 B006 in `server.py` und 4 E402 mit begruendetem `noqa`; Schema-Defaults bleiben unveraendert).
+- Gate `stage12b_draft` geteilt in `stage12b_draft` (Elemente) und `stage12b_draft_arrays` (Arrays); Gate `stage12b_partdesign_b`
+  geteilt in `_b` (Bohrungen/Dress-ups), `_b_patterns` und `_b_edits` (je ein Rumpf mit `scope`, neue Schalter
+  `--stage12b-draft-arrays-only`, `--stage12b-partdesign-b-patterns-only`, `--stage12b-partdesign-b-edits-only`). 28 Gates, 56 Aufgaben.
+  Erster Teilungsversuch scheiterte (0/3) an Namen aus anderen Bereichen (`dress`, `polar`, `prismatoid`); behoben, per AST geprueft.
+
+**Tests:** Host 159/159, Ruff alle Regeln gruen; native Suite Windows 1.1.4 120/120 (175 s);
+`run_stage12_parallel.py --workers 3 --passes 2` Windows 1.1.4: **56/56 in 1649 s** (vorher 50/50 in 2982 s).
+Zwei Laeufe zuvor brachen mit `No space left on device` ab (C: voll, Ursache ausserhalb des Projekts; nach Freigabe von 17 GB gruen).
+Nicht gelaufen: 26.3.0/Linux mit der neuen Aufteilung, `freecad-smoke`.
+
 ## 2026-12-21 - Stage 12 nach C und G unter Linux, Gate-A4-Aufraeumfehler behoben
 
 - **Behoben (Test):** In `check_stage9` (Assembly-Gate A4) blieben sporadisch die beim Oeffnen der Baugruppe
