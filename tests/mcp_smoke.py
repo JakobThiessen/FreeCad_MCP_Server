@@ -1889,7 +1889,16 @@ async def check_stage9(session, call, directory):
         if missing_path.exists() and not arm_path.exists():
             missing_path.replace(arm_path)
         (directory / "mcp-transcript.json").write_text(json.dumps(transcript, indent=2), encoding="utf-8")
-        assert not json.loads((await call("get_status")).content[0].text)["documents"]
+        remaining = json.loads((await call("get_status")).content[0].text)["documents"]
+        if remaining:
+            # Opening the assembly auto-loads linked source files as extra documents; FreeCAD does not always close them
+            # together with the assembly, so close them here (diagnosed 2026-12-21 on Linux/26.3.0).
+            print(f"assembly gate clean-up: closing auto-loaded linked documents {sorted(remaining)}", flush=True)
+            for leftover in list(remaining):
+                await session.call_tool("close_document_safe", {"doc_name": leftover, "discard_changes": True})
+            remaining = json.loads((await call("get_status")).content[0].text)["documents"]
+        if sys.exc_info()[0] is None:  # do not mask the error of the gate body
+            assert not remaining, remaining
 
 
 async def check_stage12_security(session, call, directory):

@@ -9,6 +9,15 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-21 - Stage 12 nach C und G unter Linux, Gate-A4-Aufraeumfehler behoben
+
+- **Behoben (Test):** In `check_stage9` (Assembly-Gate A4) blieben sporadisch die beim Oeffnen der Baugruppe
+  automatisch nachgeladenen Dokumente `base` und `slider` offen (FreeCAD schliesst verknuepfte Quelldokumente nicht
+  immer mit der Baugruppe); die Schlussassertion scheiterte und verdeckte den eigentlichen Zustand. Das Aufraeumen
+  schliesst diese Dokumente jetzt und meldet sie. Kein Produktfehler.
+- **Tests:** Linux/WSL2 FreeCAD 1.1.4 50/50 in 1490 s. Linux 26.3.0: erster Lauf 40/50 (Fehler vor der Korrektur),
+  5 Wiederholungen der Gates A4, A1, A3, stage12b_legacy, stage12b_mesh je 10/10 nach der Korrektur, danach Gesamtlauf 50/50 in 1814 s.
+
 ## 2026-12-21 - Stage 12 nach C und G auf 26.3.0 (Windows)
 
 - **Tests:** Paralleler Stage-12-Gesamtlauf (3 Instanzen, 2 Durchgaenge) auf FreeCAD 26.3.0 50/50 in 2850 s.

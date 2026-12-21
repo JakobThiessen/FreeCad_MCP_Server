@@ -3,6 +3,12 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
+## Stage 12 nach C und G unter Linux (2026-12-21)
+
+Linux/WSL2: 1.1.4 50/50 (1490 s), 26.3.0 50/50 (1814 s) nach Korrektur des A4-Aufraeumens (nachgeladene Dokumente `base`/`slider`,
+vorher 40/50). Stage 12 ist damit nach C und G auf Windows und Linux, beide Versionen, gruen. Nicht gelaufen: `freecad-smoke`.
+Hinweis: WSL leert `/tmp` zwischen Laeufen; fuer Diagnose `TMPDIR=/home/jthiessen/s12keep` setzen (`s12gates_linux.sh`).
+
 ## Stage 12 nach C und G auf 26.3.0 (2026-12-21)
 
 Windows 26.3.0, `run_stage12_parallel.py --workers 3 --passes 2`: 50/50 in 2850 s. Nicht gelaufen: Linux nach C und G, `freecad-smoke`.
