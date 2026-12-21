@@ -9,6 +9,10 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-21 - D: Freigabedialoge, Modus `all` und echte Bedienung
+- Neu: Phasen `all_deny`/`all_allow` im Gate `tests/stagec7d_approval.py` (Modus `all`: aendernde Aufrufe an vorhandenen Dokumenten fragen, Lesen und Dokumentanlage nicht; abgelehnte Aenderung laesst das Dokument unveraendert); manuelles Gate `tests/stagec7d_mouse.py` fuer den echten Qt-Dialog (nicht automatisiert).
+- Tests: Gate gruen auf Windows 1.1.4 und 26.3.0, Linux/WSL2 1.1.4 und 26.3.0; echter Dialog vom Benutzer bedient: Nein -> `approval_denied`, Modell unveraendert; Ja -> Objekt geloescht. Kein Produktcode geaendert.
+
 ## 2026-12-20 - H: Testvergleich mit blwfish/freecad-mcp
 - Neu: `docs/TESTVERGLEICH_BLWFISH.md` (Kennzahlen, bereits uebernommene Ideen, bewusste Unterschiede, sechs Kandidaten; nur gelesen, deren Tests nicht ausgefuehrt). Kein Code geaendert; Kandidaten (u. a. "Nichts lief"-Wache in CI, Weekly-Snapshot) sind nicht umgesetzt.
 

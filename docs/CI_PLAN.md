@@ -215,7 +215,7 @@ Ausfuehrung seriell im GUI-Thread; aktives Dokument, Undo-Verlauf, Auswahl und J
 **Weitere Schritte**
 - **B Nutzerdoku - umgesetzt 2026-12-20 (`docs/USER_GUIDE.md`, Host-Test):** Beispiel-Workflows, fertige Konfigurationen fuer Claude Desktop und weitere Clients.
 - **C Lint schaerfen:** die 36 Treffer der weiteren Ruff-F-Regeln beheben, Regeln schrittweise ins Gate aufnehmen.
-- **D Freigabedialoge:** Test mit echter Mausbedienung, Modus `all` per MCP-Gate, Linux-MCP-Gate.
+- **D Freigabedialoge - umgesetzt 2026-12-21, geprueft:** Modus `all` per MCP-Gate (`tests/stagec7d_approval.py`, Phasen `all_deny`/`all_allow`), Gate gruen auf Windows 1.1.4 und 26.3.0 sowie Linux/WSL2 1.1.4 und 26.3.0; echter Dialog mit Mausbedienung durch den Benutzer (`tests/stagec7d_mouse.py`: Nein -> unveraendert, Ja -> geloescht). Computer-Use-Zugriff lehnte der Benutzer ab, daher klickte er selbst. Beobachtung: im Modus `all` fragt `create_document` nicht (es aendert kein vorhandenes Dokument).
 - **E Plattformen:** native Linux-Rechner, Flatpak, macOS pruefen, soweit Hardware/Zugang vorhanden; sonst als ungeprueft ausweisen.
 - **F Stage-12-Laufzeit (S12-Laufzeit, siehe oben) - umgesetzt 2026-12-20, geprueft (Ergebnisse unten).**
 - **G CAM-Luecken:** Waterline (braucht opencamlib, Machbarkeit zuerst pruefen), Tapping, Simulation; jeweils erst Machbarkeitsprobe.

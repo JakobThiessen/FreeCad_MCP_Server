@@ -5,6 +5,9 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 
 ## Aktuelle Uebergabe
 
+### 2026-12-21 D erledigt
+- Gate `stagec7d_approval.py` um Modus `all` erweitert (gruen auf 4 Runtimes), echter Dialog vom Benutzer bedient (`stagec7d_mouse.py`). Naechster Schritt: C (Ruff), dann E/G.
+
 ### 2026-12-20 F, A3, B, H erledigt (Stand fuer morgen)
 - **F** (Stage-12-Laufzeit): `tests/run_stage12_parallel.py`, sofortige GUI-Weckung im Executor, `mcp_smoke --stage12-tasks`; paralleler Gesamtlauf 50/50: Windows 26.3.0 1899 s, Linux 1.1.4 1384 s, Linux 26.3.0 1711 s, Windows 1.1.4 2549-2974 s (zuletzt 2549 s auf dem A3-Stand, 50/50). Popups in Testinstanzen aus (vom Benutzer bestaetigt). Offen: Gates `stage12b_draft`/`partdesign_b` teilen, native Suite nach dem Executor-Umbau.
 - **A3** Bruecken-Token `FREECAD_MCP_TOKEN` (opt-in): `auth.py`, 401 in `do_POST`, Client-Header, Fehlerhinweis; Host 156/156, Gate `tests/stagea3_token.py` gruen auf Windows und Linux, 1.1.4 und 26.3.0. Vertrag in `docs/CONTRACTS.md`.

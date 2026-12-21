@@ -103,11 +103,34 @@ async def off(mcp):
     return {"off": "no question, deletion ran"}
 
 
+async def mode_all_deny(mcp):
+    """Mode `all`: every changing call asks, reads never do; a declined call changes nothing."""
+    capabilities, _ = await mcp.data("get_capabilities")
+    assert capabilities["approval"]["mode"] == "all", capabilities["approval"]
+    await mcp.ok("create_document", name="AllDeny")  # creating a document changes no existing document: no question
+    await declined(mcp, "part_box", doc_name="AllDeny", length=5, width=5, height=5, name="Never")
+    assert await objects(mcp, "AllDeny") == [], "a declined change must leave the document unchanged"  # reads never ask
+    again, _ = await mcp.data("get_capabilities")  # reads keep working while every change is declined
+    assert again["approval"]["mode"] == "all"
+    return {"all_deny": "changes to an existing document declined, document creation and reads unaffected"}
+
+
+async def mode_all_allow(mcp):
+    document = await make_document(mcp, "AllAllow")
+    await mcp.ok("part_box", doc_name=document, length=5, width=5, height=5, name="Second")
+    assert await objects(mcp, document) == ["Keep", "Second"]
+    await mcp.ok("delete_object", doc_name=document, obj_name="Second")
+    assert await objects(mcp, document) == ["Keep"]
+    return {"all_allow": "changes and deletion ran after approval"}
+
+
 async def gate(base):
     results = {}
     results.update(await phase(base, "c7d-deny", PORT, {"FREECAD_MCP_CONFIRM": "destructive", "FREECAD_TEST_CONFIRM": "deny"}, deny))
     results.update(await phase(base, "c7d-allow", PORT + 1, {"FREECAD_MCP_CONFIRM": "destructive", "FREECAD_TEST_CONFIRM": "allow"}, allow))
     results.update(await phase(base, "c7d-off", PORT + 2, {"FREECAD_MCP_CONFIRM": "off", "FREECAD_TEST_CONFIRM": "deny"}, off))
+    results.update(await phase(base, "c7d-all-deny", PORT + 3, {"FREECAD_MCP_CONFIRM": "all", "FREECAD_TEST_CONFIRM": "deny"}, mode_all_deny))
+    results.update(await phase(base, "c7d-all-allow", PORT + 4, {"FREECAD_MCP_CONFIRM": "all", "FREECAD_TEST_CONFIRM": "allow"}, mode_all_allow))
     results["success"] = True
     return results
 
