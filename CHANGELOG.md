@@ -9,6 +9,10 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-21 - Stage 12 nach C und G auf 26.3.0 (Windows)
+
+- **Tests:** Paralleler Stage-12-Gesamtlauf (3 Instanzen, 2 Durchgaenge) auf FreeCAD 26.3.0 50/50 in 2850 s.
+
 ## 2026-12-21 - Stage 12 nach C und G (Windows 1.1.4)
 
 - **Tests:** Stage-12-Gesamtlauf (paralleler Treiber, 3 Instanzen, 2 Durchgaenge) 50/50 in 2982 s.
