@@ -25,13 +25,12 @@ Additive release: **210 default tools** (unchanged), Bridge API **0.12.0** (unch
 | FreeCAD 1.1.4, Linux (WSL2, Ubuntu 24.04) | **56/56** | 1310 s |
 | FreeCAD 26.3.0, Linux (WSL2, Ubuntu 24.04) | **56/56** | 1668 s |
 
-Also: host tests 159/159; full native suite 120/120 on FreeCAD 1.1.4 (Windows); local `freecad-smoke` 9/9 on 1.1.4 and 26.3.0;
+Also: host tests 159/159; full native suite 120/120 on FreeCAD 1.1.4 and 26.3.0 (Windows) and on both versions under Linux (WSL2); local `freecad-smoke` 9/9 on 1.1.4 and 26.3.0;
 on-demand GitHub Actions `freecad-smoke` (run 50995329651, FreeCAD 1.1.4 and 26.3.0): success.
 
 ## Known limits
 
 - Not implemented: tapping (needs a post with canned cycles), CAM simulation, a test on a real machine; FEM result view; BIM fence and specialist parts (B19); external addons (Sheet Metal, Gears, Fasteners).
-- The native suite was run on 1.1.4 (Windows) for this release; 26.3.0 and Linux were verified with Stage 12 and the smoke subset.
 - More than two agents and locks across users are untested. Native Linux machines, Flatpak and macOS are untested. FEM results are solver observations, not a strength approval.
 
 Details: [CHANGELOG.md](../CHANGELOG.md), [docs/CONTRACTS.md](CONTRACTS.md).
