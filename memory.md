@@ -31,6 +31,10 @@ der Worker extern geloescht, Ursache ungeklaert). Nicht gelaufen: 26.3.0/Linux n
 
 **2026-12-22 Nachpruefung Annotationen/VarSet/Konsole/3MF-IGES (nicht committet):** Stage 12 (`--workers 3 --passes 2`, 58 Aufgaben, 29 Gates) mit den Aenderungen dieses Eintrags: Windows 1.1.4 58/58 (1531 s), Windows 26.3.0 58/58 (1980 s), Linux/WSL2 1.1.4 58/58 (1407 s), Linux/WSL2 26.3.0 58/58 (1742 s); native Suite unter Linux 123/123 auf 26.3.0 und 1.1.4. Nicht gelaufen: `freecad-smoke`. README: FreeCAD-26.3-Angaben aktualisiert (W4 abgehakt). Offen: Commit/Push, `freecad-smoke`.
 
+**2026-12-22 Nachpruefung Wedge/Helix/ShapeString/compare_document_state:** Nachpruefung auf Stand e79fcd1 (Stage 12, `--workers 3 --passes 2`, 60 Aufgaben, 30 Gates): Windows 26.3.0 60/60 (2311 s), Linux/WSL2 1.1.4 60/60 (1366 s), Linux/WSL2 26.3.0 60/60 (1703 s); native Suite unter Linux 125/125 auf 26.3.0 und 1.1.4. Zusammen mit Windows 1.1.4 60/60 und nativer Suite 125/125 (Windows, beide Versionen) ist Stage 12 auf allen vier Kombinationen nachgewiesen. Nicht gelaufen: `freecad-smoke`, Zaehler-Gates `bom_*`/`stage13*`/`stage14a`/`stage15*` (nur Toolzahlen angepasst).
+
+**2026-12-22 Zaehler-Gates und Transaktionsbefund:** Zaehler-Gates (`bom_m1_m2`, `bom_m4_techdraw`, `stage13a/13b/13e`, `stage13f` grbl+linuxcnc, `stage14a`, `stage15a-15d`) auf Windows 1.1.4 und 26.3.0: 24/24 Exit 0 (nur Exit-Code ausgewertet). Befund 'offene Transaktion' geklaert: kein Produktfehler. `run_parameter_study` hinterlaesst keine Anwendungstransaktion (neue Pruefung `FreeCAD.getActiveTransaction()` nach dem Lauf besteht); Ursache war der Test selbst: seine 'foreign'-Transaktion wurde nur per `doc.abortTransaction()` beendet, die Anwendungstransaktion blieb offen. Behoben in `tests/freecad_integration.py` (schliesst sie mit `closeActiveTransaction`, prueft danach leer); native Suite 125/125 auf 1.1.4 (160 s) und 26.3.0 (201 s), nicht committet. Offen: `freecad-smoke`.
+
 ## Aktuelle Uebergabe
 
 ### 2026-12-21 E und G bearbeitet

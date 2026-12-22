@@ -6530,6 +6530,7 @@ class FreeCADIntegrationTests(unittest.TestCase):
             self.assertAlmostEqual(result["baseline"]["Block.volume_mm3"], 2000.0, places=6)
             self.assertEqual((sheet.getContents("B1"), sheet.getContents("B2"), doc.UndoCount, doc.HasPendingTransaction), ("20", "10", undo, False))
             self.assertAlmostEqual(box.Shape.Volume, 2000.0, places=6)
+            self.assertFalse(FreeCAD.getActiveTransaction(), "study must not leave an application-level transaction open")
 
             # zip with an object property and units: volume = pi r^2 h
             zipped = study(parameters=[{"object": "Pin", "property": "Radius", "values": ["5 mm", 10, "2 cm"], "label": "r"}],
@@ -6583,12 +6584,17 @@ class FreeCADIntegrationTests(unittest.TestCase):
             rejected("invalid_arguments", parameters=one, outputs=out, max_runs=0)
             rejected("limit_exceeded", parameters=one, outputs=out, max_runs=2)
             doc.openTransaction("foreign")
+            foreign = FreeCAD.getActiveTransaction()
             try:
                 with self.assertRaises(ValueError) as caught:
                     study(parameters=one, outputs=out)
                 self.assertEqual(caught.exception.code, "transaction_conflict")
             finally:
                 doc.abortTransaction()
+                # abortTransaction ends only the document transaction; the application-level one stays open until closed
+                if foreign and FreeCAD.getActiveTransaction() == foreign:
+                    FreeCAD.closeActiveTransaction(True, foreign[1])
+            self.assertFalse(FreeCAD.getActiveTransaction())
         finally:
             FreeCAD.closeDocument(doc.Name)
 
@@ -6982,8 +6988,8 @@ class FreeCADIntegrationTests(unittest.TestCase):
 
     @staticmethod
     def _close_leftover_application_transaction():
-        """test_parameter_study_native leaves an application-level transaction open after its document is closed
-        (found 2026-12-22, not fixed here); a later test on a new document would fail with transaction_conflict."""
+        """Defensive: an application-level transaction left open by an earlier test (the cause in test_parameter_study_native,
+        a foreign transaction aborted only on the document, is fixed) would make a later test fail with transaction_conflict."""
         active = FreeCAD.getActiveTransaction()
         if active:
             FreeCAD.closeActiveTransaction(True, active[1])
