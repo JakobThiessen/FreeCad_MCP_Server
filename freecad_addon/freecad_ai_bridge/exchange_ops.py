@@ -17,7 +17,7 @@ from freecad_ai_bridge.geometry_ops import _shape
 from freecad_ai_bridge.mesh_ops import _check_extent, _deflections, _global_mesh, _mesh_shape, _stats
 
 
-_SUFFIXES = {"step": {".step", ".stp"}, "stl": {".stl"}, "obj": {".obj"},
+_SUFFIXES = {"step": {".step", ".stp"}, "stl": {".stl"}, "obj": {".obj"}, "3mf": {".3mf"}, "iges": {".iges", ".igs"},
              "dxf": {".dxf"}, "svg": {".svg"}}
 
 
@@ -59,7 +59,8 @@ def _options(options):
         raise BridgeError("invalid_arguments", "Structured format options required")
     format = options.get("format")
     allowed = {"step": {"format", "step_schema"}, "stl": {"format", "encoding", "linear_deflection", "angular_deflection"},
-               "obj": {"format", "linear_deflection", "angular_deflection"}, "dxf": {"format"}, "svg": {"format"}}
+               "obj": {"format", "linear_deflection", "angular_deflection"}, "dxf": {"format"}, "svg": {"format"},
+               "3mf": {"format", "linear_deflection", "angular_deflection"}, "iges": {"format"}}
     if format not in allowed or set(options) - allowed[format]:
         raise BridgeError("invalid_arguments", "Unsupported format option")
     result = dict(options)
@@ -67,7 +68,7 @@ def _options(options):
         raise BridgeError("invalid_arguments", "STEP requires explicit AP214 or AP242")
     if format == "stl" and result.get("encoding") not in {"ascii", "binary"}:
         raise BridgeError("invalid_arguments", "STL requires explicit ascii or binary encoding")
-    if format in {"stl", "obj"}:
+    if format in {"stl", "obj", "3mf"}:
         result["linear_deflection"], result["angular_deflection"] = _deflections(
             result.get("linear_deflection", 0.1), result.get("angular_deflection", 0.5))
     return result
@@ -201,7 +202,7 @@ def export_model(doc_name, obj_names, path, options, overwrite=False):
     warnings = ["Static exchange; feature history, expressions, constraints and joints are not retained."]
     with tempfile.TemporaryDirectory(prefix="freecad-exchange-", dir=target.parent) as directory:
         staged = Path(directory) / ("model" + target.suffix)
-        if format in {"stl", "obj"}:
+        if format in {"stl", "obj", "3mf"}:
             mesh = Mesh.Mesh()
             for obj in objects:
                 if hasattr(obj, "Mesh"):
@@ -213,8 +214,16 @@ def export_model(doc_name, obj_names, path, options, overwrite=False):
                 mesh.addMesh(Mesh.Mesh([tuple(tuple(points[index]) for index in triangle) for triangle in triangles]))
             if not 1 <= mesh.CountFacets <= 100000:
                 raise BridgeError("mesh_limit", "Export requires 1..100000 facets")
-            mesh.write(str(staged), "OBJ" if format == "obj" else "AST" if options["encoding"] == "ascii" else "STL")
-            warnings.append("mm convention only: mesh format has no reliable units; colors, hierarchy and materials are not retained.")
+            if format == "3mf":
+                try:
+                    mesh.write(str(staged), "3MF")
+                except Exception as error:  # the 3MF writer is optional in the FreeCAD build
+                    raise BridgeError("unsupported_feature", f"This FreeCAD build cannot write 3MF: {error}") from error
+                warnings.append("3MF is written in millimeter; all selected objects become one merged triangle mesh, "
+                                "colors, hierarchy, materials and object names are not retained.")
+            else:
+                mesh.write(str(staged), "OBJ" if format == "obj" else "AST" if options["encoding"] == "ascii" else "STL")
+                warnings.append("mm convention only: mesh format has no reliable units; colors, hierarchy and materials are not retained.")
         else:
             with _proxies(document, objects, format) as roots:
                 if format == "step":
@@ -226,6 +235,17 @@ def export_model(doc_name, obj_names, path, options, overwrite=False):
                     if not re.search(r"FILE_SCHEMA\s*\(.*" + expected, header, re.DOTALL):
                         raise BridgeError("unsupported_feature", "Native exporter did not honor requested STEP schema")
                     warnings.append("Linked components become static labeled colored components; external link identity is not retained.")
+                elif format == "iges":
+                    with _settings([("Part/IGES", "Unit", "Int", 0)]):
+                        try:
+                            ImportGui.export(roots, str(staged))
+                        except Exception as error:
+                            raise BridgeError("unsupported_feature", f"This FreeCAD build cannot write IGES: {error}") from error
+                    header = staged.read_text(errors="replace").replace("\n", "").replace("\r", "")[:2400] if staged.is_file() else ""
+                    if "2HMM" not in header:
+                        raise BridgeError("unsupported_feature", "Native exporter did not write millimeter IGES units")
+                    warnings.append("IGES is written in millimeter as static trimmed surfaces/solids; colors, assembly structure, "
+                                    "names and tolerances are not guaranteed to be retained.")
                 elif format == "dxf":
                     Import.writeDXFObject(roots, str(staged), 14, True)
                 else:
@@ -270,10 +290,38 @@ def import_model(doc_name, path, format, units="mm"):
     if units != "mm":
         raise BridgeError("invalid_arguments", "Only explicit mm imports are supported")
     original = {obj.Name for obj in document.Objects}
-    if format == "step":
+    iges_note = None
+    if format == "iges":
+        # ImportGui/Import.insert create no objects for IGES in the GUI session; Part.read returns the translated BRep.
+        try:
+            shape = Part.read(str(path))
+        except Exception as error:
+            raise BridgeError("invalid_geometry", f"Cannot read IGES: {error}") from error
+        if shape.isNull() or not shape.Faces:
+            raise BridgeError("empty_import", "The IGES file contains no faces or solids")
+        if not shape.Solids:  # IGES carries loose trimmed faces: sew them; a closed shell becomes a solid again
+            try:
+                shell = Part.Shell(shape.Faces)
+                if shell.isClosed():
+                    solid = Part.Solid(shell)
+                    if solid.Volume < 0:
+                        solid.reverse()
+                    shape = Part.makeCompound([solid])
+                    iges_note = "IGES faces were sewn into one closed solid."
+                else:
+                    iges_note = "IGES faces do not form a closed shell; imported as open surfaces."
+            except Exception:
+                iges_note = "IGES faces could not be sewn into one shell; imported as separate faces."
+        obj = document.addObject("Part::Feature", path.stem)
+        obj.Shape = shape
+    elif format == "step":
         ImportGui.insert(str(path), document.Name, importHidden=False, merge=False, useLinkGroup=False)
-    elif format in {"stl", "obj"}:
-        mesh = Mesh.Mesh(str(path))
+    elif format in {"stl", "obj", "3mf"}:
+        try:
+            mesh = Mesh.Mesh(str(path))
+        except Exception as error:
+            raise BridgeError("invalid_mesh" if format != "3mf" else "unsupported_feature",
+                              f"Cannot read {format.upper()}: {error}") from error
         if not mesh.CountFacets or mesh.CountFacets > 100000 or mesh.hasInvalidPoints():
             raise BridgeError("invalid_mesh", "Imported mesh requires 1..100000 finite facets")
         _check_extent(mesh, "Imported mesh")
@@ -312,4 +360,9 @@ def import_model(doc_name, path, format, units="mm"):
     return {"references": [_reference(obj) for obj in geometries], "objects": result, "format": format,
             "file_name": str(path), "units": "mm", "warnings": ["Static imported geometry; feature history and source dependencies are not reconstructed."] +
             (["mm is an explicit assumption; mesh format does not carry reliable units or structure."] if format in {"stl", "obj"} else []) +
+            (["3MF is read as one merged triangle mesh; mm is assumed, a non-millimeter unit in the file is not converted, and "
+              "build items, colors and materials are not retained."] if format == "3mf" else []) +
+            (["IGES is read as one static BRep compound; units come from the file and are converted to mm by the native reader, "
+              "colors, names and structure are not retained."] if format == "iges" else []) +
+            ([iges_note] if iges_note else []) +
             (["Connected DXF edges are rebuilt as static wires; original entity segmentation and labels are not preserved."] if format == "dxf" else [])}

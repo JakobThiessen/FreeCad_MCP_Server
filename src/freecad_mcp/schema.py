@@ -11,6 +11,8 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.shared.exceptions import MCPError
 from pydantic import Field
 
+from freecad_mcp.annotations import tool_annotations
+
 
 DESCRIPTIONS = {
     "base": "CAM operation base: list of {object: model object name, subelements: [Face<n>...]} on the job's model.",
@@ -81,6 +83,11 @@ DESCRIPTIONS = {
     "code": "Legacy developer Python executed in FreeCAD, not a sandbox. Excluded from structured CAD workflows.",
     "steps": "Ordered allowlisted batch steps, 1..100; only backward same-document result-name references.",
     "atomic": "True: one existing document, all-or-nothing. False: stop on first error, preserve prior successes.",
+    "left_handed": "True creates a left-handed helix; false (default) a right-handed one.",
+    "text": "Single-line text to convert to outline faces; at most 200 characters, no control characters.",
+    "font_file": "Null uses the font bundled with FreeCAD; otherwise an absolute path to a .ttf, .otf or .ttc file named by the user (no search).",
+    "relative_tolerance": "Relative tolerance for volume, area and mass comparisons; default 1e-6.",
+    "length_tolerance_mm": "Absolute tolerance in mm for bounding box and center-of-mass comparisons; default 1e-4.",
     "preview": "True validates and reports effects without executing CAD operations; geometry success is not predicted.",
 }
 
@@ -94,7 +101,9 @@ def parameter_metadata(tool, parameter):
                 "near1_x", "near1_y", "near2_x", "near2_y", "increment", "second_length",
                 "second_size", "cut_diameter", "cut_depth", "thread_pitch", "distance",
                 "tolerance", "max_tolerance",
-                "vector_x", "vector_y", "vector_z", "center_x", "center_y", "center_z"}:
+                "vector_x", "vector_y", "vector_z", "center_x", "center_y", "center_z",
+                "x_min", "x_max", "y_min", "y_max", "z_min", "z_max", "x2_min", "x2_max", "z2_min", "z2_max",
+                "pitch", "tracking"}:
         unit = "px" if tool == "screenshot" and name in {"width", "height"} else "mm"
         frame = "sketch_local_xy" if tool.startswith("sketch_") else "feature_local"
         if tool.startswith("part_"):
@@ -194,8 +203,6 @@ class SchemaMCP(MCPServer):
     """Add field-level legacy metadata before MCPServer builds its input models."""
 
     def tool(self, *args, **kwargs):
-        register = super().tool(*args, **kwargs)
-
         def decorate(function):
             if toolset_of(function.__name__) not in enabled_toolsets():
                 return function  # not exposed: opt-in reduction of the tool list
@@ -223,7 +230,10 @@ class SchemaMCP(MCPServer):
                 "transaction_conflict, operation_failed, execution_timeout; transport failures are possible. "
                 "Timeout is not cancellation: never blindly retry mutations. Legacy return shape preserved."
             )
-            register(_serialized(function))
+            options = dict(kwargs)
+            options.setdefault("annotations", tool_annotations(function.__name__, function))
+            options.setdefault("title", options["annotations"].title)
+            super(SchemaMCP, self).tool(*args, **options)(_serialized(function))
             return function
 
         return decorate

@@ -113,7 +113,7 @@ Das Token steht im Klartext in der Konfigurationsdatei: Datei nur fuer den eigen
 |---|---|---|---|
 | `FREECAD_MCP_PORT`, `FREECAD_MCP_HOST` | FreeCAD **und** MCP-Server | Port/Adresse der Bruecke (nur Loopback). Je Agent eine Instanz mit eigenem Port. | 9875, 127.0.0.1 |
 | `FREECAD_MCP_TOKEN` | FreeCAD **und** MCP-Server (gleicher Wert) | Gemeinsames Geheimnis (16..512 Zeichen); ohne passendes Token antwortet die Bruecke mit 401. | aus |
-| `FREECAD_MCP_TOOLSETS` | MCP-Server | Eingeschraenkte oder erweiterte Werkzeugliste, z. B. `core,sketch,partdesign` oder `all,bim,fem,cam,procurement,coordination`. | `all` (210 Werkzeuge) |
+| `FREECAD_MCP_TOOLSETS` | MCP-Server | Eingeschraenkte oder erweiterte Werkzeugliste, z. B. `core,sketch,partdesign` oder `all,bim,fem,cam,procurement,coordination`. | `all` (218 Werkzeuge) |
 | `FREECAD_MCP_LOCKS` | FreeCAD | `1` schaltet die Dokumentsperren ein (Werkzeuge im Toolset `coordination`). | aus |
 | `FREECAD_MCP_AGENT_ID` | MCP-Server | Kennung des Agenten fuer Sperren und `get_activity_log`. | zufaellig je Prozess |
 | `FREECAD_MCP_CONFIRM` | FreeCAD | Freigabedialog vor aendernden/zerstoerenden Aufrufen (`destructive`, `all`). | aus |
@@ -135,11 +135,20 @@ Jeder Ablauf beginnt mit `connect`. Werte sind Beispiele; Einheiten sind mm und 
    `sketch_constrain_*`, `set_expression`), danach `partdesign_pad` und `partdesign_thickness` fuer die Wand.
 3. "Aendere `hoehe` auf 40 und pruefe das Volumen." (`set_spreadsheet_cells`, `recompute_document`, `get_mass_properties`)
 4. `save_document_safe`, anschliessend `lint_document` fuer Hinweise auf unbestimmte Skizzen oder lose Objekte.
+5. Statt einer Tabelle geht auch ein VarSet mit Einheiten: `create_varset` (Variablen `Laenge` als length, `Winkel` als angle), Objekte per `set_expression`
+   binden (`Variables.Laenge * 2`), Werte spaeter mit `edit_varset` aendern, Nutzung mit `inspect_varset` pruefen.
+6. Regressionskontrolle: nach `save_document_safe` und weiteren Aenderungen vergleicht `compare_document_state` (Pfad der gespeicherten `.FCStd`)
+   je Objekt Volumen, Flaeche, Bounding-Box, Schwerpunkt und Objektliste mit dem offenen Dokument und nennt Abweichungen samt Toleranz;
+   die Datei wird nur gelesen, das Dokument nicht veraendert oder neu berechnet.
 
 ### 4.2 Welle mit Flansch und Bohrbild
 `create_sketch` (Profil), `partdesign_revolution`, zweite Skizze auf der Flanschflaeche, `partdesign_pad`, `partdesign_hole` mit
 `partdesign_polar_pattern` (z. B. 6 Bohrungen), `partdesign_fillet` auf Kanten, die ueber `list_subelements`/`resolve_subelement`
 gefunden werden (keine festen Kantennummern annehmen). Pruefen: `get_mass_properties`, `screenshot`.
+
+Weitere Part-Primitive: `part_wedge` (Keil/Pyramidenstumpf aus Grund- und Deckrechteck), `part_helix` (Schraubenlinie als Draht, z. B. als Pfad
+fuer `part_sweep`) und `part_shapestring` (Text als ebene Flaechen; ohne `font_file` wird die mit FreeCAD gelieferte Schrift benutzt, sonst nur
+der von Ihnen genannte absolute Pfad einer `.ttf`/`.otf`/`.ttc`-Datei; mit `part_extrude` entstehen daraus Volumenbuchstaben).
 
 ### 4.3 Baugruppe mit Gelenk und Stueckliste
 Zwei Bauteil-Dokumente speichern, in der Baugruppe `assembly_create`, `assembly_add_component`, `assembly_set_grounded`,
@@ -153,7 +162,7 @@ Details und Grenzen: [BOM.md](BOM.md).
 Nach Modellaenderungen `techdraw_update_page`.
 
 ### 4.5 Austausch und Netze
-`exchange_export` (STEP, IGES, STL, OBJ ...) und `exchange_import`; Netze mit `mesh_inspect`, `mesh_repair`, `mesh_to_shape`.
+`exchange_export` (STEP, IGES, STL, OBJ, 3MF, DXF, SVG) und `exchange_import`; Netze mit `mesh_inspect`, `mesh_repair`, `mesh_to_shape`.
 Verluste bei der Konvertierung (Einheiten, Farben, Struktur) meldet der Server in den Warnungen des Ergebnisses; nicht stillschweigend davon ausgehen,
 dass alles erhalten bleibt.
 
@@ -168,6 +177,7 @@ dass alles erhalten bleibt.
 | `Failed to connect ... Is FreeCAD running` | FreeCAD nicht gestartet, Addon nicht installiert oder anderer Port; `freecad-mcp doctor`. |
 | `the bridge requires a token` | FreeCAD hat `FREECAD_MCP_TOKEN` gesetzt, der MCP-Server nicht (oder anderer Wert). Beide Seiten gleich setzen und neu starten. |
 | `document_locked` | Ein anderer Agent hat das Dokument beansprucht (`get_document_locks`); freigeben lassen oder warten. |
+| Unklarer Fehler, der im Antworttext fehlt | `get_console_log` (lesend) zeigt die letzten Zeilen der Berichtsansicht, mit `level="error"` nur Fehler und Tracebacks. |
 | `document_required` | Waehrend einer fremden Sperre muss jeder aendernde Aufruf `doc_name` angeben. |
 | Zeitueberschreitung bei langer Operation | Mit `start_batch_job` bzw. Auftraegen arbeiten, `get_job` abfragen; den Aufruf nicht blind wiederholen. |
 | Werkzeug fehlt in der Liste | Toolset nicht aktiv: `FREECAD_MCP_TOOLSETS` pruefen (Opt-in-Sets stehen nicht in `all`). |

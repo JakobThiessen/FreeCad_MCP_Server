@@ -219,6 +219,157 @@ def make_torus(radius1: float, radius2: float,
     return _shape_result(obj)
 
 
+def _bounding_box(shape):
+    box = shape.BoundBox
+    return {"min": [box.XMin, box.YMin, box.ZMin], "max": [box.XMax, box.YMax, box.ZMax]}
+
+
+def make_wedge(x_min: float, x_max: float, y_min: float, y_max: float, z_min: float, z_max: float,
+               x2_min: float, x2_max: float, z2_min: float, z2_max: float,
+               x: float = 0, y: float = 0, z: float = 0,
+               name: str = "Wedge", doc_name: str = None) -> dict:
+    """Create a Part::Wedge: a base rectangle at y_min (x_min..x_max, z_min..z_max) and a top rectangle at y_max
+    (x2_min..x2_max, z2_min..z2_max). The top rectangle may shrink to a line or point (ridge, apex) but not be inverted."""
+    values = {label: _finite(label, value) for label, value in (
+        ("x_min", x_min), ("x_max", x_max), ("y_min", y_min), ("y_max", y_max), ("z_min", z_min), ("z_max", z_max),
+        ("x2_min", x2_min), ("x2_max", x2_max), ("z2_min", z2_min), ("z2_max", z2_max))}
+    for label, value in values.items():
+        if abs(value) > 1e6:
+            raise ValueError(f"{label} must be within +-1e6 mm")
+    for label, low, high in (("x", "x_min", "x_max"), ("y", "y_min", "y_max"), ("z", "z_min", "z_max")):
+        if not values[low] < values[high]:
+            raise ValueError(f"{low} must be less than {high}")
+    if values["x2_min"] > values["x2_max"] or values["z2_min"] > values["z2_max"]:
+        raise ValueError("x2_min must not exceed x2_max and z2_min must not exceed z2_max")
+    for label, value in (("x", x), ("y", y), ("z", z)):
+        _finite(label, value)
+    doc = _get_doc(doc_name)
+    obj = doc.addObject("Part::Wedge", name)
+    obj.Xmin, obj.Xmax = values["x_min"], values["x_max"]
+    obj.Ymin, obj.Ymax = values["y_min"], values["y_max"]
+    obj.Zmin, obj.Zmax = values["z_min"], values["z_max"]
+    obj.X2min, obj.X2max = values["x2_min"], values["x2_max"]
+    obj.Z2min, obj.Z2max = values["z2_min"], values["z2_max"]
+    obj.Placement.Base = Vector(x, y, z)
+    doc.recompute()
+    result = _shape_result(obj)
+    result["bounding_box_mm"] = _bounding_box(obj.Shape)
+    return result
+
+
+_MAX_HELIX_TURNS = 1000
+_MAX_HELIX_ANGLE = 80.0
+
+
+def make_helix(pitch: float, height: float, radius: float, angle: float = 0.0, left_handed: bool = False,
+               x: float = 0, y: float = 0, z: float = 0, name: str = "Helix", doc_name: str = None) -> dict:
+    """Create a Part::Helix wire around +Z from (x, y, z); angle is the cone half-angle in degrees (0 = cylindrical)."""
+    _positive("pitch", pitch)
+    _positive("height", height)
+    _positive("radius", radius)
+    if not -_MAX_HELIX_ANGLE <= _finite("angle", angle) <= _MAX_HELIX_ANGLE:
+        raise ValueError(f"angle must be within +-{_MAX_HELIX_ANGLE:g} degrees")
+    if type(left_handed) is not bool:
+        raise ValueError("left_handed must be boolean")
+    if height / pitch > _MAX_HELIX_TURNS:
+        raise ValueError(f"height / pitch must not exceed {_MAX_HELIX_TURNS} turns")
+    if angle < 0 and radius + height * math.tan(math.radians(angle)) <= 0:
+        raise ValueError("a negative angle must keep the radius above 0 along the whole height")
+    for label, value in (("x", x), ("y", y), ("z", z)):
+        _finite(label, value)
+    doc = _get_doc(doc_name)
+    obj = doc.addObject("Part::Helix", name)
+    obj.Pitch = pitch
+    obj.Height = height
+    obj.Radius = radius
+    obj.Angle = angle
+    obj.LocalCoord = "Left-handed" if left_handed else "Right-handed"
+    obj.Placement.Base = Vector(x, y, z)
+    doc.recompute()
+    result = _shape_result(obj)
+    result["length"] = obj.Shape.Length
+    result["turns"] = height / pitch
+    result["bounding_box_mm"] = _bounding_box(obj.Shape)
+    return result
+
+
+_FONT_SUFFIXES = {".ttf", ".otf", ".ttc"}
+_FONT_SIGNATURES = (b"\x00\x01\x00\x00", b"true", b"OTTO", b"ttcf")
+_MAX_FONT_BYTES = 64 * 1024 * 1024
+_MAX_TEXT = 200
+
+
+def _bundled_font():
+    """The font FreeCAD ships with TechDraw (fixed relative path in the FreeCAD resource directory, no search)."""
+    from pathlib import Path
+
+    candidate = Path(FreeCAD.getResourceDir()) / "Mod" / "TechDraw" / "Resources" / "fonts" / "osifont-lgpl3fe.ttf"
+    if not candidate.is_file():
+        from freecad_ai_bridge.contracts import BridgeError
+        raise BridgeError("unsupported_feature",
+                          "The bundled FreeCAD font was not found; pass an explicit absolute font_file (.ttf, .otf, .ttc)")
+    return candidate
+
+
+def _explicit_font(font_file):
+    from pathlib import Path
+
+    from freecad_ai_bridge.contracts import BridgeError
+
+    if not isinstance(font_file, str) or not font_file.strip():
+        raise BridgeError("invalid_arguments", "font_file must be an absolute path string or null for the bundled font")
+    path = Path(font_file)
+    if not path.is_absolute() or path.suffix.lower() not in _FONT_SUFFIXES:
+        raise BridgeError("invalid_arguments", "font_file must be an absolute path to a .ttf, .otf or .ttc file")
+    if not path.is_file():
+        raise BridgeError("invalid_arguments", "font_file does not exist or is not a regular file")
+    size = path.stat().st_size
+    if not 0 < size <= _MAX_FONT_BYTES:
+        raise BridgeError("invalid_arguments", "font_file must be a nonempty file of at most 64 MiB")
+    with path.open("rb") as handle:
+        if handle.read(4) not in _FONT_SIGNATURES:
+            raise BridgeError("invalid_arguments", "font_file is not a TrueType/OpenType font (signature mismatch)")
+    return path.resolve()
+
+
+def make_shapestring(text: str, height: float, font_file: str = None, tracking: float = 0.0,
+                     x: float = 0, y: float = 0, z: float = 0, name: str = "ShapeString", doc_name: str = None) -> dict:
+    """Create a Draft ShapeString (planar faces from text) in the XY plane at (x, y, z); height = capital height in mm.
+
+    Draft fixes the internal Name; `name` becomes the Label, so use the returned `name` to reference the object."""
+    from freecad_ai_bridge.contracts import BridgeError
+
+    if not isinstance(text, str) or not text.strip() or len(text) > _MAX_TEXT or "\x00" in text:
+        raise ValueError(f"text must be a nonempty string of at most {_MAX_TEXT} characters")
+    if any(ord(char) < 32 and char not in "\t" for char in text):
+        raise ValueError("text must not contain control characters (single line only)")
+    _positive("height", height)
+    _finite("tracking", tracking)
+    for label, value in (("x", x), ("y", y), ("z", z)):
+        _finite(label, value)
+    font = _bundled_font() if font_file is None else _explicit_font(font_file)
+    doc = _get_doc(doc_name)
+    import Draft
+    from freecad_ai_bridge.draft_ops import _active
+
+    with _active(doc):  # Draft creates the object in the active document
+        obj = Draft.make_shapestring(String=text, FontFile=str(font), Size=height, Tracking=tracking)
+    if obj is None or obj.Document is not doc:
+        raise BridgeError("operation_failed", "Native Draft did not create a ShapeString in the requested document")
+    obj.Label = name  # Draft fixes the internal Name ("ShapeString"); the requested name becomes the Label
+    obj.Placement.Base = Vector(x, y, z)
+    doc.recompute()
+    if obj.Shape.isNull() or not obj.Shape.Faces:
+        doc.removeObject(obj.Name)
+        raise BridgeError("operation_failed", "The font produced no outline for this text (missing glyphs?)")
+    result = _shape_result(obj)
+    result["font_file"] = str(font)
+    result["bundled_font"] = font_file is None
+    result["area"] = obj.Shape.Area
+    result["bounding_box_mm"] = _bounding_box(obj.Shape)
+    return result
+
+
 # =============================================================================
 # Part and surface construction
 # =============================================================================
@@ -367,10 +518,13 @@ def make_solid(shell_name: str, name: str = "Solid",
 def extrude(obj_name: str, vector_x: float, vector_y: float, vector_z: float,
             solid: bool = True, name: str = "Extrusion",
             doc_name: str = None) -> dict:
-    """Extrude a wire or face along a non-zero vector."""
+    """Extrude a wire, a face or a compound of faces along a non-zero vector."""
     doc = _get_doc(doc_name)
     source = _get_object(obj_name, doc.Name)
-    shape = _require_shape(source, {"Wire", "Face"})
+    faces_only = (hasattr(source, "Shape") and not source.Shape.isNull() and source.Shape.ShapeType == "Compound"
+                  and bool(source.Shape.SubShapes) and all(item.ShapeType == "Face" for item in source.Shape.SubShapes))
+    # a compound that consists only of faces (ShapeString lettering) extrudes face by face
+    shape = _require_shape(source) if faces_only else _require_shape(source, {"Wire", "Face"})
     vector = Vector(_finite("vector_x", vector_x), _finite("vector_y", vector_y), _finite("vector_z", vector_z))
     if vector.Length <= 0:
         raise ValueError("Extrusion vector must be non-zero")
@@ -381,7 +535,7 @@ def extrude(obj_name: str, vector_x: float, vector_y: float, vector_z: float,
     extruded = shape.extrude(vector)
     if not solid and extruded.ShapeType == "Solid":
         extruded = Part.makeShell(extruded.Faces)
-    if solid and len(extruded.Solids) != 1:
+    if solid and not (bool(extruded.Solids) if faces_only else len(extruded.Solids) == 1):
         raise ValueError("Extrusion did not produce a solid; the vector must not lie in the profile plane")
     _require_extent(extruded, "Extrusion", solid, "the vector must not lie in the profile plane")
     result = _feature_from_shape(doc, name, extruded, [obj_name])

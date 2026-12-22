@@ -66,7 +66,7 @@ async def gate(base):
         # toolsets: the table tool belongs to the default techdraw set, not to core
         async with ops.mcp_session(ROOT / "src") as host:
             names = await tool_names(host)
-            assert len(names) == 210 and TABLE_TOOL in names and set(BALLOON_TOOLS) <= set(names), len(names)
+            assert len(names) == 218 and TABLE_TOOL in names and set(BALLOON_TOOLS) <= set(names), len(names)
             results["default_tools"] = len(names)
         async with ops.mcp_session(ROOT / "src", FREECAD_MCP_TOOLSETS="core") as host:
             core = await tool_names(host)

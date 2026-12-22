@@ -3,12 +3,14 @@
 import base64
 import math
 import os
+import re
 import tempfile
 from contextlib import contextmanager
 
 import FreeCAD
 import FreeCADGui
 
+from freecad_ai_bridge.contracts import BridgeError
 from freecad_ai_bridge.transactions import draft_wire_restore_guard, draft_wire_snapshot, repair_draft_wire_endpoints
 
 def _get_doc(doc_name=None):
@@ -354,3 +356,99 @@ def redo(doc_name: str = None) -> dict:
     if FreeCAD.GuiUp:
         FreeCADGui.updateGui()
     return {"status": "ok", **({"draft_wire_endpoint_repairs": repaired} if repaired else {})}
+
+
+_CONSOLE_TIME = re.compile(r"^(\d{2}):(\d{2}):(\d{2})  (.*)$")
+_CONSOLE_ERROR = re.compile(r"\b(error|exception|traceback|critical|failed|fatal|cannot|can't|invalid)\b|^\w*Error\b", re.IGNORECASE)
+_CONSOLE_WARNING = re.compile(r"\b(warning|deprecated|ignored|skipped)\b", re.IGNORECASE)
+_CONSOLE_LEVELS = ("all", "error", "warning", "info")
+_CONSOLE_MAX_ENTRY = 2000
+_CONSOLE_MAX_TOTAL = 24000
+
+
+def _console_entries(text):
+    """Group Report view text into entries: a 'HH:MM:SS  text' line plus its continuation lines (tracebacks)."""
+    entries = []
+    for line in text.split("\n"):
+        match = _CONSOLE_TIME.match(line)
+        if match or not entries:
+            entries.append({"time": f"{match.group(1)}:{match.group(2)}:{match.group(3)}" if match else None,
+                            "lines": [match.group(4) if match else line]})
+        else:
+            entries[-1]["lines"].append(line)
+    while entries and not "".join(entries[-1]["lines"]).strip():
+        entries.pop()
+    return entries
+
+
+def _console_level(text):
+    if _CONSOLE_ERROR.search(text):
+        return "error"
+    if _CONSOLE_WARNING.search(text):
+        return "warning"
+    return "info"
+
+
+def get_console_log(max_entries: int = 50, level: str = "all", since_cursor: int = None, since_time: str = None,
+                    contains: str = None) -> dict:
+    """Read the tail of the FreeCAD Report view (read-only; nothing is typed into or executed by the console).
+
+    The Report view keeps no message level, so level is inferred from the text (error/warning keywords); the Report view
+    also omits debug log lines. An entry is one timestamped message with its continuation lines (for example a traceback).
+    since_cursor: entries after this entry index (use next_cursor of the previous call); since_time: 'HH:MM:SS' local time of
+    day, same day only. Returns the last max_entries matches in chronological order, each text bounded.
+    """
+    if not FreeCAD.GuiUp:
+        raise BridgeError("console_unavailable", "The Report view needs the FreeCAD GUI")
+    if type(max_entries) is not int or not 1 <= max_entries <= 500:
+        raise BridgeError("invalid_arguments", "max_entries must be an integer in 1..500")
+    if level not in _CONSOLE_LEVELS:
+        raise BridgeError("invalid_arguments", f"level must be one of: {', '.join(_CONSOLE_LEVELS)}")
+    if since_cursor is not None and (type(since_cursor) is not int or since_cursor < 0):
+        raise BridgeError("invalid_arguments", "since_cursor must be a nonnegative integer")
+    if since_time is not None and not (isinstance(since_time, str) and re.fullmatch(r"\d{2}:\d{2}:\d{2}", since_time)):
+        raise BridgeError("invalid_arguments", "since_time must be HH:MM:SS")
+    if contains is not None and (not isinstance(contains, str) or not contains or len(contains) > 256):
+        raise BridgeError("invalid_arguments", "contains must be 1..256 characters")
+    try:
+        from PySide import QtWidgets
+    except ImportError as error:
+        raise BridgeError("console_unavailable", "Qt bindings are not available") from error
+    window = FreeCADGui.getMainWindow()
+    widget = None
+    if window is not None:
+        widget = next((item for item in window.findChildren(QtWidgets.QTextEdit) if item.objectName() == "Report view"), None)
+    if widget is None:
+        raise BridgeError("console_unavailable", "The Report view panel was not found in this FreeCAD session")
+    entries = _console_entries(widget.toPlainText())
+    total = len(entries)
+    reset = since_cursor is not None and since_cursor > total  # view cleared or trimmed since the cursor was issued
+    start = 0 if reset or since_cursor is None else since_cursor
+    selected = []
+    for index in range(start, total):
+        entry = entries[index]
+        text = "\n".join(entry["lines"]).rstrip()
+        entry_level = _console_level(text)
+        if level != "all" and entry_level != level:
+            continue
+        if since_time is not None and entry["time"] is not None and entry["time"] < since_time:
+            continue
+        if contains is not None and contains.lower() not in text.lower():
+            continue
+        selected.append({"index": index, "time": entry["time"], "level": entry_level, "text": text})
+    matched = len(selected)
+    selected = selected[-max_entries:]
+    truncated = matched > len(selected)
+    budget = _CONSOLE_MAX_TOTAL
+    for item in reversed(selected):  # newest first keeps the most recent output when the byte budget runs out
+        if len(item["text"]) > _CONSOLE_MAX_ENTRY:
+            item["text"] = item["text"][:_CONSOLE_MAX_ENTRY] + " ...[truncated]"
+            truncated = True
+        budget -= len(item["text"])
+        if budget < 0:
+            selected = [kept for kept in selected if kept["index"] > item["index"]]
+            truncated = True
+            break
+    return {"entries": selected, "matched": matched, "returned": len(selected), "truncated": truncated,
+            "total_entries": total, "next_cursor": total, "cursor_reset": reset, "level_source": "text_heuristic",
+            "warnings": ["Message levels are inferred from the text; the Report view stores no level."]}

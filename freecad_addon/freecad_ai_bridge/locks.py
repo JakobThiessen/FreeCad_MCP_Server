@@ -26,7 +26,7 @@ _AGENT_PATTERN = re.compile(r"[A-Za-z0-9_.-]{1,64}")
 READ_OPERATIONS = frozenset({
     ("operations", "get_capabilities"), ("operations", "resolve_reference"), ("operations", "get_document_state"),
     ("operations", "list_objects"), ("operations", "list_objects_page"), ("operations", "inspect_object"),
-    ("document_ops", "inspect_document"), ("document_ops", "get_properties"), ("document_ops", "get_expressions"),
+    ("document_ops", "inspect_document"), ("document_ops", "get_properties"), ("document_ops", "get_expressions"), ("document_ops", "inspect_varset"),
     ("document_ops", "read_spreadsheet"), ("document_ops", "get_dependencies"), ("document_ops", "preview_delete"),
     ("assembly_ops", "inspect_assembly"), ("assembly_ops", "check_collisions"), ("assembly_ops", "get_bom"),
     ("assembly_ops", "export_bom"), ("assembly_ops", "check_bom"), ("assembly_ops", "summarize_bom"),
@@ -46,9 +46,9 @@ READ_OPERATIONS = frozenset({
     ("mesh_ops", "inspect_mesh"),
     ("exchange_ops", "export_model"),
     ("view_ops", "get_screenshot"), ("view_ops", "export_step"), ("view_ops", "export_stl"), ("view_ops", "export_obj"),
-    ("view_ops", "measure_object"),
+    ("view_ops", "measure_object"), ("view_ops", "get_console_log"),
     ("part_ops", "validate_shape"),
-    ("lint_ops", "lint_document"),
+    ("lint_ops", "lint_document"), ("lint_ops", "compare_document_state"),
 })
 
 # Session and view operations: allowed for everyone. They create or open documents or change only the active document and the

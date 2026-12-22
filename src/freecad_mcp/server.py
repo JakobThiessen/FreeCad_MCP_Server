@@ -320,6 +320,32 @@ def get_status() -> str:
 
 
 @mcp.tool()
+def get_console_log(
+    max_entries: Annotated[int, Field(strict=True, ge=1, le=500, description="Maximum entries returned (the most recent matches).")] = 50,
+    level: Annotated[Literal["all", "error", "warning", "info"], Field(
+        description="Filter by inferred level; the Report view stores no level, so it is derived from keywords in the text.")] = "all",
+    since_cursor: Annotated[int | None, Field(strict=True, ge=0, description=(
+        "Only entries after this entry index; pass next_cursor of the previous call. If the Report view was cleared, "
+        "cursor_reset is true and the read starts at 0."))] = None,
+    since_time: Annotated[str | None, Field(pattern=r"^\d{2}:\d{2}:\d{2}$", description=(
+        "Only entries at or after this local time of day HH:MM:SS (same day; the Report view has no date)."))] = None,
+    contains: Annotated[str | None, Field(min_length=1, max_length=256, description="Case-insensitive text filter.")] = None,
+) -> ContractResponse:
+    """Read the tail of FreeCAD's Report view (errors, warnings, tracebacks) without executing anything.
+
+    Read-only and bounded (entry text up to 2000 characters, about 24000 in total). It runs through the GUI executor, so a
+    busy GUI thread delays the answer like every other tool. Entries carry index, time, inferred level and text; use
+    next_cursor to read only new output. Errors: console_unavailable (no GUI or Report view), invalid_arguments.
+    """
+    try:
+        result = _call("freecad_ai_bridge.view_ops", "get_console_log", max_entries=max_entries, level=level,
+                       since_cursor=since_cursor, since_time=since_time, contains=contains)
+        return ContractResponse(status="success", data=result, warnings=result.get("warnings", []))
+    except (FreeCADRemoteError, OSError, xmlrpc.client.Error) as error:
+        return _contract_failure(error)
+
+
+@mcp.tool()
 def list_objects_page(
     doc_name: Annotated[str, Field(strict=True, min_length=1, pattern=r"\S",
                                   description="Explicit internal document Name, never Label or path.")],
@@ -605,6 +631,34 @@ def lint_document(doc_name: InternalName,
 
 
 @mcp.tool()
+def compare_document_state(doc_name: InternalName,
+                           path: Annotated[str, Field(min_length=1, pattern=r"\S", description="Absolute path to an existing .FCStd file (read as an archive, never opened as a document).")],
+                           object_names: Annotated[list[InternalName] | None, Field(
+                               min_length=1, max_length=500,
+                               description="Compare only these objects; omit to compare every object with geometry.")] = None,
+                           relative_tolerance: Annotated[float, Field(strict=True, ge=0, le=1, allow_inf_nan=False,
+                               description="Relative tolerance for volume, area and mass; default 1e-6.")] = 1e-6,
+                           length_tolerance_mm: Annotated[float, Field(strict=True, ge=0, le=1e6, allow_inf_nan=False,
+                               description="Absolute tolerance in mm for bounding box and center of mass; default 1e-4.")] = 1e-4,
+                           density_kg_m3: Annotated[float | None, Field(gt=0, le=30000, allow_inf_nan=False,
+                               description="Optional density; also compares mass (kg).")] = None,
+                           limit: Annotated[int, Field(strict=True, ge=1, le=1000,
+                               description="Maximum number of differences and object entries returned (counts stay complete).")] = 200
+                           ) -> ContractResponse:
+    """Regression check: compare the shapes stored in a .FCStd file with the current state of an open document.
+
+    Per object: type, shape type, volume, area, (optional mass), bounding box, center of mass and solid/face/edge
+    counts, plus objects only in the file or only in the document. Differences carry stored value, current value,
+    delta and tolerance; `matches` is true only without differences. Read-only: no recompute, no document is opened,
+    nothing is written; touched objects (stale shapes) are listed in `touched_objects`. Document-global mm, mm^2, mm^3.
+    Errors: document_not_found, object_not_found, invalid_arguments (bad path, non-FCStd, oversized archive).
+    """
+    return _lint_call("compare_document_state", doc_name=doc_name, path=path, object_names=object_names,
+                      relative_tolerance=relative_tolerance, length_tolerance_mm=length_tolerance_mm,
+                      density_kg_m3=density_kg_m3, limit=limit)
+
+
+@mcp.tool()
 def activate_document(doc_name: InternalName) -> ContractResponse:
     """Activate an explicitly named open document. Rejects foreign pending transactions."""
     return _document_call("activate_document", doc_name=doc_name)
@@ -799,6 +853,73 @@ def remove_properties(
     Undo restores them with their values.
     """
     return _document_call("remove_properties", doc_name=doc_name, obj_name=obj_name, names=names)
+
+
+VarSetVariableType = Literal["string", "bool", "integer", "float", "enumeration", "length", "angle", "area", "volume"]
+
+
+class VarSetVariable(BaseModel):
+    """One VarSet variable; value is optional (FreeCAD default: 0, empty or first choice)."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    name: Annotated[str, Field(pattern=r"^[A-Za-z_][A-Za-z0-9_]*$", max_length=128,
+                               description="Variable Name used in expressions (VarSetName.Name).")]
+    type: Annotated[VarSetVariableType, Field(description="string|bool|integer|float|enumeration, or a quantity type: length (mm), angle (deg), area (mm^2), volume (mm^3).")]
+    value: Annotated[float | int | bool | str | None, Field(
+        description="Initial value: JSON number for float/integer/length/angle/area/volume, true/false for bool, text for string/enumeration choice.")] = None
+    unit: Annotated[str | None, Field(min_length=1, max_length=32, description=(
+        "Unit of a quantity value, e.g. mm, in, deg, rad; default is the base unit of the type. Only for length, angle, area and volume."))] = None
+    group: Annotated[str, Field(min_length=1, max_length=128, pattern=r"\S", description="Property group; default Variables.")] = "Variables"
+    doc: Annotated[str, Field(max_length=1024, description="Tooltip text.")] = ""
+    choices: Annotated[list[Annotated[str, Field(min_length=1, max_length=256)]] | None, Field(
+        min_length=1, max_length=64, description="Required unique choices for enumeration; invalid for other types.")] = None
+
+
+@mcp.tool()
+def create_varset(
+    doc_name: InternalName,
+    name: Annotated[str, Field(pattern=r"^[A-Za-z_][A-Za-z0-9_]*$", max_length=128,
+                               description="Internal Name of the new App::VarSet (must be unused).")] = "Variables",
+    variables: Annotated[list[VarSetVariable] | None, Field(
+        min_length=1, max_length=64, description="Initial typed variables with optional values and units.")] = None,
+) -> ContractResponse:
+    """Create an App::VarSet (FreeCAD 1.1 design-variable container) with typed variables in one undoable step.
+
+    Bind other objects to a variable with set_expression, e.g. property Length to 'Variables.Width * 2'. Change values later with
+    edit_varset, read them with inspect_varset. Errors: object_exists, property_exists, invalid_unit, invalid_arguments, recompute_failed.
+    """
+    return _document_call("create_varset", doc_name=doc_name, name=name,
+                          variables=[item.model_dump(exclude_none=True) for item in variables] if variables is not None else None)
+
+
+@mcp.tool()
+def edit_varset(
+    doc_name: InternalName, varset_name: InternalName,
+    add: Annotated[list[VarSetVariable] | None, Field(min_length=1, max_length=64, description="New variables (name must not exist).")] = None,
+    set_values: Annotated[dict[str, float | int | bool | str | dict[str, Any]] | None, Field(
+        max_length=64, description=("Map variable name -> new value. Quantity variables take a number in the base unit or "
+                                    "{\"value\": 2, \"unit\": \"in\"}. Variables driven by an expression are rejected (expression_driven)."))] = None,
+    remove: Annotated[list[InternalName] | None, Field(
+        min_length=1, max_length=64, description="Variables to delete; refused while any expression references them (dependency_conflict).")] = None,
+) -> ContractResponse:
+    """Add, change and remove VarSet variables atomically (order: add, set_values, remove) and recompute dependents.
+
+    All inputs are validated before the first change; one Undo reverts the whole call. Errors: property_not_found, property_exists,
+    expression_driven, dependency_conflict, invalid_unit, invalid_enum, invalid_arguments, recompute_failed.
+    """
+    return _document_call("edit_varset", doc_name=doc_name, varset_name=varset_name,
+                          add=[item.model_dump(exclude_none=True) for item in add] if add is not None else None,
+                          set_values=set_values, remove=remove)
+
+
+@mcp.tool()
+def inspect_varset(doc_name: InternalName, varset_name: Annotated[str | None, Field(
+        min_length=1, pattern=r"\S", description="VarSet Name; omit to list every VarSet in the document.")] = None) -> ContractResponse:
+    """Read VarSet variables (type, unit, value, own expression) and the expressions of other objects that use each variable.
+
+    No mutation. used_by lists up to 64 consumers per variable (object, property, expression) plus used_by_count.
+    """
+    return _document_call("inspect_varset", doc_name=doc_name, varset_name=varset_name)
 
 
 @mcp.tool()
@@ -1853,6 +1974,66 @@ def part_torus(radius1: Annotated[float, Field(gt=0)], radius2: Annotated[float,
 
 
 @mcp.tool()
+def part_wedge(x_min: float, x_max: float, y_min: float, y_max: float, z_min: float, z_max: float,
+               x2_min: float, x2_max: float, z2_min: float, z2_max: float,
+               x: float = 0, y: float = 0, z: float = 0,
+               name: str = "Wedge", doc_name: str = None) -> str:
+    """Create a wedge (Part::Wedge, frustum with rectangular ends); all lengths in mm, document-global after offset (x, y, z).
+
+    The base rectangle lies at y = y_min (x_min..x_max, z_min..z_max), the top rectangle at y = y_max
+    (x2_min..x2_max, z2_min..z2_max). Required: x_min < x_max, y_min < y_max, z_min < z_max, x2_min <= x2_max,
+    z2_min <= z2_max (equal values collapse the top to a ridge or an apex). All values within +-1e6.
+    Result: reference data, volume, bounding box (bounding_box_mm).
+    """
+    result = _call("freecad_ai_bridge.part_ops", "make_wedge",
+                   x_min=x_min, x_max=x_max, y_min=y_min, y_max=y_max, z_min=z_min, z_max=z_max,
+                   x2_min=x2_min, x2_max=x2_max, z2_min=z2_min, z2_max=z2_max,
+                   x=x, y=y, z=z, name=name, doc_name=doc_name)
+    return json.dumps(result)
+
+
+@mcp.tool()
+def part_helix(pitch: Annotated[float, Field(gt=0)], height: Annotated[float, Field(gt=0)],
+               radius: Annotated[float, Field(gt=0)],
+               angle: Annotated[float, Field(ge=-80, le=80, description="Cone half-angle in degrees; 0 = cylindrical helix.")] = 0.0,
+               left_handed: Annotated[bool, Field(strict=True)] = False,
+               x: float = 0, y: float = 0, z: float = 0,
+               name: str = "Helix", doc_name: str = None) -> str:
+    """Create a helix wire (Part::Helix) around +Z from (x, y, z); pitch, height, radius in mm, height / pitch <= 1000 turns.
+
+    A positive angle widens the helix with height, a negative one narrows it (radius must stay > 0).
+    For angle 0 the length is height / pitch * sqrt((2 pi radius)^2 + pitch^2). Result: reference data, length,
+    turns and bounding box. The wire has no volume; use it as sweep path or spine.
+    """
+    result = _call("freecad_ai_bridge.part_ops", "make_helix",
+                   pitch=pitch, height=height, radius=radius, angle=angle, left_handed=left_handed,
+                   x=x, y=y, z=z, name=name, doc_name=doc_name)
+    return json.dumps(result)
+
+
+@mcp.tool()
+def part_shapestring(text: Annotated[str, Field(min_length=1, max_length=200, pattern=r"\S")],
+                     height: Annotated[float, Field(gt=0, le=100000)],
+                     font_file: Annotated[str | None, Field(description=(
+                         "null = the font bundled with FreeCAD (osifont, TechDraw resources). Otherwise an absolute path to a "
+                         "TrueType/OpenType file (.ttf, .otf, .ttc) named by the user; no font search happens."))] = None,
+                     tracking: Annotated[float, Field(allow_inf_nan=False, description="Extra letter spacing in mm.")] = 0.0,
+                     x: float = 0, y: float = 0, z: float = 0,
+                     name: str = "ShapeString", doc_name: str = None) -> str:
+    """Create text outlines as planar faces (Draft ShapeString) in the XY plane at (x, y, z); height = capital height in mm.
+
+    `name` becomes the Label; Draft fixes the internal Name (ShapeString, ShapeString001, ...), so reference the
+    returned `name`. Single line only. A missing or invalid font file is rejected with invalid_arguments; text without glyph
+    outlines fails with operation_failed and leaves no object. Result: reference data, area, bounding box,
+    font used. Extrude with part_extrude to get solid lettering.
+    """
+    result = _call("freecad_ai_bridge.part_ops", "make_shapestring",
+                   text=text, height=height, font_file=font_file, tracking=tracking,
+                   x=x, y=y, z=z, name=name, doc_name=doc_name)
+    return json.dumps(result)
+
+
+@mcp.tool()
 def techdraw_scrub_edges(
     doc_name: Annotated[str, Field(min_length=1, pattern=r"\S", description="Explicit target document Name.")],
     edges: Annotated[list[SubelementSelection], Field(min_length=1, max_length=256,
@@ -1934,7 +2115,7 @@ def part_solid(shell_name: str, name: str = "Solid", doc_name: str = None) -> st
 @mcp.tool()
 def part_extrude(obj_name: str, vector_x: float, vector_y: float, vector_z: float,
                  solid: bool = True, name: str = "Extrusion", doc_name: str = None) -> str:
-    """Extrude a wire or face along a document-global vector in mm."""
+    """Extrude a wire, a face or a compound of faces (e.g. part_shapestring lettering) along a document-global vector in mm."""
     return json.dumps(_call("freecad_ai_bridge.part_ops", "extrude",
                            obj_name=obj_name, vector_x=vector_x, vector_y=vector_y,
                            vector_z=vector_z, solid=solid, name=name, doc_name=doc_name))
@@ -2872,12 +3053,24 @@ class ObjExchange(BaseModel):
     angular_deflection: MeshAngle = 0.5
 
 
+class ThreeMfExchange(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    format: Literal["3mf"] = Field(description="3MF triangle mesh in millimeter; all selected objects merge into one mesh (no colors/materials/hierarchy).")
+    linear_deflection: MeshLinear = 0.1
+    angular_deflection: MeshAngle = 0.5
+
+
+class IgesExchange(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    format: Literal["iges"] = Field(description="Native IGES BRep geometry in millimeter (.iges/.igs); colors and structure are not guaranteed.")
+
+
 class PlanarExchange(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     format: Literal["dxf", "svg"] = Field(description="Native planar lines/polylines/circles/arcs in global XY at Z=0, mm.")
 
 
-ExchangeOptions = Annotated[StepExchange | StlExchange | ObjExchange | PlanarExchange,
+ExchangeOptions = Annotated[StepExchange | StlExchange | ObjExchange | ThreeMfExchange | IgesExchange | PlanarExchange,
                             Field(discriminator="format", description="Explicit format-specific options; no native-default schema fallback.")]
 
 
@@ -2895,14 +3088,16 @@ def exchange_export(doc_name: DrawingName,
                     path: Annotated[str, Field(strict=True, description="Absolute matching output path with existing parent; atomic publication.")],
                     options: ExchangeOptions,
                     overwrite: Annotated[bool, Field(strict=True, description="Explicit overwrite; false protects existing files, including publication races.")] = False) -> ContractResponse:
-    """Export explicit geometry with checked STEP schema, absolute triangulation tolerances or bounded planar native formats."""
+    """Export explicit geometry with checked STEP schema, IGES, 3MF/STL/OBJ meshes (absolute triangulation tolerances) or bounded planar native formats.
+
+    3MF needs a FreeCAD build with the 3MF writer and IGES the native IGES writer; a missing writer fails with unsupported_feature."""
     return _exchange_call("export_model", doc_name=doc_name, obj_names=obj_names, path=path, options=options.model_dump(), overwrite=overwrite)
 
 
 @mcp.tool()
 def exchange_import(doc_name: DrawingName,
                     path: Annotated[str, Field(strict=True, description="Absolute matching nonempty input file, at most 64 MiB.")],
-                    format: Annotated[Literal["step", "stl", "obj", "dxf", "svg"], Field(description="Explicit native input format; extension must match.")],
+                    format: Annotated[Literal["step", "stl", "obj", "3mf", "iges", "dxf", "svg"], Field(description="Explicit native input format; extension must match (.3mf, .iges/.igs).")],
                     units: Annotated[Literal["mm"], Field(description="Explicit mm convention; STL/OBJ have no reliable intrinsic units.")] = "mm") -> ContractResponse:
     """Import static geometry transactionally with metadata and loss diagnostics; malformed or unsupported geometry rolls back."""
     return _exchange_call("import_model", doc_name=doc_name, path=path, format=format, units=units)

@@ -8974,6 +8974,291 @@ async def check_stage12b_techdraw(session, call, directory):
             raise AssertionError(cleanup_errors)
 
 
+async def check_tool_additions(session, call, directory):
+    """Tool annotations, VarSet tools, Report view reader and 3MF/IGES exchange over the real MCP transport."""
+    files = Path(directory)
+    documents = []
+    result = {}
+
+    async def invoke(tool, error=None, **arguments):
+        response = await session.call_tool(tool, arguments)
+        text = " ".join(getattr(content, "text", "") for content in response.content)
+        envelope = response.structured_content if response.structured_content and "contract_version" in response.structured_content else None
+        if error is not None:
+            if error == "schema":
+                assert response.is_error and not envelope, (tool, arguments, text[:300])
+            else:
+                assert envelope and envelope["status"] == "error" and envelope["error"]["code"] == error, (tool, arguments, envelope or text[:300])
+            return envelope
+        assert not response.is_error, (tool, arguments, text[:300])
+        if envelope is not None:
+            assert envelope["status"] == "success", (tool, arguments, envelope)
+            return envelope["data"]
+        return json.loads(response.content[0].text)
+
+    try:
+        # --- annotations -----------------------------------------------------------------------------------------------
+        listed = {tool.name: tool for tool in (await session.list_tools()).tools}
+        for name, tool in listed.items():
+            hints = tool.annotations
+            assert hints is not None and hints.title and all(isinstance(value, bool) for value in (
+                hints.read_only_hint, hints.destructive_hint, hints.idempotent_hint, hints.open_world_hint)), name
+        assert listed["get_status"].annotations.read_only_hint and listed["inspect_varset"].annotations.read_only_hint
+        assert listed["get_console_log"].annotations.read_only_hint
+        assert listed["delete_object"].annotations.destructive_hint and listed["exchange_export"].annotations.destructive_hint
+        assert listed["close_document_safe"].annotations.destructive_hint and not listed["part_box"].annotations.destructive_hint
+        assert {"create_varset", "edit_varset", "inspect_varset", "get_console_log"} <= set(listed)
+
+        # --- VarSet --------------------------------------------------------------------------------------------------
+        doc = (await invoke("create_document", name="MCP_VarSet"))["name"]
+        documents.append(doc)
+        await invoke("part_box", doc_name=doc, name="Bx", length=10, width=20, height=30)
+        varset = await invoke("create_varset", doc_name=doc, name="Variables", variables=[
+            {"name": "Width", "type": "length", "value": 25}, {"name": "Tilt", "type": "angle", "value": 45},
+            {"name": "Count", "type": "integer", "value": 3}, {"name": "Gap", "type": "length", "value": 1, "unit": "in"},
+            {"name": "Mode", "type": "enumeration", "choices": ["fast", "slow"], "value": "slow"}])
+        values = {item["name"]: item for item in varset["variables"]}
+        assert abs(values["Gap"]["value"]["value"] - 25.4) < 1e-9 and values["Tilt"]["unit"] == "deg", values
+        await invoke("create_varset", error="object_exists", doc_name=doc, name="Variables")
+        await invoke("create_varset", error="invalid_unit", doc_name=doc, name="Other", variables=[{"name": "A", "type": "length", "value": 1, "unit": "deg"}])
+        await invoke("create_varset", error="schema", doc_name=doc, name="Other", variables=[{"name": "A", "type": "vector"}])
+        await invoke("set_expression", doc_name=doc, obj_name="Bx", property_name="Length", expression="Variables.Width * 2")
+        length = lambda: invoke("get_properties", doc_name=doc, obj_name="Bx", properties=["Length"])  # noqa: E731
+        assert abs((await length())["properties"][0]["value"]["value"] - 50) < 1e-9
+        edited = await invoke("edit_varset", doc_name=doc, varset_name="Variables", set_values={"Width": {"value": 2, "unit": "in"}, "Count": 4})
+        assert edited["changed"] == ["Width", "Count"] and abs((await length())["properties"][0]["value"]["value"] - 101.6) < 1e-9
+        used = {item["name"]: item for item in edited["variables"]}["Width"]
+        assert used["used_by_count"] == 1 and used["used_by"][0]["object"] == "Bx", used
+        await invoke("undo", doc_name=doc)
+        assert abs((await length())["properties"][0]["value"]["value"] - 50) < 1e-9
+        await invoke("edit_varset", error="dependency_conflict", doc_name=doc, varset_name="Variables", remove=["Width"])
+        await invoke("edit_varset", error="invalid_enum", doc_name=doc, varset_name="Variables", set_values={"Mode": "warp"})
+        await invoke("edit_varset", error="property_not_found", doc_name=doc, varset_name="Variables", set_values={"Nope": 1})
+        await invoke("edit_varset", error="invalid_arguments", doc_name=doc, varset_name="Variables")
+        await invoke("edit_varset", error="invalid_arguments", doc_name=doc, varset_name="Bx", set_values={"Length": 1})
+        assert abs((await length())["properties"][0]["value"]["value"] - 50) < 1e-9
+        added = await invoke("edit_varset", doc_name=doc, varset_name="Variables", add=[{"name": "Note", "type": "string", "value": "x"}], remove=["Count"])
+        assert added["added"] == ["Note"] and added["removed"] == ["Count"], added
+        saved = files / "varset.FCStd"
+        await invoke("save_document_safe", doc_name=doc, path=str(saved))
+        await invoke("close_document_safe", doc_name=doc)
+        documents.remove(doc)
+        reopened = json.loads((await call("open_document", path=str(saved))).content[0].text)
+        name = reopened["name"] if "name" in reopened else reopened["document"]["name"]
+        documents.append(name)
+        inspected = await invoke("inspect_varset", doc_name=name)
+        names = {item["name"] for item in inspected["varsets"][0]["variables"]}
+        assert names == {"Width", "Tilt", "Gap", "Mode", "Note"}, names
+        result["varset"] = sorted(names)
+
+        # --- Report view ---------------------------------------------------------------------------------------------
+        first = await invoke("get_console_log", max_entries=5)
+        assert first["level_source"] == "text_heuristic" and first["returned"] <= 5 and first["next_cursor"] >= first["total_entries"] - 0, first
+        later = await invoke("get_console_log", since_cursor=first["next_cursor"], max_entries=500)
+        assert later["next_cursor"] >= first["next_cursor"] and all(item["index"] >= first["next_cursor"] for item in later["entries"]), later
+        await invoke("get_console_log", error="schema", level="fatal")
+        await invoke("get_console_log", error="schema", max_entries=501)
+        result["console_entries"] = first["total_entries"]
+
+        # --- 3MF / IGES ----------------------------------------------------------------------------------------------
+        for format, extension in (("3mf", "3mf"), ("iges", "iges"), ("iges", "igs")):
+            path = files / f"box.{extension}"
+            options = {"format": format}
+            exported = await invoke("exchange_export", doc_name=name, obj_names=["Bx"], path=str(path), options=options)
+            assert exported["format"] == format and exported["units"] == "mm" and path.stat().st_size > 500, exported
+            await invoke("exchange_export", error="file_exists", doc_name=name, obj_names=["Bx"], path=str(path), options=options)
+            await invoke("exchange_export", doc_name=name, obj_names=["Bx"], path=str(path), options=options, overwrite=True)
+            target = (await invoke("create_document", name="MCP_Roundtrip"))["name"]
+            documents.append(target)
+            imported = await invoke("exchange_import", doc_name=target, path=str(path), format=format)
+            item = imported["objects"][0]
+            expected = 50 * 20 * 30  # Bx: Length 50 (expression Variables.Width * 2 with Width 25), width 20, height 30
+            assert abs(item["volume_mm3"] - expected) <= max(0.5, expected * 1e-6), (format, item["volume_mm3"], expected)
+            if format == "3mf":
+                assert item["closed"] and item["bbox_mm"]["max"] == [50, 20, 30], item
+            await invoke("close_document_safe", doc_name=target, discard_changes=True)
+            documents.remove(target)
+        await invoke("exchange_export", error="schema", doc_name=name, obj_names=["Bx"], path=str(files / "x.iges"), options={"format": "iges", "step_schema": "AP214"})
+        await invoke("exchange_export", error="invalid_arguments", doc_name=name, obj_names=["Bx"], path=str(files / "x.stl"), options={"format": "3mf"})
+        result["exchange"] = ["3mf", "iges", "igs"]
+        return result
+    finally:
+        for document in reversed(documents):
+            await session.call_tool("close_document_safe", {"doc_name": document, "discard_changes": True})
+
+
+async def check_part_additions(session, call, directory):
+    """part_wedge, part_helix, part_shapestring and compare_document_state over the real MCP transport (analytic oracles,
+    Undo/Redo, save/reopen, read-only comparison, negative cases)."""
+    from math import pi, sqrt
+
+    files = Path(directory)
+    documents = []
+    result = {}
+
+    async def invoke(tool, error=None, **arguments):
+        response = await session.call_tool(tool, arguments)
+        text = " ".join(getattr(content, "text", "") for content in response.content)
+        envelope = response.structured_content if response.structured_content and "contract_version" in response.structured_content else None
+        if error is not None:
+            if error == "schema":
+                assert response.is_error and not envelope, (tool, arguments, text[:300])
+            elif error.startswith("text:"):  # legacy part_* tools report plain tool errors
+                assert response.is_error and error[5:] in text, (tool, arguments, error, text[:300])
+            else:
+                assert envelope and envelope["status"] == "error" and envelope["error"]["code"] == error, (tool, arguments, envelope or text[:300])
+            return envelope
+        assert not response.is_error, (tool, arguments, text[:300])
+        if envelope is not None:
+            assert envelope["status"] == "success", (tool, arguments, envelope)
+            return envelope["data"]
+        return json.loads(response.content[0].text)
+
+    def close(actual, expected, tolerance, label):
+        assert abs(actual - expected) <= tolerance, (label, actual, expected)
+
+    async def volume(doc, name):
+        data = await invoke("get_mass_properties", doc_name=doc, obj_names=[name])
+        return data["objects"][0]["volume_mm3"] if "objects" in data else data["total"]["volume_mm3"]
+
+    async def objects(doc):
+        return sorted(item["reference"]["object"] for item in (await invoke("inspect_document", doc_name=doc))["objects"])
+
+    try:
+        listed = {tool.name: tool for tool in (await session.list_tools()).tools}
+        assert {"part_wedge", "part_helix", "part_shapestring", "compare_document_state"} <= set(listed)
+        assert listed["compare_document_state"].annotations.read_only_hint
+        assert not any(listed[name].annotations.read_only_hint or listed[name].annotations.destructive_hint
+                       for name in ("part_wedge", "part_helix", "part_shapestring"))
+        doc = (await invoke("create_document", name="MCP_PartAdditions"))["name"]
+        documents.append(doc)
+
+        # --- wedge: prismatoid volume V = h/6 (A1 + 4 Am + A2) ---------------------------------------------------------
+        base = dict(x_min=0, x_max=10, y_min=0, y_max=10, z_min=0, z_max=10, x2_min=2, x2_max=8, z2_min=2, z2_max=8)
+        wedge = await invoke("part_wedge", doc_name=doc, name="Wedge", **base)
+        close(wedge["volume"], 10 / 6 * (100 + 4 * 64 + 36), 1e-6, "wedge volume")
+        assert wedge["bounding_box_mm"] == {"min": [0, 0, 0], "max": [10, 10, 10]}, wedge
+        close(await volume(doc, "Wedge"), wedge["volume"], 1e-6, "wedge mass volume")
+        ridge = await invoke("part_wedge", doc_name=doc, name="Ridge", x=20, **{**base, "x2_min": 5, "x2_max": 5, "z2_min": 0, "z2_max": 10})
+        close(ridge["volume"], 10 / 6 * (100 + 4 * 50), 1e-6, "ridge volume")
+        close(ridge["bounding_box_mm"]["min"][0], 20, 1e-9, "ridge offset")
+        apex = await invoke("part_wedge", doc_name=doc, name="Apex", y=30, **{**base, "x2_min": 5, "x2_max": 5, "z2_min": 5, "z2_max": 5})
+        close(apex["volume"], 100 * 10 / 3, 1e-6, "pyramid volume")
+        for change, text in (({"x_max": 0}, "x_min must be less than x_max"), ({"y_max": -1}, "y_min must be less"),
+                             ({"z_max": 0}, "z_min must be less"), ({"x2_min": 9}, "x2_min must not exceed"),
+                             ({"z2_min": 9}, "z2_min must not exceed"), ({"x_max": 2e6}, "within"), ({"x_min": "a"}, "schema")):
+            before = await objects(doc)
+            await invoke("part_wedge", error="schema" if text == "schema" else "text:" + text, doc_name=doc, name="Bad", **{**base, **change})
+            assert await objects(doc) == before, change
+        await invoke("part_wedge", error="schema", doc_name=doc, name="Bad", **{key: value for key, value in base.items() if key != "z2_max"})
+        await invoke("undo", doc_name=doc)
+        assert "Apex" not in await objects(doc)
+        await invoke("redo", doc_name=doc)
+        assert "Apex" in await objects(doc)
+
+        # --- helix: length = turns * sqrt((2 pi r)^2 + pitch^2) --------------------------------------------------------
+        helix = await invoke("part_helix", doc_name=doc, name="Helix", pitch=5, height=20, radius=3)
+        close(helix["length"], 4 * sqrt((2 * pi * 3) ** 2 + 25), 1e-3, "helix length")
+        close(helix["turns"], 4, 1e-9, "turns")
+        close(helix["bounding_box_mm"]["max"][2], 20, 1e-6, "helix height")
+        left = await invoke("part_helix", doc_name=doc, name="HelixLeft", pitch=5, height=20, radius=3, left_handed=True, x=50, z=1)
+        close(left["length"], helix["length"], 1e-3, "left helix length")
+        close(left["bounding_box_mm"]["min"][2], 1, 1e-6, "left helix offset")
+        cone = await invoke("part_helix", doc_name=doc, name="HelixCone", pitch=5, height=20, radius=3, angle=10, y=40)
+        close(cone["bounding_box_mm"]["max"][0], 3 + 20 * 0.17632698, 0.15, "cone helix radius")
+        await invoke("part_helix", error="schema", doc_name=doc, pitch=0, height=1, radius=1)
+        await invoke("part_helix", error="schema", doc_name=doc, pitch=1, height=1, radius=1, angle=85)
+        await invoke("part_helix", error="schema", doc_name=doc, pitch=1, height=1, radius=1, left_handed="yes")
+        await invoke("part_helix", error="text:turns", doc_name=doc, pitch=1, height=2000, radius=1)
+        await invoke("part_helix", error="text:negative angle", doc_name=doc, pitch=1, height=50, radius=1, angle=-30)
+        await invoke("undo", doc_name=doc)
+        assert "HelixCone" not in await objects(doc)
+        await invoke("redo", doc_name=doc)
+        assert "HelixCone" in await objects(doc)
+
+        # --- shapestring ---------------------------------------------------------------------------------------------
+        text = await invoke("part_shapestring", doc_name=doc, name="Text", text="MCP 12", height=10)
+        assert text["bundled_font"] and text["num_faces"] >= 5 and text["area"] > 20, text
+        box = text["bounding_box_mm"]
+        assert 5 < box["max"][1] - box["min"][1] < 14 and box["max"][2] - box["min"][2] < 1e-6, box
+        big = await invoke("part_shapestring", doc_name=doc, name="TextBig", text="MCP 12", height=20, x=0, y=60, z=0)
+        close(big["area"] / text["area"], 4.0, 0.05, "ShapeString area scales with height squared")
+        explicit = await invoke("part_shapestring", doc_name=doc, name="TextExplicit", text="MCP 12", height=10, font_file=text["font_file"], y=120)
+        assert not explicit["bundled_font"]
+        close(explicit["area"], text["area"], 1e-6, "explicit font = bundled font")
+        slab = await invoke("part_extrude", doc_name=doc, obj_name=text["name"], vector_x=0, vector_y=0, vector_z=2, name="TextSlab")
+        close(slab["volume"], text["area"] * 2, 1e-4 * text["area"], "extruded lettering volume = area * height")
+        fake = files / "fake.ttf"
+        fake.write_bytes(b"not a font")
+        before = await objects(doc)
+        for font in (str(files / "missing.ttf"), "relative.ttf", str(fake), str(files)):
+            await invoke("part_shapestring", error="text:font_file", doc_name=doc, name="Bad", text="A", height=5, font_file=font)
+        await invoke("part_shapestring", error="schema", doc_name=doc, text="", height=5)
+        await invoke("part_shapestring", error="schema", doc_name=doc, text="A", height=0)
+        await invoke("part_shapestring", error="schema", doc_name=doc, text="A" * 201, height=5)
+        await invoke("part_shapestring", error="text:control characters", doc_name=doc, text="a\nb", height=5)
+        assert await objects(doc) == before
+        await invoke("undo", doc_name=doc)  # undoes TextSlab
+        assert slab["name"] not in await objects(doc) and explicit["name"] in await objects(doc)
+        await invoke("redo", doc_name=doc)
+
+        # --- save, compare against the file, reopen --------------------------------------------------------------------
+        saved = files / "additions.FCStd"
+        await invoke("save_document_safe", doc_name=doc, path=str(saved))
+        digest = hashlib.sha256(saved.read_bytes()).hexdigest()
+        state = json.dumps(await invoke("inspect_document", doc_name=doc), sort_keys=True)
+        same = await invoke("compare_document_state", doc_name=doc, path=str(saved), density_kg_m3=7850)
+        assert json.dumps(await invoke("inspect_document", doc_name=doc), sort_keys=True) == state  # read-only
+        assert same["matches"] and same["summary"]["different"] == 0 and same["summary"]["compared"] >= 8, same["summary"]
+        entry = next(item for item in same["objects"] if item["object"] == "Wedge")
+        close(entry["stored"]["volume"], wedge["volume"], 1e-6, "stored wedge volume")
+        await invoke("set_properties", doc_name=doc, obj_name="Wedge", values={"Xmax": {"value": 12, "unit": "mm"}})
+        await invoke("recompute_document", doc_name=doc)
+        changed = await invoke("compare_document_state", doc_name=doc, path=str(saved))
+        kinds = {(item["object"], item["kind"]) for item in changed["differences"]}
+        assert not changed["matches"] and {("Wedge", "volume"), ("Wedge", "bounding_box"), ("Wedge", "area")} <= kinds, kinds
+        assert {item["object"] for item in changed["differences"]} == {"Wedge"}, changed["differences"]
+        delta = next(item for item in changed["differences"] if item["kind"] == "volume")
+        close(delta["stored"], wedge["volume"], 1e-6, "stored volume")
+        assert delta["current"] > delta["stored"] and abs(delta["delta"] - (delta["current"] - delta["stored"])) < 1e-9
+        lenient = await invoke("compare_document_state", doc_name=doc, path=str(saved), relative_tolerance=1, length_tolerance_mm=1000)
+        assert lenient["matches"], lenient["differences"]
+        only = await invoke("compare_document_state", doc_name=doc, path=str(saved), object_names=["Helix", text["name"]])
+        assert only["matches"] and only["summary"]["compared"] == 2, only
+        await invoke("undo", doc_name=doc)
+        assert (await invoke("compare_document_state", doc_name=doc, path=str(saved)))["matches"]
+        assert hashlib.sha256(saved.read_bytes()).hexdigest() == digest
+        assert [name for name in (await invoke("get_status"))["documents"]] == [doc], "compare must not open documents"
+        missing = files / "missing.FCStd"
+        garbage = files / "garbage.FCStd"
+        garbage.write_bytes(b"PK not really")
+        await invoke("compare_document_state", error="invalid_arguments", doc_name=doc, path="relative.FCStd")
+        await invoke("compare_document_state", error="invalid_arguments", doc_name=doc, path=str(missing))
+        await invoke("compare_document_state", error="invalid_arguments", doc_name=doc, path=str(garbage))
+        await invoke("compare_document_state", error="invalid_arguments", doc_name=doc, path=str(files / "fake.ttf"))
+        await invoke("compare_document_state", error="document_not_found", doc_name="MCP_NoSuchDocument", path=str(saved))
+        await invoke("compare_document_state", error="object_not_found", doc_name=doc, path=str(saved), object_names=["Nope"])
+        await invoke("compare_document_state", error="schema", doc_name=doc, path=str(saved), relative_tolerance=-1)
+        await invoke("compare_document_state", error="schema", doc_name=doc, path=str(saved), limit=0)
+        assert not missing.exists()
+
+        await invoke("save_document_safe", doc_name=doc, path=str(saved), overwrite=True)  # undo left the document modified
+        await invoke("close_document_safe", doc_name=doc)
+        documents.remove(doc)
+        reopened = json.loads((await call("open_document", path=str(saved))).content[0].text)
+        name = reopened["name"] if "name" in reopened else reopened["document"]["name"]
+        documents.append(name)
+        close(await volume(name, "Wedge"), wedge["volume"], 1e-6, "reopened wedge volume")
+        close(await volume(name, slab["name"]), slab["volume"], 1e-6 * slab["volume"], "reopened lettering volume")
+        again = await invoke("compare_document_state", doc_name=name, path=str(saved), density_kg_m3=7850)
+        assert again["matches"], again["differences"]
+        result.update(wedge=wedge["volume"], helix=helix["length"], text_area=text["area"], compared=same["summary"]["compared"])
+        return result
+    finally:
+        for document in reversed(documents):
+            await session.call_tool("close_document_safe", {"doc_name": document, "discard_changes": True})
+
+
 async def check_stage12b_core(session, call, directory):
     """V audit of N01-N07: capabilities/errors, batches, documents, typed properties, spreadsheet/expressions, objects, selection."""
     transcript = []
@@ -9031,7 +9316,7 @@ async def check_stage12b_core(session, call, directory):
                      "dependency_deletion_preview", "static_interference"):
             assert capabilities["features"][flag] is True, flag
         listed = (await session.list_tools()).tools
-        assert len(listed) == 210 and len({tool.name for tool in listed}) == 210
+        assert len(listed) == 218 and len({tool.name for tool in listed}) == 218
         assert "execute_python" not in {tool.name for tool in listed} or capabilities["features"]["raw_python_enabled"] is False
         for tool in listed:
             assert tool.description and tool.input_schema.get("type") == "object", tool.name
@@ -9393,7 +9678,9 @@ async def main():
                                ("stage12b_mesh", check_stage12b_mesh),
                                ("stage12b_legacy", check_stage12b_legacy),
                                ("stage12b_techdraw", check_stage12b_techdraw),
-                               ("stage12b_core", check_stage12b_core)]
+                               ("stage12b_core", check_stage12b_core),
+                               ("tool_additions", check_tool_additions),
+                               ("part_additions", check_part_additions)]
                 suite_started = time.monotonic()
                 # S12-Laufzeit: --stage12-tasks "1:gate,2:gate,..." runs exactly these (pass:gate) pairs in the given order, so the
                 # parallel driver (tests/run_stage12_parallel.py) can spread them over several FreeCAD instances. Default: both passes, all gates.
@@ -9459,7 +9746,9 @@ async def main():
                         "--stage12b-mesh-only": ("stage12b_mesh", check_stage12b_mesh),
                         "--stage12b-legacy-only": ("stage12b_legacy", check_stage12b_legacy),
                         "--stage12b-techdraw-only": ("stage12b_techdraw", check_stage12b_techdraw),
-                        "--stage12b-core-only": ("stage12b_core", check_stage12b_core)}
+                        "--stage12b-core-only": ("stage12b_core", check_stage12b_core),
+                        "--tool-additions-only": ("tool_additions", check_tool_additions),
+                        "--part-additions-only": ("part_additions", check_part_additions)}
             selected12b = [option for option in gates12b if option in sys.argv]
             if selected12b:
                 gate_id, gate = gates12b[selected12b[0]]

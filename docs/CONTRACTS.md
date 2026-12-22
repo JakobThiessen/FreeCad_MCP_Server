@@ -1331,7 +1331,7 @@ stammen aus PR 3 von calebcsimmons; die Umsetzung hier ist ein Nachbau (Matrix, 
 ## Dokumentsperren (A2, 2026-12-20, opt-in)
 
 - **Aktivierung:** Addon-Umgebung `FREECAD_MCP_LOCKS=1` (sonst Verhalten unveraendert; `get_capabilities.document_locks.enabled`). Toolset `coordination`
-  (`FREECAD_MCP_TOOLSETS=all,coordination`, Default bleibt 210 Tools, mit Toolset 214): `claim_document(doc_name, ttl_seconds=900)`, `release_document(doc_name)`,
+  (`FREECAD_MCP_TOOLSETS=all,coordination`, Default bleibt 214 Tools, mit Toolset 218): `claim_document(doc_name, ttl_seconds=900)`, `release_document(doc_name)`,
   `get_document_locks()`, ab A4 `get_activity_log(limit, agent)`.
 - **Identitaet:** Der MCP-Server sendet bei jedem XML-RPC-Aufruf den HTTP-Header `X-FreeCAD-MCP-Agent` mit `FREECAD_MCP_AGENT_ID` (`[A-Za-z0-9_.-]{1,64}`, sonst
   zufaellig `agent-<12 hex>` je Prozess; ungueltige ID = Startfehler). Die Bruecke liest den Header auf dem RPC-Thread (Signaturen von `execute_function`/`start_job`
@@ -1374,3 +1374,70 @@ reproduzierbare Testbefehle stehen in [memory.md](../memory.md).
 - `part_surface(kind=filling|geom_fill|sections|extend, sources, fill_type=Stretched, extend_ratio, name)`: `sources` = `[{obj_name, edges}]` bzw. `[{obj_name, faces}]` (extend, genau eine Flaeche); `extend_ratio` ist der Anteil der Flaechengroesse je Seite. Ergebnis wie die anderen Part-Tools plus `area`, `kind`. Fehler als `ValueError` (Kante/Face nicht vorhanden, doppelt, falsche Anzahl, Neuberechnung fehlgeschlagen; dann ohne Restobjekt).
 - `partdesign_shapebinder(body_name, sources=[{obj_name, subelements?}], bind_mode, fuse, make_face, refine, name)`: Quellen ausserhalb des Bodys; der Binder wird nicht Tip. Ergebnis: `faces`, `edges`, `bounding_box`.
 - MCP-Prompts `freecad_workflow(topic)`, `review_model(doc_name, obj_name)`; Ressourcen `freecad://guide/workflows`, `.../errors`, `.../toolsets`.
+
+
+## Tool-Annotationen, VarSet, Berichtsansicht, 3MF/IGES (2026-12-22)
+
+- **MCP-Annotationen:** Jedes Tool traegt `title`, `readOnlyHint`, `destructiveHint`, `idempotentHint` und `openWorldHint`. Zentral
+  abgeleitet in `src/freecad_mcp/annotations.py` und beim Registrieren in `SchemaMCP.tool` gesetzt; Namen, Schemas und Defaults
+  bleiben unveraendert. Regeln: lesend = explizite Liste `READ_ONLY_TOOLS`; zerstoerend (nur bei nicht lesenden Tools) = loeschen,
+  entfernen, Dokument schliessen, Undo/Redo, freier Code, Batch (kann loeschen), Speichern/Export, sowie jedes Tool mit Parameter
+  `overwrite` oder `discard_changes`; idempotent = lesend, `set_*` und einige Zustandswechsel; `openWorldHint` nur `execute_python`.
+  Die Hinweise sind Information fuer den Client, keine Durchsetzung.
+- **VarSet** (`App::VarSet`, FreeCAD 1.1, Toolset `core`): `create_varset(doc_name, name="Variables", variables)`, `edit_varset(doc_name,
+  varset_name, add, set_values, remove)`, `inspect_varset(doc_name, varset_name?)`. Variablentypen: string, bool, integer, float,
+  enumeration, length (mm), angle (deg), area (mm^2), volume (mm^3); Mengenwerte als Zahl in der Basiseinheit oder mit `unit`
+  (`{"value": 1, "unit": "in"}`). `edit_varset` validiert alles vor der ersten Aenderung und fuehrt add, set_values, remove in einem
+  Undo-Schritt aus. Fehler: `object_exists`, `property_exists`, `property_not_found`, `invalid_unit`, `invalid_enum`,
+  `expression_driven` (Variable hat selbst einen Ausdruck), `dependency_conflict` (Variable wird von Ausdruecken benutzt, Entfernen
+  abgelehnt), `invalid_arguments`, `recompute_failed`. Objekteigenschaften werden mit `set_expression` gebunden
+  (`Variables.Width * 2`); `inspect_varset` listet je Variable die nutzenden Ausdruecke (`used_by`, bis 64). Zuvor reichten
+  `add_properties`/`remove_properties` nur fuer Text/Zahl/Bool/Enum ohne Einheit.
+- **`get_console_log`** (Toolset `core`, lesend): Ende der FreeCAD-Berichtsansicht ueber den GUI-Executor (kein eigener Pfad am
+  Executor vorbei: Qt-Zugriff nur im GUI-Thread). Parameter `max_entries` (1..500), `level` (all|error|warning|info), `since_cursor`,
+  `since_time` (HH:MM:SS, nur derselbe Tag), `contains`. Ein Eintrag ist eine zeitgestempelte Meldung samt Folgezeilen (Traceback).
+  Die Berichtsansicht speichert keine Stufe: `level` wird aus dem Text abgeleitet (`level_source: text_heuristic`); Debug-Log-Zeilen
+  fehlen. Text je Eintrag bis 2000 Zeichen, gesamt etwa 24000. `next_cursor` fuer inkrementelles Lesen, `cursor_reset` nach Leeren der
+  Ansicht. Fehler: `console_unavailable` (kein GUI/keine Berichtsansicht), `invalid_arguments`. Es wird nichts ausgefuehrt oder eingegeben.
+- **3MF und IGES** in `exchange_export`/`exchange_import`: `options.format` `3mf` (optional `linear_deflection`, `angular_deflection`
+  wie STL/OBJ, alle Auswahlobjekte als ein Dreiecksnetz in mm) und `iges` (nativ, mm, Endung `.iges`/`.igs`). Gleiche Dateiregeln wie
+  die uebrigen Formate (absoluter Pfad, Endung muss passen, `file_exists` ohne `overwrite`, atomare Veroeffentlichung). IGES-Export
+  prueft die mm-Einheit im Dateikopf; IGES-Import liest ueber `Part.read` und naeht lose Flaechen zu einem Volumenkoerper, wenn sie eine
+  geschlossene Schale bilden (sonst offene Flaechen mit Warnung). Farben, Struktur und Namen bleiben nicht erhalten. Fehlt der
+  3MF- oder IGES-Schreiber im FreeCAD-Build, folgt `unsupported_feature`. Geprueft auf 1.1.4 und 26.3.0.
+
+## Wedge, Helix, ShapeString und Dokumentvergleich (2026-12-22)
+
+- **`part_wedge`** (Toolset `part`): `Part::Wedge` mit Grundrechteck bei `y_min` (`x_min..x_max`, `z_min..z_max`) und Deckrechteck bei `y_max`
+  (`x2_min..x2_max`, `z2_min..z2_max`), alle zehn Werte Pflicht (mm, Betrag <= 1e6), dazu Versatz `x`, `y`, `z`. Gueltig: `x_min < x_max`,
+  `y_min < y_max`, `z_min < z_max`, `x2_min <= x2_max`, `z2_min <= z2_max` (Gleichheit ergibt Grat bzw. Spitze). Ergebnis wie die
+  anderen Primitive plus `bounding_box_mm {min, max}`. Volumen: `V = h/6 * (A1 + 4*Am + A2)` mit `h = y_max - y_min`,
+  `Am = ((dx1+dx2)/2) * ((dz1+dz2)/2)`. Verletzung: `ValueError` (Tool-Fehler, nichts angelegt).
+- **`part_helix`** (Toolset `part`): `Part::Helix` als Draht um +Z ab `(x, y, z)`; `pitch`, `height`, `radius` > 0 (mm), `angle` (Kegelhalbwinkel,
+  -80..80 Grad, 0 = zylindrisch), `left_handed` (bool), `height / pitch <= 1000` Windungen; ein negativer Winkel darf den Radius ueber die Hoehe nicht
+  auf 0 oder darunter bringen. Ergebnis: Objektdaten, `length`, `turns`, `bounding_box_mm`; kein Volumen. Laenge fuer Winkel 0:
+  `height/pitch * sqrt((2*pi*radius)^2 + pitch^2)`.
+- **`part_shapestring`** (Toolset `part`): Draft-ShapeString als Compound ebener Flaechen in der XY-Ebene ab `(x, y, z)`; `text` 1..200 Zeichen, einzeilig
+  (keine Steuerzeichen), `height` (Grossbuchstabenhoehe, mm, <= 100000), `tracking` (mm). **Schrift:** `font_file` null = die mit FreeCAD gelieferte
+  osifont (`<Ressourcenordner>/Mod/TechDraw/Resources/fonts/osifont-lgpl3fe.ttf`, fester Pfad, keine Suche); sonst nur ein vom Benutzer genannter
+  absoluter Pfad einer vorhandenen regulaeren Datei mit Endung `.ttf`, `.otf` oder `.ttc`, nichtleer, hoechstens 64 MiB, mit
+  TrueType/OpenType-Signatur. Fehler `invalid_arguments` (Pfad fehlt/relativ/falsche Endung/keine Schrift), `unsupported_feature` (mitgelieferte Schrift
+  fehlt im Build), `operation_failed` (keine Umrisse; das angelegte Objekt wird wieder entfernt). Draft legt den internen Namen fest
+  (`ShapeString`, `ShapeString001`, ...): `name` wird das Label, der Rueckgabewert `name` ist der Verweis. Ergebnis: Objektdaten, `area`,
+  `bounding_box_mm`, `font_file`, `bundled_font`.
+- **`part_extrude`** nimmt zusaetzlich ein Compound, das nur aus Flaechen besteht (ShapeString-Schrift), und extrudiert es flaechenweise; alle
+  uebrigen Eingaben unveraendert (Wire/Face, sonst `must be one of: Face, Wire`).
+- **`compare_document_state(doc_name, path, object_names?, relative_tolerance=1e-6, length_tolerance_mm=1e-4, density_kg_m3?, limit=200)`**
+  (Toolset `core`, lesend, Entscheidung: eigenes Tool statt Erweiterung von `lint_document`, weil Eingabe (Datei) und Ausgabe (Vorher/Nachher) anders sind
+  und `lint_document` ohne Datei auskommt). `path`: absolut, Endung `.FCStd`, vorhandene nichtleere regulaere Datei <= 512 MiB; sie wird als ZIP-Archiv
+  gelesen (`Document.xml` <= 64 MiB, je BRep-Teil <= 256 MiB, zusammen <= 1 GiB, <= 5000 Objekte), **nie als Dokument geoeffnet**, nichts wird
+  geschrieben, das offene Dokument wird weder neu berechnet noch veraendert. Verglichen wird je Objektname: Typ, Formtyp, Volumen (nur Solids), Flaeche,
+  optional `mass_kg` (Volumen mal Dichte), Bounding-Box und Schwerpunkt (exakte Geometrie, nicht Tessellation), Zahl der Solids/Flaechen/Kanten, dazu
+  Objekte nur in der Datei (`object_missing`) oder nur im Dokument (`object_added`). Toleranz: `|a-b| <= max(1e-9, relative_tolerance * max(|a|,|b|))` fuer
+  Volumen, Flaeche, Masse; absolut `length_tolerance_mm` je Koordinate fuer Bounding-Box und Schwerpunkt; Zaehler exakt. Ergebnis: `matches`,
+  `summary {compared, equal, different, only_in_file, only_in_document, not_comparable, differences}`, `differences[]` (`object`, `kind`, `stored`,
+  `current`, `delta`, `tolerance`), `objects[]` (Status und Kennzahlen, abweichende zuerst), `touched_objects` (veraenderte, noch nicht neu berechnete
+  Objekte, deren Formen veraltet sein koennen), `truncated` (Listen auf `limit` gekuerzt, Zaehler vollstaendig). Fehler: `document_not_found`,
+  `object_not_found`, `invalid_arguments` (Pfad, Archiv, Toleranzen). Mit `object_names` werden nur diese Objekte verglichen. Kein Nachweis einer
+  Festigkeit oder Fertigungsgenauigkeit.
+

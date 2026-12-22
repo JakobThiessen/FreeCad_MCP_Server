@@ -1032,3 +1032,248 @@ def delete_objects(doc_name: str, obj_names: list, confirmed_objects: list) -> d
     if removed != expected:
         raise BridgeError("dependency_conflict", "Native deletion affected a different object set; rolled back")
     return {"reference": {"document": doc_name}, "deleted": sorted(removed)}
+
+
+# --- VarSet (App::VarSet, FreeCAD 1.1): named design variables with units -----------------------------------------
+_VARSET_TYPES = {
+    "string": "App::PropertyString", "bool": "App::PropertyBool", "integer": "App::PropertyInteger",
+    "float": "App::PropertyFloat", "enumeration": "App::PropertyEnumeration", "length": "App::PropertyLength",
+    "angle": "App::PropertyAngle", "area": "App::PropertyArea", "volume": "App::PropertyVolume",
+}
+_VARSET_SHORT = {typeid: short for short, typeid in _VARSET_TYPES.items()}
+_VARSET_DEFAULT_UNITS = {"length": "mm", "angle": "deg", "area": "mm^2", "volume": "mm^3"}
+_VARSET_GROUP = "Variables"
+_VARSET_FIELDS = {"name", "type", "value", "unit", "group", "doc", "choices"}
+
+
+def _varset(doc_name, varset_name):
+    obj = _object(doc_name, varset_name)
+    if obj.TypeId != "App::VarSet":
+        raise BridgeError("invalid_arguments", f"Object '{varset_name}' is not an App::VarSet", [_reference(obj)])
+    return obj
+
+
+def _varset_variable_names(varset):
+    return [name for name in varset.PropertiesList
+            if _PROP_DYNAMIC in varset.getPropertyStatus(name) and varset.getTypeIdOfProperty(name) in _VARSET_SHORT
+            and name not in _MANAGED]
+
+
+def _varset_value(kind, typeid, value, unit, choices=None, obj=None, name=None):
+    """Decode one variable value (JSON number/string/bool) into what the property accepts."""
+    if kind in _VARSET_DEFAULT_UNITS:
+        if unit is not None and (not isinstance(unit, str) or not unit.strip() or len(unit) > 32):
+            raise BridgeError("invalid_unit", "unit must be a short unit string such as mm, in, deg or rad")
+        try:
+            quantity = FreeCAD.Units.Quantity(f"{_number(value)} {unit or _VARSET_DEFAULT_UNITS[kind]}")
+        except BridgeError:
+            raise
+        except Exception as error:
+            raise BridgeError("invalid_unit", f"Invalid unit '{unit}'") from error
+        if quantity.Unit != FreeCAD.Units.Quantity(1, _VARSET_DEFAULT_UNITS[kind]).Unit:
+            raise BridgeError("invalid_unit", f"Unit '{unit}' does not match the dimension of a {kind} variable")
+        return quantity
+    if unit is not None:
+        raise BridgeError("invalid_arguments", f"unit is only valid for {', '.join(_VARSET_DEFAULT_UNITS)} variables")
+    if kind == "float":
+        return float(_number(value))
+    if kind == "integer":
+        if type(value) is not int:
+            raise BridgeError("invalid_arguments", "integer variable requires a JSON integer")
+        return value
+    if kind == "bool":
+        if type(value) is not bool:
+            raise BridgeError("invalid_arguments", "bool variable requires true or false")
+        return value
+    if kind == "string":
+        if not isinstance(value, str) or len(value) > 4096:
+            raise BridgeError("invalid_arguments", "string variable requires text up to 4096 characters")
+        return value
+    available = choices if choices is not None else list(obj.getEnumerationsOfProperty(name))
+    if value not in available:
+        raise BridgeError("invalid_enum", f"Value is not an available choice: {', '.join(available)}")
+    return value
+
+
+def _varset_definition(varset, entry, names):
+    if not isinstance(entry, dict) or set(entry) - _VARSET_FIELDS:
+        raise BridgeError("invalid_arguments", f"A variable definition allows only: {', '.join(sorted(_VARSET_FIELDS))}")
+    name, kind = entry.get("name"), entry.get("type")
+    group, doc, choices = entry.get("group", _VARSET_GROUP), entry.get("doc", ""), entry.get("choices")
+    if not isinstance(name, str) or not _PROPERTY_NAME.fullmatch(name) or len(name) > 128:
+        raise BridgeError("invalid_arguments", "Variable name must match [A-Za-z_][A-Za-z0-9_]*")
+    if name in names or name in varset.PropertiesList:
+        raise BridgeError("property_exists", f"Variable or property '{name}' already exists", [_reference(varset)])
+    if kind not in _VARSET_TYPES:
+        raise BridgeError("invalid_arguments", f"type must be one of: {', '.join(_VARSET_TYPES)}")
+    if not isinstance(group, str) or not group.strip() or len(group) > 128 or not isinstance(doc, str) or len(doc) > 1024:
+        raise BridgeError("invalid_arguments", "group must be 1..128 characters and doc at most 1024 characters")
+    if kind == "enumeration":
+        if (not isinstance(choices, list) or not 1 <= len(choices) <= 64 or
+                any(not isinstance(choice, str) or not choice or len(choice) > 256 for choice in choices) or
+                len(set(choices)) != len(choices)):
+            raise BridgeError("invalid_arguments", "enumeration requires 1..64 unique nonempty choice strings")
+    elif choices is not None:
+        raise BridgeError("invalid_arguments", "choices are only valid for enumeration variables")
+    value = None
+    if "value" in entry and entry["value"] is not None:
+        value = _varset_value(kind, _VARSET_TYPES[kind], entry["value"], entry.get("unit"), choices)
+    elif entry.get("unit") is not None and kind not in _VARSET_DEFAULT_UNITS:
+        raise BridgeError("invalid_arguments", "unit is only valid for length, angle, area and volume variables")
+    return {"name": name, "kind": kind, "group": group, "doc": doc, "choices": choices, "value": value}
+
+
+def _add_varset_variable(varset, definition):
+    varset.addProperty(_VARSET_TYPES[definition["kind"]], definition["name"], definition["group"], definition["doc"])
+    if definition["choices"] is not None:
+        setattr(varset, definition["name"], list(definition["choices"]))
+    if definition["value"] is not None:
+        setattr(varset, definition["name"], definition["value"])
+
+
+def _expression_uses(document):
+    """Yield (object, property path, expression, VarSet reference name, variable) for every VarSet variable reference."""
+    varsets = [obj for obj in document.Objects if obj.TypeId == "App::VarSet"]
+    if not varsets:
+        return
+    pattern = re.compile(r"(?<![\w.])(?:(\w+)|<<([^>]+)>>)\.(\w+)")
+    by_name = {vs.Name: vs for vs in varsets}
+    by_label = {vs.Label: vs for vs in varsets}
+    for obj in document.Objects:
+        for path, expression in getattr(obj, "ExpressionEngine", []) or []:
+            for match in pattern.finditer(expression):
+                target = by_label.get(match.group(2)) if match.group(2) else by_name.get(match.group(1))
+                if target is not None and match.group(3) in target.PropertiesList:
+                    yield obj, path, expression, target, match.group(3)
+
+
+def _varset_summary(varset, uses):
+    variables = []
+    own = {path: expression for path, expression in varset.ExpressionEngine}
+    for name in _varset_variable_names(varset):
+        kind = varset.getTypeIdOfProperty(name)
+        value = getattr(varset, name)
+        consumers = [{"object": obj.Name, "property": path, "expression": expression}
+                     for obj, path, expression, target, variable in uses if target is varset and variable == name]
+        variables.append({
+            "name": name, "type": _VARSET_SHORT[kind], "group": varset.getGroupOfProperty(name),
+            "doc": varset.getDocumentationOfProperty(name),
+            "unit": _unit(value) if kind in _QUANTITIES else None,
+            "choices": list(varset.getEnumerationsOfProperty(name)) if kind == "App::PropertyEnumeration" else [],
+            "value": _encode(kind, value), "expression": own.get(name), "used_by": consumers[:64],
+            "used_by_count": len(consumers)})
+    return {"reference": _reference(varset), "label": varset.Label, "variables": variables}
+
+
+def create_varset(doc_name: str, name: str = "Variables", variables: list = None) -> dict:
+    """Create an App::VarSet and optionally its typed variables (string, bool, integer, float, enumeration, length,
+    angle, area, volume) with values; bind object properties to them with set_expression (e.g. 'Variables.Width * 2')."""
+    document = _document(doc_name)
+    if not isinstance(name, str) or not _PROPERTY_NAME.fullmatch(name) or len(name) > 128:
+        raise BridgeError("invalid_arguments", "VarSet name must match [A-Za-z_][A-Za-z0-9_]*")
+    if variables is not None and (not isinstance(variables, list) or not 1 <= len(variables) <= 64):
+        raise BridgeError("invalid_arguments", "variables must contain 1..64 definitions")
+    if document.getObject(name) is not None:
+        raise BridgeError("object_exists", f"Object '{name}' already exists", [{"document": doc_name, "object": name}])
+    probe = _VarSetProbe(document, name)
+    names, prepared = [], []
+    for entry in variables or []:
+        definition = _varset_definition(probe, entry, names)
+        names.append(definition["name"])
+        prepared.append(definition)
+    varset = document.addObject("App::VarSet", name)
+    try:
+        for definition in prepared:
+            _add_varset_variable(varset, definition)
+        document.recompute()
+        _validate_document(document)
+    except Exception as error:
+        try:
+            document.removeObject(varset.Name)
+        except Exception:
+            pass
+        if isinstance(error, BridgeError):
+            raise
+        raise BridgeError("operation_failed", f"Failed to create VarSet: {error}") from error
+    return _varset_summary(varset, list(_expression_uses(document)))
+
+
+class _VarSetProbe:
+    """Name-collision probe used before the VarSet exists (a fresh VarSet only has the standard properties)."""
+
+    PropertiesList = ["ExpressionEngine", "Label", "Label2", "Visibility", "Proxy"]
+
+    def __init__(self, document, name):
+        self.Document, self.Name = document, name
+
+
+def edit_varset(doc_name: str, varset_name: str, add: list = None, set_values: dict = None, remove: list = None) -> dict:
+    """Atomically add variables, change values and remove variables of an App::VarSet (order: add, set_values, remove)."""
+    varset = _varset(doc_name, varset_name)
+    if add is None and set_values is None and remove is None:
+        raise BridgeError("invalid_arguments", "Give add, set_values and/or remove")
+    existing = _varset_variable_names(varset)
+    driven = {path for path, _expression in varset.ExpressionEngine}
+    names, prepared = [], []
+    if add is not None:
+        if not isinstance(add, list) or not 1 <= len(add) <= 64:
+            raise BridgeError("invalid_arguments", "add must contain 1..64 definitions")
+        for entry in add:
+            definition = _varset_definition(varset, entry, names)
+            names.append(definition["name"])
+            prepared.append(definition)
+    changes = {}
+    if set_values is not None:
+        if not isinstance(set_values, dict) or not 1 <= len(set_values) <= 64:
+            raise BridgeError("invalid_arguments", "set_values must map 1..64 variable names to values; quantities may use {value, unit}")
+        for variable, spec in set_values.items():
+            if variable not in existing:
+                raise BridgeError("property_not_found", f"'{variable}' is not a variable of this VarSet", [_reference(varset)])
+            if variable in driven:
+                raise BridgeError("expression_driven", f"Remove the expression on '{variable}' before assigning a value", [_reference(varset)])
+            kind = _VARSET_SHORT[varset.getTypeIdOfProperty(variable)]
+            value, unit = spec, None
+            if isinstance(spec, dict):
+                if set(spec) - {"value", "unit"} or "value" not in spec:
+                    raise BridgeError("invalid_arguments", "A quantity value takes only value and unit")
+                value, unit = spec["value"], spec.get("unit")
+            changes[variable] = _varset_value(kind, None, value, unit, None, varset, variable)
+    removals = []
+    if remove is not None:
+        if (not isinstance(remove, list) or not 1 <= len(remove) <= 64 or
+                any(not isinstance(item, str) for item in remove) or len(set(remove)) != len(remove)):
+            raise BridgeError("invalid_arguments", "remove must contain 1..64 unique variable names")
+        uses = list(_expression_uses(varset.Document))
+        for variable in remove:
+            if variable not in existing:
+                raise BridgeError("property_not_found", f"'{variable}' is not a variable of this VarSet", [_reference(varset)])
+            if variable in driven:
+                raise BridgeError("expression_driven", f"Remove the expression on '{variable}' first", [_reference(varset)])
+            consumers = [obj for obj, _path, _expression, target, used in uses if target is varset and used == variable]
+            if consumers:
+                raise BridgeError("dependency_conflict",
+                                  f"Variable '{variable}' is referenced by expressions of: " + ", ".join(sorted({o.Name for o in consumers})),
+                                  [_reference(obj) for obj in consumers[:20]])
+            if variable in changes:
+                raise BridgeError("invalid_arguments", f"'{variable}' cannot be changed and removed in one call")
+            removals.append(variable)
+    for definition in prepared:
+        _add_varset_variable(varset, definition)
+    for variable, value in changes.items():
+        setattr(varset, variable, value)
+    for variable in removals:
+        varset.removeProperty(variable)
+    varset.Document.recompute()
+    _validate_document(varset.Document)
+    result = _varset_summary(varset, list(_expression_uses(varset.Document)))
+    result.update({"added": names, "changed": list(changes), "removed": removals})
+    return result
+
+
+def inspect_varset(doc_name: str, varset_name: str = None) -> dict:
+    """List the variables (type, unit, value, own expression) of one or all VarSets and the expressions that use them."""
+    document = _document(doc_name)
+    uses = list(_expression_uses(document))
+    if varset_name is not None:
+        return {"varsets": [_varset_summary(_varset(doc_name, varset_name), uses)]}
+    return {"varsets": [_varset_summary(obj, uses) for obj in document.Objects if obj.TypeId == "App::VarSet"]}

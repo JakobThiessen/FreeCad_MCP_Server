@@ -9,6 +9,44 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-22 - Part-Wedge/-Helix/-ShapeString und Dokumentvergleich (nach 1.7.0, nicht committet, keine Versionsaenderung)
+
+- **Neu:** `part_wedge` (Part::Wedge, zehn Pflichtwerte in mm mit Grenzen), `part_helix` (Part::Helix: Steigung, Hoehe, Radius, Kegelwinkel -80..80 Grad, linksgaengig, <= 1000 Windungen; liefert Laenge, Windungen, Bounding-Box),
+  `part_shapestring` (Draft-ShapeString; Schrift nur die mit FreeCAD gelieferte osifont oder ein ausdruecklich genannter absoluter `.ttf`/`.otf`/`.ttc`-Pfad mit Signaturpruefung, keine Suche; `name` wird das Label, der Verweis ist der
+  zurueckgegebene `name`), `compare_document_state` (Toolset `core`, lesend: gespeicherte `.FCStd` gegen das offene Dokument; Volumen, Flaeche, optional Masse, Bounding-Box, Schwerpunkt, Solid-/Flaechen-/Kantenzahl, Objektliste je Objekt mit
+  Toleranzen; Datei nur als Archiv gelesen, kein Dokument geoeffnet, nichts neu berechnet oder geschrieben). Entscheidung: eigenes Tool statt Erweiterung von `lint_document` (andere Eingabe und Ausgabe). Vertrag: `docs/CONTRACTS.md`.
+- **Geaendert:** `part_extrude` akzeptiert zusaetzlich ein Compound aus ausschliesslich Flaechen (ShapeString-Schrift); alle anderen Eingaben wie bisher abgelehnt.
+- **Toolzahlen:** Standard 218 (vorher 214), `core` 80, `all,bim,fem,procurement,cam` 270, mit allen sechs Sets 274; README EN/DE, Host-Tests und Gate-Skripte nachgezogen. Neues Stage-12-Gate `part_additions` (30. Gate).
+- **Tests:** Host 162/162 (+`test_part_additions_schemas_and_forwarding`), Ruff sauber; nativ neu `test_part_wedge_helix_shapestring` und `test_compare_document_state`, Suite 125/125 auf FreeCAD 1.1.4 und 26.3.0 (Windows);
+  Gate `mcp_smoke.py --part-additions-only` 2 Durchlaeufe gruen auf 1.1.4 und 26.3.0, `--contracts-only` auf 1.1.4 gruen; API-Snapshots 1.1.4/26.3.0 neu (`Part::Wedge`, `Part::Helix`; nur Ergaenzungen).
+  Oracle: Wedge `V = h/6 (A1 + 4 Am + A2)` (Stumpf, Grat, Spitze), Helix-Laenge `turns * sqrt((2 pi r)^2 + p^2)`, ShapeString-Flaeche skaliert mit Hoehe^2, extrudierte Schrift `A * h`; Undo/Redo, Speichern/Wiederoeffnen.
+- **Stage 12:** `run_stage12_parallel.py --workers 3 --passes 2` Windows 1.1.4 **60/60 in 1589,9 s** (30 Gates x 2). Ein erster Lauf endete 40/60, weil ein Worker mit `WinError 10055` (Socket-Pufferspeicher) ausstieg; Wiederholung gruen. Nicht gelaufen: Stage 12 auf 26.3.0 und Linux, `freecad-smoke`, die Zaehler-Gates `bom_*`, `stage13*`, `stage14a`, `stage15*` (nur Zahlen angepasst).
+- **Befund (nicht behoben):** `test_parameter_study_native` hinterlaesst eine offene Anwendungs-Transaktion (`FreeCAD.getActiveTransaction()`), danach scheitert die erste aendernde Operation auf einem neuen Dokument mit `transaction_conflict`; die neuen nativen Tests
+  schliessen sie zu Beginn. Ursache im Codepfad von `run_parameter_study` ungeklaert.
+- **Grenzen:** ShapeString nur einzeilig; die Schrift wird nicht auf fehlende Glyphen geprueft (nur ein Ergebnis ganz ohne Flaeche wird mit `operation_failed` abgelehnt; das Verhalten bei einzelnen fehlenden Zeichen ist nicht untersucht); Vergleich nur ueber Objektnamen (Umbenennung = entfernt + neu), Masse nur mit angegebener Dichte, Formen nicht neu berechneter (touched) Objekte stehen in `touched_objects`.
+
+## 2026-12-22 - Tool-Annotationen, VarSet, Berichtsansicht, 3MF/IGES (nach 1.7.0, nicht committet, keine Versionsaenderung)
+
+**Nachweis auf allen Laufzeiten (nachgetragen):** Stage 12 (`--workers 3 --passes 2`, 58 Aufgaben, 29 Gates) mit den Aenderungen dieses Eintrags: Windows 1.1.4 58/58 (1531 s), Windows 26.3.0 58/58 (1980 s), Linux/WSL2 1.1.4 58/58 (1407 s), Linux/WSL2 26.3.0 58/58 (1742 s); native Suite unter Linux 123/123 auf 26.3.0 und 1.1.4. Nicht gelaufen: `freecad-smoke`.
+**Doku**: README EN/DE: Abschnitt FreeCAD-Versionen und Checkliste W4 auf FreeCAD 26.3.0 (finales Release 2026-12-03) aktualisiert.
+
+- **Neu:** MCP-Annotationen fuer jedes Tool (`title`, `readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), zentral in
+  `src/freecad_mcp/annotations.py` abgeleitet und in `SchemaMCP.tool` gesetzt; Toolnamen, Schemas und Defaults unveraendert.
+  VarSet-Tools `create_varset`, `edit_varset`, `inspect_varset` (`App::VarSet`, Variablen mit Typ und Einheit, atomar, Undo/Redo, Bindung per
+  `set_expression`); `get_console_log` (lesender Zugriff auf die Berichtsansicht, begrenzt, mit Cursor/Zeit/Stufenfilter);
+  `exchange_export`/`exchange_import` um `3mf` und `iges` erweitert.
+- **Toolzahlen:** Standard 214 (vorher 210; +3 VarSet, +1 Berichtsansicht), mit allen sechs Opt-in-Sets 270 (vorher 266); `all,bim,fem,procurement,cam` 266.
+  Bridge-API 0.12.0 und Version 1.7.0 unveraendert (Vertragserweiterung ohne Migration; Entscheidung ueber Versionsnummer beim Benutzer).
+- **Geaendert:** Capabilities `exchange.formats` um `iges` und `3mf`; README EN/DE, `docs/CONTRACTS.md`, `docs/USER_GUIDE.md`; API-Snapshots 1.1.4 und
+  26.3.0 neu aufgenommen (nur Ergaenzungen: `App::VarSet`, `Part.Shell`, `Part.Solid`, `Part.read`).
+- **Grenzen:** Die Berichtsansicht speichert keine Meldungsstufe; `level` wird aus dem Text abgeleitet (`level_source: text_heuristic`), Debug-Log-Zeilen fehlen,
+  `since_time` kennt nur die Uhrzeit. Kein eigener Pfad am GUI-Executor vorbei (Qt nur im GUI-Thread). 3MF ist ein zusammengefuehrtes Dreiecksnetz in mm; IGES liest
+  lose Flaechen und naeht sie nur bei geschlossener Schale zu einem Volumenkoerper (Farben/Struktur gehen verloren). `ImportGui.insert` liefert fuer IGES in der GUI
+  keine Objekte, daher `Part.read`.
+- **Tests:** neu `test_every_tool_has_annotations` (266 Tools mit allen Sets: Annotationen, lesende Tools idempotent/nicht zerstoerend, bekannte zerstoerende Tools),
+  nativ `test_x1_varset_native`, `test_x2_console_log_native`, `test_x3_exchange_3mf_and_iges_native`; MCP-Gate `tool_additions` (neues Gate Nr. 29 in
+  `mcp_smoke.py`, `--tool-additions-only`, `GATE_SECONDS`). Ergebnisse: siehe memory.md (Eintrag 2026-12-22 Tool-Annotationen).
+
 ## 2026-12-22 - Native Suite nach Release 1.7.0 auf 26.3.0 und Linux
 - **Tests:** `freecad_integration.py` (120 Tests) auf Windows 26.3.0 120/120 (184 s), Linux/WSL2 26.3.0 120/120 und Linux 1.1.4 120/120 (Skript `native150_linux.sh`, Repo-Kopie `~/repo150`); damit ist die in den 1.7.0-Release-Notizen als offen genannte Luecke geschlossen. Kein Code geaendert.
 
