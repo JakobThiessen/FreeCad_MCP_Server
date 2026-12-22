@@ -9,6 +9,9 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-22 - Native Suite nach Release 1.7.0 auf 26.3.0 und Linux
+- **Tests:** `freecad_integration.py` (120 Tests) auf Windows 26.3.0 120/120 (184 s), Linux/WSL2 26.3.0 120/120 und Linux 1.1.4 120/120 (Skript `native150_linux.sh`, Repo-Kopie `~/repo150`); damit ist die in den 1.7.0-Release-Notizen als offen genannte Luecke geschlossen. Kein Code geaendert.
+
 ## 2026-12-22 - Release 1.7.0 (Tag v1.7.0)
 
 - **Geaendert:** Version 1.7.0 (`pyproject.toml`, README EN/DE, `docs/RELEASE_1.7.0.md`); Standard bleibt 210 Tools, Bridge-API 0.12.0 unveraendert, keine Migration.

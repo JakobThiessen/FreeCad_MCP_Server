@@ -23,6 +23,8 @@ der Worker extern geloescht, Ursache ungeklaert). Nicht gelaufen: 26.3.0/Linux n
 
 **2026-12-22 Release 1.7.0 vorbereitet:** Stage 12 mit der neuen Gate-Aufteilung (`--workers 3 --passes 2`, 56 Aufgaben): Windows 1.1.4 56/56 in 1649 s, Windows 26.3.0 56/56 in 1443 s, Linux/WSL2 1.1.4 56/56 in 1310 s, Linux 26.3.0 56/56 in 1668 s. `freecad-smoke`: lokal 9/9 auf 1.1.4 und 26.3.0, GitHub Actions Run 50995329651 success (beide Versionen). Host 159/159, native Suite 1.1.4 120/120 (26.3.0/Linux nativ nicht neu). Version 1.7.0 (pyproject, README EN/DE, `docs/RELEASE_1.7.0.md`, CHANGELOG), Standard 210 Tools, Bridge-API 0.12.0 unveraendert. Befund: `tests/test_consistency.py` verlangt die README-Form `(Bridge API 0.12.0)` exakt. C: war zeitweise voll (Errno 28), Laeufe wiederholt. Tag/GitHub-Release/Assets nach Commit und gruener CI; PyPI-Upload macht der Benutzer. Nicht umgesetzt: Tapping, CAM-Simulation, echte Maschine, FEM-Ergebnisansicht, B19.
 
+**2026-12-22 Native Suite nach 1.7.0:** Windows 26.3.0 120/120 (184 s, eigene GUI Port 9972, per PID beendet), Linux/WSL2 26.3.0 und 1.1.4 je 120/120 (`~/native150_linux.sh`, Ergebnis `~/native150.log`). Lehre: ein per `wsl -- bash -c '...<<EOF'` geschriebenes Skript expandierte alle Variablen leer (`rsync -a / /`, sofort gestoppt, kein `--delete`, Laufwerke schreibgeschuetzt, keine Aenderung); Skripte fuer WSL mit dem Write-Werkzeug auf der Windows-Seite schreiben, nach `~` kopieren und vor dem Start pruefen.
+
 ## Aktuelle Uebergabe
 
 ### 2026-12-21 E und G bearbeitet
