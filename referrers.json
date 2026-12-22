@@ -580,5 +580,17 @@
       "referrer": "Google",
       "uniques": 10
     }
+  ],
+  "2026-12-22": [
+    {
+      "count": 61,
+      "referrer": "github.com",
+      "uniques": 3
+    },
+    {
+      "count": 18,
+      "referrer": "Google",
+      "uniques": 15
+    }
   ]
 }
