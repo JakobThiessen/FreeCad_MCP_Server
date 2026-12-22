@@ -11,7 +11,7 @@ Additive release: **210 default tools** (unchanged), Bridge API **0.12.0** (unch
 - **Bridge token (opt-in):** `FREECAD_MCP_TOKEN` protects the XML-RPC bridge with a shared secret.
 - **CAM waterline:** `kind: waterline` in `cam_create_operation`/`cam_edit_operation` (constant-Z contours, ball-end tool recommended).
 - **Approval dialogs:** mode `all` now covered by the MCP gate, on Linux and FreeCAD 26.3.0, with a real dialog operated once.
-- **Documentation:** user guide, platform status and check procedure (`docs/PLATFORMS.md`), comparison with a similar project (`docs/TESTVERGLEICH_BLWFISH.md`).
+- **Documentation:** user guide and platform status and check procedure (`docs/PLATFORMS.md`).
 - **Test and CI infrastructure:** parallel Stage 12 driver (`tests/run_stage12_parallel.py`, isolated instances, no pop-ups); the two slowest gates are split
   (`stage12b_draft`, `stage12b_partdesign_b` into 2 and 3 parts, 28 gates, 56 tasks); Ruff now checks all F rules plus E402, E702, E731, B006.
   Fixed a Gate-A4 clean-up error (linked source documents auto-loaded with the assembly stayed open); no product change.

@@ -219,7 +219,7 @@ Ausfuehrung seriell im GUI-Thread; aktives Dokument, Undo-Verlauf, Auswahl und J
 - **E Plattformen - bearbeitet 2026-12-21: nicht pruefbar (kein Mac, kein natives Linux, WSL2 ohne `sudo` fuer Flatpak); Ergebnis `docs/PLATFORMS.md` (Status-Tabelle und Pruefablauf fuer Dritte, Pfadlogik per Host-Test).** native Linux-Rechner, Flatpak, macOS pruefen, soweit Hardware/Zugang vorhanden; sonst als ungeprueft ausweisen.
 - **F Stage-12-Laufzeit (S12-Laufzeit, siehe oben) - umgesetzt 2026-12-20, geprueft (Ergebnisse unten).**
 - **G CAM-Luecken - bearbeitet 2026-12-21: Waterline umgesetzt (13m), Tapping fuer Ziel GRBL nicht sinnvoll, Simulation ausgeschlossen (siehe `docs/CAM.md` 13m).** Waterline (braucht opencamlib, Machbarkeit zuerst pruefen), Tapping, Simulation; jeweils erst Machbarkeitsprobe.
-- **H Testvergleich mit blwfish - umgesetzt 2026-12-20 (`docs/TESTVERGLEICH_BLWFISH.md`; Kandidaten nicht umgesetzt).**
+- **H Testvergleich - 2026-12-20 durchgefuehrt, Bericht auf Wunsch des Benutzers nicht im Repo; Kandidaten nicht umgesetzt.**
 Vorschlag fuer die Reihenfolge: A1 -> F -> A3 -> A4 -> A2 -> D -> C -> B -> E -> G -> H (F frueh, weil sie jeden weiteren Schritt beschleunigt).
 
 **A1 Stand (2026-12-20):** `FREECAD_MCP_HOST`/`FREECAD_MCP_PORT` (Addon: ueberschreibt die Port-Einstellung, `endpoint.py`; Server:
