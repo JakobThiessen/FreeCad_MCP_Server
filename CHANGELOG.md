@@ -9,6 +9,16 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-22 - Release 1.7.0 (Tag v1.7.0)
+
+- **Geaendert:** Version 1.7.0 (`pyproject.toml`, README EN/DE, `docs/RELEASE_1.7.0.md`); Standard bleibt 210 Tools, Bridge-API 0.12.0 unveraendert, keine Migration.
+  Inhalt seit 1.6.0: Mehrinstanz je Agent (A1), opt-in Dokumentsperren/Aktivitaetsprotokoll (A2/A4, Toolset `coordination`, 214 mit `all,coordination`),
+  Bruecken-Token (A3), Freigabedialoge Modus `all` (D), CAM-Waterline (G), Plattformstatus (E), Ruff-Gate (C), paralleler Stage-12-Treiber (F), Gate-Aufteilung.
+- **Tests (Release-Stand):** Stage 12 `run_stage12_parallel.py --workers 3 --passes 2`: Windows 1.1.4 56/56 (1649 s), Windows 26.3.0 56/56 (1443 s),
+  Linux 1.1.4 56/56 (1310 s), Linux 26.3.0 56/56 (1668 s); Host 159/159; native Suite 1.1.4 120/120; `freecad-smoke` lokal 9/9 auf 1.1.4 und 26.3.0 und
+  GitHub Actions Run 50995329651 (1.1.4 und 26.3.0) success.
+- Offen: native Suite auf 26.3.0/Linux nicht neu gelaufen (Stage 12 und Smoke dort gruen); Tapping, CAM-Simulation, echte Maschine, FEM-Ergebnisansicht, B19.
+
 ## 2026-12-21 - Ruff-Regeln erweitert, langsamste Stage-12-Gates aufgeteilt
 
 **Geaendert (nur Test-/Lint-Infrastruktur, keine Tool- oder Vertragsaenderung):**
