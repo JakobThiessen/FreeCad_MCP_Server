@@ -9,7 +9,7 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
-## 2026-12-22 - Part-Wedge/-Helix/-ShapeString und Dokumentvergleich (nach 1.7.0, nicht committet, keine Versionsaenderung)
+## 2026-12-22 - Release 1.8.0: Part-Wedge/-Helix/-ShapeString, Dokumentvergleich, Annotationen, VarSet, Berichtsansicht, 3MF/IGES (Commits e79fcd1, 528626a; Tag v1.8.0 folgt)
 
 **Nachpruefung Zaehler-Gates und Transaktionsbefund:** Zaehler-Gates (`bom_m1_m2`, `bom_m4_techdraw`, `stage13a/13b/13e`, `stage13f` grbl+linuxcnc, `stage14a`, `stage15a-15d`) auf Windows 1.1.4 und 26.3.0: 24/24 Exit 0 (nur Exit-Code ausgewertet). Befund 'offene Transaktion' geklaert: kein Produktfehler. `run_parameter_study` hinterlaesst keine Anwendungstransaktion (neue Pruefung `FreeCAD.getActiveTransaction()` nach dem Lauf besteht); Ursache war der Test selbst: seine 'foreign'-Transaktion wurde nur per `doc.abortTransaction()` beendet, die Anwendungstransaktion blieb offen. Behoben in `tests/freecad_integration.py` (schliesst sie mit `closeActiveTransaction`, prueft danach leer); native Suite 125/125 auf 1.1.4 (160 s) und 26.3.0 (201 s), nicht committet.
 

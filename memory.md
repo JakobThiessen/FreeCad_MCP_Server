@@ -35,6 +35,8 @@ der Worker extern geloescht, Ursache ungeklaert). Nicht gelaufen: 26.3.0/Linux n
 
 **2026-12-22 Zaehler-Gates und Transaktionsbefund:** Zaehler-Gates (`bom_m1_m2`, `bom_m4_techdraw`, `stage13a/13b/13e`, `stage13f` grbl+linuxcnc, `stage14a`, `stage15a-15d`) auf Windows 1.1.4 und 26.3.0: 24/24 Exit 0 (nur Exit-Code ausgewertet). Befund 'offene Transaktion' geklaert: kein Produktfehler. `run_parameter_study` hinterlaesst keine Anwendungstransaktion (neue Pruefung `FreeCAD.getActiveTransaction()` nach dem Lauf besteht); Ursache war der Test selbst: seine 'foreign'-Transaktion wurde nur per `doc.abortTransaction()` beendet, die Anwendungstransaktion blieb offen. Behoben in `tests/freecad_integration.py` (schliesst sie mit `closeActiveTransaction`, prueft danach leer); native Suite 125/125 auf 1.1.4 (160 s) und 26.3.0 (201 s), nicht committet. Offen: `freecad-smoke`.
 
+**2026-12-22 Release 1.8.0 vorbereitet (nicht committet):** Version 1.8.0 (`pyproject.toml`, README EN/DE, `docs/RELEASE_1.8.0.md`, `docs/PLATFORMS.md`, CHANGELOG-Ueberschrift), Standard 218 Tools, alle sechs Sets 274, Bridge-API 0.12.0 unveraendert. Nachweis siehe vorherige Eintraege (Stage 12 60/60 auf Windows und Linux, beide Laufzeiten; native Suite 125/125; Zaehler-Gates 24/24; GitHub `test`, `codeql`, `freecad-smoke` gruen auf 528626a; Host 162/162). Wheel/sdist/SHA256SUMS im Scratchpad gebaut. Offen: Commit, Tag v1.8.0, GitHub-Release, PyPI-Upload (Benutzer). Zaehler-Gates nicht unter Linux gelaufen.
+
 ## Aktuelle Uebergabe
 
 ### 2026-12-21 E und G bearbeitet
