@@ -592,5 +592,22 @@
       "referrer": "Google",
       "uniques": 15
     }
+  ],
+  "2026-12-23": [
+    {
+      "count": 63,
+      "referrer": "github.com",
+      "uniques": 3
+    },
+    {
+      "count": 23,
+      "referrer": "Google",
+      "uniques": 17
+    },
+    {
+      "count": 2,
+      "referrer": "chatgpt.com",
+      "uniques": 2
+    }
   ]
 }
