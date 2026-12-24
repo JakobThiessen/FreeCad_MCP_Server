@@ -276,6 +276,39 @@ def _resolve(selection):
     _fail("invalid_reference", "Subelement does not exist", doc_name, obj_name)
 
 
+def _feature_support(owner, subelement, body, consumer=None):
+    """Return (support, redirect) for something inside ``body`` that refers to ``owner``.
+
+    A Body depends on everything inside it, so a sketch, datum or feature referring to its own Body closes a dependency cycle that
+    FreeCAD computes correctly only by chance. The same subelement of the Body Tip is used instead; redirect names both objects.
+    ``consumer``: existing object that must not already be used by the support (sketch attached to a feature built from it).
+    """
+    redirect = None
+    if body is not None and owner == body:
+        tip = body.Tip
+        if tip is None:
+            _fail("invalid_reference", f"Body '{body.Name}' has no Tip feature to refer to", body.Document.Name, body.Name)
+        kind = next(kind for kind, prefix in _PREFIXES.items() if subelement.startswith(prefix))
+        index = int(subelement[len(_PREFIXES[kind]):]) - 1
+        (_, _, body_shape), (_, _, tip_shape) = (_shape(body.Document.Name, item.Name) for item in (body, tip))
+        elements, candidates = getattr(body_shape, _KINDS[kind]), getattr(tip_shape, _KINDS[kind])
+        if len(elements) != len(candidates) or not _same_place(elements[index], candidates[index], kind):
+            _fail("invalid_reference", f"Select the {kind} on feature '{tip.Name}' instead of its Body '{body.Name}'",
+                  body.Document.Name, tip.Name)
+        redirect = {"from": body.Name, "to": tip.Name}
+        owner = tip
+    if consumer is not None and (owner == consumer or consumer in owner.OutListRecursive):
+        _fail("dependency_conflict", f"'{owner.Name}' is built from '{consumer.Name}'; attaching it there would be a dependency cycle",
+              owner.Document.Name, owner.Name)
+    return owner, redirect
+
+
+def _same_place(first, second, kind):
+    first, second = _descriptor(first, kind), _descriptor(second, kind)
+    return first["geometry_type"] == second["geometry_type"] and all(
+        abs(left - right) <= 1e-6 for left, right in zip(first["position"], second["position"]))
+
+
 def resolve_subelement(selection: dict) -> dict:
     """Validate revision before resolving the exact issued subelement name."""
     doc, obj, element, kind = _resolve(selection)

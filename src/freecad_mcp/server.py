@@ -1286,7 +1286,9 @@ def sketch_set_attachment(sketch_name: str, support_name: str = None,
                           offset_x: float = 0.0, offset_y: float = 0.0, offset_z: float = 0.0,
                           rotation_x: float = 0.0, rotation_y: float = 0.0, rotation_z: float = 0.0,
                           doc_name: str = None) -> str:
-    """Attach to a datum plane (ObjectXY) or revision-checked planar face (FlatFace); omit both supports to detach. Rotations apply X then Y then Z."""
+    """Attach to a datum plane (ObjectXY) or revision-checked planar face (FlatFace); omit both supports to detach. Rotations apply X then Y then Z.
+
+    A face of the sketch's own Body is taken from the Body Tip instead (redirected_support); a feature built from this sketch is rejected (dependency_conflict)."""
     result = _call("freecad_ai_bridge.sketcher_ops", "set_sketch_attachment",
                    sketch_name=sketch_name, support_name=support_name,
                    support_selection=None if support_selection is None else support_selection.model_dump(),

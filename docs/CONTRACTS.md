@@ -1464,3 +1464,11 @@ reproduzierbare Testbefehle stehen in [memory.md](../memory.md).
   `_subtractive_loft`. `$ref` gilt auch fuer `feature_name`, `axis_name`, `direction_name`, `plane_name` und je Eintrag in `feature_names`, `sketch_names` und `transformations`.
 - `undo`, `redo` und das Rollback einer Bridge-Transaktion setzen Expressions wiederhergestellter Objekte neu; `undo`/`redo` melden sie additiv in
   `rebound_expressions`. Die Schaltflaechen in FreeCAD selbst sind davon nicht erfasst.
+
+## Flaechen des eigenen Body (2026-12-24)
+
+- Betroffen: `sketch_set_attachment`, `partdesign_datum` und `up_to_face` bei `partdesign_pad`/`partdesign_pocket`. Eine Auswahl auf dem **eigenen** Body wird auf dasselbe
+  Unterelement des Tips umgeleitet; das Ergebnis nennt additiv `redirected_support: {"from": Body, "to": Tip}`. Grund: Der Body haengt vom neuen Element ab, der
+  Abhaengigkeitskreis rechnet in FreeCAD nur zufaellig richtig. Bestehende Aufrufe bleiben gueltig.
+- Typ und Lage beider Unterelemente werden verglichen; bei Abweichung oder fehlendem Tip `invalid_reference`.
+- **Migration:** `sketch_set_attachment` lehnt eine Flaeche ab, deren Feature aus dieser Skizze entstanden ist (`dependency_conflict`); bisher entstand ein Kreis.

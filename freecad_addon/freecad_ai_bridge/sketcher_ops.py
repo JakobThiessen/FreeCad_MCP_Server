@@ -496,19 +496,23 @@ def set_sketch_attachment(sketch_name: str, support_name: str = None,
                           offset_x: float = 0.0, offset_y: float = 0.0, offset_z: float = 0.0,
                           rotation_x: float = 0.0, rotation_y: float = 0.0, rotation_z: float = 0.0,
                           doc_name: str = None) -> dict:
-    """Attach to a datum plane or revision-checked planar face, or detach when no support is given."""
-    from freecad_ai_bridge.geometry_ops import _resolve
+    """Attach to a datum plane or revision-checked planar face, or detach when no support is given.
+
+    A face of the sketch's own Body is taken from the Body Tip instead (redirected_support).
+    """
+    from freecad_ai_bridge.geometry_ops import _resolve, _feature_support
 
     if support_name is not None and support_selection is not None:
         raise ValueError("Provide support_name or support_selection, not both")
     sketch = _get_sketch(sketch_name, doc_name)
-    support = None
+    support = redirect = None
     subelements = []
     map_mode = "Deactivated"
     if support_selection is not None:
         doc, support, element, kind = _resolve(support_selection)
         if doc is not sketch.Document or kind != "face" or "Plane" not in type(element.Surface).__name__:
             raise ValueError("Sketch face support must be a planar face in the sketch document")
+        support, redirect = _feature_support(support, support_selection["subelement"], sketch.getParentGeoFeatureGroup(), sketch)
         subelements = [support_selection["subelement"]]
         map_mode = "FlatFace"
     elif support_name is not None:
@@ -532,7 +536,7 @@ def set_sketch_attachment(sketch_name: str, support_name: str = None,
     return {"support": None if support is None else {"document": sketch.Document.Name,
                                                        "object": support.Name,
                                                        "subelements": [name for name in subelements if name]},
-            "map_mode": sketch.MapMode, **_get_constraint_status(sketch)}
+            "map_mode": sketch.MapMode, **({"redirected_support": redirect} if redirect else {}), **_get_constraint_status(sketch)}
 
 
 def _record_geometry(sketch) -> None:

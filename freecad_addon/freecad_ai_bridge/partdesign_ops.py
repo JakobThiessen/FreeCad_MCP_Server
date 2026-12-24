@@ -71,9 +71,9 @@ def create_datum(body_name: str, kind: str, name: str = None,
         raise ValueError(f"Object '{body.Name}' is not a PartDesign Body")
     placement = FreeCAD.Placement(
         Vector(x, y, z), FreeCAD.Rotation(rotation_z, rotation_y, rotation_x))
-    resolved_support = None
+    resolved_support = redirect = None
     if support_selection is not None:
-        from freecad_ai_bridge.geometry_ops import _descriptor, _resolve
+        from freecad_ai_bridge.geometry_ops import _descriptor, _resolve, _feature_support
 
         support_doc, owner, shape, support_kind = _resolve(support_selection)
         geometry_type = _descriptor(shape, support_kind)["geometry_type"]
@@ -85,6 +85,7 @@ def create_datum(body_name: str, kind: str, name: str = None,
         if (support_kind, geometry_type) not in allowed_supports[normalized]:
             raise ValueError(f"Datum {normalized} does not support {geometry_type} {support_kind}")
         subelement = support_selection["subelement"]
+        owner, redirect = _feature_support(owner, subelement, body)
         if geometry_type == "cylinder":
             # FreeCAD 1.1 has no line mode for a cylindrical face itself (only inertia axes, which are
             # proportion dependent and wrong for partial cylinders); a circular boundary edge yields the exact axis.
@@ -118,6 +119,7 @@ def create_datum(body_name: str, kind: str, name: str = None,
             "position": [x, y, z],
             "rotation_xyz_deg": [rotation_x, rotation_y, rotation_z],
         },
+        **({"redirected_support": redirect} if redirect else {}),
     }
 
 
@@ -148,11 +150,11 @@ def pad(sketch_name: str, length: float, name: str = "Pad",
         reversed: If True, pad in reverse direction
     """
     doc = _get_doc(doc_name)
-    sketch, _body = _profile_sketch(sketch_name, doc_name)
+    sketch, body = _profile_sketch(sketch_name, doc_name)
 
     condition = _validate_extrusion(end_condition, length, symmetric,
                                     second_length, target_selection, False)
-    target = _resolve_extrusion_target(target_selection, doc) if condition == "up_to_face" else None
+    target, redirect = _resolve_extrusion_target(target_selection, doc, body) if condition == "up_to_face" else (None, None)
     pad_obj = doc.addObject("PartDesign::Pad", name)
     pad_obj.Profile = sketch
     _configure_extrusion(pad_obj, condition, length, symmetric, reversed,
@@ -163,7 +165,7 @@ def pad(sketch_name: str, length: float, name: str = "Pad",
 
     sketch.Visibility = False
     doc.recompute()
-    return _feature_result(pad_obj)
+    return {**_feature_result(pad_obj), **({"redirected_support": redirect} if redirect else {})}
 
 
 def pocket(sketch_name: str, length: float, name: str = "Pocket",
@@ -188,7 +190,7 @@ def pocket(sketch_name: str, length: float, name: str = "Pocket",
     condition = _validate_extrusion(condition, length, symmetric,
                                     second_length, target_selection, True)
     _require_base_solid(body, "Pocket")
-    target = _resolve_extrusion_target(target_selection, doc) if condition == "up_to_face" else None
+    target, redirect = _resolve_extrusion_target(target_selection, doc, body) if condition == "up_to_face" else (None, None)
     pocket_obj = doc.addObject("PartDesign::Pocket", name)
     pocket_obj.Profile = sketch
     _configure_extrusion(pocket_obj, condition, length, symmetric, reversed,
@@ -198,7 +200,7 @@ def pocket(sketch_name: str, length: float, name: str = "Pocket",
 
     sketch.Visibility = False
     doc.recompute()
-    return _feature_result(pocket_obj)
+    return {**_feature_result(pocket_obj), **({"redirected_support": redirect} if redirect else {})}
 
 
 def revolution(sketch_name: str, angle: float = 360.0, name: str = "Revolution",
@@ -1246,15 +1248,16 @@ def _configure_extrusion(feature, condition, length, symmetric, reversed,
         feature.UpToFace = (owner, [subelement])
 
 
-def _resolve_extrusion_target(selection, doc):
-    from freecad_ai_bridge.geometry_ops import _resolve
+def _resolve_extrusion_target(selection, doc, body):
+    from freecad_ai_bridge.geometry_ops import _resolve, _feature_support
 
     target_doc, owner, _shape, kind = _resolve(selection)
     if target_doc.Name != doc.Name:
         raise ValueError("Target face must be in the feature document")
     if kind != "face":
         raise ValueError(f"up_to_face target must be a face, not a {kind}")
-    return owner, selection["subelement"]
+    owner, redirect = _feature_support(owner, selection["subelement"], body)
+    return (owner, selection["subelement"]), redirect
 
 
 def _origin_reference(feature, selection, allowed, kind):

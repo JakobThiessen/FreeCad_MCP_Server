@@ -7653,6 +7653,82 @@ class FreeCADIntegrationTests(unittest.TestCase):
         self.assertEqual(result["status"], "succeeded", result.get("error"))
         self.assertAlmostEqual(self.doc.getObject("Funnel").Shape.Volume, 10 / 3 * (400 + 100 + 200) - 10 / 3 * (36 + 16 + 24), 3)
 
+    def test_own_body_faces_are_taken_from_the_tip(self):
+        """Sketch, datum and up_to_face on a face of their own Body refer to the Tip instead of closing a dependency cycle."""
+        sketcher, partdesign = self._bridge_caller("sketcher_ops"), self._bridge_caller("partdesign_ops")
+        geometry = self._bridge_caller("geometry_ops")
+        redirect = lambda body, tip: {"from": body, "to": tip}  # noqa: E731
+
+        def plate(index, placed):
+            body = partdesign("create_body", name=f"Own{index}")["name"]
+            if placed:
+                self.doc.openTransaction("place")
+                self.doc.getObject(body).Placement = FreeCAD.Placement(FreeCAD.Vector(100, 5, 0), FreeCAD.Rotation(FreeCAD.Vector(0, 1, 0), 30))
+                self.doc.recompute()
+                self.doc.commitTransaction()
+                if FreeCAD.getActiveTransaction():
+                    FreeCAD.closeActiveTransaction()
+            base = sketcher("create_sketch", name=f"Base{index}", body_name=body)["name"]
+            sketcher("add_profile", sketch_name=base, name="Base", profile=dict(kind="rectangle", width=60, height=40))
+            return body, base, partdesign("pad", sketch_name=base, length=5)["name"]
+
+        def face(body, z):
+            normal = self.doc.getObject(body).Placement.Rotation.multVec(FreeCAD.Vector(0, 0, z))
+            return geometry("select_subelement", obj_name=body, kind="face",
+                            filters={"geometry_type": "plane", "normal": list(normal)})["selection"]
+
+        def round_sketch(name, body, offset=0.0):
+            sketch = sketcher("create_sketch", name=name, body_name=body, offset=offset)["name"]
+            sketcher("add_profile", sketch_name=sketch, name="Round", profile=dict(kind="circle", diameter=6))
+            return sketch
+
+        index = 0
+        for placed in (False, True) * 3:
+            index += 1
+            with self.subTest(index=index, placed=placed):
+                volume = lambda body: self.doc.getObject(body).Shape.Volume  # noqa: E731
+                body, base, pad = plate(index, placed)
+                sketch = round_sketch(f"Boss{index}", body)
+                result = sketcher("set_sketch_attachment", sketch_name=sketch, support_selection=face(body, 1))
+                self.assertEqual((result["redirected_support"], result["support"]["object"]), (redirect(body, pad), pad))
+                boss = partdesign("pad", sketch_name=sketch, length=3)
+                self.assertNotIn("redirected_support", boss)
+                self.assertAlmostEqual(volume(body), 12000 + 27 * math.pi, 4)
+                partdesign("edit_feature", feature_name=pad, parameters=dict(length=7))
+                self.assertAlmostEqual(volume(body), 16800 + 27 * math.pi, 4)
+                # a sketch cannot be attached to a feature that is built from it, neither through the Body nor directly
+                for owner in (body, pad):
+                    selection = geometry("list_subelements", obj_name=owner, kind="face", filters={"geometry_type": "plane"})["items"][0]["selection"]
+                    with self.assertRaises(ValueError) as caught:
+                        sketcher("set_sketch_attachment", sketch_name=base, support_selection=selection)
+                    self.assertEqual(caught.exception.code, "dependency_conflict")
+
+                body, base, pad = plate(f"Datum{index}", placed)
+                datum = partdesign("create_datum", body_name=body, kind="plane", support_selection=face(body, 1))
+                self.assertEqual(datum["redirected_support"], redirect(body, pad))
+                sketch = round_sketch(f"OnDatum{index}", body)
+                sketcher("set_sketch_attachment", sketch_name=sketch, support_name=datum["name"])
+                partdesign("pad", sketch_name=sketch, length=3)
+                self.assertAlmostEqual(volume(body), 12000 + 27 * math.pi, 4)
+
+                body, base, pad = plate(f"Upto{index}", placed)
+                sketch = round_sketch(f"Below{index}", body, -10)
+                result = partdesign("pad", sketch_name=sketch, length=1, end_condition="up_to_face", target_selection=face(body, -1))
+                self.assertEqual(result["redirected_support"], redirect(body, pad))
+                self.assertAlmostEqual(volume(body), 12000 + 90 * math.pi, 4)
+
+                body, base, pad = plate(f"Pocket{index}", placed)
+                boss = sketcher("create_sketch", name=f"Block{index}", body_name=body, offset=5)["name"]
+                sketcher("add_profile", sketch_name=boss, name="Block", profile=dict(kind="circle", diameter=20))
+                boss = partdesign("pad", sketch_name=boss, length=5)["name"]
+                sketch = round_sketch(f"Above{index}", body, 10)
+                normal = self.doc.getObject(body).Placement.Rotation.multVec(FreeCAD.Vector(0, 0, 1))
+                floor = geometry("select_subelement", obj_name=body, kind="face", filters={
+                    "geometry_type": "plane", "normal": list(normal), "area": {"min": 1000}})["selection"]
+                result = partdesign("pocket", sketch_name=sketch, length=1, end_condition="up_to_face", target_selection=floor)
+                self.assertEqual(result["redirected_support"], redirect(body, boss))
+                self.assertAlmostEqual(volume(body), 12000 + 500 * math.pi - 45 * math.pi, 4)
+
     def test_batch_part_failures_leave_nothing(self):
         from freecad_ai_bridge import batch
 

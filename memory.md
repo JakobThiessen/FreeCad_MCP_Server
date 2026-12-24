@@ -3,12 +3,22 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
-## Stapelaufruf Q2: Variablen, Bezugselemente, Muster, Lofts (2026-12-24, umgesetzt und unter Windows geprueft)
+## Flaechen des eigenen Body, Befund Verrundung 1.1.4 (2026-12-24, umgesetzt und unter Windows geprueft, nicht committet)
+
+`geometry_ops._feature_support` leitet Auswahlen am eigenen Body auf den Tip um (Skizze, Bezugselement, "bis Flaeche"). Nicht geprueft: `partdesign_draft` mit einer Flaeche
+des eigenen Body als Neutralebene. `sketch_add_external` lehnt eigene Body-Kanten schon in FreeCAD ab.
+**Nachweis:** Host 166/166; nativ 135/135 und Stage 12 32/32 auf 1.1.4 und 26.3.0; neun Opt-in-Gates je Version. `stage15d` (Gate und nativ) vergleicht `%TEMP%/fcfem1[5]*`:
+native Suite beider Versionen nicht gleichzeitig bei `test_stage15*`. **Nicht gelaufen:** Linux, `freecad-smoke`, zweiter Durchgang, `stage13e/13f`.
+
+**Offener Befund F1 (nur 1.1.4):** Nach Fillet/Chamfer an senkrechten Pad-Kanten scheitert die erste Aenderung von Pad oder Skizze (`Invalid edge link`);
+`sketch_set_constraint_value` meldet dabei Erfolg. Basisfeature nach dem Anlegen einmal `touch` + Recompute heilt. Details: [docs/EDGE_FILTER.md](docs/EDGE_FILTER.md).
+Naechster Einstieg: Benutzer entscheidet F1/E1 und E2-E6, dann K1.
+
+## Stapelaufruf Q2: Variablen, Bezugselemente, Muster, Lofts (2026-12-24, Commit 88f76e4, umgesetzt und unter Windows geprueft)
 
 Code: `batch.py` (`_check_reference`, `_check_list_references`, `_resolve_references`), Operationsliste in `server.py`; zusammen 27 Operationen.
 **Nachweis (Windows, eigene Instanzen):** Host 166/166, Ruff sauber; nativ 134/134 auf 1.1.4 und 26.3.0; Stage 12 `--workers 3 --passes 1` 32/32 auf beiden;
 neun Opt-in-Gates je Version. **Nicht gelaufen:** Linux, `freecad-smoke`, zweiter Stage-12-Durchgang, `stage13e/13f`.
-Naechster Einstieg (Benutzer): Flaechen des eigenen Body aufs letzte Feature umleiten (Skizze, Bezugselement, "bis Flaeche"), danach Vertrag fuer den Kantenfilter.
 
 ## Skizze/PartDesign im Stapelaufruf, Q1 (Commit 6ff48a3, 2026-12-24, umgesetzt und unter Windows geprueft, keine Versionsaenderung)
 
@@ -19,8 +29,6 @@ Erweiterung zu D1: Bindungsverlust betrifft jeden Objekttyp und auch Undo einer 
 **Nachweis (Windows, eigene Instanzen):** Host 165/165, Ruff sauber; nativ 133/133 auf 1.1.4 und 26.3.0; Stage 12 `--workers 4 --passes 1` 32/32 auf
 beiden; neun Opt-in-Gates je Version. **Nicht gelaufen:** Linux, `freecad-smoke`, zweiter Stage-12-Durchgang, `stage13e/13f`.
 
-**Offener Befund:** `sketch_set_attachment` nimmt eine Flaeche des eigenen Body an (Abhaengigkeitskreis; das naechste Feature scheitert sporadisch mit
-"produced no shape"). Auswahl vom Feature (Tip) statt vom Body nehmen; Ablehnung oder Umleitung im Tool waere ein eigener Auftrag.
 Hinweis fuer eigene Makros: FreeCAD laedt trotz `-u` das installierte Addon; Module `freecad_ai_bridge*` vor dem Import aus `sys.modules` entfernen (macht `start_bridge.FCMacro`).
 
 ## Skizzenprofile P1-P3 (2026-12-24, umgesetzt und unter Windows geprueft, nach 1.8.0, keine Versionsaenderung)

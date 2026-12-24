@@ -9401,6 +9401,28 @@ async def check_batch_modeling(session, call, directory):
             actual = (await data("measure", doc_name=doc, obj_name="Part"))["volume"]
             expected = 5 * ((width or 60) * 40 - math.pi * (3 * 4 + 6 * 2.25 + 2 + 4))
             assert abs(actual - expected) < 1e-2, (width, actual, expected)
+
+        # a face of the own Body is taken from its Tip (sketch, datum, up_to_face)
+        async def underside():
+            return (await data("select_subelement", doc_name=doc, obj_name="Part", kind="face",
+                               filters={"geometry_type": "plane", "normal": [0, 0, -1], "area": {"min": 1000}}))["selection"]
+        sketch = (await data("create_sketch", doc_name=doc, name="Foot", body_name="Part"))["name"]
+        attached = await data("sketch_set_attachment", doc_name=doc, sketch_name=sketch, support_selection=await underside())
+        tip = attached["redirected_support"]["to"]
+        assert attached["redirected_support"]["from"] == "Part" and attached["support"]["object"] == tip, attached
+        datum = await data("partdesign_datum", doc_name=doc, body_name="Part", kind="plane", support_selection=await underside())
+        assert datum["redirected_support"] == {"from": "Part", "to": tip}, datum
+        await data("sketch_add_profile", doc_name=doc, sketch_name=sketch, name="Foot",
+                   profile={"kind": "circle", "diameter": 2, "position": [10, 0]})
+        await data("partdesign_pad", doc_name=doc, sketch_name=sketch, length=2)
+        actual = (await data("measure", doc_name=doc, obj_name="Part"))["volume"]
+        assert abs(actual - expected - 2 * math.pi) < 1e-2, (actual, expected)
+        below = (await data("create_sketch", doc_name=doc, name="Below", body_name="Part", offset=-10))["name"]
+        await data("sketch_add_profile", doc_name=doc, sketch_name=below, name="Peg", profile={"kind": "circle", "diameter": 2, "position": [-10, 0]})
+        peg = await data("partdesign_pad", doc_name=doc, sketch_name=below, length=1, end_condition="up_to_face", target_selection=await underside())
+        assert peg["redirected_support"]["from"] == "Part", peg
+        actual = (await data("measure", doc_name=doc, obj_name="Part"))["volume"]
+        assert abs(actual - expected - 12 * math.pi) < 1e-2, (actual, expected)
         return {"steps": len(steps), "document": doc}
     finally:
         for document in reversed(documents):

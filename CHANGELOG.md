@@ -9,7 +9,18 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
-## 2026-12-24 - Variablen, Bezugselemente, Muster und Lofts im Stapelaufruf (Q2, nach 1.8.0, keine Versionsaenderung)
+## 2026-12-24 - Flaechen des eigenen Body werden auf den Tip umgeleitet (nach 1.8.0, keine Versionsaenderung, nicht committet)
+
+- **Behoben:** `sketch_set_attachment`, `partdesign_datum` und `up_to_face` bei Pad/Pocket nahmen eine Flaeche des eigenen Body an. Ursache: Der Body haengt vom neuen Element
+  ab; diesen Kreis rechnet FreeCAD nur zufaellig richtig (Messung Bezugsebene: 1 von 6 auf 1.1.4, 3 von 6 auf 26.3.0). Jetzt wird dasselbe Unterelement des Tips
+  verwendet, das Ergebnis nennt `redirected_support`. Vertrag: `docs/CONTRACTS.md`.
+- **Geaendert (Migration):** `sketch_set_attachment` lehnt eine Flaeche ab, deren Feature aus dieser Skizze entstanden ist (`dependency_conflict`).
+- **Doku:** Vertragsentwurf Kantenfilter [docs/EDGE_FILTER.md](docs/EDGE_FILTER.md), nicht umgesetzt, E1-E6 offen.
+- **Tests (Windows, FreeCAD 1.1.4 und 26.3.0):** Host 166/166, Ruff sauber; nativ 135/135 (neu `test_own_body_faces_are_taken_from_the_tip`; auf 26.3.0 `test_stage15d_fem_solve_native`
+  erst in der Wiederholung ohne parallelen Lauf, gemeinsamer Temp-Ordner); Stage 12 `--workers 3 --passes 1` 32/32 auf beiden; neun Opt-in-Gates je Version gruen.
+- **Nicht gelaufen:** Linux, `freecad-smoke`, zweiter Stage-12-Durchgang, `stage13e/13f`.
+
+## 2026-12-24 - Variablen, Bezugselemente, Muster und Lofts im Stapelaufruf (Q2, nach 1.8.0, keine Versionsaenderung, Commit 88f76e4)
 
 - **Neu:** `execute_batch`/`start_batch_job` nehmen `create_varset`, `partdesign_datum`, `partdesign_linear_pattern`, `_polar_pattern`, `_mirrored`, `_multi_transform`,
   `_loft` und `_subtractive_loft` (zusammen 27 Operationen). `{"$ref": id}` gilt auch fuer `feature_name`, `axis_name`, `direction_name`, `plane_name` und je Eintrag in
