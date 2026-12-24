@@ -1,4 +1,5 @@
 import importlib
+import json
 from pathlib import Path
 import sys
 import types
@@ -197,6 +198,80 @@ class BatchTests(unittest.TestCase):
                     self.batch.run_batch(steps)
                 self.assertEqual(caught.exception.code, "invalid_batch")
         self.documents["First"].openTransaction.assert_not_called()
+
+    def test_pattern_and_loft_references_are_checked_and_resolved(self):
+        received = {}
+
+        def create_body(name: str = "Body", doc_name: str = None):
+            return {"name": name}
+
+        def create_sketch(name: str = "Sketch", body_name: str = None, doc_name: str = None):
+            return {"name": name}
+
+        def pad(sketch_name: str, length: float, name: str = "Pad", doc_name: str = None):
+            return {"name": name}
+
+        def create_datum(body_name: str, kind: str, name: str = None, support_selection: dict = None, doc_name: str = None):
+            return {"name": name}
+
+        def linear_pattern(feature_name: str, length: float = 100.0, occurrences: int = 3, feature_names: list = None,
+                           direction_name: str = None, doc_name: str = None):
+            return {"name": "LinearPattern"}
+
+        def multi_transform(feature_names: list, transformations: list, name: str = "Multi", doc_name: str = None):
+            return {"name": name}
+
+        def loft(sketch_names: list, name: str = "Loft", doc_name: str = None):
+            return {"name": name}
+
+        functions = {function.__name__: function for function in
+                     (create_body, create_sketch, pad, create_datum, linear_pattern, multi_transform, loft)}
+
+        def ref(identifier):
+            return {"$ref": identifier}
+
+        base = [step("body", "partdesign_body", name="Body"), step("s1", "create_sketch", name="S1", body_name=ref("body")),
+                step("s2", "create_sketch", name="S2", body_name=ref("body")),
+                step("pad", "partdesign_pad", sketch_name=ref("s1"), length=5, name="PadA"),
+                step("axis", "partdesign_datum", body_name=ref("body"), kind="Axis", name="AxisA"),
+                step("plane", "partdesign_datum", body_name=ref("body"), kind="plane", name="PlaneA")]
+        chain = [{"type": "linear", "direction_name": ref("axis"), "length": 5, "occurrences": 2},
+                 {"type": "mirrored", "plane_name": ref("plane")}]
+        good = [step("linear", "partdesign_linear_pattern", feature_name=ref("pad"), feature_names=[ref("pad"), "Other"], direction_name=ref("axis")),
+                step("multi", "partdesign_multi_transform", feature_names=[ref("pad")], transformations=chain),
+                step("loft", "partdesign_loft", sketch_names=[ref("s1"), ref("s2")])]
+
+        class Executor:
+            def _execute_function(self, module, function, args_json):
+                received[function] = json.loads(args_json)
+                return functions[function](**received[function])
+
+        with patch.object(self.batch, "resolve_function", side_effect=lambda module, function: functions[function]):
+            preview = self.batch.run_batch(base + good, preview=True)
+            self.assertEqual(preview["steps"][6]["references"], [{"document": "First", "object": "Other"}])
+            for bad, message in (
+                    (step("bad", "partdesign_linear_pattern", feature_name=ref("s1")), "cannot refer to a create_sketch"),
+                    (step("bad", "partdesign_linear_pattern", feature_name=ref("pad"), direction_name=ref("plane")), "kind 'axis'"),
+                    (step("bad", "partdesign_linear_pattern", feature_name=ref("pad"), feature_names=[ref("s1")]), "cannot refer"),
+                    (step("bad", "partdesign_linear_pattern", feature_name=ref("pad"), feature_names=[1]), "takes object names"),
+                    (step("bad", "partdesign_linear_pattern", feature_name=ref("pad"), feature_names=[ref("later")]), "earlier"),
+                    (step("bad", "partdesign_loft", sketch_names=[ref("s1"), ref("pad")]), "cannot refer to a partdesign_pad"),
+                    (step("bad", "partdesign_multi_transform", feature_names=[ref("pad")],
+                          transformations=[{"type": "mirrored", "plane_name": ref("axis")}]), "kind 'plane'"),
+                    (step("bad", "partdesign_multi_transform", feature_names=[ref("pad")],
+                          transformations=[{"type": "linear", "length": ref("pad"), "occurrences": 2}]), "object-name"),
+                    (step("bad", "partdesign_datum", body_name=ref("body"), kind="plane", support_selection={"object": "Pad"}), "stale")):
+                with self.subTest(message=message), self.assertRaisesRegex(ValueError, message) as caught:
+                    self.batch.run_batch(base + [bad])
+                self.assertEqual(caught.exception.code, "invalid_batch")
+            with patch.dict(sys.modules, {"freecad_ai_bridge.gui_executor": types.SimpleNamespace(GuiExecutor=Executor)}):
+                result = self.batch.run_batch(base + good, atomic=False)
+        self.assertEqual(result["status"], "succeeded", result)
+        self.assertEqual((received["linear_pattern"]["feature_names"], received["linear_pattern"]["direction_name"]), (["PadA", "Other"], "AxisA"))
+        self.assertEqual([entry.get("direction_name") or entry["plane_name"] for entry in received["multi_transform"]["transformations"]],
+                         ["AxisA", "PlaneA"])
+        self.assertEqual(received["loft"]["sketch_names"], ["S1", "S2"])
+        self.assertEqual(chain[0]["direction_name"], ref("axis"))  # the caller's steps stay untouched
 
     def test_foreign_transaction_and_missing_document_rejected(self):
         self.documents["Second"].HasPendingTransaction = True

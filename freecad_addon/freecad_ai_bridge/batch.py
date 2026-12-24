@@ -33,6 +33,15 @@ BATCH_OPERATIONS = {
     "partdesign_revolution": ("partdesign_ops", "revolution"),
     "partdesign_groove": ("partdesign_ops", "groove"),
     "partdesign_hole": ("partdesign_ops", "hole"),
+    # Q2: variables, datums, patterns and lofts
+    "create_varset": ("document_ops", "create_varset"),
+    "partdesign_datum": ("partdesign_ops", "create_datum"),
+    "partdesign_linear_pattern": ("partdesign_ops", "linear_pattern"),
+    "partdesign_polar_pattern": ("partdesign_ops", "polar_pattern"),
+    "partdesign_mirrored": ("partdesign_ops", "mirrored"),
+    "partdesign_multi_transform": ("partdesign_ops", "multi_transform"),
+    "partdesign_loft": ("partdesign_ops", "loft"),
+    "partdesign_subtractive_loft": ("partdesign_ops", "subtractive_loft"),
     # Stage 14a (host toolset "bim"): structured BIM operations; nested spec validated by the operation itself
     "bim_create_structure": ("bim_ops", "create_structure"),
     "bim_create_wall": ("bim_ops", "create_wall"),
@@ -54,12 +63,20 @@ BATCH_OPERATIONS = {
     "bim_set_ifc": ("bim_ops", "set_ifc"),
     "bim_set_material": ("bim_ops", "set_material"),
 }
-REFERENCE_PARAMETERS = {"obj_name", "base_name", "tool_name", "parent", "container", "host", "level", "base", "sketch_name", "body_name"}
+REFERENCE_PARAMETERS = {"obj_name", "base_name", "tool_name", "parent", "container", "host", "level", "base", "sketch_name", "body_name",
+                        "feature_name", "axis_name", "direction_name", "plane_name"}
+# list parameters whose items (or, for transformations, their *_name fields) may be {"$ref": ...}
+REFERENCE_LISTS = {"feature_names": "feature_name", "sketch_names": "sketch_name"}
+_SKETCH_STEPS = {"create_sketch", "sketch_add_profile"}
+_FEATURE_STEPS = {"partdesign_pad", "partdesign_pocket", "partdesign_revolution", "partdesign_groove", "partdesign_hole",
+                  "partdesign_loft", "partdesign_subtractive_loft"}
 # parameters whose reference must point to a step returning this kind of object
-REFERENCE_SOURCES = {"sketch_name": {"create_sketch", "sketch_add_profile"}, "body_name": {"partdesign_body"}}
+REFERENCE_SOURCES = {"sketch_name": _SKETCH_STEPS, "body_name": {"partdesign_body"}, "feature_name": _FEATURE_STEPS,
+                     "axis_name": {"partdesign_datum"}, "direction_name": {"partdesign_datum"}, "plane_name": {"partdesign_datum"}}
+_DATUM_KINDS = {"axis_name": "axis", "direction_name": "axis", "plane_name": "plane"}
 _EFFECTS = {"delete_object": "delete leaf object", "set_placement": "replace placement", "move_object": "move object",
             "add_profile": "add constrained profile to an existing sketch", "create_body": "create PartDesign Body",
-            "create_sketch": "create sketch"}
+            "create_sketch": "create sketch", "create_varset": "create variable set", "create_datum": "create datum"}
 
 
 def _spec_references(arguments):
@@ -75,6 +92,46 @@ def _spec_references(arguments):
 
 def _invalid(message):
     raise BridgeError("invalid_batch", message)
+
+
+def _check_reference(operation, name, value, document, seen):
+    """Check one {'$ref': id} for the object-name parameter ``name`` against the earlier steps."""
+    if name not in REFERENCE_PARAMETERS or set(value) != {"$ref"} or not isinstance(value["$ref"], str):
+        _invalid("Only object-name arguments accept {'$ref': 'earlier_step_id'}")
+    source = seen.get(value["$ref"])
+    if source is None or source["doc_name"] != document or source["operation"] == "delete_object":
+        _invalid("Result references require an earlier same-document step returning name")
+    if source["operation"] not in REFERENCE_SOURCES.get(name, {source["operation"]}):
+        _invalid(f"{operation}.{name} cannot refer to a {source['operation']} step; expected "
+                 + " or ".join(sorted(REFERENCE_SOURCES[name])))
+    kind = _DATUM_KINDS.get(name)
+    if kind and str(source["arguments"].get("kind")).lower() != kind:
+        _invalid(f"{operation}.{name} requires a datum of kind '{kind}'")
+
+
+def _check_list_references(operation, name, value, document, seen):
+    if name in REFERENCE_LISTS:
+        for item in value:
+            if isinstance(item, dict):
+                _check_reference(operation, REFERENCE_LISTS[name], item, document, seen)
+            elif not isinstance(item, str) or not item.strip():
+                _invalid(f"{operation}.{name} takes object names or {{'$ref': 'earlier_step_id'}}")
+    elif name == "transformations":
+        for item in value:
+            for key, entry in item.items() if isinstance(item, dict) else ():
+                if isinstance(entry, dict):
+                    _check_reference(operation, key, entry, document, seen)
+
+
+def _resolve_references(name, value, outputs):
+    if isinstance(value, dict) and set(value) == {"$ref"}:
+        return outputs[value["$ref"]]["name"]
+    if name in REFERENCE_LISTS and isinstance(value, list):
+        return [_resolve_references(None, item, outputs) for item in value]
+    if name == "transformations" and isinstance(value, list):
+        return [{key: _resolve_references(None, entry, outputs) for key, entry in item.items()} if isinstance(item, dict) else item
+                for item in value]
+    return value
 
 
 def _validate_profile(step_id, arguments):
@@ -132,14 +189,7 @@ def _validate(steps, atomic):
                 _invalid(f"{operation}.{name}: face and edge selections are not available in a batch because the first step makes "
                          "them stale; use the single tool")
             if isinstance(value, dict):
-                if name not in REFERENCE_PARAMETERS or set(value) != {"$ref"} or not isinstance(value["$ref"], str):
-                    _invalid("Only object-name arguments accept {'$ref': 'earlier_step_id'}")
-                source = seen.get(value["$ref"])
-                if source is None or source["doc_name"] != document or source["operation"] == "delete_object":
-                    _invalid("Result references require an earlier same-document step returning name")
-                if source["operation"] not in REFERENCE_SOURCES.get(name, {source["operation"]}):
-                    _invalid(f"{operation}.{name} cannot refer to a {source['operation']} step; expected "
-                             + " or ".join(sorted(REFERENCE_SOURCES[name])))
+                _check_reference(operation, name, value, document, seen)
                 continue
             expected = signature.parameters[name].annotation
             valid = ((expected is float and type(value) in {int, float} and math.isfinite(value))
@@ -149,6 +199,8 @@ def _validate(steps, atomic):
                      or (expected is list and isinstance(value, list)))
             if not valid:
                 _invalid(f"Invalid type/value for {operation}.{name}")
+            if isinstance(value, list):
+                _check_list_references(operation, name, value, document, seen)
             if name in {"length", "width", "height", "radius", "size", "second_length", "diameter", "depth", "cut_diameter", "cut_depth",
                         "thread_pitch"} and value <= 0:
                 _invalid(f"{name} must be positive in mm")
@@ -185,6 +237,8 @@ def run_batch(steps, atomic=True, preview=False):
         for step, module, function, arguments in planned:
             references = [{"document": step["doc_name"], "object": value}
                           for name, value in arguments.items() if name in REFERENCE_PARAMETERS and isinstance(value, str)]
+            references += [{"document": step["doc_name"], "object": item} for name in REFERENCE_LISTS
+                           for item in arguments.get(name) or [] if isinstance(item, str)]
             effects.append({"id": step["id"], "status": "planned", "operation": step["operation"],
                             "document": step["doc_name"], "references": references,
                             "effect": _EFFECTS.get(function, "create feature; source objects may be hidden")})
@@ -201,8 +255,7 @@ def run_batch(steps, atomic=True, preview=False):
     def execute_steps():
         nonlocal current
         for current, (step, module, function, arguments) in enumerate(planned):
-            resolved = {name: outputs[value["$ref"]]["name"] if isinstance(value, dict) and set(value) == {"$ref"} else value
-                        for name, value in arguments.items()}
+            resolved = {name: _resolve_references(name, value, outputs) for name, value in arguments.items()}
             if isinstance(resolved.get("spec"), dict):  # BIM spec: resolve nested level/base references
                 resolved["spec"] = json.loads(json.dumps(resolved["spec"]))
                 for holder, key in _spec_references(resolved):

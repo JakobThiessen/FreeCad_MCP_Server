@@ -1,6 +1,6 @@
 # Skizze und PartDesign im Stapelaufruf: Vertrag und Abnahme
 
-Stand: 2026-12-24. **Status: Q1 umgesetzt und unter Windows auf FreeCAD 1.1.4 und 26.3.0 geprueft; Q2 nicht umgesetzt.** D1-D5 am 2026-12-24 wie empfohlen bestaetigt.
+Stand: 2026-12-24. **Status: Q1 und Q2 umgesetzt und unter Windows auf FreeCAD 1.1.4 und 26.3.0 geprueft.** D1-D5 am 2026-12-24 wie empfohlen bestaetigt.
 Grundlage: [CONTRACTS.md](CONTRACTS.md) (Transaktionen und Batch), [SKETCH_PROFILES.md](SKETCH_PROFILES.md), [memory.md](../memory.md).
 
 ## Anlass und Ziel
@@ -14,12 +14,12 @@ bei einem Fehler kein Rest im Dokument.** Rein additiv, Standard-Toolzahl bleibt
 | ID | Funktion | Status | Teilstufe |
 |---|---|---|---|
 | Q01 | Schritte `partdesign_body`, `create_sketch` | getestet | Q1 |
-| Q02 | Ergebnisreferenz `{"$ref": id}` fuer `body_name` und `sketch_name` (`feature_name`, `base_name` in Q2) | getestet | Q1 |
+| Q02 | Ergebnisreferenz `{"$ref": id}` fuer `body_name` und `sketch_name` | getestet | Q1 |
 | Q03 | Schritte `partdesign_pad`, `_pocket`, `_revolution`, `_groove`, `_hole` | getestet | Q1 |
 | Q04 | Bindungen ueberleben Undo und Redo eines Stapels | getestet | Q1 (D1) |
-| Q05 | Schritt `create_varset` | fehlt | Q2 |
-| Q06 | Schritte `partdesign_linear_pattern`, `_polar_pattern`, `_mirrored`, `partdesign_datum` | fehlt | Q2 |
-| Q07 | Referenzen in Listen (`feature_names`, `sketch_names`), dazu `partdesign_loft`, `_subtractive_loft`, `_multi_transform` | fehlt | Q2 |
+| Q05 | Schritt `create_varset` | getestet | Q2 |
+| Q06 | Schritte `partdesign_linear_pattern`, `_polar_pattern`, `_mirrored`, `partdesign_datum` | getestet | Q2 |
+| Q07 | Referenzen in Listen (`feature_names`, `sketch_names`), dazu `partdesign_loft`, `_subtractive_loft`, `_multi_transform` | getestet | Q2 |
 | Q08 | Flaechen- und Kantenauswahl (Fillet, Chamfer, Thickness, Draft, Skizze an Flaeche, "bis Flaeche") | ausgeschlossen | spaeter, braucht Kantenfilter (Punkt 2 der Liste in memory.md) |
 | Q09 | Einzelne `sketch_add_*`/`sketch_constrain_*`-Schritte mit Geometrieindizes | ausgeschlossen | - |
 
@@ -29,7 +29,10 @@ Q08 ist ausgeschlossen, weil Auswahlen an den Dokumentstand gebunden sind: Der e
 
 - Argumente, Grenzen und Ergebnisse je Schritt wie beim gleichnamigen Tool, ohne `doc_name`. 1..100 Schritte, 64 KiB, `atomic` und `preview` wie bisher.
 - `$ref` verweist rueckwaerts im selben Dokument auf einen Schritt, der das passende Objekt liefert. Die Art wird **vorher** geprueft: `sketch_name` nur auf
-  `create_sketch` oder `sketch_add_profile`, `body_name` nur auf `partdesign_body`, `feature_name`/`base_name` nur auf ein PartDesign-Feature (ab Q2). Sonst `invalid_batch`.
+  `create_sketch` oder `sketch_add_profile`, `body_name` nur auf `partdesign_body`, `feature_name` nur auf Pad, Pocket, Revolution, Groove, Hole oder Loft (nicht auf ein
+  Muster), `axis_name`/`direction_name` nur auf ein `partdesign_datum` mit `kind="axis"`, `plane_name` nur auf eines mit `kind="plane"`. Sonst `invalid_batch`.
+- In Listen steht `$ref` je Eintrag: `feature_names`, `sketch_names` und die `*_name`-Felder in `transformations`. Namen und Verweise duerfen gemischt sein.
+- `create_varset` legt genau den verlangten Namen an (sonst Fehler), spaetere Schritte binden daher mit `{"expression": "Params.PlateWidth"}`.
 - Auswahlparameter (`*_selection`, `edges`, `faces`) sind in den neuen Schritten nicht erlaubt: `invalid_batch` mit Hinweis auf den Einzelaufruf.
 - Laufzeitfehler (Kernel, Profil ausserhalb des Koerpers) rollen bei `atomic=true` alles zurueck; der Fehler nennt den Schritt.
 
@@ -80,7 +83,8 @@ Nicht ueber MCP und nicht unter Linux. Beide Versionen gleich:
 
 Nativ `test_batch_builds_part_and_keeps_bindings` und `test_batch_part_failures_leave_nothing` (Platte und Flansch mit Revolution, Groove und Hole, analytische
 Volumen, zweimal Undo und Redo, Rollback an drei Stellen, `atomic=false`), Hosttest der Vorabpruefung, MCP-Gate `batch_modeling`
-(`--batch-modeling-only`, 32. Stage-12-Gate). Gesamtlaeufe in [memory.md](../memory.md).
+(`--batch-modeling-only`, 32. Stage-12-Gate). Q2: `test_batch_variables_patterns_and_lofts` (27 Schritte mit Variablen, zwei Bezugsachsen, Bezugsebene, vier Musterarten und 15
+Loechern; Loft und Abzugsloft als Pyramidenstumpf), Hosttest der Listenreferenzen, zweiter Teil im selben Gate. Gesamtlaeufe in [memory.md](../memory.md).
 
 ## Abnahmekriterien
 

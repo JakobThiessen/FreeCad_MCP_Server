@@ -9359,6 +9359,48 @@ async def check_batch_modeling(session, call, directory):
         doc = reopened["name"] if "name" in reopened else reopened["document"]["name"]
         documents.append(doc)
         await check(45)
+
+        # Q2: variables, datums and patterns in the same batch
+        doc = (await data("create_document", name="MCP_BatchPattern"))["name"]
+        documents.append(doc)
+        steps = [
+            ("vars", "create_varset", dict(name="Params", variables=[dict(name="PlateWidth", type="length", value=60)])),
+            ("body", "partdesign_body", dict(name="Part")),
+            ("plate", "create_sketch", dict(name="Plate", body_name=ref("body"))),
+            ("base", "sketch_add_profile", dict(sketch_name=ref("plate"), name="Base", profile=dict(
+                kind="rectangle", width={"expression": "Params.PlateWidth"}, height=40))),
+            ("pad", "partdesign_pad", dict(sketch_name=ref("plate"), length=5)),
+            ("xaxis", "partdesign_datum", dict(body_name=ref("body"), kind="axis", name="XAxis", rotation_y=90)),
+            ("zaxis", "partdesign_datum", dict(body_name=ref("body"), kind="axis", name="ZAxis")),
+            ("yzplane", "partdesign_datum", dict(body_name=ref("body"), kind="plane", name="YZPlane", rotation_y=90))]
+        for key, position, diameter in (("a", [-20, 10], 4), ("b", [-20, -5], 3), ("c", [28, 0], 2), ("d", [0, 15], 2), ("e", [10, 15], 2)):
+            steps += [("s" + key, "create_sketch", dict(name="Sketch" + key, body_name=ref("body"))),
+                      ("p" + key, "sketch_add_profile", dict(sketch_name=ref("s" + key), name="Hole", profile=dict(
+                          kind="circle", diameter=diameter, position=position))),
+                      ("cut" + key, "partdesign_pocket", dict(sketch_name=ref("s" + key), length=5, through_all=True, symmetric=True))]
+        steps += [
+            ("linear", "partdesign_linear_pattern", dict(feature_name=ref("cuta"), direction="X", length=40, occurrences=3)),
+            ("multi", "partdesign_multi_transform", dict(feature_names=[ref("cutb")], transformations=[
+                dict(type="linear", direction_name=ref("xaxis"), length=40, occurrences=3), dict(type="mirrored", plane="XZ")])),
+            ("mirror", "partdesign_mirrored", dict(feature_name=ref("cutc"), plane_name=ref("yzplane"))),
+            ("polar", "partdesign_polar_pattern", dict(feature_name=ref("cutd"), feature_names=[ref("cute")], axis_name=ref("zaxis"),
+                                                       angle=360, occurrences=2))]
+        steps = [{"id": identifier, "operation": operation, "doc_name": doc, "arguments": arguments} for identifier, operation, arguments in steps]
+        wrong = steps + [{"id": "wrong", "operation": "partdesign_mirrored", "doc_name": doc,
+                          "arguments": {"feature_name": ref("cuta"), "plane_name": ref("xaxis")}}]
+        await data("execute_batch", error="invalid_batch", steps=wrong)
+        assert await objects() == set()
+        done = await data("execute_batch", steps=steps)
+        assert done["status"] == "succeeded", done
+        await data("undo", doc_name=doc)
+        assert await objects() == set()
+        assert "Plate" in (await data("redo", doc_name=doc))["rebound_expressions"]
+        for width in (None, 70):
+            if width:
+                await data("edit_varset", doc_name=doc, varset_name="Params", set_values={"PlateWidth": width})
+            actual = (await data("measure", doc_name=doc, obj_name="Part"))["volume"]
+            expected = 5 * ((width or 60) * 40 - math.pi * (3 * 4 + 6 * 2.25 + 2 + 4))
+            assert abs(actual - expected) < 1e-2, (width, actual, expected)
         return {"steps": len(steps), "document": doc}
     finally:
         for document in reversed(documents):

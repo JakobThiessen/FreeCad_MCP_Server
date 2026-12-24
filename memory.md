@@ -3,7 +3,14 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
-## Skizze/PartDesign im Stapelaufruf, Q1 (2026-12-24, umgesetzt und unter Windows geprueft, keine Versionsaenderung)
+## Stapelaufruf Q2: Variablen, Bezugselemente, Muster, Lofts (2026-12-24, umgesetzt und unter Windows geprueft)
+
+Code: `batch.py` (`_check_reference`, `_check_list_references`, `_resolve_references`), Operationsliste in `server.py`; zusammen 27 Operationen.
+**Nachweis (Windows, eigene Instanzen):** Host 166/166, Ruff sauber; nativ 134/134 auf 1.1.4 und 26.3.0; Stage 12 `--workers 3 --passes 1` 32/32 auf beiden;
+neun Opt-in-Gates je Version. **Nicht gelaufen:** Linux, `freecad-smoke`, zweiter Stage-12-Durchgang, `stage13e/13f`.
+Naechster Einstieg (Benutzer): Flaechen des eigenen Body aufs letzte Feature umleiten (Skizze, Bezugselement, "bis Flaeche"), danach Vertrag fuer den Kantenfilter.
+
+## Skizze/PartDesign im Stapelaufruf, Q1 (Commit 6ff48a3, 2026-12-24, umgesetzt und unter Windows geprueft, keine Versionsaenderung)
 
 Vertrag [docs/BATCH_MODELING.md](docs/BATCH_MODELING.md), D1-D5 wie empfohlen bestaetigt. Code: `batch.py` (Schritte, `REFERENCE_SOURCES`),
 `transactions.rebind_restored_expressions` (aufgerufen in `view_ops.undo/redo` und beim Rollback), Operationsliste in `server.py`.
@@ -15,7 +22,6 @@ beiden; neun Opt-in-Gates je Version. **Nicht gelaufen:** Linux, `freecad-smoke`
 **Offener Befund:** `sketch_set_attachment` nimmt eine Flaeche des eigenen Body an (Abhaengigkeitskreis; das naechste Feature scheitert sporadisch mit
 "produced no shape"). Auswahl vom Feature (Tip) statt vom Body nehmen; Ablehnung oder Umleitung im Tool waere ein eigener Auftrag.
 Hinweis fuer eigene Makros: FreeCAD laedt trotz `-u` das installierte Addon; Module `freecad_ai_bridge*` vor dem Import aus `sys.modules` entfernen (macht `start_bridge.FCMacro`).
-Naechster Einstieg: Q2 (vom Benutzer beauftragt).
 
 ## Skizzenprofile P1-P3 (2026-12-24, umgesetzt und unter Windows geprueft, nach 1.8.0, keine Versionsaenderung)
 

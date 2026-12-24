@@ -9,7 +9,18 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
-## 2026-12-24 - Skizze und PartDesign im Stapelaufruf (Q1), Bindungen nach Undo/Redo (nach 1.8.0, keine Versionsaenderung)
+## 2026-12-24 - Variablen, Bezugselemente, Muster und Lofts im Stapelaufruf (Q2, nach 1.8.0, keine Versionsaenderung)
+
+- **Neu:** `execute_batch`/`start_batch_job` nehmen `create_varset`, `partdesign_datum`, `partdesign_linear_pattern`, `_polar_pattern`, `_mirrored`, `_multi_transform`,
+  `_loft` und `_subtractive_loft` (zusammen 27 Operationen). `{"$ref": id}` gilt auch fuer `feature_name`, `axis_name`, `direction_name`, `plane_name` und je Eintrag in
+  `feature_names`, `sketch_names` und `transformations`; Art des Zielschritts und Art des Bezugselements werden vorab geprueft.
+  Vertrag: [docs/BATCH_MODELING.md](docs/BATCH_MODELING.md).
+- **Toolzahlen:** unveraendert (Standard 219, alle sechs Sets 275); Gate `batch_modeling` erweitert (weiter 32 Stage-12-Gates).
+- **Tests (Windows, FreeCAD 1.1.4 und 26.3.0):** Host 166/166, Ruff sauber; native Suite 134/134 auf beiden (fuenf Teile je Version); Stage 12 `--workers 3 --passes 1`
+  32/32 auf beiden; neun Opt-in-Gates je Version gruen.
+- **Nicht gelaufen:** Linux, `freecad-smoke`, zweiter Stage-12-Durchgang, `stage13e/13f`.
+
+## 2026-12-24 - Skizze und PartDesign im Stapelaufruf (Q1), Bindungen nach Undo/Redo (nach 1.8.0, keine Versionsaenderung, Commit 6ff48a3)
 
 - **Neu:** `execute_batch`/`start_batch_job` nehmen `partdesign_body`, `create_sketch`, `partdesign_pad`, `_pocket`, `_revolution`, `_groove` und `_hole` (zusammen 19
   Operationen): ein ganzes Teil in einem Aufruf und einem Undo-Schritt. `body_name` und `sketch_name` nehmen `{"$ref": id}`, die Art des Zielschritts wird
@@ -22,7 +33,7 @@ markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
   `--workers 4 --passes 1` 32/32 auf beiden; neun Opt-in-Gates je Version gruen.
   Testfehler behoben: `test_sketch_profiles_drive_solids` hing eine Skizze an eine Flaeche ihres eigenen Body (Abhaengigkeitskreis, rechnet nur zufaellig richtig, auf 1.1.4
   sporadisch rot); jetzt Flaeche des Pads, danach 53 Wiederholungen ohne Fehler.
-- **Nicht gelaufen:** Linux, `freecad-smoke`, zweiter Stage-12-Durchgang, `stage13e/13f`. Q2 nicht umgesetzt.
+- **Nicht gelaufen:** Linux, `freecad-smoke`, zweiter Stage-12-Durchgang, `stage13e/13f`.
 
 ## 2026-12-24 - Skizzenprofile P1-P3: `sketch_add_profile`, Stapelaufruf, Schutz gebundener Masse (nach 1.8.0, keine Versionsaenderung, Commit 15d592b)
 

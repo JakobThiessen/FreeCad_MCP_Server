@@ -49,7 +49,9 @@ class ContractResponse(BaseModel):
 _BATCH_OPERATIONS = ("part_box", "part_cylinder", "part_sphere", "part_cone", "part_torus",
                      "move_object", "set_placement", "boolean_cut", "part_fillet", "part_chamfer", "delete_object",
                      "sketch_add_profile", "partdesign_body", "create_sketch", "partdesign_pad", "partdesign_pocket",
-                     "partdesign_revolution", "partdesign_groove", "partdesign_hole")
+                     "partdesign_revolution", "partdesign_groove", "partdesign_hole", "create_varset", "partdesign_datum",
+                     "partdesign_linear_pattern", "partdesign_polar_pattern", "partdesign_mirrored",
+                     "partdesign_multi_transform", "partdesign_loft", "partdesign_subtractive_loft")
 if "bim" in enabled_toolsets():  # opt-in toolset: BIM steps appear in the batch schema only when enabled
     _BATCH_OPERATIONS += ("bim_create_structure", "bim_create_wall", "bim_set_containment", "bim_create_structure_element",
                           "bim_create_opening", "bim_set_hosting", "bim_create_roof", "bim_create_stairs", "bim_create_axes", "bim_edit_element", "bim_set_ifc", "bim_set_material",
@@ -172,8 +174,10 @@ def execute_batch(
 ) -> ContractResponse:
     """Execute or preview allowlisted CAD operations with explicit document ownership.
 
-    A complete PartDesign part fits in one batch: partdesign_body, create_sketch (body_name {'$ref': body step}), sketch_add_profile,
-    then pad, pocket, revolution, groove or hole (sketch_name {'$ref': sketch step}). No face or edge selections in these steps.
+    A complete PartDesign part fits in one batch: create_varset, partdesign_body, create_sketch (body_name {'$ref': body step}),
+    sketch_add_profile, then pad, pocket, revolution, groove, hole or loft (sketch_name or items of sketch_names {'$ref': sketch step})
+    and patterns (feature_name or items of feature_names {'$ref': feature step}; axis_name, direction_name, plane_name {'$ref': datum
+    step}). No face or edge selections in these steps.
 
     Atomic batches use one existing document and one Undo record. Nonatomic
     batches may span documents, stop at first error and retain earlier successes.

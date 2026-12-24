@@ -379,7 +379,9 @@ maximal 65536 UTF-8-Bytes fuer das JSON der Schritte. Nur diese Operationen:
 `part_box`, `part_cylinder`, `part_sphere`, `part_cone`, `part_torus`,
 `move_object`, `set_placement`, `boolean_cut`, `part_fillet`, `part_chamfer`,
 `delete_object`, `sketch_add_profile`, `partdesign_body`, `create_sketch`, `partdesign_pad`,
-`partdesign_pocket`, `partdesign_revolution`, `partdesign_groove`, `partdesign_hole`.
+`partdesign_pocket`, `partdesign_revolution`, `partdesign_groove`, `partdesign_hole`, `create_varset`, `partdesign_datum`,
+`partdesign_linear_pattern`, `partdesign_polar_pattern`, `partdesign_mirrored`,
+`partdesign_multi_transform`, `partdesign_loft`, `partdesign_subtractive_loft`.
 Die begrenzte Liste wird in Capabilities ausgegeben;
 keine beliebigen RPC-Funktionen oder Python-Skriptsprache.
 
@@ -1458,5 +1460,7 @@ reproduzierbare Testbefehle stehen in [memory.md](../memory.md).
 - `execute_batch`/`start_batch_job`: sieben weitere Operationen `partdesign_body`, `create_sketch`, `partdesign_pad`, `_pocket`, `_revolution`, `_groove`,
   `_hole` (zusammen 19). `body_name` und `sketch_name` nehmen `{"$ref": id}`; die Art des Zielschritts wird vorab geprueft. Flaechen- und
   Kantenauswahlen (`*_selection`) lehnt die Vorabpruefung mit `invalid_batch` ab. Vertrag: [BATCH_MODELING.md](BATCH_MODELING.md).
+- Q2: acht weitere Operationen (zusammen 27): `create_varset`, `partdesign_datum`, `_linear_pattern`, `_polar_pattern`, `_mirrored`, `_multi_transform`, `_loft`,
+  `_subtractive_loft`. `$ref` gilt auch fuer `feature_name`, `axis_name`, `direction_name`, `plane_name` und je Eintrag in `feature_names`, `sketch_names` und `transformations`.
 - `undo`, `redo` und das Rollback einer Bridge-Transaktion setzen Expressions wiederhergestellter Objekte neu; `undo`/`redo` melden sie additiv in
   `rebound_expressions`. Die Schaltflaechen in FreeCAD selbst sind davon nicht erfasst.

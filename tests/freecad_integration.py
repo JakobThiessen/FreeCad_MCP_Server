@@ -7587,6 +7587,72 @@ class FreeCADIntegrationTests(unittest.TestCase):
         block_follows(45)
         follows(46)
 
+    def test_batch_variables_patterns_and_lofts(self):
+        from freecad_ai_bridge import batch
+
+        document_call, view = self._bridge_caller("document_ops"), self._bridge_caller("view_ops")
+        names = {obj.Name for obj in self.doc.Objects}
+
+        def ref(identifier):
+            return {"$ref": identifier}
+
+        def run(steps, **options):
+            return batch.run_batch([dict(id=i, operation=o, doc_name=self.doc.Name, arguments=a) for i, o, a in steps], **options)
+
+        def volume(width):
+            return 5 * (width * 40 - math.pi * (3 * 4 + 6 * 2.25 + 2 + 4))
+
+        steps = [
+            ("vars", "create_varset", dict(name="Params", variables=[dict(name="PlateWidth", type="length", value=60)])),
+            ("body", "partdesign_body", dict(name="Part")),
+            ("plate", "create_sketch", dict(name="Plate", body_name=ref("body"))),
+            ("base", "sketch_add_profile", dict(sketch_name=ref("plate"), name="Base", profile=dict(
+                kind="rectangle", width={"expression": "Params.PlateWidth"}, height=40))),
+            ("pad", "partdesign_pad", dict(sketch_name=ref("plate"), length=5)),
+            ("xaxis", "partdesign_datum", dict(body_name=ref("body"), kind="axis", name="XAxis", rotation_y=90)),
+            ("zaxis", "partdesign_datum", dict(body_name=ref("body"), kind="axis", name="ZAxis")),
+            ("yzplane", "partdesign_datum", dict(body_name=ref("body"), kind="plane", name="YZPlane", rotation_y=90))]
+        for key, position, diameter in (("a", [-20, 10], 4), ("b", [-20, -5], 3), ("c", [28, 0], 2), ("d", [0, 15], 2), ("e", [10, 15], 2)):
+            steps += [("s" + key, "create_sketch", dict(name="Sketch" + key, body_name=ref("body"))),
+                      ("p" + key, "sketch_add_profile", dict(sketch_name=ref("s" + key), name="Hole", profile=dict(
+                          kind="circle", diameter=diameter, position=position))),
+                      ("cut" + key, "partdesign_pocket", dict(sketch_name=ref("s" + key), length=5, through_all=True, symmetric=True))]
+        steps += [
+            ("linear", "partdesign_linear_pattern", dict(feature_name=ref("cuta"), direction="X", length=40, occurrences=3)),
+            ("multi", "partdesign_multi_transform", dict(feature_names=[ref("cutb")], transformations=[
+                dict(type="linear", direction_name=ref("xaxis"), length=40, occurrences=3), dict(type="mirrored", plane="XZ")])),
+            ("mirror", "partdesign_mirrored", dict(feature_name=ref("cutc"), plane_name=ref("yzplane"))),
+            ("polar", "partdesign_polar_pattern", dict(feature_name=ref("cutd"), feature_names=[ref("cute")], axis_name=ref("zaxis"),
+                                                       angle=360, occurrences=2))]
+        undo = self.doc.UndoCount
+        late = run(steps + [("bad", "partdesign_linear_pattern", dict(feature_name=ref("cuta"), direction="Q"))])
+        self.assertEqual((late["status"], late["steps"][-1]["status"]), ("rolled_back", "failed"), late.get("error"))
+        self.assertEqual({obj.Name for obj in self.doc.Objects}, names)
+        result = run(steps)
+        self.assertEqual(result["status"], "succeeded", result.get("error"))
+        self.assertEqual(self.doc.UndoCount, undo + 1)
+        part = lambda: self.doc.getObject("Part").Shape  # noqa: E731
+        self.assertAlmostEqual(part().Volume, volume(60), 3)
+        self.assertEqual(len([face for face in part().Faces if type(face.Surface).__name__ == "Cylinder"]), 15)
+        view("undo")
+        self.assertEqual({obj.Name for obj in self.doc.Objects}, names)
+        self.assertIn("Plate", view("redo")["rebound_expressions"])
+        for width in (70, 64):
+            document_call("edit_varset", varset_name="Params", set_values={"PlateWidth": width})
+            self.assertAlmostEqual(part().Volume, volume(width), 3)
+
+        # frustum with a frustum-shaped cut: h/3 * (A1 + A2 + sqrt(A1*A2))
+        steps = [("body", "partdesign_body", dict(name="Funnel"))]
+        for key, side, offset in (("a", 20, 0), ("b", 10, 10), ("c", 6, 0), ("d", 4, 10)):
+            steps += [("s" + key, "create_sketch", dict(name="Loft" + key, offset=offset, body_name=ref("body"))),
+                      ("p" + key, "sketch_add_profile", dict(sketch_name=ref("s" + key), name="Side", profile=dict(
+                          kind="rectangle", width=side, height=side)))]
+        steps += [("outer", "partdesign_loft", dict(sketch_names=[ref("sa"), ref("pb")], ruled=True)),
+                  ("inner", "partdesign_subtractive_loft", dict(sketch_names=[ref("sc"), ref("sd")], ruled=True))]
+        result = run(steps)
+        self.assertEqual(result["status"], "succeeded", result.get("error"))
+        self.assertAlmostEqual(self.doc.getObject("Funnel").Shape.Volume, 10 / 3 * (400 + 100 + 200) - 10 / 3 * (36 + 16 + 24), 3)
+
     def test_batch_part_failures_leave_nothing(self):
         from freecad_ai_bridge import batch
 
