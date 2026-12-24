@@ -1,6 +1,6 @@
 # Traffic history
 
-Updated: 2026-12-23 09:56 UTC
+Updated: 2026-12-24 10:18 UTC
 
 - **Clones** since 2026-11-06: 2368 total, 935 sum of daily uniques
 - **Views** since 2026-11-06: 748 total, 153 sum of daily uniques
@@ -9,7 +9,7 @@ Updated: 2026-12-23 09:56 UTC
 
 | Release | Asset | Downloads |
 |---|---|---|
-| v1.8.0 | freecad_mcp_server-1.8.0-py3-none-any.whl | 1 |
+| v1.8.0 | freecad_mcp_server-1.8.0-py3-none-any.whl | 8 |
 | v1.8.0 | freecad_mcp_server-1.8.0.tar.gz | 1 |
 | v1.8.0 | SHA256SUMS.txt | 1 |
 | v1.7.0 | freecad_mcp_server-1.7.0-py3-none-any.whl | 1 |
@@ -24,10 +24,10 @@ Updated: 2026-12-23 09:56 UTC
 | v1.4.0 | freecad_mcp_server-1.4.0-py3-none-any.whl | 3 |
 | v1.4.0 | freecad_mcp_server-1.4.0.tar.gz | 1 |
 | v1.4.0 | SHA256SUMS.txt | 2 |
-| v1.3.0 | freecad_mcp_server-1.3.0-py3-none-any.whl | 2 |
+| v1.3.0 | freecad_mcp_server-1.3.0-py3-none-any.whl | 3 |
 | v1.3.0 | freecad_mcp_server-1.3.0.tar.gz | 1 |
 | v1.3.0 | SHA256SUMS.txt | 1 |
-| v1.2.1 | freecad_mcp_server-1.2.1-py3-none-any.whl | 4 |
+| v1.2.1 | freecad_mcp_server-1.2.1-py3-none-any.whl | 5 |
 | v1.2.1 | freecad_mcp_server-1.2.1.tar.gz | 1 |
 | v1.2.1 | SHA256SUMS.txt | 3 |
 | v1.2.0 | freecad_mcp_server-1.2.0-py3-none-any.whl | 1 |
