@@ -9334,7 +9334,7 @@ async def check_batch_modeling(session, call, directory):
         wrong = [dict(step) for step in steps]
         wrong[3] = {**steps[3], "arguments": {"sketch_name": ref("body"), "length": 5}}
         await data("execute_batch", error="invalid_batch", steps=wrong)
-        await data("execute_batch", error="schema", steps=[{**steps[0], "operation": "partdesign_fillet"}])
+        await data("execute_batch", error="schema", steps=[{**steps[0], "operation": "partdesign_thickness"}])
         late = steps + [{"id": "late", "operation": "partdesign_revolution", "doc_name": doc, "arguments": {"sketch_name": ref("plate")}}]
         failed = await session.call_tool("execute_batch", {"steps": late})
         assert failed.structured_content["status"] == "error" and failed.structured_content["data"]["status"] == "rolled_back", failed
@@ -9485,6 +9485,50 @@ async def check_edge_filter(session, call, directory):
         doc = reopened["name"] if "name" in reopened else reopened["document"]["name"]
         await data("partdesign_edit_feature", doc_name=doc, feature_name="Pad", parameters={"length": 10})
         await check(area * 10 - 10 / 3 * math.pi)
+
+        # K2: Part objects, and a rounded plate in one batch
+        box = (await data("part_box", doc_name=doc, length=20, width=10, height=10))["name"]
+        await data("part_fillet", error="matches 4 edges, expected 2", doc_name=doc, obj_name=box, radius=1,
+                   edge_filter={"filters": vertical, "expected_count": 2})
+        rounded = await data("part_fillet", doc_name=doc, obj_name=box, radius=1, edge_filter={"filters": vertical, "expected_count": 4})
+        bevel = await data("part_chamfer", doc_name=doc, obj_name=rounded["name"], size=0.5, edge_filter={"filters": {
+            "geometry_type": "line", "axis": [1, 0, 0], "on_face": {"geometry_type": "plane", "normal": [0, -1, 0]}, "position": [10, 0, 0]},
+            "expected_count": 1})
+        assert len(rounded["selected_edges"]) == 4 and len(bevel["selected_edges"]) == 1, (rounded, bevel)
+        actual = (await data("measure", doc_name=doc, obj_name=rounded["name"]))["volume"]
+        assert abs(actual - 2000 + (4 - math.pi) * 10) < 1e-3, actual
+        # FreeCAD bevels the whole tangent chain: 52 mm straight edges and four corners of radius 1
+        removed = actual - (await data("measure", doc_name=doc, obj_name=bevel["name"]))["volume"]
+        assert abs(removed - 0.125 * (52 + 2 * math.pi * (1 - 0.5 / 3))) < 1e-3, removed
+        before = {item["name"] for item in await data("list_objects", doc_name=doc)}
+
+        def batch(count):
+            return [{"id": identifier, "operation": operation, "doc_name": doc, "arguments": arguments} for identifier, operation, arguments in (
+                ("body", "partdesign_body", {"name": "Second"}),
+                ("sketch", "create_sketch", {"name": "Outline", "body_name": {"$ref": "body"}}),
+                ("base", "sketch_add_profile", {"sketch_name": {"$ref": "sketch"}, "name": "Base", "profile": {
+                    "kind": "rectangle", "width": 60, "height": 40}}),
+                ("hole", "sketch_add_profile", {"sketch_name": {"$ref": "sketch"}, "name": "Hole", "profile": {"kind": "circle", "diameter": 6}}),
+                ("pad", "partdesign_pad", {"sketch_name": {"$ref": "sketch"}, "length": 5, "name": "SecondPad"}),
+                ("round", "partdesign_fillet", {"base_name": {"$ref": "pad"}, "radius": 5, "edge_filter": {
+                    "filters": vertical, "expected_count": 4}}),
+                ("rim", "partdesign_chamfer", {"base_name": {"$ref": "round"}, "size": 1, "edge_filter": {
+                    "filters": rim, "expected_count": count}}))]
+
+        async def names():
+            return {item["name"] for item in await data("list_objects", doc_name=doc)}
+
+        await data("execute_batch", error="matches 1 edges, expected 2", steps=batch(2))
+        assert await names() == before
+        assert (await data("execute_batch", steps=batch(1)))["status"] == "succeeded"
+        for length in (5, 9):
+            if length != 5:
+                await data("partdesign_edit_feature", doc_name=doc, feature_name="SecondPad", parameters={"length": length})
+            actual = (await data("measure", doc_name=doc, obj_name="Second"))["volume"]
+            assert abs(actual - area * length + 10 / 3 * math.pi) < 1e-3, (length, actual)
+        await data("undo", doc_name=doc)
+        await data("undo", doc_name=doc)
+        assert await names() == before
         return {"document": doc}
     finally:
         if doc:

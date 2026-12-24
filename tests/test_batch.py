@@ -199,6 +199,50 @@ class BatchTests(unittest.TestCase):
                 self.assertEqual(caught.exception.code, "invalid_batch")
         self.documents["First"].openTransaction.assert_not_called()
 
+    def test_dressup_steps_take_an_edge_filter(self):
+        def fillet(base_name: str, edges: list = None, radius: float = None, name: str = "Fillet", doc_name: str = None,
+                   edge_filter: dict = None):
+            return {"name": name}
+
+        def chamfer(base_name: str, edges: list = None, size: float = None, second_size: float = None, doc_name: str = None,
+                    edge_filter: dict = None):
+            return {"name": "Chamfer"}
+
+        def part_fillet(obj_name: str, edges: list = None, radius: float = None, doc_name: str = None, edge_filter: dict = None):
+            return {"name": "Fillet"}
+
+        def pad(sketch_name: str, length: float, doc_name: str = None):
+            return {"name": "Pad"}
+
+        def ref(identifier):
+            return {"$ref": identifier}
+
+        functions = {function.__name__: function for function in (fillet, chamfer, part_fillet, pad, make_box)}
+        good = {"filters": {"convexity": "convex", "on_face": {"geometry_type": "plane", "normal": [0, 0, 1]}}, "expected_count": 4}
+        base = [step("box"), step("pad", "partdesign_pad", sketch_name="Sketch", length=5)]
+        with patch.dict(sys.modules, {"FreeCADGui": types.SimpleNamespace()}), patch.object(
+                self.batch.FreeCAD, "addDocumentObserver", create=True), patch.object(self.batch, "resolve_function",
+                side_effect=lambda module, function: functions[function]):
+            self.batch.run_batch(base + [step("round", "partdesign_fillet", base_name=ref("pad"), radius=1, edge_filter=good),
+                                         step("bevel", "partdesign_chamfer", base_name=ref("round"), size=1, edge_filter=good),
+                                         step("part", "part_fillet", obj_name=ref("box"), radius=1, edge_filter=good),
+                                         step("legacy", "part_fillet", obj_name=ref("box"), radius=1, edges=["Edge1"])], preview=True)
+            for operation, arguments, message in (
+                    ("partdesign_fillet", dict(base_name=ref("box"), radius=1, edge_filter=good), "cannot refer to a part_box"),
+                    ("partdesign_fillet", dict(base_name=ref("pad"), edge_filter=good), "requires radius"),
+                    ("partdesign_fillet", dict(base_name=ref("pad"), radius=0, edge_filter=good), "positive"),
+                    ("partdesign_fillet", dict(base_name=ref("pad"), radius=1), "either edges or edge_filter"),
+                    ("partdesign_fillet", dict(base_name=ref("pad"), radius=1, edges=["Edge1"]), "use edge_filter"),
+                    ("partdesign_chamfer", dict(base_name=ref("pad"), size=1, second_size=-1, edge_filter=good), "positive"),
+                    ("part_fillet", dict(obj_name=ref("box"), radius=1, edges=["Edge1"], edge_filter=good), "either edges or edge_filter"),
+                    ("part_fillet", dict(obj_name=ref("box"), radius=1, edge_filter=ref("pad")), "requires filters"),
+                    ("part_fillet", dict(obj_name=ref("box"), radius=1, edge_filter=dict(good, expected_count=0)), "expected_count"),
+                    ("part_fillet", dict(obj_name=ref("box"), radius=1, edge_filter=dict(good, filters={"convexity": "outer"})), "convexity")):
+                with self.subTest(message=message), self.assertRaisesRegex(ValueError, message) as caught:
+                    self.batch.run_batch(base + [step("bad", operation, **arguments)])
+                self.assertEqual(caught.exception.code, "invalid_batch")
+        self.documents["First"].openTransaction.assert_not_called()
+
     def test_pattern_and_loft_references_are_checked_and_resolved(self):
         received = {}
 

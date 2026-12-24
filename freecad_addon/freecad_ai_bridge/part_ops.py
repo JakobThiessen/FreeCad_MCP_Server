@@ -993,11 +993,14 @@ def boolean_common(obj_names: list, name: str = "Common",
 # =============================================================================
 
 
-def _dressup_edges(doc, obj, edges):
-    """Resolve edge references to unique 1-based indices; legacy EdgeN/int stay valid for batch steps."""
-    from freecad_ai_bridge.geometry_ops import _selection_names
+def _dressup_edges(doc, obj, edges, edge_filter=None):
+    """Resolve edge references or an edge filter to unique 1-based indices; legacy EdgeN/int stay valid for batch steps."""
+    from freecad_ai_bridge.geometry_ops import _edges_by_filter, _selection_names
 
-    names = _selection_names(doc.Name, obj.Name, edges, "edge")
+    if (edges is None) == (edge_filter is None):
+        raise ValueError("Provide either edges or edge_filter" + ("" if edges is None else ", not both"))
+    names = (_selection_names(doc.Name, obj.Name, edges, "edge") if edge_filter is None
+             else _edges_by_filter(doc.Name, obj.Name, edge_filter))
     indices = []
     for edge in names:
         if type(edge) is int and edge >= 1:
@@ -1023,20 +1026,21 @@ def _dressup_effect(feature, base, hint):
     return result
 
 
-def part_fillet(obj_name: str, edges: list, radius: float,
-                name: str = "Fillet", doc_name: str = None) -> dict:
+def part_fillet(obj_name: str, edges: list = None, radius: float = None,
+                name: str = "Fillet", doc_name: str = None, edge_filter: dict = None) -> dict:
     """Add a constant-radius fillet to edges of a Part object (parametric Part::Fillet).
 
     Args:
         obj_name: Object name
         edges: Revision-checked edge selections (batch steps may use legacy EdgeN names or 1-based integers)
         radius: Fillet radius in mm, greater than 0
+        edge_filter: Alternative to edges: {'filters', 'expected_count'} (docs/EDGE_FILTER.md)
     """
     radius = _positive("radius", radius)
     doc = _get_doc(doc_name)
     obj = _get_object(obj_name, doc.Name)
     _require_shape(obj)
-    indices = _dressup_edges(doc, obj, edges)
+    indices = _dressup_edges(doc, obj, edges, edge_filter)
 
     fillet = doc.addObject("Part::Fillet", name)
     fillet.Base = obj
@@ -1045,17 +1049,17 @@ def part_fillet(obj_name: str, edges: list, radius: float,
 
     result = _dressup_effect(fillet, obj, f"radius {radius:g} mm may be too large for the selected edges")
     obj.Visibility = False
-    return result
+    return {**result, "selected_edges": [f"Edge{index}" for index in indices]}
 
 
-def part_chamfer(obj_name: str, edges: list, size: float,
-                 name: str = "Chamfer", doc_name: str = None) -> dict:
+def part_chamfer(obj_name: str, edges: list = None, size: float = None,
+                 name: str = "Chamfer", doc_name: str = None, edge_filter: dict = None) -> dict:
     """Add an equal-distance chamfer to edges of a Part object (parametric Part::Chamfer)."""
     size = _positive("size", size)
     doc = _get_doc(doc_name)
     obj = _get_object(obj_name, doc.Name)
     _require_shape(obj)
-    indices = _dressup_edges(doc, obj, edges)
+    indices = _dressup_edges(doc, obj, edges, edge_filter)
 
     chamfer = doc.addObject("Part::Chamfer", name)
     chamfer.Base = obj
@@ -1064,7 +1068,7 @@ def part_chamfer(obj_name: str, edges: list, size: float,
 
     result = _dressup_effect(chamfer, obj, f"chamfer size {size:g} mm may be too large for the selected edges")
     obj.Visibility = False
-    return result
+    return {**result, "selected_edges": [f"Edge{index}" for index in indices]}
 
 
 # =============================================================================

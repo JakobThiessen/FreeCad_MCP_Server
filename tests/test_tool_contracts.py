@@ -571,7 +571,7 @@ class ToolContractTests(unittest.TestCase):
                     asyncio.run(server.mcp.call_tool(tool, arguments))
                 call.assert_not_called()
         with patch.object(server._conn, "call_function", return_value={"name": "Fillet"}) as call:
-            server.part_fillet("Box", [server.SubelementSelection(**selection)], 2, doc_name="Doc")
+            server.part_fillet("Box", 2, [server.SubelementSelection(**selection)], doc_name="Doc")
             call.assert_called_once_with("freecad_ai_bridge.part_ops", "part_fillet", obj_name="Box",
                                          edges=[selection], radius=2, name="Fillet", doc_name="Doc")
         schemas = {tool.name: tool.input_schema for tool in asyncio.run(server.mcp.list_tools())}

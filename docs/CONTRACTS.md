@@ -1479,3 +1479,5 @@ reproduzierbare Testbefehle stehen in [memory.md](../memory.md).
   bestehende Aufrufe gelten weiter; das Ergebnis nennt additiv `selected_edges`. Falsche Anzahl: `selection_count_mismatch` mit Liste der Treffer, keine Aenderung.
 - `list_subelements`/`select_subelement`: fuer `kind="edge"` zusaetzlich `convexity` (`convex`/`concave`) und `on_face` (Flaechenfilter, genau eine Flaeche).
 - Auf FreeCAD 1.x wird die Basis vor Fillet/Chamfer neu berechnet, bis die internen Kantennamen stabil sind. Vertrag: [EDGE_FILTER.md](EDGE_FILTER.md).
+- K2: `part_fillet`/`part_chamfer` nehmen ebenfalls `edge_filter` (Ergebnis additiv `selected_edges`). `execute_batch`/`start_batch_job` kennen `partdesign_fillet` und
+  `partdesign_chamfer` (nur mit `edge_filter`), zusammen 29 Operationen ohne BIM.

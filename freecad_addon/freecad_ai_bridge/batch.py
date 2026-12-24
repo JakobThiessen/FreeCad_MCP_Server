@@ -42,6 +42,9 @@ BATCH_OPERATIONS = {
     "partdesign_multi_transform": ("partdesign_ops", "multi_transform"),
     "partdesign_loft": ("partdesign_ops", "loft"),
     "partdesign_subtractive_loft": ("partdesign_ops", "subtractive_loft"),
+    # docs/EDGE_FILTER.md K2: edges described by edge_filter, evaluated when the step runs
+    "partdesign_fillet": ("partdesign_ops", "fillet"),
+    "partdesign_chamfer": ("partdesign_ops", "chamfer"),
     # Stage 14a (host toolset "bim"): structured BIM operations; nested spec validated by the operation itself
     "bim_create_structure": ("bim_ops", "create_structure"),
     "bim_create_wall": ("bim_ops", "create_wall"),
@@ -73,6 +76,10 @@ _FEATURE_STEPS = {"partdesign_pad", "partdesign_pocket", "partdesign_revolution"
 # parameters whose reference must point to a step returning this kind of object
 REFERENCE_SOURCES = {"sketch_name": _SKETCH_STEPS, "body_name": {"partdesign_body"}, "feature_name": _FEATURE_STEPS,
                      "axis_name": {"partdesign_datum"}, "direction_name": {"partdesign_datum"}, "plane_name": {"partdesign_datum"}}
+_DRESSUPS = {"part_fillet": "radius", "part_chamfer": "size", "partdesign_fillet": "radius", "partdesign_chamfer": "size"}
+# base_name also names a Part object in boolean_cut, so its source steps are limited per operation
+_DRESSUP_BASES = _FEATURE_STEPS | {"partdesign_linear_pattern", "partdesign_polar_pattern", "partdesign_mirrored",
+                                   "partdesign_multi_transform", "partdesign_fillet", "partdesign_chamfer"}
 _DATUM_KINDS = {"axis_name": "axis", "direction_name": "axis", "plane_name": "plane"}
 _EFFECTS = {"delete_object": "delete leaf object", "set_placement": "replace placement", "move_object": "move object",
             "add_profile": "add constrained profile to an existing sketch", "create_body": "create PartDesign Body",
@@ -101,9 +108,10 @@ def _check_reference(operation, name, value, document, seen):
     source = seen.get(value["$ref"])
     if source is None or source["doc_name"] != document or source["operation"] == "delete_object":
         _invalid("Result references require an earlier same-document step returning name")
-    if source["operation"] not in REFERENCE_SOURCES.get(name, {source["operation"]}):
-        _invalid(f"{operation}.{name} cannot refer to a {source['operation']} step; expected "
-                 + " or ".join(sorted(REFERENCE_SOURCES[name])))
+    allowed = (_DRESSUP_BASES if name == "base_name" and operation.startswith("partdesign_")
+               else REFERENCE_SOURCES.get(name, {source["operation"]}))
+    if source["operation"] not in allowed:
+        _invalid(f"{operation}.{name} cannot refer to a {source['operation']} step; expected " + " or ".join(sorted(allowed)))
     kind = _DATUM_KINDS.get(name)
     if kind and str(source["arguments"].get("kind")).lower() != kind:
         _invalid(f"{operation}.{name} requires a datum of kind '{kind}'")
@@ -143,6 +151,23 @@ def _validate_profile(step_id, arguments):
         _invalid(f"Step {step_id}: {error}")
 
 
+def _validate_dressup(step_id, operation, arguments):
+    """Fillet and chamfer: a size and exactly one edge description; selections of a Body are stale after the first step."""
+    from freecad_ai_bridge.geometry_ops import _edge_filter
+
+    if _DRESSUPS[operation] not in arguments:
+        _invalid(f"Step {step_id}: {operation} requires {_DRESSUPS[operation]}")
+    if operation.startswith("partdesign_") and "edges" in arguments:
+        _invalid(f"{operation}.edges: edge selections are not available in a batch because the first step makes them stale; use edge_filter")
+    if ("edges" in arguments) == ("edge_filter" in arguments):
+        _invalid(f"Step {step_id}: {operation} requires either edges or edge_filter")
+    if "edge_filter" in arguments:
+        try:
+            _edge_filter(arguments["edge_filter"])
+        except BridgeError as error:
+            _invalid(f"Step {step_id}: {error}")
+
+
 def _validate(steps, atomic):
     if type(atomic) is not bool or not isinstance(steps, list) or not 1 <= len(steps) <= 100:
         _invalid("Batch requires 1..100 steps and a boolean atomic flag")
@@ -175,8 +200,10 @@ def _validate(steps, atomic):
             _invalid(str(error))
         if operation == "sketch_add_profile":
             _validate_profile(step_id, arguments)
+        if operation in _DRESSUPS:
+            _validate_dressup(step_id, operation, arguments)
         for name, value in arguments.items():
-            if operation == "sketch_add_profile" and name == "profile":
+            if (operation == "sketch_add_profile" and name == "profile") or (operation in _DRESSUPS and name == "edge_filter"):
                 continue
             if isinstance(value, dict) and operation.startswith("bim_") and signature.parameters[name].annotation is dict:
                 for holder, key in _spec_references(arguments):
@@ -201,7 +228,7 @@ def _validate(steps, atomic):
                 _invalid(f"Invalid type/value for {operation}.{name}")
             if isinstance(value, list):
                 _check_list_references(operation, name, value, document, seen)
-            if name in {"length", "width", "height", "radius", "size", "second_length", "diameter", "depth", "cut_diameter", "cut_depth",
+            if name in {"length", "width", "height", "radius", "size", "second_size", "second_length", "diameter", "depth", "cut_diameter", "cut_depth",
                         "thread_pitch"} and value <= 0:
                 _invalid(f"{name} must be positive in mm")
             if name in {"radius1", "radius2"} and value < 0:

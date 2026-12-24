@@ -7745,6 +7745,84 @@ class FreeCADIntegrationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             geometry("list_subelements", obj_name=pocket, kind="face", filters={"convexity": "convex"})
 
+    def test_edge_filter_on_part_objects_and_in_batches(self):
+        from freecad_ai_bridge import batch
+
+        part, view, document_call = (self._bridge_caller(name) for name in ("part_ops", "view_ops", "document_ops"))
+        vertical = {"geometry_type": "line", "axis": [0, 0, 1], "convexity": "convex"}
+        rim = {"on_face": {"geometry_type": "plane", "normal": [0, 0, 1]}, "geometry_type": "circle", "radius": {"min": 3, "max": 3}}
+        corner = 4 - math.pi
+
+        def spec(count, filters):
+            return {"filters": filters, "expected_count": count}
+
+        def ref(identifier):
+            return {"$ref": identifier}
+
+        def run(steps, **options):
+            return batch.run_batch([dict(id=i, operation=o, doc_name=self.doc.Name, arguments=a) for i, o, a in steps], **options)
+
+        def volume(name):
+            return self.doc.getObject(name).Shape.Volume
+
+        # single Part tools; wrong count, both and neither description leave the document unchanged
+        cut = part("boolean_cut", base_name=part("make_box", length=20, width=10, height=10)["name"],
+                   tool_name=part("make_cylinder", radius=3, height=10, x=10, y=5)["name"])["name"]
+        names, undo = {obj.Name for obj in self.doc.Objects}, self.doc.UndoCount
+        for message, arguments in (("matches 4 edges, expected 5", dict(edge_filter=spec(5, vertical))), ("Provide either", {}),
+                                   ("not both", dict(edges=["Edge1"], edge_filter=spec(4, vertical)))):
+            for function, size in (("part_fillet", "radius"), ("part_chamfer", "size")):
+                with self.subTest(message=message, function=function), self.assertRaisesRegex(ValueError, message):
+                    part(function, obj_name=cut, **{size: 1}, **arguments)
+        self.assertEqual(({obj.Name for obj in self.doc.Objects}, self.doc.UndoCount), (names, undo))
+        solid = 2000 - 90 * math.pi
+        rounded = part("part_fillet", obj_name=cut, radius=1, edge_filter=spec(4, vertical))
+        self.assertEqual(len(rounded["selected_edges"]), 4)
+        self.assertAlmostEqual(volume(rounded["name"]), solid - corner * 10, 4)
+        bevel = part("part_chamfer", obj_name=rounded["name"], size=1, edge_filter=spec(1, rim))
+        self.assertAlmostEqual(volume(bevel["name"]), solid - corner * 10 - 10 / 3 * math.pi, 4)
+
+        # a rounded plate in one batch: dress-ups on a feature, on a dress-up, and a cut afterwards
+        before = {obj.Name for obj in self.doc.Objects}
+        steps = [("vars", "create_varset", dict(name="Params", variables=[dict(name="PlateWidth", type="length", value=60)])),
+                 ("body", "partdesign_body", dict(name="Rounded")),
+                 ("sketch", "create_sketch", dict(name="Outline", body_name=ref("body"))),
+                 ("base", "sketch_add_profile", dict(sketch_name=ref("sketch"), name="Base", profile=dict(
+                     kind="rectangle", width={"expression": "Params.PlateWidth"}, height=40))),
+                 ("hole", "sketch_add_profile", dict(sketch_name=ref("sketch"), name="Hole", profile=dict(kind="circle", diameter=6))),
+                 ("pad", "partdesign_pad", dict(sketch_name=ref("sketch"), length=5, name="Plate")),
+                 ("round", "partdesign_fillet", dict(base_name=ref("pad"), radius=5, name="Corners", edge_filter=spec(4, vertical))),
+                 ("bevel", "partdesign_chamfer", dict(base_name=ref("round"), size=1, name="Rim", edge_filter=spec(1, rim))),
+                 ("top", "create_sketch", dict(name="Top", body_name=ref("body"), offset=5)),
+                 ("dot", "sketch_add_profile", dict(sketch_name=ref("top"), name="Dot", profile=dict(kind="circle", diameter=4, position=[-15, 0]))),
+                 ("blind", "partdesign_pocket", dict(sketch_name=ref("top"), length=2)),
+                 ("box", "part_box", dict(length=10, width=10, height=10, name="Cube")),
+                 ("cube", "part_fillet", dict(obj_name=ref("box"), radius=1, name="CubeRound", edge_filter=spec(4, vertical)))]
+
+        def plate(width, length=5):
+            return (width * 40 - 9 * math.pi - 25 * corner) * length - 10 / 3 * math.pi - 8 * math.pi
+
+        undo = self.doc.UndoCount
+        for index in (6, 7, 12):  # a wrong count in any dress-up rolls everything back
+            identifier, operation, arguments = steps[index]
+            wrong = {**arguments, "edge_filter": dict(arguments["edge_filter"], expected_count=7)}
+            failed = run([*steps[:index], (identifier, operation, wrong), *steps[index + 1:]])
+            self.assertEqual((failed["status"], failed["error"]["code"]), ("rolled_back", "selection_count_mismatch"), failed)
+            self.assertEqual(({obj.Name for obj in self.doc.Objects}, self.doc.UndoCount, self.doc.HasPendingTransaction), (before, undo, False))
+        self.assertEqual(run(steps, preview=True)["status"], "preview")
+        done = run(steps)
+        self.assertEqual(done["status"], "succeeded", done.get("error"))
+        self.assertEqual(self.doc.UndoCount, undo + 1)
+        self.assertEqual(len(done["steps"][6]["data"]["selected_edges"]), 4)
+        self.assertAlmostEqual(volume("Rounded"), plate(60), 4)
+        self.assertAlmostEqual(volume("CubeRound"), 1000 - corner * 10, 4)
+        view("undo")
+        self.assertEqual({obj.Name for obj in self.doc.Objects}, before)
+        view("redo")
+        for width in (70, 55):
+            document_call("edit_varset", varset_name="Params", set_values={"PlateWidth": width})
+            self.assertAlmostEqual(volume("Rounded"), plate(width), 4)
+
     def test_own_body_faces_are_taken_from_the_tip(self):
         """Sketch, datum and up_to_face on a face of their own Body refer to the Tip instead of closing a dependency cycle."""
         sketcher, partdesign = self._bridge_caller("sketcher_ops"), self._bridge_caller("partdesign_ops")

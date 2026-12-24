@@ -9,7 +9,17 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
-## 2026-12-24 - Kantenfilter fuer Fillet und Chamfer (K1), Kantenverlust auf FreeCAD 1.1.4 behoben (nach 1.8.0, keine Versionsaenderung)
+## 2026-12-24 - Kantenfilter fuer Part und im Stapelaufruf (K2, nach 1.8.0, keine Versionsaenderung)
+
+- **Neu:** `part_fillet` und `part_chamfer` nehmen statt `edges` auch `edge_filter`; Ergebnis zusaetzlich `selected_edges`.
+- **Neu:** `execute_batch`/`start_batch_job` nehmen `partdesign_fillet` und `partdesign_chamfer` mit `edge_filter` (zusammen 29 Operationen ohne BIM). `base_name` darf `{"$ref": id}` auf ein
+  Feature, Muster, Fillet oder Chamfer sein. Eine verrundete Platte mit Loch ist damit ein Aufruf und ein Undo-Schritt; eine falsche Kantenzahl rollt den Stapel zurueck.
+- **Geaendert:** `edges` ist bei `part_fillet`/`part_chamfer` im Schema nicht mehr Pflicht (genau eines von beiden). Bestehende Aufrufe gelten weiter.
+- **Tests (Windows, FreeCAD 1.1.4 und 26.3.0):** Host 167/167, Ruff sauber; nativ 137/137 (neu `test_edge_filter_on_part_objects_and_in_batches`); Stage 12 `--workers 3 --passes 2`
+  66/66 auf beiden (2290 s / 2812 s); neun Opt-in-Gates je Version; lokaler `ci_freecad_smoke` 9/9 auf beiden.
+- **Nicht gelaufen:** Linux, `freecad-smoke` auf GitHub, `stage13e/13f`.
+
+## 2026-12-24 - Kantenfilter fuer Fillet und Chamfer (K1), Kantenverlust auf FreeCAD 1.1.4 behoben (nach 1.8.0, keine Versionsaenderung, Commit 25bc693)
 
 - **Neu:** `partdesign_fillet` und `partdesign_chamfer` nehmen statt `edges` auch `edge_filter` (`{"filters": {...}, "expected_count": n}`): Kanten im selben Aufruf beschreiben.
   Bei falscher Anzahl aendert sich nichts, `selection_count_mismatch` listet die Treffer. Ergebnis zusaetzlich `selected_edges`. Vertrag: [docs/EDGE_FILTER.md](docs/EDGE_FILTER.md).

@@ -51,7 +51,8 @@ _BATCH_OPERATIONS = ("part_box", "part_cylinder", "part_sphere", "part_cone", "p
                      "sketch_add_profile", "partdesign_body", "create_sketch", "partdesign_pad", "partdesign_pocket",
                      "partdesign_revolution", "partdesign_groove", "partdesign_hole", "create_varset", "partdesign_datum",
                      "partdesign_linear_pattern", "partdesign_polar_pattern", "partdesign_mirrored",
-                     "partdesign_multi_transform", "partdesign_loft", "partdesign_subtractive_loft")
+                     "partdesign_multi_transform", "partdesign_loft", "partdesign_subtractive_loft",
+                     "partdesign_fillet", "partdesign_chamfer")
 if "bim" in enabled_toolsets():  # opt-in toolset: BIM steps appear in the batch schema only when enabled
     _BATCH_OPERATIONS += ("bim_create_structure", "bim_create_wall", "bim_set_containment", "bim_create_structure_element",
                           "bim_create_opening", "bim_set_hosting", "bim_create_roof", "bim_create_stairs", "bim_create_axes", "bim_edit_element", "bim_set_ifc", "bim_set_material",
@@ -177,7 +178,8 @@ def execute_batch(
     A complete PartDesign part fits in one batch: create_varset, partdesign_body, create_sketch (body_name {'$ref': body step}),
     sketch_add_profile, then pad, pocket, revolution, groove, hole or loft (sketch_name or items of sketch_names {'$ref': sketch step})
     and patterns (feature_name or items of feature_names {'$ref': feature step}; axis_name, direction_name, plane_name {'$ref': datum
-    step}). No face or edge selections in these steps.
+    step}). partdesign_fillet and partdesign_chamfer take base_name {'$ref': feature step} and edge_filter, evaluated when the step
+    runs. No face or edge selections in these steps.
 
     Atomic batches use one existing document and one Undo record. Nonatomic
     batches may span documents, stop at first error and retain earlier successes.
@@ -3898,29 +3900,33 @@ def partdesign_subtractive_pipe(sketch_name: str, spine_name: str,
 
 
 @mcp.tool()
-def part_fillet(obj_name: str, edges: EdgeSelections, radius: Annotated[float, Field(gt=0)],
-                name: str = "Fillet", doc_name: str = None) -> str:
+def part_fillet(obj_name: str, radius: Annotated[float, Field(gt=0)], edges: EdgeSelections = None,
+                name: str = "Fillet", doc_name: str = None, edge_filter: EdgeFilterArgument = None) -> str:
     """Round edges of a Part object with a constant radius (parametric Part::Fillet).
 
-    edges are revision-checked selections of obj_name (no duplicates, requery after any change);
+    Exactly one of edges and edge_filter: edges are revision-checked selections of obj_name (no duplicates, requery after any
+    change); edge_filter describes them, e.g. {'filters': {'convexity': 'convex'}, 'expected_count': 12};
     radius in mm; a radius too large for the geometry is rejected with a rollback.
     """
     return json.dumps(_call("freecad_ai_bridge.part_ops", "part_fillet",
-                           obj_name=obj_name, edges=[edge.model_dump() for edge in edges], radius=radius,
-                           name=name, doc_name=doc_name))
+                           obj_name=obj_name, radius=radius, name=name, doc_name=doc_name,
+                           edges=None if edges is None else [edge.model_dump() for edge in edges],
+                           edge_filter=None if edge_filter is None else edge_filter.model_dump(exclude_none=True)))
 
 
 @mcp.tool()
-def part_chamfer(obj_name: str, edges: EdgeSelections, size: Annotated[float, Field(gt=0)],
-                 name: str = "Chamfer", doc_name: str = None) -> str:
+def part_chamfer(obj_name: str, size: Annotated[float, Field(gt=0)], edges: EdgeSelections = None,
+                 name: str = "Chamfer", doc_name: str = None, edge_filter: EdgeFilterArgument = None) -> str:
     """Bevel edges of a Part object with an equal-distance chamfer (parametric Part::Chamfer).
 
-    edges are revision-checked selections of obj_name (no duplicates, requery after any change);
+    Exactly one of edges and edge_filter: edges are revision-checked selections of obj_name (no duplicates, requery after any
+    change); edge_filter describes them, e.g. {'filters': {'convexity': 'convex'}, 'expected_count': 12};
     size in mm; a size too large for the geometry is rejected with a rollback.
     """
     return json.dumps(_call("freecad_ai_bridge.part_ops", "part_chamfer",
-                           obj_name=obj_name, edges=[edge.model_dump() for edge in edges], size=size,
-                           name=name, doc_name=doc_name))
+                           obj_name=obj_name, size=size, name=name, doc_name=doc_name,
+                           edges=None if edges is None else [edge.model_dump() for edge in edges],
+                           edge_filter=None if edge_filter is None else edge_filter.model_dump(exclude_none=True)))
 
 
 @mcp.tool()

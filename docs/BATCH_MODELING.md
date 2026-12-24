@@ -20,10 +20,11 @@ bei einem Fehler kein Rest im Dokument.** Rein additiv, Standard-Toolzahl bleibt
 | Q05 | Schritt `create_varset` | getestet | Q2 |
 | Q06 | Schritte `partdesign_linear_pattern`, `_polar_pattern`, `_mirrored`, `partdesign_datum` | getestet | Q2 |
 | Q07 | Referenzen in Listen (`feature_names`, `sketch_names`), dazu `partdesign_loft`, `_subtractive_loft`, `_multi_transform` | getestet | Q2 |
-| Q08 | Flaechen- und Kantenauswahl (Fillet, Chamfer, Thickness, Draft, Skizze an Flaeche, "bis Flaeche") | ausgeschlossen | spaeter, braucht Kantenfilter (Punkt 2 der Liste in memory.md) |
+| Q08a | Fillet und Chamfer mit `edge_filter` ([EDGE_FILTER.md](EDGE_FILTER.md), K05) | getestet | K2 |
+| Q08b | Flaechenauswahl (Thickness, Draft, Skizze an Flaeche, "bis Flaeche") | ausgeschlossen | spaeter, braucht Flaechenfilter (K06) |
 | Q09 | Einzelne `sketch_add_*`/`sketch_constrain_*`-Schritte mit Geometrieindizes | ausgeschlossen | - |
 
-Q08 ist ausgeschlossen, weil Auswahlen an den Dokumentstand gebunden sind: Der erste Schritt des Stapels macht sie ungueltig (`stale_selection`).
+Q08b ist ausgeschlossen, weil Auswahlen an den Dokumentstand gebunden sind: Der erste Schritt des Stapels macht sie ungueltig (`stale_selection`).
 
 ## Vertrag
 

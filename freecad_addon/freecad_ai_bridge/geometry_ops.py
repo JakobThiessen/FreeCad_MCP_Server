@@ -283,8 +283,8 @@ def _matching(shape, kind, filters, tolerance, angular_tolerance, doc_name, obj_
         yield index, item
 
 
-def _edges_by_filter(doc_name, obj_name, edge_filter):
-    """Edge names described by {'filters', 'expected_count'}; seams and tangent transitions never match."""
+def _edge_filter(edge_filter):
+    """Validate an edge filter without a document; returns filters, expected count and both tolerances."""
     if not isinstance(edge_filter, dict) or not {"filters", "expected_count"} <= set(edge_filter) <= {
             "filters", "expected_count", "tolerance", "angular_tolerance"}:
         _fail("invalid_arguments", "edge_filter requires filters and expected_count; tolerance and angular_tolerance are optional")
@@ -292,7 +292,12 @@ def _edges_by_filter(doc_name, obj_name, edge_filter):
     if type(expected) is not int or not 1 <= expected <= 256:
         _fail("invalid_arguments", "expected_count must be an integer in 1..256")
     tolerance, angular_tolerance = edge_filter.get("tolerance", 0.001), edge_filter.get("angular_tolerance", 0.001)
-    filters = _filters(edge_filter["filters"], tolerance, angular_tolerance, "edge")
+    return _filters(edge_filter["filters"], tolerance, angular_tolerance, "edge"), expected, tolerance, angular_tolerance
+
+
+def _edges_by_filter(doc_name, obj_name, edge_filter):
+    """Edge names described by {'filters', 'expected_count'}; seams and tangent transitions never match."""
+    filters, expected, tolerance, angular_tolerance = _edge_filter(edge_filter)
     _, _, shape = _shape(doc_name, obj_name)
     found = list(_matching(shape, "edge", filters, tolerance, angular_tolerance, doc_name, obj_name, dressable=True))
     if len(found) != expected:

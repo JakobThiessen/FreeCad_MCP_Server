@@ -3,7 +3,13 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
-## Kantenfilter K1 und Kantenverlust F1 (2026-12-24, umgesetzt und unter Windows geprueft)
+## Kantenfilter K2: Part und Stapel (2026-12-24, umgesetzt und unter Windows geprueft)
+
+Code: `part_ops._dressup_edges`, `batch.py` (`_validate_dressup`, `_DRESSUPS`, `_DRESSUP_BASES`), `geometry_ops._edge_filter` (Pruefung ohne Dokument).
+**Nachweis (eigene Instanzen):** Host 167/167; nativ 137/137, Stage 12 `--workers 3 --passes 2` 66/66, neun Opt-in-Gates und lokaler `ci_freecad_smoke` 9/9 auf 1.1.4 und 26.3.0.
+**Nicht gelaufen:** Linux, `freecad-smoke` auf GitHub, `stage13e/13f`. Naechster Einstieg: Release 1.9.0 vorbereiten (Benutzerauftrag), davor Linux-Laeufe.
+
+## Kantenfilter K1 und Kantenverlust F1 (2026-12-24, Commit 25bc693, umgesetzt und unter Windows geprueft)
 
 Vertrag [docs/EDGE_FILTER.md](docs/EDGE_FILTER.md), E1-E6 wie empfohlen bestaetigt. Code: `geometry_ops` (`_EdgeNeighbours`, `_matching`, `_edges_by_filter`),
 `partdesign_ops` (`_dressup_selection`, `_settle_element_names`), Schema `EdgeFilter` in `server.py`.
@@ -11,7 +17,7 @@ Vertrag [docs/EDGE_FILTER.md](docs/EDGE_FILTER.md), E1-E6 wie empfohlen bestaeti
 **Nicht gelaufen:** Linux, `freecad-smoke`, zweiter Durchgang, `stage13e/13f`.
 **Testumgebung:** Die Windows-Speicheroptimierung loescht bei knappem Platz auf C: laufende Testordner in `%TEMP%` (Lauf 12:26:59 zerstoerte Stage 12). Dann `TEMP`/`TMP` auf ein
 eigenes Verzeichnis auf D: setzen. **Offen:** `sketch_set_constraint_value` meldet Erfolg, auch wenn ein spaeteres Feature dadurch ungueltig wird; vor dieser Korrektur angelegte
-Verrundungen in 1.1.4-Modellen bleiben betroffen. Naechster Einstieg: K2 (Part, Stapel), danach Release 1.9.0 vorbereiten (Benutzerauftrag).
+Verrundungen in 1.1.4-Modellen bleiben betroffen. 
 
 ## Flaechen des eigenen Body, Befund Verrundung 1.1.4 (2026-12-24, Commit ef92607, umgesetzt und unter Windows geprueft)
 
