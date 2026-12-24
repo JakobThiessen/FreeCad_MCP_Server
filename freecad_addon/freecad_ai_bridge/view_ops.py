@@ -11,7 +11,8 @@ import FreeCAD
 import FreeCADGui
 
 from freecad_ai_bridge.contracts import BridgeError
-from freecad_ai_bridge.transactions import draft_wire_restore_guard, draft_wire_snapshot, repair_draft_wire_endpoints
+from freecad_ai_bridge.transactions import (draft_wire_restore_guard, draft_wire_snapshot, object_identities, rebind_restored_expressions,
+                                            repair_draft_wire_endpoints)
 
 def _get_doc(doc_name=None):
     doc = FreeCAD.getDocument(doc_name) if doc_name else FreeCAD.ActiveDocument
@@ -336,26 +337,32 @@ def undo(doc_name: str = None) -> dict:
     """Undo last operation."""
     doc = _get_doc(doc_name)
     placements = draft_wire_snapshot(doc)
+    identities = object_identities(doc)
     with draft_wire_restore_guard(doc):
         doc.undo()
     repaired = repair_draft_wire_endpoints(doc, placements)
+    rebound = rebind_restored_expressions(doc, identities)
     doc.recompute()
     if FreeCAD.GuiUp:
         FreeCADGui.updateGui()
-    return {"status": "ok", **({"draft_wire_endpoint_repairs": repaired} if repaired else {})}
+    return {"status": "ok", **({"draft_wire_endpoint_repairs": repaired} if repaired else {}),
+            **({"rebound_expressions": rebound} if rebound else {})}
 
 
 def redo(doc_name: str = None) -> dict:
     """Redo last undone operation."""
     doc = _get_doc(doc_name)
     placements = draft_wire_snapshot(doc)
+    identities = object_identities(doc)
     with draft_wire_restore_guard(doc):
         doc.redo()
     repaired = repair_draft_wire_endpoints(doc, placements)
+    rebound = rebind_restored_expressions(doc, identities)
     doc.recompute()
     if FreeCAD.GuiUp:
         FreeCADGui.updateGui()
-    return {"status": "ok", **({"draft_wire_endpoint_repairs": repaired} if repaired else {})}
+    return {"status": "ok", **({"draft_wire_endpoint_repairs": repaired} if repaired else {}),
+            **({"rebound_expressions": rebound} if rebound else {})}
 
 
 _CONSOLE_TIME = re.compile(r"^(\d{2}):(\d{2}):(\d{2})  (.*)$")

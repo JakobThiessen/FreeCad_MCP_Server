@@ -25,6 +25,14 @@ BATCH_OPERATIONS = {
     "part_chamfer": ("part_ops", "part_chamfer"),
     "delete_object": ("operations", "delete_object"),
     "sketch_add_profile": ("sketcher_ops", "add_profile"),
+    # docs/BATCH_MODELING.md Q1: a complete PartDesign part in one batch; no face/edge selections (stale after the first step)
+    "partdesign_body": ("partdesign_ops", "create_body"),
+    "create_sketch": ("sketcher_ops", "create_sketch"),
+    "partdesign_pad": ("partdesign_ops", "pad"),
+    "partdesign_pocket": ("partdesign_ops", "pocket"),
+    "partdesign_revolution": ("partdesign_ops", "revolution"),
+    "partdesign_groove": ("partdesign_ops", "groove"),
+    "partdesign_hole": ("partdesign_ops", "hole"),
     # Stage 14a (host toolset "bim"): structured BIM operations; nested spec validated by the operation itself
     "bim_create_structure": ("bim_ops", "create_structure"),
     "bim_create_wall": ("bim_ops", "create_wall"),
@@ -46,7 +54,12 @@ BATCH_OPERATIONS = {
     "bim_set_ifc": ("bim_ops", "set_ifc"),
     "bim_set_material": ("bim_ops", "set_material"),
 }
-REFERENCE_PARAMETERS = {"obj_name", "base_name", "tool_name", "parent", "container", "host", "level", "base"}
+REFERENCE_PARAMETERS = {"obj_name", "base_name", "tool_name", "parent", "container", "host", "level", "base", "sketch_name", "body_name"}
+# parameters whose reference must point to a step returning this kind of object
+REFERENCE_SOURCES = {"sketch_name": {"create_sketch", "sketch_add_profile"}, "body_name": {"partdesign_body"}}
+_EFFECTS = {"delete_object": "delete leaf object", "set_placement": "replace placement", "move_object": "move object",
+            "add_profile": "add constrained profile to an existing sketch", "create_body": "create PartDesign Body",
+            "create_sketch": "create sketch"}
 
 
 def _spec_references(arguments):
@@ -115,12 +128,18 @@ def _validate(steps, atomic):
                     if source is None or source["doc_name"] != document or source["operation"] == "delete_object":
                         _invalid("Result references require an earlier same-document step returning name")
                 continue
+            if name.endswith("_selection"):
+                _invalid(f"{operation}.{name}: face and edge selections are not available in a batch because the first step makes "
+                         "them stale; use the single tool")
             if isinstance(value, dict):
                 if name not in REFERENCE_PARAMETERS or set(value) != {"$ref"} or not isinstance(value["$ref"], str):
                     _invalid("Only object-name arguments accept {'$ref': 'earlier_step_id'}")
                 source = seen.get(value["$ref"])
                 if source is None or source["doc_name"] != document or source["operation"] == "delete_object":
                     _invalid("Result references require an earlier same-document step returning name")
+                if source["operation"] not in REFERENCE_SOURCES.get(name, {source["operation"]}):
+                    _invalid(f"{operation}.{name} cannot refer to a {source['operation']} step; expected "
+                             + " or ".join(sorted(REFERENCE_SOURCES[name])))
                 continue
             expected = signature.parameters[name].annotation
             valid = ((expected is float and type(value) in {int, float} and math.isfinite(value))
@@ -130,12 +149,13 @@ def _validate(steps, atomic):
                      or (expected is list and isinstance(value, list)))
             if not valid:
                 _invalid(f"Invalid type/value for {operation}.{name}")
-            if name in {"length", "width", "height", "radius", "size"} and value <= 0:
+            if name in {"length", "width", "height", "radius", "size", "second_length", "diameter", "depth", "cut_diameter", "cut_depth",
+                        "thread_pitch"} and value <= 0:
                 _invalid(f"{name} must be positive in mm")
             if name in {"radius1", "radius2"} and value < 0:
                 _invalid(f"{name} must be nonnegative in mm")
             if name == "angle" and not 0 < value <= 360:
-                _invalid("Cylinder angle must be in (0,360] deg")
+                _invalid("angle must be in (0,360] deg")
             if name == "edges" and not operation.startswith("bim_") and (not value or any(
                     not ((type(edge) is int and edge > 0) or (isinstance(edge, str) and re.fullmatch(r"Edge[1-9][0-9]*", edge)))
                     for edge in value)):
@@ -164,14 +184,10 @@ def run_batch(steps, atomic=True, preview=False):
         effects = []
         for step, module, function, arguments in planned:
             references = [{"document": step["doc_name"], "object": value}
-                          for name, value in arguments.items() if (name in REFERENCE_PARAMETERS or name == "sketch_name") and isinstance(value, str)]
+                          for name, value in arguments.items() if name in REFERENCE_PARAMETERS and isinstance(value, str)]
             effects.append({"id": step["id"], "status": "planned", "operation": step["operation"],
                             "document": step["doc_name"], "references": references,
-                            "effect": "delete leaf object" if function == "delete_object" else
-                            "replace placement" if function == "set_placement" else
-                            "move object" if function == "move_object" else
-                            "add constrained profile to an existing sketch" if function == "add_profile" else
-                            "create feature; source objects may be hidden"})
+                            "effect": _EFFECTS.get(function, "create feature; source objects may be hidden")})
         return {"status": "preview", "atomic": atomic, "steps": effects,
                 "warnings": ["No geometry executed; object existence, dependency and kernel failures may occur at execution."]}
 

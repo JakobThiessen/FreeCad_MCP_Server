@@ -164,6 +164,40 @@ class BatchTests(unittest.TestCase):
                 self.assertEqual(caught.exception.code, "invalid_batch")
         self.documents["First"].openTransaction.assert_not_called()
 
+    def test_partdesign_steps_check_reference_kinds_before_any_mutation(self):
+        def create_body(name: str = "Body", doc_name: str = None):
+            return {"name": name}
+
+        def create_sketch(name: str = "Sketch", plane: str = "XY", offset: float = 0.0, body_name: str = None, doc_name: str = None):
+            return {"name": name}
+
+        def pad(sketch_name: str, length: float, name: str = "Pad", symmetric: bool = False, second_length: float = None,
+                target_selection: dict = None, doc_name: str = None):
+            return {"name": name}
+
+        functions = {"create_body": create_body, "create_sketch": create_sketch, "pad": pad, "make_box": make_box}
+        body = step("body", "partdesign_body", name="Body")
+        sketch = step("sketch", "create_sketch", body_name={"$ref": "body"})
+        solid = step("pad", "partdesign_pad", sketch_name={"$ref": "sketch"}, length=5)
+        with patch.object(self.batch, "resolve_function", side_effect=lambda module, function: functions[function]):
+            result = self.batch.run_batch([body, sketch, solid], preview=True)
+            self.assertEqual([entry["effect"] for entry in result["steps"]],
+                             ["create PartDesign Body", "create sketch", "create feature; source objects may be hidden"])
+            selection = {"document": "First", "object": "Pad", "revision": "a:1", "subelement": "Face1"}
+            for steps, message in (
+                    ([body, sketch, step("pad", "partdesign_pad", sketch_name={"$ref": "body"}, length=5)], "cannot refer to a partdesign_body"),
+                    ([step(), step("sketch", "create_sketch", body_name={"$ref": "box"})], "cannot refer to a part_box"),
+                    ([body, solid, sketch], "earlier same-document step"),
+                    ([body, sketch, step("pad", "partdesign_pad", sketch_name={"$ref": "sketch"}, length=5, target_selection=selection)], "stale"),
+                    ([body, sketch, step("pad", "partdesign_pad", sketch_name={"$ref": "sketch"}, length=0)], "positive"),
+                    ([body, sketch, step("pad", "partdesign_pad", sketch_name={"$ref": "sketch"}, length=5, second_length=-1)], "positive"),
+                    ([body, sketch, step("pad", "partdesign_pad", sketch_name={"$ref": "sketch"}, length=5, symmetric=1)], "Invalid type"),
+                    ([body, sketch, step("pad", "partdesign_pad", sketch_name={"$ref": "sketch"}, length={"$ref": "body"})], "object-name")):
+                with self.subTest(message=message), self.assertRaisesRegex(ValueError, message) as caught:
+                    self.batch.run_batch(steps)
+                self.assertEqual(caught.exception.code, "invalid_batch")
+        self.documents["First"].openTransaction.assert_not_called()
+
     def test_foreign_transaction_and_missing_document_rejected(self):
         self.documents["Second"].HasPendingTransaction = True
         with self.assertRaises(ValueError) as caught:

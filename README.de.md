@@ -33,7 +33,7 @@ Ein MCP Server der Claude (und andere AI-Assistenten) direkt mit einer laufenden
 
 **Wichtig zu wissen**
 
-- Batches: `execute_batch` fuehrt 1..100 Schritte aus zwoelf erlaubten Operationen (auch `sketch_add_profile`) aus; atomar in einem Dokument, mit explizitem Teilstatus ueber mehrere Dokumente. `get_capabilities` meldet Versionen und Funktionen.
+- Batches: `execute_batch` fuehrt 1..100 Schritte aus neunzehn erlaubten Operationen (ein ganzes PartDesign-Teil: Body, Skizze, `sketch_add_profile`, Pad, Pocket, Revolution, Groove, Hole) aus; atomar in einem Dokument, mit explizitem Teilstatus ueber mehrere Dokumente. `get_capabilities` meldet Versionen und Funktionen.
 - Speichern und Loeschen: `save_document_safe` / `close_document_safe` verwenden (bestehende Dateien verlangen `overwrite=true`). `delete_object` lehnt referenzierte Objekte ab; dafuer `preview_delete` und `delete_objects` mit bestaetigter Menge nutzen.
 - Die geometrische Auswahl ist revisionsgeprueft. Nach Modellaenderungen Auswahlen, Supports und Zielflaechen neu abfragen; bei `stale_selection` erneut geometrisch suchen. Alte EdgeN/FaceN-Strings haben keinen Revisionsschutz.
 - Sketch-Koordinaten sind lokal XY. Part-Ableitungen (Offset, Schnitte usw.) sind statisch und werden bei Quellaenderungen nicht parametrisch nachgerechnet.

@@ -7472,7 +7472,7 @@ class FreeCADIntegrationTests(unittest.TestCase):
         preview = batch.run_batch(steps, preview=True)
         self.assertEqual((preview["status"], front.GeometryCount), ("preview", 0))
         result = batch.run_batch(steps)
-        self.assertEqual(result["status"], "succeeded", result)
+        self.assertEqual(result["status"], "succeeded", result.get("error"))
         self.assertEqual([item["data"]["degrees_of_freedom"] for item in result["steps"]], [0, 0, 0])
         self.assertAlmostEqual(area(back), 200)
         self.doc.undo()  # one Undo record for the whole batch
@@ -7510,6 +7510,129 @@ class FreeCADIntegrationTests(unittest.TestCase):
         document_call("set_expression", obj_name=plain.Name, property_name=f"Constraints[{position}]", expression="Params.PlateWidth")
         rejected(plain, position)
 
+    def _part_batch(self, width):
+        """Eight steps: plate with a drilled hole and a pocket; volume(width) is analytic."""
+        def ref(identifier):
+            return {"$ref": identifier}
+
+        steps = [("body", "partdesign_body", dict(name="Part")),
+                 ("plate", "create_sketch", dict(name="Plate", body_name=ref("body"))),
+                 ("base", "sketch_add_profile", dict(sketch_name=ref("plate"), name="Base",
+                                                     profile=dict(kind="rectangle", width=width, height=20))),
+                 ("pad", "partdesign_pad", dict(sketch_name=ref("plate"), length=5)),
+                 ("holes", "create_sketch", dict(name="Holes", body_name=ref("body"))),
+                 ("circle", "sketch_add_profile", dict(sketch_name=ref("holes"), name="Hole",
+                                                       profile=dict(kind="hole_grid", count_x=2, count_y=1, pitch_x=12, hole_diameter=4))),
+                 ("cut", "partdesign_pocket", dict(sketch_name=ref("circle"), length=5, through_all=True, symmetric=True))]
+        return [dict(id=identifier, operation=operation, doc_name=self.doc.Name, arguments=arguments)
+                for identifier, operation, arguments in steps]
+
+    def test_batch_builds_part_and_keeps_bindings(self):
+        from freecad_ai_bridge import batch
+
+        document_call, view = self._bridge_caller("document_ops"), self._bridge_caller("view_ops")
+        document_call("create_varset", name="Params", variables=[dict(name="PlateWidth", type="length", value=40)])
+        names = {obj.Name for obj in self.doc.Objects}
+
+        def volume(width):
+            return (width * 20 - 2 * math.pi * 4) * 5
+
+        def follows(width):
+            document_call("edit_varset", varset_name="Params", set_values={"PlateWidth": width})
+            self.assertAlmostEqual(self.doc.getObject("Part").Shape.Volume, volume(width), 4)
+
+        undo = self.doc.UndoCount
+        result = batch.run_batch(self._part_batch({"expression": "Params.PlateWidth"}))
+        self.assertEqual(result["status"], "succeeded", result.get("error"))
+        self.assertEqual(self.doc.UndoCount, undo + 1)
+        self.assertAlmostEqual(self.doc.getObject("Part").Shape.Volume, volume(40), 4)
+        follows(60)
+
+        # two Undo and two Redo steps through the bridge: the rebuilt part still follows, Redo records survive the reconnecting
+        view("undo")
+        view("undo")
+        self.assertEqual({obj.Name for obj in self.doc.Objects}, names)
+        self.assertEqual(view("redo")["rebound_expressions"], ["Plate"])
+        self.assertEqual(self.doc.RedoCount, 1)
+        self.assertNotIn("rebound_expressions", view("redo"))
+        self.assertAlmostEqual(self.doc.getObject("Part").Shape.Volume, volume(60), 4)
+        follows(50)
+        follows(30)
+
+        # the same loss after undoing a deletion and after a rolled back batch, for any object type
+        block = self._bridge_caller("part_ops")("make_box", length=5, width=5, height=5, name="Block")["name"]
+        document_call("set_expression", obj_name=block, property_name="Length", expression="Params.PlateWidth")
+
+        def block_follows(width):
+            document_call("edit_varset", varset_name="Params", set_values={"PlateWidth": width})
+            self.assertAlmostEqual(self.doc.getObject(block).Length.Value, width)
+
+        self._bridge_caller("operations")("delete_object", obj_name=block)
+        self.assertEqual(view("undo")["rebound_expressions"], [block])
+        block_follows(41)
+        block_follows(42)
+        failed = batch.run_batch([dict(id="gone", operation="delete_object", doc_name=self.doc.Name, arguments=dict(obj_name=block)),
+                                  dict(id="bad", operation="partdesign_pad", doc_name=self.doc.Name,
+                                       arguments=dict(sketch_name=block, length=5))])
+        self.assertEqual(failed["status"], "rolled_back", failed)
+        block_follows(43)
+        block_follows(44)
+        # a re-created variable set reconnects the objects that refer to it
+        self.doc.openTransaction("delete variables")
+        self.doc.removeObject("Params")
+        self.doc.commitTransaction()
+        if FreeCAD.getActiveTransaction():
+            FreeCAD.closeActiveTransaction()
+        self.assertLessEqual({"Plate", block}, set(view("undo")["rebound_expressions"]))
+        block_follows(45)
+        follows(46)
+
+    def test_batch_part_failures_leave_nothing(self):
+        from freecad_ai_bridge import batch
+
+        names = {obj.Name for obj in self.doc.Objects}
+        good = self._part_batch(40)
+
+        def bad(position):
+            """A step that only fails while executing: unknown plane, or a revolution across its axis."""
+            if position == 0:
+                return dict(id="bad", operation="create_sketch", doc_name=self.doc.Name, arguments=dict(name="Bad", plane="QQ"))
+            return dict(id="bad", operation="partdesign_revolution", doc_name=self.doc.Name,
+                        arguments=dict(sketch_name={"$ref": "plate"}, angle=360))
+
+        for position in (0, 3, len(good)):
+            with self.subTest(position=position):
+                result = batch.run_batch(good[:position] + [bad(position)] + good[position:])
+                self.assertEqual((result["status"], result["steps"][position]["status"]), ("rolled_back", "failed"), result)
+                self.assertEqual({obj.Name for obj in self.doc.Objects}, names)
+                self.assertFalse(self.doc.HasPendingTransaction)
+        partial = batch.run_batch(good[:4] + [bad(4)], atomic=False)
+        self.assertEqual((partial["status"], [item["status"] for item in partial["steps"]]), ("partial", ["succeeded"] * 4 + ["failed"]))
+        self.assertAlmostEqual(self.doc.getObject("Part").Shape.Volume, 4000, 4)
+
+        # flange: revolution, groove and a drilled hole
+        def ref(identifier):
+            return {"$ref": identifier}
+
+        steps = [("body", "partdesign_body", dict(name="Flange")),
+                 ("ring", "create_sketch", dict(name="Ring", body_name=ref("body"))),
+                 ("disc", "sketch_add_profile", dict(sketch_name=ref("ring"), name="Disc", profile=dict(
+                     kind="rectangle", width=30, height=10, anchor="corner"))),
+                 ("turn", "partdesign_revolution", dict(sketch_name=ref("ring"), angle=360)),
+                 ("slot", "create_sketch", dict(name="Slot", body_name=ref("body"))),
+                 ("cutter", "sketch_add_profile", dict(sketch_name=ref("slot"), name="Slot", profile=dict(
+                     kind="rectangle", width=2, height=4, anchor="corner", position=[28, 3]))),
+                 ("groove", "partdesign_groove", dict(sketch_name=ref("slot"))),
+                 ("bolts", "create_sketch", dict(name="Bolts", plane="XZ", offset=10, body_name=ref("body"))),
+                 ("ring2", "sketch_add_profile", dict(sketch_name=ref("bolts"), name="Bolts", profile=dict(
+                     kind="bolt_circle", count=6, pitch_diameter=40, hole_diameter=5))),
+                 ("drill", "partdesign_hole", dict(sketch_name=ref("bolts"), diameter=5, depth=10, through_all=True))]
+        result = batch.run_batch([dict(id=i, operation=o, doc_name=self.doc.Name, arguments=a) for i, o, a in steps])
+        self.assertEqual(result["status"], "succeeded", result.get("error"))
+        turned = math.pi * 900 * 10 - math.pi * (900 - 784) * 4
+        volume = self.doc.getObject("Flange").Shape.Volume
+        self.assertAlmostEqual(volume, turned - 6 * math.pi * 6.25 * 10, 2)
+
     def test_sketch_profiles_drive_solids(self):
         call, new_sketch, add, area, fails = self._profile_helpers()
         self._bridge_caller("document_ops")("create_varset", name="Params", variables=[dict(name="PlateWidth", type="length", value=40)])
@@ -7528,10 +7651,11 @@ class FreeCADIntegrationTests(unittest.TestCase):
                 self._bridge_caller("document_ops")("edit_varset", varset_name="Params", set_values={"PlateWidth": 60})
                 self.assertAlmostEqual(body.Shape.Volume, volume(60), 4)
                 self._bridge_caller("document_ops")("edit_varset", varset_name="Params", set_values={"PlateWidth": 40})
-        # on a planar body face: a boss placed by the profile position
+        # on a planar face: a boss placed by the profile position. The face belongs to the Pad, not to the Body: a sketch attached to its
+        # own Body is a dependency cycle and recomputes only by chance
         geometry = self._bridge_caller("geometry_ops")
         boss = new_sketch("Boss", "XY", "BodyXY")
-        top = geometry("list_subelements", obj_name="BodyXY", kind="face",
+        top = geometry("list_subelements", obj_name=self.doc.getObject("BodyXY").Tip.Name, kind="face",
                        filters={"geometry_type": "plane", "normal": [0, 0, 1]})["items"][0]["selection"]
         call("set_sketch_attachment", sketch_name=boss.Name, support_selection=top)
         add(boss, "Boss", kind="polygon", sides=6, across_flats=8, position=[-12, 0])

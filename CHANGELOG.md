@@ -9,7 +9,22 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
-## 2026-12-24 - Skizzenprofile P1-P3: `sketch_add_profile`, Stapelaufruf, Schutz gebundener Masse (nach 1.8.0, keine Versionsaenderung)
+## 2026-12-24 - Skizze und PartDesign im Stapelaufruf (Q1), Bindungen nach Undo/Redo (nach 1.8.0, keine Versionsaenderung)
+
+- **Neu:** `execute_batch`/`start_batch_job` nehmen `partdesign_body`, `create_sketch`, `partdesign_pad`, `_pocket`, `_revolution`, `_groove` und `_hole` (zusammen 19
+  Operationen): ein ganzes Teil in einem Aufruf und einem Undo-Schritt. `body_name` und `sketch_name` nehmen `{"$ref": id}`, die Art des Zielschritts wird
+  vorab geprueft; Flaechen- und Kantenauswahlen werden abgelehnt. Vertrag: [docs/BATCH_MODELING.md](docs/BATCH_MODELING.md) (D1-D5 bestaetigt).
+- **Behoben:** Objekte, die durch `redo`, `undo` einer Loeschung oder das Rollback einer Bridge-Transaktion wieder entstehen, folgten ihren Variablen nicht mehr.
+  Ursache: FreeCAD stellt die Expression wieder her, aber nicht ihre Meldekette. Expressions werden jetzt neu gesetzt; `undo`/`redo` nennen die Objekte additiv in
+  `rebound_expressions`. **Grenze:** Die Schaltflaechen in FreeCAD laufen nicht ueber den Server und verlieren die Bindung weiterhin.
+- **Toolzahlen:** unveraendert (Standard 219, alle sechs Sets 275). Neues Stage-12-Gate `batch_modeling` (32. Gate). Bridge-API unveraendert.
+- **Tests (Windows, FreeCAD 1.1.4 und 26.3.0):** Host 165/165, Ruff sauber; native Suite 133/133 auf beiden (auf 1.1.4 in vier parallelen Teilen); Stage 12
+  `--workers 4 --passes 1` 32/32 auf beiden; neun Opt-in-Gates je Version gruen.
+  Testfehler behoben: `test_sketch_profiles_drive_solids` hing eine Skizze an eine Flaeche ihres eigenen Body (Abhaengigkeitskreis, rechnet nur zufaellig richtig, auf 1.1.4
+  sporadisch rot); jetzt Flaeche des Pads, danach 53 Wiederholungen ohne Fehler.
+- **Nicht gelaufen:** Linux, `freecad-smoke`, zweiter Stage-12-Durchgang, `stage13e/13f`. Q2 nicht umgesetzt.
+
+## 2026-12-24 - Skizzenprofile P1-P3: `sketch_add_profile`, Stapelaufruf, Schutz gebundener Masse (nach 1.8.0, keine Versionsaenderung, Commit 15d592b)
 
 - **Neu:** `sketch_add_profile` (Toolset `sketch`): ein Aufruf legt in einer vorhandenen Skizze ein vollstaendig bestimmtes Profil an (Rechteck auch mit Eckenradius,
   Langloch, Kreis, Lochraster, Lochkreis, regelmaessiges Vieleck). Masse heissen `<name>_<Mass>` und sind Zahlen oder an Variablen, Tabellenzellen und

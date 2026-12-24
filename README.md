@@ -33,7 +33,7 @@ An MCP server that connects Claude (and other AI assistants) directly to a runni
 
 **Good to know**
 
-- Batches: `execute_batch` runs 1..100 steps from twelve allowed operations (incl. `sketch_add_profile`); atomic within one document, explicit partial status across several documents. `get_capabilities` reports versions and features.
+- Batches: `execute_batch` runs 1..100 steps from nineteen allowed operations (a whole PartDesign part: Body, sketch, `sketch_add_profile`, pad, pocket, revolution, groove, hole); atomic within one document, explicit partial status across several documents. `get_capabilities` reports versions and features.
 - Saving and deleting: use `save_document_safe` / `close_document_safe` (existing files need `overwrite=true`). `delete_object` rejects referenced objects; use `preview_delete` and `delete_objects` with a confirmed set.
 - Geometry selection is revision-checked. After model changes, query selections, supports and target faces again; on `stale_selection` search geometrically again. Old EdgeN/FaceN strings have no revision protection.
 - Sketch coordinates are local XY. Part derivations (offset, sections, etc.) are static and not recomputed parametrically when sources change.

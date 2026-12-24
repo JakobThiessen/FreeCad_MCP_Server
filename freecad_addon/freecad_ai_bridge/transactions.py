@@ -91,6 +91,32 @@ def repair_draft_wire_endpoints(doc, placements):
     return repaired
 
 
+def object_identities(doc):
+    return {(obj.Name, obj.ID) for obj in doc.Objects}
+
+
+def rebind_restored_expressions(doc, before):
+    """Reconnect expressions of objects that undo, redo or abort has just re-created.
+
+    FreeCAD restores such an object with its expressions, but changes of the referenced variables no longer reach it until the
+    expression is set again (docs/BATCH_MODELING.md). Existing objects that refer to a re-created one are treated the same way.
+    Undo and redo records are not affected. ``before``: object_identities() before the restore. Returns the affected Names.
+    """
+    restored = {name for name, _ in object_identities(doc) - before}
+    if not restored:
+        return []
+    rebound = []
+    for obj in doc.Objects:
+        engine = list(getattr(obj, "ExpressionEngine", None) or ())
+        if not engine or (obj.Name not in restored and not any(item.Name in restored for item in obj.OutList)):
+            continue
+        for path, *expression in engine:
+            obj.setExpression(path, None)
+            obj.setExpression(path, *expression)
+        rebound.append(obj.Name)
+    return rebound
+
+
 @contextmanager
 def document_transaction(doc, label, owned=False, recompute=True):
     if owned:
@@ -123,8 +149,10 @@ def document_transaction(doc, label, owned=False, recompute=True):
                 if obj and obj.ViewObject and obj.ViewObject.Visibility != visible:
                     obj.ViewObject.Visibility = visible
             placements = draft_wire_snapshot(doc)
+            identities = object_identities(doc)
             doc.abortTransaction()
             close_application_transaction(True)
+            rebind_restored_expressions(doc, identities)
             repair_draft_wire_endpoints(doc, placements)
             doc.recompute()
             if doc.HasPendingTransaction:

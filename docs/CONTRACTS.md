@@ -378,7 +378,9 @@ Geometrische Varianten werden weiterhin in ihren Fachstufen abgenommen.
 maximal 65536 UTF-8-Bytes fuer das JSON der Schritte. Nur diese Operationen:
 `part_box`, `part_cylinder`, `part_sphere`, `part_cone`, `part_torus`,
 `move_object`, `set_placement`, `boolean_cut`, `part_fillet`, `part_chamfer`,
-`delete_object`. Die begrenzte Liste wird in Capabilities ausgegeben;
+`delete_object`, `sketch_add_profile`, `partdesign_body`, `create_sketch`, `partdesign_pad`,
+`partdesign_pocket`, `partdesign_revolution`, `partdesign_groove`, `partdesign_hole`.
+Die begrenzte Liste wird in Capabilities ausgegeben;
 keine beliebigen RPC-Funktionen oder Python-Skriptsprache.
 
 ```json
@@ -1450,3 +1452,11 @@ reproduzierbare Testbefehle stehen in [memory.md](../memory.md).
 - `execute_batch`/`start_batch_job`: zwoelfte Operation `sketch_add_profile`; Profile werden vor der ersten Aenderung geprueft (`invalid_batch`).
 - **Migration:** `sketch_set_constraint_value` lehnt Masse mit Expression mit `expression_driven` ab. Bisher wurde der Wert angenommen und beim
   naechsten Recompute durch die Expression ersetzt. Aufrufer aendern die Variable oder loesen zuerst die Bindung (`set_expression` mit `null`).
+
+## Skizze und PartDesign im Stapel, Bindungen nach Undo/Redo (2026-12-24)
+
+- `execute_batch`/`start_batch_job`: sieben weitere Operationen `partdesign_body`, `create_sketch`, `partdesign_pad`, `_pocket`, `_revolution`, `_groove`,
+  `_hole` (zusammen 19). `body_name` und `sketch_name` nehmen `{"$ref": id}`; die Art des Zielschritts wird vorab geprueft. Flaechen- und
+  Kantenauswahlen (`*_selection`) lehnt die Vorabpruefung mit `invalid_batch` ab. Vertrag: [BATCH_MODELING.md](BATCH_MODELING.md).
+- `undo`, `redo` und das Rollback einer Bridge-Transaktion setzen Expressions wiederhergestellter Objekte neu; `undo`/`redo` melden sie additiv in
+  `rebound_expressions`. Die Schaltflaechen in FreeCAD selbst sind davon nicht erfasst.

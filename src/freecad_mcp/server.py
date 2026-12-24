@@ -48,7 +48,8 @@ class ContractResponse(BaseModel):
 
 _BATCH_OPERATIONS = ("part_box", "part_cylinder", "part_sphere", "part_cone", "part_torus",
                      "move_object", "set_placement", "boolean_cut", "part_fillet", "part_chamfer", "delete_object",
-                     "sketch_add_profile")
+                     "sketch_add_profile", "partdesign_body", "create_sketch", "partdesign_pad", "partdesign_pocket",
+                     "partdesign_revolution", "partdesign_groove", "partdesign_hole")
 if "bim" in enabled_toolsets():  # opt-in toolset: BIM steps appear in the batch schema only when enabled
     _BATCH_OPERATIONS += ("bim_create_structure", "bim_create_wall", "bim_set_containment", "bim_create_structure_element",
                           "bim_create_opening", "bim_set_hosting", "bim_create_roof", "bim_create_stairs", "bim_create_axes", "bim_edit_element", "bim_set_ifc", "bim_set_material",
@@ -170,6 +171,9 @@ def execute_batch(
     preview: Annotated[bool, Field(strict=True, description="Validate and describe effects without executing geometry or mutating documents.")] = False,
 ) -> ContractResponse:
     """Execute or preview allowlisted CAD operations with explicit document ownership.
+
+    A complete PartDesign part fits in one batch: partdesign_body, create_sketch (body_name {'$ref': body step}), sketch_add_profile,
+    then pad, pocket, revolution, groove or hole (sketch_name {'$ref': sketch step}). No face or edge selections in these steps.
 
     Atomic batches use one existing document and one Undo record. Nonatomic
     batches may span documents, stop at first error and retain earlier successes.
@@ -3806,14 +3810,14 @@ def measure(obj_name: str, doc_name: str = None) -> str:
 
 @mcp.tool()
 def undo(doc_name: str = None) -> str:
-    """Undo the last operation."""
+    """Undo the last operation. Expressions of re-created objects are reconnected (rebound_expressions)."""
     result = _call("freecad_ai_bridge.view_ops", "undo", doc_name=doc_name)
     return json.dumps(result)
 
 
 @mcp.tool()
 def redo(doc_name: str = None) -> str:
-    """Redo the last undone operation."""
+    """Redo the last undone operation. Expressions of re-created objects are reconnected (rebound_expressions)."""
     result = _call("freecad_ai_bridge.view_ops", "redo", doc_name=doc_name)
     return json.dumps(result)
 

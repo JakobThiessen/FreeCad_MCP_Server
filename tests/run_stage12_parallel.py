@@ -31,7 +31,7 @@ GATE_SECONDS = {
     "A1": 20, "A2": 20, "A3": 57, "A4": 39, "techdraw_pages": 10, "A5": 30, "draft": 18, "mesh_exchange": 16,
     "stage12b_sketcher": 97, "stage12b_partdesign_a": 395, "stage12b_partdesign_b": 90, "stage12b_partdesign_b_patterns": 105, "stage12b_partdesign_b_edits": 155, "stage12b_part": 435,
     "stage12b_assembly": 202, "stage12b_draft": 430, "stage12b_draft_arrays": 240, "stage12b_mesh": 126, "stage12b_legacy": 44, "stage12b_techdraw": 159,
-    "stage12b_core": 49, "tool_additions": 25, "part_additions": 40, "sketch_profiles": 20,
+    "stage12b_core": 49, "tool_additions": 25, "part_additions": 40, "sketch_profiles": 20, "batch_modeling": 15,
 }
 
 

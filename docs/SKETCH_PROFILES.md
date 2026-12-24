@@ -1,7 +1,7 @@
 # Voll bestimmte Skizzenprofile: Vertrag und Abnahme
 
 Stand: 2026-12-24. **Status: P1-P3 umgesetzt und unter Windows auf FreeCAD 1.1.4 und 26.3.0 geprueft** (siehe "Nachweis").
-P13 nicht umgesetzt. Entscheidungen S1-S7 am 2026-12-24 wie empfohlen bestaetigt.
+P13 mit [BATCH_MODELING.md](BATCH_MODELING.md) Q1 umgesetzt. Entscheidungen S1-S7 am 2026-12-24 wie empfohlen bestaetigt.
 Grundlage: [AGENTS.md](../AGENTS.md), [CONTRACTS.md](CONTRACTS.md), [COVERAGE.md](COVERAGE.md), [memory.md](../memory.md).
 
 ## Anlass
@@ -38,7 +38,7 @@ Ziel: **ein Aufruf = ein Profil mit 0 zusaetzlichen Freiheitsgraden, benannten M
 | P10 | Regelmaessiges Vieleck (Umkreis oder Schluesselweite) | W | getestet | P2 |
 | P11 | Aufruf in `execute_batch` | W | getestet | P3 |
 | P12 | Schutz gebundener Masse in `sketch_set_constraint_value` | W | getestet | P3 (S6) |
-| P13 | Bindungen nach Redo eines neu angelegten Objekts wiederherstellen | W | fehlt | eigener Auftrag (S7) |
+| P13 | Bindungen nach Redo eines neu angelegten Objekts wiederherstellen | W | getestet | mit Q1, [BATCH_MODELING.md](BATCH_MODELING.md) |
 | P14 | Variable Lochzahl, freie Konturen, Text | - | ausgeschlossen | - |
 
 ## Tool-Vertrag
@@ -136,8 +136,8 @@ Verstoesse gegen das Schema selbst (unbekannte Art, fehlendes Feld, Zahl <= 0) l
 ### Stapelaufruf (P11)
 
 `execute_batch` und `start_batch_job` nehmen `sketch_add_profile` als zwoelfte Operation; `arguments` wie oben ohne `doc_name`. Alle Profile
-werden vor der ersten Aenderung geprueft (`invalid_batch` mit Schritt-ID), Expressions erst bei der Ausfuehrung. Die Skizze muss vorhanden
-sein; `sketch_name` nimmt keine Ergebnisreferenz an. Ein atomarer Stapel ist ein Undo-Schritt.
+werden vor der ersten Aenderung geprueft (`invalid_batch` mit Schritt-ID), Expressions erst bei der Ausfuehrung. Die Skizze ist vorhanden
+oder entsteht in einem frueheren Schritt (`sketch_name: {"$ref": id}`). Ein atomarer Stapel ist ein Undo-Schritt.
 
 ### Gebundene Masse (P12, Migration)
 
@@ -226,4 +226,4 @@ Je Teilstufe Hosttests (Schema, Weiterleitung, Toolzahl), native Tests in eigene
 | S6 | `sketch_set_constraint_value` auf gebundenen Massen mit `expression_driven` ablehnen (Migration, B6)? | **Ja, in P3** und als Migration ausweisen |
 | S7 | Vorhandene Luecken B1 (Variablennamen), B3 (Redo) und B4 (`set_expression`) beheben? | **Ja, als eigener Auftrag** vor oder nach P1, nicht darin versteckt |
 
-Code: `freecad_addon/freecad_ai_bridge/sketch_profiles.py`, Schema in `src/freecad_mcp/server.py`. Offen, nur auf Auftrag: S7 (P13, B1, B3, B4).
+Code: `freecad_addon/freecad_ai_bridge/sketch_profiles.py`, Schema in `src/freecad_mcp/server.py`. Offen, nur auf Auftrag: S7 (B1, B4).

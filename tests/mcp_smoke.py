@@ -9277,6 +9277,94 @@ async def check_sketch_profiles(session, call, directory):
             await session.call_tool("close_document_safe", {"doc_name": document, "discard_changes": True})
 
 
+async def check_batch_modeling(session, call, directory):
+    """A complete PartDesign part in one execute_batch call over MCP (docs/BATCH_MODELING.md, Q1)."""
+    path = Path(directory) / "batch_part.FCStd"
+    documents = []
+
+    async def data(tool, error=None, **arguments):
+        response = await session.call_tool(tool, arguments)
+        envelope = response.structured_content if response.structured_content and "contract_version" in response.structured_content else None
+        if error is not None:
+            if error == "schema":
+                assert response.is_error and not envelope, (tool, response.content)
+            else:
+                assert envelope and envelope["status"] == "error" and envelope["error"]["code"] == error, (tool, envelope or response.content)
+            return envelope
+        assert not response.is_error, (tool, arguments, response.content)
+        if envelope is not None:
+            assert envelope["status"] == "success", (tool, arguments, envelope)
+            return envelope["data"]
+        return json.loads(response.content[0].text)
+
+    def ref(identifier):
+        return {"$ref": identifier}
+
+    def volume(width):
+        return (width * 20 - 2 * math.pi * 4) * 5
+
+    try:
+        doc = (await data("create_document", name="MCP_BatchPart"))["name"]
+        documents.append(doc)
+        await data("create_varset", doc_name=doc, name="Params", variables=[{"name": "PlateWidth", "type": "length", "value": 40}])
+        steps = [{"id": identifier, "operation": operation, "doc_name": doc, "arguments": arguments} for identifier, operation, arguments in (
+            ("body", "partdesign_body", {"name": "Part"}),
+            ("plate", "create_sketch", {"name": "Plate", "body_name": ref("body")}),
+            ("base", "sketch_add_profile", {"sketch_name": ref("plate"), "name": "Base", "profile": {
+                "kind": "rectangle", "width": {"expression": "Params.PlateWidth"}, "height": 20}}),
+            ("pad", "partdesign_pad", {"sketch_name": ref("plate"), "length": 5}),
+            ("holes", "create_sketch", {"name": "Holes", "body_name": ref("body")}),
+            ("grid", "sketch_add_profile", {"sketch_name": ref("holes"), "name": "Hole", "profile": {
+                "kind": "hole_grid", "count_x": 2, "count_y": 1, "pitch_x": 12, "hole_diameter": 4}}),
+            ("cut", "partdesign_pocket", {"sketch_name": ref("holes"), "length": 5, "through_all": True, "symmetric": True}))]
+
+        async def objects():
+            return {item["name"] for item in await data("list_objects", doc_name=doc)}
+
+        async def check(width, change=True):
+            if change:
+                await data("edit_varset", doc_name=doc, varset_name="Params", set_values={"PlateWidth": width})
+            actual = (await data("measure", doc_name=doc, obj_name="Part"))["volume"]
+            assert abs(actual - volume(width)) < 1e-3, (width, actual, volume(width))
+
+        empty = await objects()
+        capabilities = await data("get_capabilities")
+        assert "partdesign_hole" in json.dumps(capabilities), "batch operations missing in capabilities"
+        assert (await data("execute_batch", steps=steps, preview=True))["status"] == "preview"
+        wrong = [dict(step) for step in steps]
+        wrong[3] = {**steps[3], "arguments": {"sketch_name": ref("body"), "length": 5}}
+        await data("execute_batch", error="invalid_batch", steps=wrong)
+        await data("execute_batch", error="schema", steps=[{**steps[0], "operation": "partdesign_fillet"}])
+        late = steps + [{"id": "late", "operation": "partdesign_revolution", "doc_name": doc, "arguments": {"sketch_name": ref("plate")}}]
+        failed = await session.call_tool("execute_batch", {"steps": late})
+        assert failed.structured_content["status"] == "error" and failed.structured_content["data"]["status"] == "rolled_back", failed
+        assert await objects() == empty
+
+        done = await data("execute_batch", steps=steps)
+        assert done["status"] == "succeeded" and len(done["steps"]) == 7, done
+        await check(40, change=False)
+        await check(60)
+        await data("undo", doc_name=doc)
+        await data("undo", doc_name=doc)
+        assert await objects() == empty
+        assert (await data("redo", doc_name=doc))["rebound_expressions"] == ["Plate"]
+        await data("redo", doc_name=doc)
+        await check(60, change=False)
+        await check(50)
+        await check(30)
+        await data("save_document_safe", doc_name=doc, path=str(path))
+        await data("close_document_safe", doc_name=doc)
+        documents.remove(doc)
+        reopened = await data("open_document", path=str(path))
+        doc = reopened["name"] if "name" in reopened else reopened["document"]["name"]
+        documents.append(doc)
+        await check(45)
+        return {"steps": len(steps), "document": doc}
+    finally:
+        for document in reversed(documents):
+            await session.call_tool("close_document_safe", {"doc_name": document, "discard_changes": True})
+
+
 async def check_part_additions(session, call, directory):
     """part_wedge, part_helix, part_shapestring and compare_document_state over the real MCP transport (analytic oracles,
     Undo/Redo, save/reopen, read-only comparison, negative cases)."""
@@ -9871,7 +9959,8 @@ async def main():
                                ("stage12b_core", check_stage12b_core),
                                ("tool_additions", check_tool_additions),
                                ("part_additions", check_part_additions),
-                               ("sketch_profiles", check_sketch_profiles)]
+                               ("sketch_profiles", check_sketch_profiles),
+                               ("batch_modeling", check_batch_modeling)]
                 suite_started = time.monotonic()
                 # S12-Laufzeit: --stage12-tasks "1:gate,2:gate,..." runs exactly these (pass:gate) pairs in the given order, so the
                 # parallel driver (tests/run_stage12_parallel.py) can spread them over several FreeCAD instances. Default: both passes, all gates.
@@ -9940,7 +10029,8 @@ async def main():
                         "--stage12b-core-only": ("stage12b_core", check_stage12b_core),
                         "--tool-additions-only": ("tool_additions", check_tool_additions),
                         "--part-additions-only": ("part_additions", check_part_additions),
-                        "--sketch-profiles-only": ("sketch_profiles", check_sketch_profiles)}
+                        "--sketch-profiles-only": ("sketch_profiles", check_sketch_profiles),
+                        "--batch-modeling-only": ("batch_modeling", check_batch_modeling)}
             selected12b = [option for option in gates12b if option in sys.argv]
             if selected12b:
                 gate_id, gate = gates12b[selected12b[0]]
