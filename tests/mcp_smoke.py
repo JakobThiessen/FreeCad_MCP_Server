@@ -9429,6 +9429,68 @@ async def check_batch_modeling(session, call, directory):
             await session.call_tool("close_document_safe", {"doc_name": document, "discard_changes": True})
 
 
+async def check_edge_filter(session, call, directory):
+    """Fillet and chamfer edges described in the call itself (docs/EDGE_FILTER.md, K1)."""
+    path = Path(directory) / "edge_filter.FCStd"
+    doc = None
+
+    async def data(tool, error=None, **arguments):
+        response = await session.call_tool(tool, arguments)
+        structured = response.structured_content or {}
+        envelope = structured if "contract_version" in structured else None
+        if error is not None:
+            text = json.dumps(envelope) if envelope else response.content[0].text
+            assert (response.is_error or envelope["status"] == "error") and error in text, (tool, error, text)
+            return None
+        assert not response.is_error, (tool, arguments, response.content)
+        if envelope is not None:
+            assert envelope["status"] == "success", (tool, arguments, envelope)
+            return envelope["data"]
+        return json.loads(response.content[0].text)
+
+    try:
+        doc = (await data("create_document", name="MCP_EdgeFilter"))["name"]
+        await data("partdesign_body", doc_name=doc, name="Part")
+        await data("create_sketch", doc_name=doc, name="Plate", body_name="Part")
+        await data("sketch_add_profile", doc_name=doc, sketch_name="Plate", name="Base", profile={"kind": "rectangle", "width": 60, "height": 40})
+        await data("sketch_add_profile", doc_name=doc, sketch_name="Plate", name="Hole", profile={"kind": "circle", "diameter": 6, "position": [15, 0]})
+        await data("partdesign_pad", doc_name=doc, sketch_name="Plate", length=5)
+
+        async def check(expected):
+            actual = (await data("measure", doc_name=doc, obj_name="Part"))["volume"]
+            assert abs(actual - expected) < 1e-3, (actual, expected)
+
+        vertical = {"geometry_type": "line", "axis": [0, 0, 1], "convexity": "convex"}
+        assert (await data("list_subelements", doc_name=doc, obj_name="Pad", kind="edge", filters=vertical))["total"] == 4
+        arguments = {"doc_name": doc, "base_name": "Pad", "radius": 5}
+        await data("partdesign_fillet", error="matches 4 edges, expected 3", edge_filter={"filters": vertical, "expected_count": 3}, **arguments)
+        await data("partdesign_fillet", error="edges or edge_filter", **arguments)
+        await data("partdesign_fillet", error="expected_count", edge_filter={"filters": vertical}, **arguments)
+        await data("partdesign_fillet", error="convexity", edge_filter={"filters": {"convexity": "outer"}, "expected_count": 1}, **arguments)
+        done = await data("partdesign_fillet", edge_filter={"filters": vertical, "expected_count": 4}, **arguments)
+        assert len(done["selected_edges"]) == 4, done
+        area = 2400 - 9 * math.pi - 25 * (4 - math.pi)
+        await check(area * 5)
+        await data("partdesign_edit_feature", doc_name=doc, feature_name="Pad", parameters={"length": 8})
+        await check(area * 8)
+        rim = {"geometry_type": "circle", "radius": {"min": 3, "max": 3}, "on_face": {"geometry_type": "plane", "normal": [0, 0, 1]}}
+        await data("partdesign_chamfer", doc_name=doc, base_name="Fillet", size=1, edge_filter={"filters": rim, "expected_count": 1})
+        await check(area * 8 - 10 / 3 * math.pi)
+        await data("undo", doc_name=doc)
+        await check(area * 8)
+        await data("redo", doc_name=doc)
+        await data("save_document_safe", doc_name=doc, path=str(path))
+        await data("close_document_safe", doc_name=doc)
+        reopened = await data("open_document", path=str(path))
+        doc = reopened["name"] if "name" in reopened else reopened["document"]["name"]
+        await data("partdesign_edit_feature", doc_name=doc, feature_name="Pad", parameters={"length": 10})
+        await check(area * 10 - 10 / 3 * math.pi)
+        return {"document": doc}
+    finally:
+        if doc:
+            await session.call_tool("close_document_safe", {"doc_name": doc, "discard_changes": True})
+
+
 async def check_part_additions(session, call, directory):
     """part_wedge, part_helix, part_shapestring and compare_document_state over the real MCP transport (analytic oracles,
     Undo/Redo, save/reopen, read-only comparison, negative cases)."""
@@ -10024,7 +10086,8 @@ async def main():
                                ("tool_additions", check_tool_additions),
                                ("part_additions", check_part_additions),
                                ("sketch_profiles", check_sketch_profiles),
-                               ("batch_modeling", check_batch_modeling)]
+                               ("batch_modeling", check_batch_modeling),
+                               ("edge_filter", check_edge_filter)]
                 suite_started = time.monotonic()
                 # S12-Laufzeit: --stage12-tasks "1:gate,2:gate,..." runs exactly these (pass:gate) pairs in the given order, so the
                 # parallel driver (tests/run_stage12_parallel.py) can spread them over several FreeCAD instances. Default: both passes, all gates.
@@ -10094,7 +10157,8 @@ async def main():
                         "--tool-additions-only": ("tool_additions", check_tool_additions),
                         "--part-additions-only": ("part_additions", check_part_additions),
                         "--sketch-profiles-only": ("sketch_profiles", check_sketch_profiles),
-                        "--batch-modeling-only": ("batch_modeling", check_batch_modeling)}
+                        "--batch-modeling-only": ("batch_modeling", check_batch_modeling),
+                        "--edge-filter-only": ("edge_filter", check_edge_filter)}
             selected12b = [option for option in gates12b if option in sys.argv]
             if selected12b:
                 gate_id, gate = gates12b[selected12b[0]]

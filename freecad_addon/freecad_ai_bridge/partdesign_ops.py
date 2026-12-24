@@ -467,20 +467,22 @@ def subtractive_pipe(sketch_name: str, spine_name: str,
 # =============================================================================
 
 
-def fillet(base_name: str, edges: list, radius: float,
-           name: str = "Fillet", doc_name: str = None) -> dict:
+def fillet(base_name: str, edges: list = None, radius: float = None,
+           name: str = "Fillet", doc_name: str = None, edge_filter: dict = None) -> dict:
     """Add a constant-radius fillet to edges of the Body Tip.
 
     Args:
         base_name: Name of the base feature; must be the Tip of its Body
         edges: Revision-checked edge selections of the base feature
         radius: Fillet radius in mm
+        edge_filter: Alternative to edges: {'filters', 'expected_count'} (docs/EDGE_FILTER.md)
     """
     doc = _get_doc(doc_name)
     base = _get_object(base_name, doc_name)
-    edges = _dressup_selection(doc, base, edges, "edge")
+    edges = _dressup_selection(doc, base, edges, "edge", edge_filter)
     radius = _positive("Fillet radius", radius)
     base_volume = _dressup_base_volume(base)
+    _settle_element_names(doc, base, edges)
 
     fillet_obj = doc.addObject("PartDesign::Fillet", name)
     fillet_obj.Base = (base, edges)
@@ -489,12 +491,12 @@ def fillet(base_name: str, edges: list, radius: float,
     _add_to_body(base, fillet_obj, doc)
     doc.recompute()
     result = _feature_result(fillet_obj, f"radius {radius:g} mm may be too large for the selected edges")
-    return _dressup_effect(result, fillet_obj, base_volume, "Fillet")
+    return {**_dressup_effect(result, fillet_obj, base_volume, "Fillet"), "selected_edges": edges}
 
 
-def chamfer(base_name: str, edges: list, size: float,
+def chamfer(base_name: str, edges: list = None, size: float = None,
             name: str = "Chamfer", second_size: float = None,
-            doc_name: str = None) -> dict:
+            doc_name: str = None, edge_filter: dict = None) -> dict:
     """Add a chamfer to edges of the Body Tip.
 
     Args:
@@ -502,14 +504,16 @@ def chamfer(base_name: str, edges: list, size: float,
         edges: Revision-checked edge selections of the base feature
         size: Chamfer distance in mm (with second_size: distance on the first adjacent face)
         second_size: Optional second distance in mm (two-distances chamfer)
+        edge_filter: Alternative to edges: {'filters', 'expected_count'} (docs/EDGE_FILTER.md)
     """
     doc = _get_doc(doc_name)
     base = _get_object(base_name, doc_name)
-    edges = _dressup_selection(doc, base, edges, "edge")
+    edges = _dressup_selection(doc, base, edges, "edge", edge_filter)
     size = _positive("Chamfer size", size)
     if second_size is not None:
         second_size = _positive("second_size", second_size)
     base_volume = _dressup_base_volume(base)
+    _settle_element_names(doc, base, edges)
 
     chamfer_obj = doc.addObject("PartDesign::Chamfer", name)
     chamfer_obj.Base = (base, edges)
@@ -521,7 +525,7 @@ def chamfer(base_name: str, edges: list, size: float,
     _add_to_body(base, chamfer_obj, doc)
     doc.recompute()
     result = _feature_result(chamfer_obj, "chamfer distances may be too large for the selected edges")
-    return _dressup_effect(result, chamfer_obj, base_volume, "Chamfer")
+    return {**_dressup_effect(result, chamfer_obj, base_volume, "Chamfer"), "selected_edges": edges}
 
 
 def thickness(base_name: str, faces: list, value: float,
@@ -998,23 +1002,55 @@ def _validate_edit_parameters(feature, parameters):
     return {_EDIT_PARAMETERS[key]: value for key, value in values.items()}
 
 
-def _dressup_selection(doc, base, selections, kind):
-    """Resolve revision-checked edge/face selections and require the base to be the Body Tip."""
-    from freecad_ai_bridge.geometry_ops import _selection_names
+def _settle_element_names(doc, base, edges):
+    """Recompute the base until its internal element names no longer change.
 
+    FreeCAD 1.1 renames edges raised from sketch vertices during the first two recomputes; a dress-up feature that stored an early
+    name loses its edges at the first later change ("Invalid edge link"). FreeCAD 26.3 names are stable at once.
+    """
+    if int(FreeCAD.Version()[0]) > 1:
+        return
+    features = [obj for obj in [*base.OutListRecursive, base] if obj.isDerivedFrom("PartDesign::Feature")]
+
+    def names():
+        return [{key: str(value) for key, value in obj.Shape.ElementReverseMap.items()} for obj in features]
+
+    before = [base.Shape.getElement(edge).CenterOfMass for edge in edges]
+    known = names()
+    for _ in range(5):
+        for obj in features:
+            obj.touch()
+        doc.recompute()
+        current = names()
+        if current == known:
+            break
+        known = current
+    if any((base.Shape.getElement(edge).CenterOfMass - point).Length > 1e-6 for edge, point in zip(edges, before)):
+        raise ValueError(f"Edges of '{base.Name}' changed while recomputing; query the geometry again")
+
+
+def _dressup_selection(doc, base, selections, kind, edge_filter=None):
+    """Resolve revision-checked edge/face selections or an edge filter and require the base to be the Body Tip."""
+    from freecad_ai_bridge.geometry_ops import _edges_by_filter, _selection_names
+
+    if edge_filter is not None and selections is not None:
+        raise ValueError("Provide either edges or edge_filter, not both")
+    if edge_filter is None and selections is None:
+        raise ValueError(f"{kind} selections are required" + (" (edges or edge_filter)" if kind == "edge" else ""))
     if isinstance(selections, list) and any(not isinstance(item, dict) for item in selections):
         raise ValueError(f"{kind} entries must be revision-checked selections from select_subelement or "
                          "list_subelements; bare names are not accepted")
-    names = _selection_names(doc.Name, base.Name, selections, kind)
-    if len(set(names)) != len(names):
-        raise ValueError(f"{kind} selections must not contain duplicates")
+    if edge_filter is None:
+        names = _selection_names(doc.Name, base.Name, selections, kind)
+        if len(set(names)) != len(names):
+            raise ValueError(f"{kind} selections must not contain duplicates")
     body = base.getParentGeoFeatureGroup()
     if body is None or body.TypeId != "PartDesign::Body":
         raise ValueError(f"Feature '{base.Name}' must belong to a PartDesign Body")
     if body.Tip != base:
         raise ValueError(f"Base '{base.Name}' must be the Tip of Body '{body.Name}' "
                          f"(current Tip: {body.Tip.Name if body.Tip else None})")
-    return names
+    return names if edge_filter is None else _edges_by_filter(doc.Name, base.Name, edge_filter)
 
 
 def _dressup_base_volume(base):

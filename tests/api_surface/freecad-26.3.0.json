@@ -149,11 +149,13 @@
   "Surface": {
    "importable": true,
    "missing": [
-    "Radius"
+    "Radius",
+    "parameter"
    ],
    "used": [
     "Radius",
-    "__class__"
+    "__class__",
+    "parameter"
    ]
   },
   "TechDraw": {

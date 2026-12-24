@@ -7653,6 +7653,98 @@ class FreeCADIntegrationTests(unittest.TestCase):
         self.assertEqual(result["status"], "succeeded", result.get("error"))
         self.assertAlmostEqual(self.doc.getObject("Funnel").Shape.Volume, 10 / 3 * (400 + 100 + 200) - 10 / 3 * (36 + 16 + 24), 3)
 
+    def test_edge_filter_and_first_change_after_dressup(self):
+        sketcher, partdesign = self._bridge_caller("sketcher_ops"), self._bridge_caller("partdesign_ops")
+        geometry, view = self._bridge_caller("geometry_ops"), self._bridge_caller("view_ops")
+        corner = 4 - math.pi
+        vertical = {"geometry_type": "line", "axis": [0, 0, 1]}
+        top = {"geometry_type": "plane", "normal": [0, 0, 1]}
+
+        def plate(name, length, hole=True):
+            body = partdesign("create_body", name=name)["name"]
+            sketch = sketcher("create_sketch", name=name + "Sketch", body_name=body)["name"]
+            sketcher("add_profile", sketch_name=sketch, name="Base", profile=dict(kind="rectangle", width=60, height=40))
+            if hole:
+                sketcher("add_profile", sketch_name=sketch, name="Hole", profile=dict(kind="circle", diameter=6, position=[15, 0]))
+            return body, sketch, partdesign("pad", sketch_name=sketch, length=length, name=name + "Pad")["name"]
+
+        def volume(name):
+            return self.doc.getObject(name).Shape.Volume
+
+        def spec(count, **filters):
+            return {"filters": filters, "expected_count": count}
+
+        area = 2400 - 9 * math.pi
+        # the seam of the hole is a vertical line too, but never matches; the first later change keeps the fillet (FreeCAD 1.1)
+        body, sketch, pad = plate("Rounded", 5)
+        self.assertEqual(geometry("list_subelements", obj_name=pad, kind="edge", filters=vertical)["total"], 5)
+        listed = geometry("list_subelements", obj_name=pad, kind="edge", filters={**vertical, "convexity": "convex"})
+        self.assertEqual((listed["total"], listed["items"][0]["convexity"]), (4, "convex"))
+        result = partdesign("fillet", base_name=pad, radius=5, edge_filter=spec(4, **vertical))
+        self.assertEqual(len(result["selected_edges"]), 4)
+        self.assertAlmostEqual(volume(body), (area - 25 * corner) * 5, 4)
+        for length in (8, 14):
+            partdesign("edit_feature", feature_name=pad, parameters=dict(length=length))
+            self.assertAlmostEqual(volume(body), (area - 25 * corner) * length, 4)
+        view("undo")
+        view("undo")
+        view("undo")
+        self.assertAlmostEqual(volume(body), area * 5, 4)
+        view("redo")
+        width = next(index for index, item in enumerate(self.doc.getObject(sketch).Constraints) if item.Name == "Base_Width")
+        sketcher("set_constraint_value", sketch_name=sketch, constraint_idx=width, value=70)
+        self.assertAlmostEqual(volume(body), (area + 400 - 25 * corner) * 5, 4)
+        # the whole tangent chain of the outer top edge, then only the rim of the hole
+        rim = {"on_face": top, "geometry_type": "circle", "radius": {"min": 3, "max": 3}}
+        fillet = result["name"]
+        self.assertEqual(geometry("list_subelements", obj_name=fillet, kind="edge", filters={"on_face": top, "convexity": "convex"})["total"], 9)
+        before = volume(body)
+        partdesign("chamfer", base_name=fillet, size=1, edge_filter=spec(1, **rim))
+        self.assertAlmostEqual(before - volume(body), 10 / 3 * math.pi, 4)
+
+        # explicit selections profit from the same correction
+        body, sketch, pad = plate("Selected", 5, hole=False)
+        edges = [item["selection"] for item in geometry("list_subelements", obj_name=pad, kind="edge", filters=vertical)["items"]]
+        partdesign("chamfer", base_name=pad, edges=edges, size=2)
+        partdesign("edit_feature", feature_name=pad, parameters=dict(length=8))
+        self.assertAlmostEqual(volume(body), (2400 - 8) * 8, 4)
+
+        # inner corners of a pocket, in a moved Body
+        body, sketch, pad = plate("Inner", 10, hole=False)
+        cutter = sketcher("create_sketch", name="Cutter", body_name=body, offset=10)["name"]
+        sketcher("add_profile", sketch_name=cutter, name="Cut", profile=dict(kind="rectangle", width=20, height=20))
+        pocket = partdesign("pocket", sketch_name=cutter, length=5)["name"]
+        self.doc.openTransaction("place")
+        self.doc.getObject(body).Placement = FreeCAD.Placement(FreeCAD.Vector(100, 5, 0), FreeCAD.Rotation(FreeCAD.Vector(0, 1, 0), 30))
+        self.doc.recompute()
+        self.doc.commitTransaction()
+        if FreeCAD.getActiveTransaction():
+            FreeCAD.closeActiveTransaction()
+        axis = [math.sin(math.radians(30)), 0, math.cos(math.radians(30))]
+        self.assertEqual(geometry("list_subelements", obj_name=pocket, kind="edge", filters={"convexity": "concave"})["total"], 8)
+        names, before = {obj.Name for obj in self.doc.Objects}, volume(body)
+        inner = {"geometry_type": "line", "axis": axis, "convexity": "concave"}
+        undo = self.doc.UndoCount
+        for code, message, arguments in (
+                ("selection_count_mismatch", "matches 4 edges, expected 5: Edge", dict(edge_filter=spec(5, **inner))),
+                ("selection_empty", "matches 0 edges", dict(edge_filter=spec(1, radius={"min": 99}))),
+                ("selection_ambiguous", "exactly one face", dict(edge_filter=spec(4, on_face={"geometry_type": "plane"}))),
+                ("selection_empty", "exactly one face", dict(edge_filter=spec(4, on_face={"geometry_type": "sphere"}))),
+                ("invalid_arguments", "convexity must be", dict(edge_filter=spec(4, convexity="outer"))),
+                ("invalid_arguments", "edge filters", dict(edge_filter=spec(4, on_face={"convexity": "convex"}))),
+                ("invalid_arguments", "expected_count", dict(edge_filter=spec(0, **inner))),
+                ("invalid_arguments", "requires filters", dict(edge_filter=inner)),
+                (None, "not both", dict(edge_filter=spec(4, **inner), edges=[])),
+                (None, "required", {})):
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message) as caught:
+                partdesign("fillet", base_name=pocket, radius=2, **arguments)
+            self.assertEqual(getattr(caught.exception, "code", None), code)
+        self.assertEqual(({obj.Name for obj in self.doc.Objects}, self.doc.UndoCount, self.doc.HasPendingTransaction), (names, undo, False))
+        partdesign("fillet", base_name=pocket, radius=2, edge_filter=spec(4, **inner))
+        self.assertAlmostEqual(volume(body) - before, corner * 4 * 5, 4)
+        with self.assertRaises(ValueError):
+            geometry("list_subelements", obj_name=pocket, kind="face", filters={"convexity": "convex"})
+
     def test_own_body_faces_are_taken_from_the_tip(self):
         """Sketch, datum and up_to_face on a face of their own Body refer to the Tip instead of closing a dependency cycle."""
         sketcher, partdesign = self._bridge_caller("sketcher_ops"), self._bridge_caller("partdesign_ops")

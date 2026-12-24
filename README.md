@@ -291,7 +291,7 @@ Claude calls:
 4. create_sketch("Sketch", plane="XY", body_name="Body")
 5. sketch_add_rectangle("Sketch", 0, 0, 20, 20)
 6. partdesign_pad("Sketch", length=20)
-7. partdesign_fillet("Pad", edges=["Edge1","Edge2",...,"Edge12"], radius=2)
+7. partdesign_fillet("Pad", radius=2, edge_filter={"filters": {"convexity": "convex"}, "expected_count": 12})
 8. screenshot(view="isometric")
 ```
 

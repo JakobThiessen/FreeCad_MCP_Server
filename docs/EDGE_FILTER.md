@@ -1,6 +1,6 @@
-# Kantenfilter fuer Fillet und Chamfer: Vertragsentwurf
+# Kantenfilter fuer Fillet und Chamfer: Vertrag und Abnahme
 
-Stand: 2026-12-24. **Status: Entwurf, nichts umgesetzt.** Entscheidungen E1-E6 offen.
+Stand: 2026-12-24. **Status: K1 umgesetzt und unter Windows auf FreeCAD 1.1.4 und 26.3.0 geprueft; K2 nicht umgesetzt.** E1-E6 wie empfohlen bestaetigt.
 Grundlage: [CONTRACTS.md](CONTRACTS.md) (Geometrieauswahl), [BATCH_MODELING.md](BATCH_MODELING.md) (Q08), [memory.md](../memory.md).
 
 ## Anlass und Ziel
@@ -12,9 +12,9 @@ Schritt die Auswahl veraltet. Ziel: **Kanten im selben Aufruf beschreiben und di
 
 | ID | Funktion | Status | Teilstufe |
 |---|---|---|---|
-| K01 | `edge_filter` mit `expected_count` in `partdesign_fillet` und `partdesign_chamfer` | fehlt | K1 |
-| K02 | Neue Merkmale `convexity`, `on_face`, `of_feature`; Nahtkanten nie enthalten | fehlt | K1 |
-| K03 | Dieselben Merkmale als Filter in `list_subelements`/`select_subelement` (zum Ausprobieren) | fehlt | K1 |
+| K01 | `edge_filter` mit `expected_count` in `partdesign_fillet` und `partdesign_chamfer` | getestet | K1 |
+| K02 | Neue Merkmale `convexity`, `on_face`; Nahtkanten nie enthalten | getestet | K1 |
+| K03 | Dieselben Merkmale als Filter in `list_subelements`/`select_subelement` (zum Ausprobieren) | getestet | K1 |
 | K04 | `part_fillet` und `part_chamfer` | fehlt | K2 |
 | K05 | Stapelschritte `partdesign_fillet`, `partdesign_chamfer` mit `edge_filter`; `base_name` als `$ref` | fehlt | K2 |
 | K06 | Flaechenfilter fuer Thickness, Draft, Skizze an Flaeche, "bis Flaeche" | ausgeschlossen | spaeter, eigener Auftrag |
@@ -22,17 +22,18 @@ Schritt die Auswahl veraltet. Ziel: **Kanten im selben Aufruf beschreiben und di
 
 K07 ist ausgeschlossen: FreeCAD speichert Kantennamen, nicht den Filter. Der Filter gilt fuer den Moment des Aufrufs.
 
-## Vertrag (Vorschlag)
+## Vertrag
 
 - Genau eines von `edges` und `edge_filter`. `edges` bleibt unveraendert.
-- `edge_filter` = `{"filters": {...}, "expected_count": n}`; `expected_count` ist Pflicht, 1..256.
+- `edge_filter` = `{"filters": {...}, "expected_count": n}`; `expected_count` ist Pflicht, 1..256. `tolerance` und `angular_tolerance` sind optional.
 - `filters` sind UND-verknuepft: alle vorhandenen Merkmale (`geometry_type`, `position`, `bbox`, `axis`, `radius`, `length`) und neu:
   - `convexity`: `convex` (Aussenkante) oder `concave` (Innenkante);
-  - `on_face`: Flaechenfilter wie bei `kind="face"`; er muss **genau eine** Flaeche treffen, die Kante muss sie begrenzen;
-  - `of_feature`: Name eines Features im selben Body; nur Kanten an Flaechen, die dieses Feature erzeugt hat (Machbarkeit offen, E4).
+  - `on_face`: Flaechenfilter wie bei `kind="face"`; er muss **genau eine** Flaeche treffen, die Kante muss sie begrenzen.
+  `of_feature` (Kanten eines bestimmten Features) entfaellt nach E4: Die FreeCAD-Abfrage dafuer lieferte in der Probe auf beiden Versionen nichts.
 - Nahtkanten (z. B. an Bohrungen) und tangentiale Uebergaenge treffen nie: An beiden gibt es nichts zu verrunden.
 - Fehler vor jeder Aenderung: `selection_count_mismatch` mit gefundener Anzahl und bis zu 16 Treffern (Name, Art, Laenge, Mitte), `selection_empty`, `selection_ambiguous` fuer `on_face`.
-- Ergebnis zusaetzlich `selected_edges` (Namen und Anzahl).
+- Ergebnis zusaetzlich `selected_edges` (Namen), auch bei Aufrufen mit `edges`.
+- In `list_subelements`/`select_subelement` liefert der Filter `convexity` das Merkmal je Treffer mit. Ohne `convexity` listen sie Nahtkanten weiter auf.
 - Koordinaten dokumentglobal in mm, Toleranzen wie bei `list_subelements`.
 
 Beispiel: die vier senkrechten Aussenkanten einer Platte mit Bohrung.
@@ -52,20 +53,27 @@ Ohne Oberflaeche (`freecadcmd`), wo nicht anders genannt. Nicht unter Linux.
   und Zapfen (13/1/1).
 - **Tangentenkette:** Eine Kante genuegt, FreeCAD verrundet die tangential anschliessenden mit (gleiches Volumen wie bei Auswahl aller acht). `expected_count` zaehlt die ausgewaehlten
   Kanten, nicht die verrundeten.
-- **Befund F1 (nur 1.1.4, in der Oberflaeche ueber die Bridge-Operationen bestaetigt):** Nach Fillet oder Chamfer an **senkrechten** Pad-Kanten scheitert die **erste** Aenderung des Pads
-  oder seiner Skizze (`Invalid edge link`). `partdesign_edit_feature` meldet das und rollt zurueck, `sketch_set_constraint_value` meldet **Erfolg**, obwohl die
-  Verrundung ungueltig ist. Kanten der Oberseite sind nicht betroffen, 26.3.0 auch nicht. Wird das Basisfeature nach dem Anlegen einmal beruehrt und neu berechnet, folgen alle weiteren Aenderungen.
+- **Befund F1 (nur 1.1.4, behoben):** Nach Fillet oder Chamfer an **senkrechten** Pad-Kanten scheiterte die **erste** Aenderung des Pads oder seiner Skizze
+  (`Invalid edge link`); `sketch_set_constraint_value` meldete dabei Erfolg. Ursache: FreeCAD 1.1.4 benennt aus Skizzenpunkten erzeugte Kanten bei den ersten zwei
+  Neuberechnungen intern noch um, die Verrundung hatte sich den frueheren Namen gemerkt. 26.3.0 hat sofort stabile Namen. Eine einmalige Neuberechnung nach dem Anlegen
+  half nicht verlaesslich. Jetzt berechnen `partdesign_fillet` und `partdesign_chamfer` auf 1.x die Basis **vorher** neu, bis sich kein Name mehr aendert (hoechstens fuenfmal).
+  Thickness, Draft (an Flaechen gemessen), `part_fillet` und `part_chamfer` waren nicht betroffen.
+  **Grenze:** Schon vorhandene oder in der Oberflaeche angelegte Verrundungen sind nicht erfasst; Bezugsachsen und externe Geometrie an solchen Kanten sind nicht untersucht.
 
 ## Entscheidungen
 
 | Nr. | Frage | Empfehlung |
 |---|---|---|
-| E1 | Befund F1 beheben? | **Ja, vor K1:** nach jedem Fillet/Chamfer das Basisfeature im selben Undo-Schritt einmal neu berechnen; pruefen, ob Thickness und Draft auch betroffen sind |
+| E1 | Befund F1 beheben? | **Ja, vor K1.** Umgesetzt anders als zuerst vorgeschlagen: Basis **vor** dem Fillet/Chamfer neu berechnen, siehe Befund F1 |
 | E2 | `expected_count` Pflicht? | **Ja**, sonst rundet ein zu weiter Filter still zu viele Kanten |
 | E3 | Eigener Parameter `edge_filter` oder Objekt in `edges`? | **Eigener Parameter**, `edges` bleibt eindeutig |
 | E4 | `of_feature` in K1? | **Nur wenn die Probe es auf beiden Versionen zuverlaessig zeigt**, sonst ausschliessen |
 | E5 | Umfang zuerst? | **K1** (PartDesign), dann K2 (Part und Stapel) |
 | E6 | Tangentiale Kanten waehlbar? | **Nein** |
+
+## Nachweis
+
+Nativ `test_edge_filter_and_first_change_after_dressup`, MCP-Gate `edge_filter` (`--edge-filter-only`, 33. Stage-12-Gate). Gesamtlaeufe in [memory.md](../memory.md).
 
 ## Abnahmekriterien
 

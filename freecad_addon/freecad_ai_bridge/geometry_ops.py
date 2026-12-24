@@ -150,17 +150,28 @@ def _descriptor(element, kind):
     return result
 
 
-def _filters(filters, tolerance, angular_tolerance):
+_EDGE_FILTERS = {"convexity", "on_face"}  # need the neighbouring faces, evaluated after the descriptor filters
+
+
+def _filters(filters, tolerance, angular_tolerance, kind=None):
     _number(tolerance, "tolerance", 0)
     _number(angular_tolerance, "angular_tolerance", 0)
     if angular_tolerance > 180:
         _fail("invalid_arguments", "angular_tolerance must be <= 180 deg")
     filters = {} if filters is None else filters
-    allowed = {"geometry_type", "position", "bbox", "normal", "axis", "radius", "area", "length"}
+    allowed = {"geometry_type", "position", "bbox", "normal", "axis", "radius", "area", "length"} | (_EDGE_FILTERS if kind == "edge" else set())
     if not isinstance(filters, dict) or set(filters) - allowed:
-        _fail("invalid_arguments", "Unknown geometric filter")
+        _fail("invalid_arguments", "convexity and on_face are edge filters" if kind != "edge" and isinstance(filters, dict)
+              and set(filters) & _EDGE_FILTERS else "Unknown geometric filter")
     for name, value in filters.items():
-        if name == "geometry_type":
+        if name == "convexity":
+            if value not in {"convex", "concave"}:
+                _fail("invalid_arguments", "convexity must be convex or concave")
+        elif name == "on_face":
+            if not isinstance(value, dict) or not value:
+                _fail("invalid_arguments", "on_face requires at least one face filter")
+            _filters(value, tolerance, angular_tolerance, "face")
+        elif name == "geometry_type":
             if value not in set(_TYPES.values()) | {"vertex", "other"}:
                 _fail("invalid_arguments", "Unknown geometry_type")
         elif name in {"position", "normal", "axis"}:
@@ -193,6 +204,8 @@ def _angle(first, second, unoriented=False):
 
 def _matches(item, filters, tolerance, angular_tolerance):
     for name, value in filters.items():
+        if name in _EDGE_FILTERS:
+            continue
         actual = item[name]
         if actual is None:
             return False
@@ -214,30 +227,102 @@ def _matches(item, filters, tolerance, angular_tolerance):
     return True
 
 
+class _EdgeNeighbours:
+    """Faces next to each edge of a shape, collected once."""
+
+    def __init__(self, shape):
+        self.solids = shape.Solids
+        self.faces = {}
+        for face in shape.Faces:
+            for edge in face.Edges:
+                self.faces.setdefault(edge.hashCode(), []).append((edge, face))
+
+    def of(self, edge):
+        return [face for other, face in self.faces.get(edge.hashCode(), []) if other.isSame(edge)]
+
+    def convexity(self, edge):
+        """convex or concave; None for seams, tangent transitions and edges that do not join two faces of a solid."""
+        faces = self.of(edge)
+        if len(faces) != 2 or faces[0].isSame(faces[1]) or not self.solids:
+            return None
+        point = edge.valueAt((edge.FirstParameter + edge.LastParameter) / 2)
+        first, second = (face.normalAt(*face.Surface.parameter(point)) for face in faces)
+        if math.degrees(first.getAngle(second)) < 0.01:
+            return None
+        probe = first - second
+        probe.normalize()
+        # beside a concave edge this point is still inside the material, beside a convex edge it is outside
+        point = point + probe * 1e-3
+        return "concave" if any(solid.isInside(point, 1e-7, False) for solid in self.solids) else "convex"
+
+
+def _matching(shape, kind, filters, tolerance, angular_tolerance, doc_name, obj_name, dressable=False):
+    """Yield (index, descriptor) of matching subelements. dressable: only edges that a fillet or chamfer can change."""
+    elements = getattr(shape, _KINDS[kind])
+    if len(elements) > 10000:
+        _fail("query_limit", "At most 10000 subelements per query", doc_name, obj_name)
+    neighbours = _EdgeNeighbours(shape) if dressable or set(filters) & _EDGE_FILTERS else None
+    boundary = None
+    if "on_face" in filters:
+        faces = [face for face in shape.Faces if _matches(_descriptor(face, "face"), filters["on_face"], tolerance, angular_tolerance)]
+        if len(faces) != 1:
+            _fail("selection_ambiguous" if faces else "selection_empty",
+                  f"on_face must match exactly one face, found {len(faces)}", doc_name, obj_name)
+        boundary = faces[0].Edges
+    for index, element in enumerate(elements, 1):
+        item = _descriptor(element, kind)
+        if not _matches(item, filters, tolerance, angular_tolerance):
+            continue
+        if boundary is not None and not any(element.isSame(edge) for edge in boundary):
+            continue
+        if dressable or "convexity" in filters:
+            convexity = neighbours.convexity(element)
+            if convexity is None or filters.get("convexity", convexity) != convexity:
+                continue
+            item["convexity"] = convexity
+        yield index, item
+
+
+def _edges_by_filter(doc_name, obj_name, edge_filter):
+    """Edge names described by {'filters', 'expected_count'}; seams and tangent transitions never match."""
+    if not isinstance(edge_filter, dict) or not {"filters", "expected_count"} <= set(edge_filter) <= {
+            "filters", "expected_count", "tolerance", "angular_tolerance"}:
+        _fail("invalid_arguments", "edge_filter requires filters and expected_count; tolerance and angular_tolerance are optional")
+    expected = edge_filter["expected_count"]
+    if type(expected) is not int or not 1 <= expected <= 256:
+        _fail("invalid_arguments", "expected_count must be an integer in 1..256")
+    tolerance, angular_tolerance = edge_filter.get("tolerance", 0.001), edge_filter.get("angular_tolerance", 0.001)
+    filters = _filters(edge_filter["filters"], tolerance, angular_tolerance, "edge")
+    _, _, shape = _shape(doc_name, obj_name)
+    found = list(_matching(shape, "edge", filters, tolerance, angular_tolerance, doc_name, obj_name, dressable=True))
+    if len(found) != expected:
+        listed = "; ".join(f"Edge{index} {item['geometry_type']} {item['convexity']} length {item['length']:.4g} at "
+                           f"({', '.join(f'{value:.4g}' for value in item['position'])})" for index, item in found[:16])
+        _fail("selection_count_mismatch" if found else "selection_empty",
+              f"edge_filter matches {len(found)} edges, expected {expected}" + (f": {listed}" if found else "")
+              + (" ..." if len(found) > 16 else ""), doc_name, obj_name)
+    return [f"Edge{index}" for index, _ in found]
+
+
 def list_subelements(doc_name: str, obj_name: str, kind: str, filters: dict = None,
                      tolerance: float = 0.001, angular_tolerance: float = 0.001,
                      offset: int = 0, limit: int = 100) -> dict:
     """List a bounded page of matching subelements; no recompute or document mutation."""
-    filters = _filters(filters, tolerance, angular_tolerance)
+    filters = _filters(filters, tolerance, angular_tolerance, kind)
     if kind not in _KINDS:
         _fail("invalid_arguments", "kind must be face, edge or vertex")
     if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 256:
         _fail("invalid_arguments", "offset >= 0 and limit 1..256 must be integers")
     doc, obj, shape = _shape(doc_name, obj_name)
     revision = _revisions.token(doc)
-    elements = getattr(shape, _KINDS[kind])
-    if len(elements) > 10000:
-        _fail("query_limit", "At most 10000 subelements per query", doc_name, obj_name)
     matches = []
     count = 0
-    for index, element in enumerate(elements, 1):
-        item = _descriptor(element, kind)
-        if _matches(item, filters, tolerance, angular_tolerance):
-            if offset <= count < offset + limit:
-                item["selection"] = {"document": doc.Name, "object": obj.Name, "revision": revision,
-                                     "subelement": f"{_PREFIXES[kind]}{index}"}
-                matches.append(item)
-            count += 1
+    for index, item in _matching(shape, kind, filters, tolerance, angular_tolerance, doc_name, obj_name):
+        if offset <= count < offset + limit:
+            item["selection"] = {"document": doc.Name, "object": obj.Name, "revision": revision,
+                                 "subelement": f"{_PREFIXES[kind]}{index}"}
+            matches.append(item)
+        count += 1
     return {"reference": {"document": doc.Name, "object": obj.Name}, "revision": revision,
             "coordinate_system": "document_global", "units": {"length": "mm", "area": "mm^2", "angle": "deg"},
             "total": count, "items": matches, "next_offset": offset + limit if offset + limit < count else None}

@@ -9,7 +9,22 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
-## 2026-12-24 - Flaechen des eigenen Body werden auf den Tip umgeleitet (nach 1.8.0, keine Versionsaenderung, nicht committet)
+## 2026-12-24 - Kantenfilter fuer Fillet und Chamfer (K1), Kantenverlust auf FreeCAD 1.1.4 behoben (nach 1.8.0, keine Versionsaenderung)
+
+- **Neu:** `partdesign_fillet` und `partdesign_chamfer` nehmen statt `edges` auch `edge_filter` (`{"filters": {...}, "expected_count": n}`): Kanten im selben Aufruf beschreiben.
+  Bei falscher Anzahl aendert sich nichts, `selection_count_mismatch` listet die Treffer. Ergebnis zusaetzlich `selected_edges`. Vertrag: [docs/EDGE_FILTER.md](docs/EDGE_FILTER.md).
+- **Neu:** Kantenmerkmale `convexity` (`convex`/`concave`) und `on_face` in `list_subelements` und `select_subelement`. `edge_filter` trifft Nahtkanten und tangentiale Uebergaenge nie.
+- **Geaendert:** `edges` ist im Schema beider Tools nicht mehr Pflicht (genau eines von beiden, sonst Fehler). Bestehende Aufrufe gelten weiter.
+- **Behoben (nur FreeCAD 1.1.4):** Nach Fillet oder Chamfer an senkrechten Pad-Kanten scheiterte die erste Aenderung von Pad oder Skizze (`Invalid edge link`). Ursache: FreeCAD
+  benennt diese Kanten bei den ersten zwei Neuberechnungen intern um. Beide Tools berechnen die Basis jetzt vorher neu, bis die Namen stabil sind.
+  Schon vorhandene oder in der Oberflaeche angelegte Verrundungen sind nicht erfasst.
+- **Doku:** README-Beispiel mit veraltetem `edges=["Edge1", ...]` ersetzt.
+- **Tests (Windows, FreeCAD 1.1.4 und 26.3.0):** Host 166/166, Ruff sauber; nativ 136/136 (neu `test_edge_filter_and_first_change_after_dressup`); neues Gate `edge_filter`,
+  Stage 12 `--workers 3 --passes 1` 33/33 auf beiden (1377 s / 1718 s); neun Opt-in-Gates je Version gruen. Ein erster Stage-12-Lauf war nicht verwertbar: Die
+  Windows-Speicheroptimierung lief waehrenddessen, Testordner in `%TEMP%` verschwanden; Wiederholung mit Testablage auf D:.
+- **Nicht gelaufen:** Linux, `freecad-smoke`, zweiter Stage-12-Durchgang, `stage13e/13f`.
+
+## 2026-12-24 - Flaechen des eigenen Body werden auf den Tip umgeleitet (nach 1.8.0, keine Versionsaenderung, Commit ef92607)
 
 - **Behoben:** `sketch_set_attachment`, `partdesign_datum` und `up_to_face` bei Pad/Pocket nahmen eine Flaeche des eigenen Body an. Ursache: Der Body haengt vom neuen Element
   ab; diesen Kreis rechnet FreeCAD nur zufaellig richtig (Messung Bezugsebene: 1 von 6 auf 1.1.4, 3 von 6 auf 26.3.0). Jetzt wird dasselbe Unterelement des Tips

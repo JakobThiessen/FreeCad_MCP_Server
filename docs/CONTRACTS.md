@@ -1472,3 +1472,10 @@ reproduzierbare Testbefehle stehen in [memory.md](../memory.md).
   Abhaengigkeitskreis rechnet in FreeCAD nur zufaellig richtig. Bestehende Aufrufe bleiben gueltig.
 - Typ und Lage beider Unterelemente werden verglichen; bei Abweichung oder fehlendem Tip `invalid_reference`.
 - **Migration:** `sketch_set_attachment` lehnt eine Flaeche ab, deren Feature aus dieser Skizze entstanden ist (`dependency_conflict`); bisher entstand ein Kreis.
+
+## Kantenfilter fuer Fillet und Chamfer (2026-12-24)
+
+- `partdesign_fillet`/`partdesign_chamfer`: genau eines von `edges` und `edge_filter` (`{"filters": {...}, "expected_count": n}`). `edges` ist im Schema nicht mehr Pflicht,
+  bestehende Aufrufe gelten weiter; das Ergebnis nennt additiv `selected_edges`. Falsche Anzahl: `selection_count_mismatch` mit Liste der Treffer, keine Aenderung.
+- `list_subelements`/`select_subelement`: fuer `kind="edge"` zusaetzlich `convexity` (`convex`/`concave`) und `on_face` (Flaechenfilter, genau eine Flaeche).
+- Auf FreeCAD 1.x wird die Basis vor Fillet/Chamfer neu berechnet, bis die internen Kantennamen stabil sind. Vertrag: [EDGE_FILTER.md](EDGE_FILTER.md).

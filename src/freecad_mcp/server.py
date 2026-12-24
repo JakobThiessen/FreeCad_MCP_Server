@@ -472,6 +472,21 @@ class GeometryFilter(BaseModel):
     length: GeometryRange | None = Field(default=None, description="Edge length range in mm.")
 
 
+class EdgeGeometryFilter(GeometryFilter):
+    convexity: Literal["convex", "concave"] | None = Field(default=None, description=(
+        "Edges only: convex = outer edge, concave = inner edge. Seams and tangent transitions never match."))
+    on_face: GeometryFilter | None = Field(default=None, description=(
+        "Edges only: edge bounds the one face matching these face filters (selection_ambiguous if several match)."))
+
+
+class EdgeFilter(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    filters: EdgeGeometryFilter = Field(description="AND-combined edge filters in document-global mm; seams and tangent transitions never match.")
+    expected_count: int = Field(ge=1, le=256, description="Required number of matching edges; any other number changes nothing (selection_count_mismatch lists the matches).")
+    tolerance: GeometryTolerance = 0.001
+    angular_tolerance: AngularTolerance = 0.001
+
+
 class SubelementSelection(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     document: InternalName
@@ -491,7 +506,7 @@ def _geometry_call(function: str, **arguments) -> ContractResponse:
 
 @mcp.tool()
 def list_subelements(doc_name: InternalName, obj_name: InternalName, kind: GeometryKind,
-                     filters: Annotated[GeometryFilter | None, Field(description="AND-combined geometric filters; null lists all.")] = None,
+                     filters: Annotated[EdgeGeometryFilter | None, Field(description="AND-combined geometric filters; null lists all.")] = None,
                      tolerance: GeometryTolerance = 0.001, angular_tolerance: AngularTolerance = 0.001,
                      offset: Annotated[int, Field(strict=True, ge=0, description="Zero-based match offset; requery after any revision change.")] = 0,
                      limit: Annotated[int, Field(strict=True, ge=1, le=256, description="Maximum returned matches; total counts all matches, at most 10000 subelements scanned.")] = 100,
@@ -504,7 +519,7 @@ def list_subelements(doc_name: InternalName, obj_name: InternalName, kind: Geome
 
 @mcp.tool()
 def select_subelement(doc_name: InternalName, obj_name: InternalName, kind: GeometryKind,
-                      filters: Annotated[GeometryFilter | None, Field(description="AND-combined geometric filters requiring exactly one match.")] = None,
+                      filters: Annotated[EdgeGeometryFilter | None, Field(description="AND-combined geometric filters requiring exactly one match.")] = None,
                       tolerance: GeometryTolerance = 0.001, angular_tolerance: AngularTolerance = 0.001) -> ContractResponse:
     """Select exactly one subelement without hard-coded indices. Errors selection_empty/selection_ambiguous; no guessed match."""
     return _geometry_call("select_subelement", doc_name=doc_name, obj_name=obj_name, kind=kind,
@@ -1842,37 +1857,45 @@ FaceSelections = Annotated[list[SubelementSelection], Field(
     description="Revision-checked face selections from select_subelement/list_subelements of the base feature; no duplicates, requery after any change.")]
 
 
+EdgeFilterArgument = Annotated[EdgeFilter, Field(
+    description="Describe the edges of the base feature instead of listing selections; exactly one of edges and edge_filter.")]
+
+
 @mcp.tool()
-def partdesign_fillet(base_name: str, edges: EdgeSelections, radius: Annotated[float, Field(gt=0)],
-                     name: str = "Fillet", doc_name: str = None) -> str:
+def partdesign_fillet(base_name: str, radius: Annotated[float, Field(gt=0)], edges: EdgeSelections = None,
+                     name: str = "Fillet", doc_name: str = None, edge_filter: EdgeFilterArgument = None) -> str:
     """Add a constant-radius fillet to edges of the Body Tip (the base must be the Tip).
 
     Args:
         base_name: Name of the feature to fillet; must be the Tip of its Body
-        edges: Revision-checked edge selections of the base feature
+        edges: Revision-checked edge selections of the base feature; exactly one of edges and edge_filter
+        edge_filter: Describe the edges instead, e.g. {'filters': {'geometry_type': 'line', 'axis': [0,0,1], 'convexity': 'convex'}, 'expected_count': 4}
         radius: Fillet radius in mm; too large a radius is rejected with a rollback
     """
     result = _call("freecad_ai_bridge.partdesign_ops", "fillet",
-                   base_name=base_name, edges=[edge.model_dump() for edge in edges], radius=radius,
-                   name=name, doc_name=doc_name)
+                   base_name=base_name, radius=radius, name=name, doc_name=doc_name,
+                   edges=None if edges is None else [edge.model_dump() for edge in edges],
+                   edge_filter=None if edge_filter is None else edge_filter.model_dump(exclude_none=True))
     return json.dumps(result)
 
 
 @mcp.tool()
-def partdesign_chamfer(base_name: str, edges: EdgeSelections, size: Annotated[float, Field(gt=0)],
+def partdesign_chamfer(base_name: str, size: Annotated[float, Field(gt=0)], edges: EdgeSelections = None,
                        name: str = "Chamfer", second_size: Annotated[float, Field(gt=0)] = None,
-                       doc_name: str = None) -> str:
+                       doc_name: str = None, edge_filter: EdgeFilterArgument = None) -> str:
     """Add a chamfer to edges of the Body Tip (the base must be the Tip).
 
     Args:
         base_name: Name of the feature to chamfer; must be the Tip of its Body
-        edges: Revision-checked edge selections of the base feature
+        edges: Revision-checked edge selections of the base feature; exactly one of edges and edge_filter
+        edge_filter: Describe the edges instead, as in partdesign_fillet
         size: Chamfer distance in mm (equal distances unless second_size is given)
         second_size: Second distance in mm for a two-distances chamfer
     """
     result = _call("freecad_ai_bridge.partdesign_ops", "chamfer",
-                   base_name=base_name, edges=[edge.model_dump() for edge in edges], size=size,
-                   name=name, second_size=second_size, doc_name=doc_name)
+                   base_name=base_name, size=size, name=name, second_size=second_size, doc_name=doc_name,
+                   edges=None if edges is None else [edge.model_dump() for edge in edges],
+                   edge_filter=None if edge_filter is None else edge_filter.model_dump(exclude_none=True))
     return json.dumps(result)
 
 
