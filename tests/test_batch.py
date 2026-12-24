@@ -138,6 +138,32 @@ class BatchTests(unittest.TestCase):
         for doc in self.documents.values():
             doc.openTransaction.assert_not_called()
 
+    def test_sketch_profile_step_is_validated_before_any_mutation(self):
+        circle = {"kind": "circle", "diameter": 5}
+
+        def add_profile(sketch_name: str, name: str, profile: dict, construction: bool = False, doc_name: str = None):
+            return {"name": sketch_name}
+
+        def profile(**changes):
+            return step("hole", "sketch_add_profile", **{"sketch_name": "Sketch", "name": "Hole", "profile": circle, **changes})
+
+        sys.modules["FreeCAD"].Vector = Mock()
+        sys.modules.pop("freecad_ai_bridge.sketch_profiles", None)
+        self.addCleanup(sys.modules.pop, "freecad_ai_bridge.sketch_profiles", None)
+        with patch.dict(sys.modules, {"Part": Mock(), "Sketcher": Mock()}), \
+                patch.object(self.batch, "resolve_function", return_value=add_profile):
+            result = self.batch.run_batch([profile(), profile(construction=True) | {"id": "guide"}], preview=True)
+            self.assertEqual([entry["effect"] for entry in result["steps"]], ["add constrained profile to an existing sketch"] * 2)
+            self.assertEqual(result["steps"][0]["references"], [{"document": "First", "object": "Sketch"}])
+            for changes in ({"profile": {"$ref": "box"}}, {"profile": "circle"}, {"profile": {"kind": "circle"}}, {"name": "1a"},
+                            {"profile": dict(circle, diameter=-1)}, {"construction": 1}, {"sketch_name": {"$ref": "box"}},
+                            {"profile": {"kind": "hole_grid", "count_x": 50, "count_y": 3, "pitch_x": 9, "pitch_y": 9, "hole_diameter": 3}}):
+                with self.subTest(changes=changes), self.assertRaises(ValueError) as caught:
+                    self.batch.run_batch([step() | {"operation": "sketch_add_profile", "id": "ok", "arguments": profile()["arguments"]},
+                                          profile(**changes)])
+                self.assertEqual(caught.exception.code, "invalid_batch")
+        self.documents["First"].openTransaction.assert_not_called()
+
     def test_foreign_transaction_and_missing_document_rejected(self):
         self.documents["Second"].HasPendingTransaction = True
         with self.assertRaises(ValueError) as caught:

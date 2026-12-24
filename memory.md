@@ -3,6 +3,25 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
+## Skizzenprofile P1-P3 (2026-12-24, umgesetzt und unter Windows geprueft, nach 1.8.0, keine Versionsaenderung)
+
+Vertrag [docs/SKETCH_PROFILES.md](docs/SKETCH_PROFILES.md). Code: `sketch_profiles.py` (neu), `sketcher_ops.add_profile`, `batch.py`, Schema in `server.py`.
+P1 Rechteck/Langloch/Kreis und Namen, P2 Lochraster/Lochkreis/Vieleck, P3 `execute_batch` und `expression_driven` (Migration S6).
+Entscheidung: Profilnamen sind je Skizze eindeutig, auch zwischen verschiedenen Arten. Toolzahlen: Standard 219, alle sechs Sets 275.
+
+**Nachweis (Windows, eigene Instanzen):** Host 164/164, Ruff 0.17.8 sauber; native Suite 131/131 auf 1.1.4 und 26.3.0; Stage 12 `--workers 3 --passes 1`
+31/31 auf 1.1.4 (1391 s) und 26.3.0 (1681 s); Opt-in-Gates `bom_*`, `stage13a/13b`, `stage14a`, `stage15a-15d` auf beiden gruen.
+`stage15d` scheiterte auf 1.1.4 zuerst, weil es `%TEMP%/fcfem1[5]*` vergleicht und der 26.3-Lauf gleichzeitig dort schrieb; einzeln gruen.
+FEM-Gates also nicht parallel starten. **Nicht gelaufen:** Linux, `freecad-smoke`, zweiter Stage-12-Durchgang, `stage13e/13f`.
+
+**Offene Befunde an bestehendem Verhalten (S7, eigener Auftrag):** Variablen-/VarSet-Namen, die Einheiten sind (W, A, Pa, ...), sind nicht bindbar;
+Redo eines samt Expression neu angelegten Objekts verliert die Bindung bis zum Neusetzen oder Neuoeffnen; `set_expression` prueft bei `Constraints.*` keine Einheit.
+
+**Naechster Einstieg (Benutzer 2026-12-24, je eigener Vertrag):** (1) Skizze/PartDesign in `execute_batch`, (2) Kantenfilter mit erwarteter
+Anzahl direkt in Fillet/Chamfer, (3) Volumenaenderung und Aussenmasse in Feature-Ergebnissen, (4) einheitliches Ergebnisformat und
+Pflicht-`doc_name`, (5) kleines Kern-Toolset. Vorschlag Kompatibilitaet: 1, 2, 3, 5 additiv (Default unveraendert); 4 bricht bestehende
+Aufrufer und gehoert als Migration in eine Hauptversion 2.0.
+
 ## Stage 12 nach C und G unter Linux (2026-12-21)
 
 Linux/WSL2: 1.1.4 50/50 (1490 s), 26.3.0 50/50 (1814 s) nach Korrektur des A4-Aufraeumens (nachgeladene Dokumente `base`/`slider`,

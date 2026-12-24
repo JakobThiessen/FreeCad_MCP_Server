@@ -414,6 +414,20 @@ def add_slot(sketch_name: str, x1: float, y1: float, x2: float, y2: float,
     return {"geometry_indices": [idx0, idx1, idx2, idx3], **_get_constraint_status(sketch)}
 
 
+def add_profile(doc_name: str, sketch_name: str, name: str, profile: dict, construction: bool = False) -> dict:
+    """Add one fully constrained profile with named dimensions (docs/SKETCH_PROFILES.md)."""
+    from freecad_ai_bridge.contracts import BridgeError
+    from freecad_ai_bridge.sketch_profiles import add_profile as build_profile
+
+    if not isinstance(doc_name, str) or not doc_name.strip():
+        raise BridgeError("invalid_arguments", "An explicit document Name is required")
+    try:
+        sketch = _get_sketch(sketch_name, doc_name)
+    except ValueError as error:
+        raise BridgeError("invalid_arguments", str(error)) from error
+    return build_profile(sketch, name, profile, construction)
+
+
 def move_geometry_point(sketch_name: str, geo_idx: int, point_idx: int,
                         x: float, y: float, doc_name: str = None) -> dict:
     """Move a geometry point to an absolute sketch-local XY position."""
@@ -950,6 +964,18 @@ def set_constraint_value(sketch_name: str, constraint_idx: int, value: float,
     if not sketch.getDriving(constraint_idx):
         raise ValueError(f"Constraint {constraint_idx} is a reference (non-driving) dimension; "
                          "make it driving before setting its value")
+    paths = {f"Constraints[{constraint_idx}]"}
+    if constraint.Name:
+        paths |= {f"Constraints.{constraint.Name}", f"Constraints.<<{constraint.Name}>>"}
+    expression = next((item[1] for item in sketch.ExpressionEngine if item[0].lstrip(".") in paths), None)
+    if expression is not None:
+        from freecad_ai_bridge.contracts import BridgeError
+
+        raise BridgeError(
+            "expression_driven", f"expression_driven: constraint {constraint_idx} is bound to the expression '{expression}' and would "
+            "return to it on the next recompute; change the variable, or remove the binding with set_expression on "
+            + (f"Constraints.{constraint.Name}" if constraint.Name else f"Constraints[{constraint_idx}]"),
+            [{"document": sketch.Document.Name, "object": sketch.Name}])
     value = _finite(value, f"{constraint.Type} value",
                     positive=constraint.Type in {"Distance", "Radius", "Diameter"})
     unit = "deg" if constraint.Type.startswith("Angle") else "mm"
@@ -1029,6 +1055,7 @@ def get_sketch_info(sketch_name: str, doc_name: str = None) -> dict:
         c = sketch.Constraints[i]
         constraints.append({
             "index": i,
+            "name": c.Name or None,
             "type": c.Type,
             "first": c.First,
             "first_pos": c.FirstPos,

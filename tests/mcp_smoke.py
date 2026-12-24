@@ -9087,6 +9087,196 @@ async def check_tool_additions(session, call, directory):
             await session.call_tool("close_document_safe", {"doc_name": document, "discard_changes": True})
 
 
+async def check_sketch_profiles(session, call, directory):
+    """sketch_add_profile over the real MCP transport (docs/SKETCH_PROFILES.md): shapes, names, binding, history, files, errors."""
+    files = Path(directory)
+    documents = []
+    result = {"profiles": 0, "errors": 0}
+
+    async def invoke(tool, error=None, **arguments):
+        response = await session.call_tool(tool, arguments)
+        text = " ".join(getattr(content, "text", "") for content in response.content)
+        envelope = response.structured_content if response.structured_content and "contract_version" in response.structured_content else None
+        if error is not None:
+            result["errors"] += 1
+            if error == "schema":
+                assert response.is_error and not envelope, (tool, arguments, text[:300])
+            elif error.startswith("text:"):
+                assert response.is_error and error[5:] in text, (tool, arguments, text[:300])
+            else:
+                assert envelope and envelope["status"] == "error" and envelope["error"]["code"] == error, (tool, arguments, envelope or text[:300])
+                assert envelope["error"]["state"] in ("unchanged", "rolled_back"), envelope
+            return envelope
+        assert not response.is_error, (tool, arguments, text[:300])
+        if envelope is not None:
+            assert envelope["status"] == "success", (tool, arguments, envelope)
+            return envelope["data"]
+        return json.loads(response.content[0].text)
+
+    def near(actual, expected, tolerance=1e-5):
+        assert abs(actual - expected) <= tolerance * max(1.0, abs(expected)), (actual, expected)
+
+    def rounded(value):
+        """Rollback re-solves the sketch: identical model, coordinates differ by about 1e-14."""
+        if isinstance(value, dict):
+            return {key: rounded(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [rounded(item) for item in value]
+        return round(value, 7) + 0.0 if isinstance(value, float) else value
+
+    try:
+        doc = (await invoke("create_document", name="MCP_Profiles"))["name"]
+        documents.append(doc)
+        await invoke("create_varset", doc_name=doc, name="Params", variables=[
+            {"name": "PlateWidth", "type": "length", "value": 60}, {"name": "HoleSize", "type": "length", "value": 5},
+            {"name": "Tilt", "type": "angle", "value": 30}])
+        width, hole = {"expression": "Params.PlateWidth"}, {"expression": "Params.HoleSize"}
+
+        async def profile(sketch, name, error=None, **spec):
+            data = await invoke("sketch_add_profile", error=error, doc_name=doc, sketch_name=sketch, name=name, profile=spec)
+            if error is None:
+                result["profiles"] += 1
+                assert data["name"] == sketch and data["profile_name"] == name and data["added_degrees_of_freedom"] == 0, data
+                assert data["fully_constrained"] and data["solver_status"] == 0 and data["geometry_indices"], data
+            return data
+
+        async def volume(name):
+            return (await invoke("measure", doc_name=doc, obj_name=name))["volume"]
+
+        async def pad(shapes, expected):
+            """One Body per shape set: sketch, profiles, 10 mm Pad, analytic volume."""
+            body = (await invoke("partdesign_body", doc_name=doc, name="Body"))["name"]
+            sketch = (await invoke("create_sketch", doc_name=doc, name="Sketch", plane="XY", body_name=body))["name"]
+            for name, spec in shapes.items():
+                await profile(sketch, name, **spec)
+            feature = await invoke("partdesign_pad", doc_name=doc, sketch_name=sketch, length=10)
+            near(feature["volume"], expected * 10)
+            return sketch, feature["name"]
+
+        # plate with rounded corners, tilted slot and a hole; every dimension readable by name
+        def plate_area(plate_width, hole_size):
+            return plate_width * 40 - (4 - math.pi) * 16 - (12 * 6 + math.pi * 9) - math.pi * hole_size ** 2 / 4
+        plate, plate_pad = await pad({
+            "Base": dict(kind="rectangle", width=width, height=40, corner_radius=4),
+            "Key": dict(kind="slot", center_distance=12, width=6, angle={"expression": "Params.Tilt"}),
+            "Pin": dict(kind="circle", diameter=hole, position=[-20, 10])}, plate_area(60, 5))
+        info = await invoke("sketch_info", doc_name=doc, sketch_name=plate)
+        named = {item["name"]: item for item in info["constraints"] if item["name"]}
+        assert {"Base_Width", "Base_Height", "Base_CornerRadius", "Key_CenterDistance", "Key_Width", "Key_Angle", "Pin_Diameter",
+                "Pin_X", "Pin_Y"} == set(named) and info["degrees_of_freedom"] == 0, sorted(named)
+        await invoke("edit_varset", doc_name=doc, varset_name="Params", set_values={"PlateWidth": 80, "HoleSize": 8, "Tilt": 75})
+        near(await volume(plate_pad), plate_area(80, 8) * 10)
+        await invoke("sketch_set_constraint_value", doc_name=doc, sketch_name=plate, constraint_idx=named["Key_Width"]["index"], value=4)
+        near(await volume(plate_pad), (80 * 40 - (4 - math.pi) * 16 - (48 + math.pi * 4) - math.pi * 16) * 10)
+        await invoke("undo", doc_name=doc)
+        near(await volume(plate_pad), plate_area(80, 8) * 10)
+        await invoke("set_expression", doc_name=doc, obj_name=plate, property_name="Constraints.Base_Height", expression="Params.PlateWidth / 2")
+        near(await volume(plate_pad), plate_area(80, 8) * 10)
+        await invoke("edit_varset", doc_name=doc, varset_name="Params", set_values={"PlateWidth": 60, "HoleSize": 5, "Tilt": 30})
+        near(await volume(plate_pad), plate_area(60, 5) * 10 - 60 * 10 * 10)
+
+        # corner anchor: bounding box starts at the position
+        _, corner_pad = await pad({"Block": dict(kind="rectangle", width=20, height=10, anchor="corner", position=[100, 50])}, 200)
+        point = {"geometry_type": "vertex", "position": [100, 50, 0]}
+        assert (await invoke("list_subelements", doc_name=doc, obj_name=corner_pad, kind="vertex", filters=point))["total"] == 1
+
+        # errors leave the sketch unchanged
+        before = await invoke("sketch_info", doc_name=doc, sketch_name=plate)
+        await profile(plate, "Pin", error="precondition_failed", kind="circle", diameter=3)
+        await profile(plate, "Bad", error="invalid_expression", kind="circle", diameter={"expression": "Params.Tilt"})
+        await profile(plate, "Bad", error="invalid_expression", kind="circle", diameter={"expression": "Params.Missing"})
+        await profile(plate, "Bad", error="invalid_arguments", kind="rectangle", width=10, height=8, corner_radius=4)
+        await profile(plate, "Bad", error="schema", kind="star", diameter=3)
+        await profile(plate, "Bad", error="schema", kind="circle", diameter=0)
+        await profile(plate, "Bad", error="schema", kind="circle", diameter=3, width=3)
+        await profile(plate, "Bad", error="schema", kind="circle", diameter=3, position=[1])
+        await profile(plate, "1Bad", error="schema", kind="circle", diameter=3)
+        await profile("Nope", "Bad", error="object_not_found", kind="circle", diameter=3)
+        await profile("Params", "Bad", error="invalid_arguments", kind="circle", diameter=3)
+        after = await invoke("sketch_info", doc_name=doc, sketch_name=plate)
+        assert rounded(before) == rounded(after), (before, after)
+
+        # one Undo removes a complete profile, Redo restores it still bound; file round trip keeps names and bindings
+        loose = (await invoke("create_sketch", doc_name=doc, name="Loose", plane="XZ"))["name"]
+        await profile(loose, "Frame", kind="rectangle", width=width, height=10)
+        await invoke("undo", doc_name=doc)
+        assert (await invoke("sketch_info", doc_name=doc, sketch_name=loose))["geometry_count"] == 0
+        await invoke("redo", doc_name=doc)
+
+        async def frame_width():
+            constraints = (await invoke("sketch_info", doc_name=doc, sketch_name=loose))["constraints"]
+            return next(item["value"] for item in constraints if item["name"] == "Frame_Width")
+        await invoke("edit_varset", doc_name=doc, varset_name="Params", set_values={"PlateWidth": 70})
+        near(await frame_width(), 70)
+        path = files / "profiles.FCStd"
+        await invoke("save_document_safe", doc_name=doc, path=str(path))
+        await invoke("close_document_safe", doc_name=doc)
+        documents.remove(doc)
+        reopened = await invoke("open_document", path=str(path))
+        doc = reopened["name"] if "name" in reopened else reopened["document"]["name"]
+        documents.append(doc)
+        await invoke("edit_varset", doc_name=doc, varset_name="Params", set_values={"PlateWidth": 90})
+        near(await frame_width(), 90)
+        near(await volume(plate_pad), (plate_area(90, 5) + 90 * 5) * 10)  # height is bound to PlateWidth / 2 = 45 now
+
+        # hole grid, bolt circle and polygon cut out of a plate; all follow their variables
+        await invoke("edit_varset", doc_name=doc, varset_name="Params", set_values={"PlateWidth": 120, "HoleSize": 5, "Tilt": 0})
+
+        def pattern_area(plate_width, hole_size):
+            return plate_width * 80 - (4 + 6) * math.pi * hole_size ** 2 / 4 - 6 * 8.5 ** 2 * math.tan(math.pi / 6)
+        flange, flange_pad = await pad({
+            "Base": dict(kind="rectangle", width=width, height=80),
+            "Corners": dict(kind="hole_grid", count_x=2, count_y=2, pitch_x={"expression": "Params.PlateWidth - 20 mm"}, pitch_y=60, hole_diameter=hole),
+            "Bolts": dict(kind="bolt_circle", count=6, pitch_diameter=50, hole_diameter=hole, start_angle={"expression": "Params.Tilt"}),
+            "Key": dict(kind="polygon", sides=6, across_flats=17, angle=30)}, pattern_area(120, 5))
+        await invoke("edit_varset", doc_name=doc, varset_name="Params", set_values={"PlateWidth": 150, "HoleSize": 8, "Tilt": 20})
+        near(await volume(flange_pad), pattern_area(150, 8) * 10)
+        holes = [geometry["center"] for geometry in (await invoke("sketch_info", doc_name=doc, sketch_name=flange))["geometries"]
+                 if geometry["type"] == "Circle" and not geometry["construction"]]
+        expected = [(x, y) for x in (-65, 65) for y in (-30, 30)]
+        expected += [(25 * math.cos(math.radians(20 + 60 * index)), 25 * math.sin(math.radians(20 + 60 * index))) for index in range(6)]
+        assert len(holes) == 10 and all(any(math.hypot(hole["x"] - x, hole["y"] - y) < 1e-5 for hole in holes) for x, y in expected), holes
+        grid = dict(kind="hole_grid", count_x=2, count_y=2, pitch_x=9, pitch_y=9, hole_diameter=3)
+        await profile(flange, "Bad", error="limit_exceeded", **dict(grid, count_x=50, count_y=3))
+        await profile(flange, "Bad", error="invalid_arguments", **dict(grid, count_y=1))
+        await profile(flange, "Bad", error="invalid_arguments", **dict(grid, pitch_x=2))
+        await profile(flange, "Bad", error="invalid_arguments", kind="polygon", sides=6)
+        await profile(flange, "Bad", error="invalid_arguments", kind="bolt_circle", count=20, pitch_diameter=10, hole_diameter=3)
+        await profile(flange, "Bad", error="schema", kind="polygon", sides=2, across_flats=5)
+
+        # batch: several profiles, one Undo record, full rollback; bound dimensions are protected
+        target = (await invoke("create_sketch", doc_name=doc, name="Target", plane="XY"))["name"]
+
+        def step(identifier, name, **spec):
+            return {"id": identifier, "operation": "sketch_add_profile", "doc_name": doc,
+                    "arguments": {"sketch_name": target, "name": name, "profile": spec}}
+
+        async def geometry_count():
+            return (await invoke("sketch_info", doc_name=doc, sketch_name=target))["geometry_count"]
+        steps = [step("base", "Base", kind="rectangle", width=width, height=30), step("holes", "Holes", **grid)]
+        assert (await invoke("execute_batch", steps=steps, preview=True))["status"] == "preview" and await geometry_count() == 0
+        done = await invoke("execute_batch", steps=steps)
+        assert [item["data"]["degrees_of_freedom"] for item in done["steps"]] == [0, 0], done
+        filled = await geometry_count()
+        await invoke("undo", doc_name=doc)
+        assert await geometry_count() == 0
+        await invoke("redo", doc_name=doc)
+        assert await geometry_count() == filled
+        await invoke("execute_batch", error="precondition_failed",
+                     steps=[step("new", "New", kind="circle", diameter=2), step("again", "Holes", kind="circle", diameter=2, position=[20, 0])])
+        await invoke("execute_batch", error="invalid_batch", steps=[step("new", "New", kind="circle", diameter=2), step("bad", "Bad", kind="circle")])
+        constraints = (await invoke("sketch_info", doc_name=doc, sketch_name=target))["constraints"]
+        bound = next(item["index"] for item in constraints if item["name"] == "Base_Width")
+        await invoke("sketch_set_constraint_value", error="text:expression_driven", doc_name=doc, sketch_name=target, constraint_idx=bound, value=33)
+        assert await geometry_count() == filled
+        await invoke("set_expression", doc_name=doc, obj_name=target, property_name="Constraints.Base_Width", expression=None)
+        await invoke("sketch_set_constraint_value", doc_name=doc, sketch_name=target, constraint_idx=bound, value=33)
+        return result
+    finally:
+        for document in reversed(documents):
+            await session.call_tool("close_document_safe", {"doc_name": document, "discard_changes": True})
+
+
 async def check_part_additions(session, call, directory):
     """part_wedge, part_helix, part_shapestring and compare_document_state over the real MCP transport (analytic oracles,
     Undo/Redo, save/reopen, read-only comparison, negative cases)."""
@@ -9316,7 +9506,7 @@ async def check_stage12b_core(session, call, directory):
                      "dependency_deletion_preview", "static_interference"):
             assert capabilities["features"][flag] is True, flag
         listed = (await session.list_tools()).tools
-        assert len(listed) == 218 and len({tool.name for tool in listed}) == 218
+        assert len(listed) == 219 and len({tool.name for tool in listed}) == 219
         assert "execute_python" not in {tool.name for tool in listed} or capabilities["features"]["raw_python_enabled"] is False
         for tool in listed:
             assert tool.description and tool.input_schema.get("type") == "object", tool.name
@@ -9680,7 +9870,8 @@ async def main():
                                ("stage12b_techdraw", check_stage12b_techdraw),
                                ("stage12b_core", check_stage12b_core),
                                ("tool_additions", check_tool_additions),
-                               ("part_additions", check_part_additions)]
+                               ("part_additions", check_part_additions),
+                               ("sketch_profiles", check_sketch_profiles)]
                 suite_started = time.monotonic()
                 # S12-Laufzeit: --stage12-tasks "1:gate,2:gate,..." runs exactly these (pass:gate) pairs in the given order, so the
                 # parallel driver (tests/run_stage12_parallel.py) can spread them over several FreeCAD instances. Default: both passes, all gates.
@@ -9748,7 +9939,8 @@ async def main():
                         "--stage12b-techdraw-only": ("stage12b_techdraw", check_stage12b_techdraw),
                         "--stage12b-core-only": ("stage12b_core", check_stage12b_core),
                         "--tool-additions-only": ("tool_additions", check_tool_additions),
-                        "--part-additions-only": ("part_additions", check_part_additions)}
+                        "--part-additions-only": ("part_additions", check_part_additions),
+                        "--sketch-profiles-only": ("sketch_profiles", check_sketch_profiles)}
             selected12b = [option for option in gates12b if option in sys.argv]
             if selected12b:
                 gate_id, gate = gates12b[selected12b[0]]

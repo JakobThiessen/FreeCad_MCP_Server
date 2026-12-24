@@ -47,7 +47,8 @@ class ContractResponse(BaseModel):
 
 
 _BATCH_OPERATIONS = ("part_box", "part_cylinder", "part_sphere", "part_cone", "part_torus",
-                     "move_object", "set_placement", "boolean_cut", "part_fillet", "part_chamfer", "delete_object")
+                     "move_object", "set_placement", "boolean_cut", "part_fillet", "part_chamfer", "delete_object",
+                     "sketch_add_profile")
 if "bim" in enabled_toolsets():  # opt-in toolset: BIM steps appear in the batch schema only when enabled
     _BATCH_OPERATIONS += ("bim_create_structure", "bim_create_wall", "bim_set_containment", "bim_create_structure_element",
                           "bim_create_opening", "bim_set_hosting", "bim_create_roof", "bim_create_stairs", "bim_create_axes", "bim_edit_element", "bim_set_ifc", "bim_set_material",
@@ -1129,6 +1130,100 @@ def sketch_add_slot(sketch_name: str, x1: float, y1: float, x2: float, y2: float
     return json.dumps(result)
 
 
+class ProfileExpression(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    expression: Annotated[str, Field(min_length=1, max_length=4096, description=(
+        "Arithmetic expression as in set_expression, e.g. 'Params.PlateWidth / 2'. The dimension stays bound to it. "
+        "Variable names that are units or constants (W, A, mm, pi) do not work."))]
+
+
+ProfileLength = Annotated[Annotated[float, Field(gt=0, allow_inf_nan=False)] | ProfileExpression, Field(
+    description="Length in mm > 0, or {expression} evaluating to a length.", json_schema_extra={"x-unit": "mm"})]
+ProfileAngle = Annotated[Annotated[float, Field(ge=-360, le=360, allow_inf_nan=False)] | ProfileExpression, Field(
+    description="Angle in degrees, counterclockwise from sketch-local +X, or {expression}.", json_schema_extra={"x-unit": "deg"})]
+ProfileCoordinate = Annotated[float, Field(allow_inf_nan=False)] | ProfileExpression
+
+
+class SketchProfileBase(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    position: Annotated[list[ProfileCoordinate], Field(min_length=2, max_length=2, json_schema_extra={"x-unit": "mm"}, description=(
+        "Sketch-local [x, y] of the profile center (rectangle with anchor corner: lower-left corner). "
+        "A fixed 0 is placed on the axis without a dimension; other values become <name>_X/<name>_Y."))] = [0, 0]
+
+
+class RectangleProfile(SketchProfileBase):
+    kind: Literal["rectangle"]
+    width: ProfileLength
+    height: ProfileLength
+    corner_radius: Annotated[ProfileLength | None, Field(description="Optional; smaller than half of the shorter side.")] = None
+    anchor: Annotated[Literal["center", "corner"], Field(description="What position means: center or lower-left corner.")] = "center"
+
+
+class SlotProfile(SketchProfileBase):
+    kind: Literal["slot"]
+    center_distance: Annotated[ProfileLength, Field(description="Distance of the two arc centers in mm; total length = center_distance + width.")]
+    width: ProfileLength
+    angle: ProfileAngle = 0
+
+
+class CircleProfile(SketchProfileBase):
+    kind: Literal["circle"]
+    diameter: ProfileLength
+
+
+class HoleGridProfile(SketchProfileBase):
+    kind: Literal["hole_grid"]
+    count_x: Annotated[int, Field(ge=1, le=100, description="Columns; at most 100 holes in total.")]
+    count_y: Annotated[int, Field(ge=1, le=100, description="Rows; at most 100 holes in total.")]
+    pitch_x: Annotated[ProfileLength | None, Field(description="Center distance in X; required exactly when count_x > 1.")] = None
+    pitch_y: Annotated[ProfileLength | None, Field(description="Center distance in Y; required exactly when count_y > 1.")] = None
+    hole_diameter: ProfileLength
+
+
+class BoltCircleProfile(SketchProfileBase):
+    kind: Literal["bolt_circle"]
+    count: Annotated[int, Field(ge=2, le=100)]
+    pitch_diameter: Annotated[ProfileLength, Field(description="Diameter of the circle through the hole centers in mm.")]
+    hole_diameter: ProfileLength
+    start_angle: Annotated[ProfileAngle, Field(description="Direction of the first hole in degrees from sketch-local +X.")] = 0
+
+
+class PolygonProfile(SketchProfileBase):
+    kind: Literal["polygon"]
+    sides: Annotated[int, Field(ge=3, le=64)]
+    circumdiameter: Annotated[ProfileLength | None, Field(description="Diameter through the corners; give this or across_flats.")] = None
+    across_flats: Annotated[ProfileLength | None, Field(description=(
+        "Diameter of the inscribed circle (wrench size for even side counts); give this or circumdiameter."))] = None
+    angle: Annotated[ProfileAngle, Field(description="Direction of the first corner in degrees from sketch-local +X.")] = 0
+
+
+SketchProfile = Annotated[RectangleProfile | SlotProfile | CircleProfile | HoleGridProfile | BoltCircleProfile | PolygonProfile, Field(
+    discriminator="kind", description="Profile definition selected by kind.")]
+
+
+@mcp.tool()
+def sketch_add_profile(
+    doc_name: InternalName, sketch_name: InternalName,
+    name: Annotated[str, Field(pattern=r"^[A-Za-z][A-Za-z0-9_]*$", max_length=64, description=(
+        "Prefix of the constraint names, e.g. Base -> Base_Width; unique within the sketch."))],
+    profile: SketchProfile,
+    construction: Annotated[bool, Field(strict=True, description="True makes the outline construction geometry too.")] = False,
+) -> ContractResponse:
+    """Add one complete profile to an existing sketch: no added degrees of freedom, named dimensions, optional variable binding.
+
+    Preferred over sketch_add_* plus sketch_constrain_* for these shapes. Change a dimension later through its bound variable,
+    set_expression on Constraints.<name>_<Dimension>, or sketch_set_constraint_value with the returned constraint_index.
+    One Undo removes the whole profile. Holes are not checked against an outline. Errors: invalid_expression, precondition_failed
+    (name already used, sketch already over-constrained), limit_exceeded, recompute_failed.
+    """
+    try:
+        result = _conn.call_function("freecad_ai_bridge.sketcher_ops", "add_profile", doc_name=doc_name, sketch_name=sketch_name,
+                                     name=name, profile=profile.model_dump(exclude_none=True), construction=construction)
+        return ContractResponse(status="success", data=result, references=result["references"], warnings=result["warnings"])
+    except (FreeCADRemoteError, OSError, xmlrpc.client.Error) as error:
+        return _contract_failure(error)
+
+
 @mcp.tool()
 def sketch_move_point(sketch_name: str, geo_idx: int, point_idx: int,
                       x: float, y: float, doc_name: str = None) -> str:
@@ -1255,7 +1350,7 @@ def sketch_mirror(sketch_name: str,
 
 @mcp.tool()
 def sketch_info(sketch_name: str, doc_name: str = None) -> str:
-    """Get sketch geometries (incl. points, arc parameters, ellipse axes, B-spline poles), projected external geometries, constraints (angle values in rad), attachment/placement and solver status with 0-based conflicting/redundant constraint indices."""
+    """Get sketch geometries (incl. points, arc parameters, ellipse axes, B-spline poles), projected external geometries, constraints with name or null (angle values in rad), attachment/placement and solver status with 0-based conflicting/redundant constraint indices."""
     result = _call("freecad_ai_bridge.sketcher_ops", "get_sketch_info",
                    sketch_name=sketch_name, doc_name=doc_name)
     return json.dumps(result, indent=2)
@@ -1484,7 +1579,10 @@ def sketch_constrain_point_on_object(sketch_name: str, geo_idx: int, point_idx: 
 @mcp.tool()
 def sketch_set_constraint_value(sketch_name: str, constraint_idx: int, value: float,
                                 doc_name: str = None) -> str:
-    """Change a dimensional constraint; angle constraints use degrees, all lengths use mm."""
+    """Change a dimensional constraint; angle constraints use degrees, all lengths use mm.
+
+    Rejected with expression_driven if the dimension is bound to an expression: change the variable or use set_expression.
+    """
     result = _call("freecad_ai_bridge.sketcher_ops", "set_constraint_value",
                    sketch_name=sketch_name, constraint_idx=constraint_idx,
                    value=value, doc_name=doc_name)
@@ -4324,7 +4422,7 @@ _WORKFLOW_GUIDES = {
     "modeling": (
         "Modeling workflow with structured tools only (no execute_python):\n"
         "1. create_document, then get_capabilities to see versions and enabled toolsets.\n"
-        "2. Sketch: create_sketch, sketch_add_* and sketch_constrain_*; sketch_info must report 0 degrees of freedom.\n"
+        "2. Sketch: create_sketch, then sketch_add_profile for standard shapes, else sketch_add_* and sketch_constrain_*; sketch_info must report 0 degrees of freedom.\n"
         "3. Solid: partdesign_body, partdesign_pad/pocket/hole/fillet ... or Part tools (part_box, boolean_*).\n"
         "4. Check: get_mass_properties (volume, mass with density), part_validate, check_interference.\n"
         "5. Change a dimension later with set_properties / set_spreadsheet_cells; run_parameter_study compares variants without keeping them.\n"

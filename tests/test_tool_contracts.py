@@ -461,7 +461,7 @@ class ToolContractTests(unittest.TestCase):
                 "print(sorted(t.name for t in asyncio.run(server.mcp.list_tools()) if t.name.startswith('procurement_')), "
                 "len(asyncio.run(server.mcp.list_tools())))")
         tools = "['procurement_bom_to_spreadsheet', 'procurement_check_bom', 'procurement_summarize_bom']"
-        for toolsets, expected in (("all,procurement", tools + " 221"), ("all", "[] 218"), ("all,bim,fem,procurement", tools + " 257")):
+        for toolsets, expected in (("all,procurement", tools + " 222"), ("all", "[] 219"), ("all,bim,fem,procurement", tools + " 258")):
             with self.subTest(toolsets=toolsets):
                 done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
                                       env={**os.environ, "FREECAD_MCP_TOOLSETS": toolsets, "PYTHONPATH": str(ROOT / "src")})
@@ -625,6 +625,40 @@ class ToolContractTests(unittest.TestCase):
         self.assertEqual(schemas["part_helix"]["properties"]["angle"]["maximum"], 80)
         self.assertEqual(schemas["part_shapestring"]["properties"]["text"]["maxLength"], 200)
         self.assertEqual(schemas["compare_document_state"]["required"], ["doc_name", "path"])
+
+    def test_sketch_profile_schemas_and_forwarding(self):
+        circle = {"kind": "circle", "diameter": 5}
+        base = {"doc_name": "Doc", "sketch_name": "Sketch", "name": "Base", "profile": circle}
+        for change in ({"doc_name": ""}, {"name": "1a"}, {"name": "a b"}, {"name": "x" * 65}, {"construction": "yes"},
+                       *({"profile": profile} for profile in (
+                           {"kind": "star"}, {"diameter": 5}, {"kind": "circle"}, dict(circle, diameter=0), dict(circle, diameter="5"),
+                           dict(circle, diameter=True), dict(circle, diameter={"expression": ""}), dict(circle, diameter={"value": 1}),
+                           dict(circle, width=1), dict(circle, position=[1]), dict(circle, position=[1, 2, 3]),
+                           {"kind": "rectangle", "width": 5}, {"kind": "rectangle", "width": 5, "height": 5, "anchor": "top"},
+                           {"kind": "slot", "center_distance": 5, "width": 2, "angle": 361},
+                           {"kind": "hole_grid", "count_x": 101, "count_y": 1, "pitch_x": 9, "hole_diameter": 3},
+                           {"kind": "hole_grid", "count_x": 2.0, "count_y": 1, "pitch_x": 9, "hole_diameter": 3},
+                           {"kind": "bolt_circle", "count": 1, "pitch_diameter": 9, "hole_diameter": 3},
+                           {"kind": "polygon", "sides": 2, "across_flats": 9}, {"kind": "polygon", "sides": 65, "across_flats": 9}))):
+            with self.subTest(change=change), patch.object(server._conn, "call_function") as call:
+                with self.assertRaises(Exception):
+                    asyncio.run(server.mcp.call_tool("sketch_add_profile", {**base, **change}))
+                call.assert_not_called()
+        for arguments in (base, {key: value for key, value in base.items() if key != "doc_name"}):
+            if "doc_name" not in arguments:
+                with self.assertRaises(Exception):  # no active-document default
+                    asyncio.run(server.mcp.call_tool("sketch_add_profile", arguments))
+        profile = {"kind": "rectangle", "width": {"expression": "Params.PlateWidth"}, "height": 20, "position": [0, {"expression": "Params.Y"}]}
+        answer = {"name": "Sketch", "references": [{"document": "Doc", "object": "Sketch"}], "warnings": ["free"]}
+        with patch.object(server._conn, "call_function", return_value=answer) as call:
+            response = asyncio.run(server.mcp.call_tool("sketch_add_profile", {**base, "profile": profile}))
+            self.assertEqual(response.structured_content["warnings"], ["free"])
+            call.assert_called_once_with("freecad_ai_bridge.sketcher_ops", "add_profile", doc_name="Doc", sketch_name="Sketch", name="Base",
+                                         profile={**profile, "anchor": "center"}, construction=False)
+        with patch.object(server._conn, "call_function", side_effect=server.FreeCADRemoteError(
+                "bad", code="invalid_expression", details={"message": "bad", "state": "rolled_back"})):
+            response = server.sketch_add_profile("Doc", "Sketch", "Base", server.CircleProfile(kind="circle", diameter=5))
+            self.assertEqual((response.status, response.error.code, response.error.state), ("error", "invalid_expression", "rolled_back"))
 
     def test_stage12b_draft_schemas_bound_sizes_and_coordinates(self):
         circle = {"kind": "circle", "radius": 1}
@@ -975,6 +1009,9 @@ class ToolContractTests(unittest.TestCase):
                if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == "_fem_call")
         targets.update(("freecad_ai_bridge.cam_ops", call.args[0].value) for call in ast.walk(tree)
                if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == "_cam_call")
+        targets.update((call.args[0].value, call.args[1].value) for call in ast.walk(tree)
+               if isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute) and call.func.attr == "call_function"
+               and len(call.args) == 2 and all(isinstance(argument, ast.Constant) for argument in call.args))
         targets.update(("freecad_ai_bridge.lint_ops", call.args[0].value) for call in ast.walk(tree)
                if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == "_lint_call")
         for path in (ROOT / "freecad_addon/freecad_ai_bridge").glob("*_ops.py"):
@@ -1002,7 +1039,7 @@ class ToolContractTests(unittest.TestCase):
         out = subprocess.run([sys.executable, "-c", code], env=dict(env, PYTHONPATH=str(ROOT / "src")),
                              capture_output=True, text=True, check=True).stdout
         tools = {name: (title, hints) for name, title, hints in json.loads(out.strip().splitlines()[-1])}
-        self.assertEqual(len(tools), 274)
+        self.assertEqual(len(tools), 275)
         for name, (title, hints) in tools.items():
             self.assertTrue(title, name)
             for key in ("readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"):
@@ -1052,7 +1089,7 @@ class ToolsetTests(unittest.TestCase):
         self.assertEqual(schema.enabled_toolsets("all,bim"), everything | {"bim"})
         self.assertEqual(schema.enabled_toolsets("bim"), frozenset({"core", "bim"}))
         names = [tool.name for tool in asyncio.run(server.mcp.list_tools())]
-        self.assertEqual(len(names), 218)  # default exposes every tool
+        self.assertEqual(len(names), 219)  # default exposes every tool
         for name in names:
             self.assertIn(schema.toolset_of(name), schema.TOOLSETS)
         self.assertEqual(schema.toolset_of("boolean_cut"), "part")
@@ -1065,9 +1102,9 @@ class ToolsetTests(unittest.TestCase):
         code = ("import asyncio; from freecad_mcp import server; "
                 "print(sorted(t.name for t in asyncio.run(server.mcp.list_tools()) if t.name.startswith('bim_')), "
                 "len(asyncio.run(server.mcp.list_tools())))")
-        for toolsets, expected in (("all,bim", "['bim_create_axes', 'bim_create_axis_system', 'bim_create_element', 'bim_create_grid', 'bim_create_opening', 'bim_create_roof', 'bim_create_schedule', 'bim_create_section_plane', 'bim_create_section_view', 'bim_create_space', 'bim_create_stairs', 'bim_create_structure', 'bim_create_structure_element', 'bim_create_wall', 'bim_edit_element', 'bim_export_ifc', 'bim_import_ifc', 'bim_inspect', 'bim_inspect_ifc', 'bim_quantities', 'bim_set_containment', 'bim_set_hosting', 'bim_set_ifc', 'bim_set_material'] 242"),
+        for toolsets, expected in (("all,bim", "['bim_create_axes', 'bim_create_axis_system', 'bim_create_element', 'bim_create_grid', 'bim_create_opening', 'bim_create_roof', 'bim_create_schedule', 'bim_create_section_plane', 'bim_create_section_view', 'bim_create_space', 'bim_create_stairs', 'bim_create_structure', 'bim_create_structure_element', 'bim_create_wall', 'bim_edit_element', 'bim_export_ifc', 'bim_import_ifc', 'bim_inspect', 'bim_inspect_ifc', 'bim_quantities', 'bim_set_containment', 'bim_set_hosting', 'bim_set_ifc', 'bim_set_material'] 243"),
                                    ("bim", "'bim_set_material'] 104"),
-                                   ("all", "[] 218")):
+                                   ("all", "[] 219")):
             with self.subTest(toolsets=toolsets):
                 done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
                                       env={**os.environ, "FREECAD_MCP_TOOLSETS": toolsets, "PYTHONPATH": str(ROOT / "src")})
@@ -1079,7 +1116,7 @@ class ToolsetTests(unittest.TestCase):
                 "print(sorted(t.name for t in asyncio.run(server.mcp.list_tools()) if t.name.startswith('fem_')), "
                 "len(asyncio.run(server.mcp.list_tools())))")
         fem = "['fem_add_constraint', 'fem_cancel_solve', 'fem_check', 'fem_create_analysis', 'fem_create_mesh', 'fem_edit_constraint', 'fem_get_results', 'fem_inspect', 'fem_mesh_info', 'fem_set_material', 'fem_solve', 'fem_solve_status']"
-        for toolsets, expected in (("all,fem", fem + " 230"), ("all,bim,fem", fem + " 254"), ("all", "[] 218"), ("all,bim", "[] 242")):
+        for toolsets, expected in (("all,fem", fem + " 231"), ("all,bim,fem", fem + " 255"), ("all", "[] 219"), ("all,bim", "[] 243")):
             with self.subTest(toolsets=toolsets):
                 done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
                                       env={**os.environ, "FREECAD_MCP_TOOLSETS": toolsets, "PYTHONPATH": str(ROOT / "src")})
@@ -1091,7 +1128,7 @@ class ToolsetTests(unittest.TestCase):
                 "print(sorted(t.name for t in asyncio.run(server.mcp.list_tools()) if t.name.startswith('cam_')), "
                 "len(asyncio.run(server.mcp.list_tools())))")
         cam = "['cam_add_dressup', 'cam_analyze_gcode', 'cam_check', 'cam_create_job', 'cam_create_operation', 'cam_create_tool_controller', 'cam_delete', 'cam_edit_dressup', 'cam_edit_job', 'cam_edit_operation', 'cam_edit_tool_controller', 'cam_export_gcode', 'cam_inspect']"
-        for toolsets, expected in (("all,cam", cam + " 231"), ("all", "[] 218"), ("all,bim,fem,procurement,cam", cam + " 270")):
+        for toolsets, expected in (("all,cam", cam + " 232"), ("all", "[] 219"), ("all,bim,fem,procurement,cam", cam + " 271")):
             with self.subTest(toolsets=toolsets):
                 done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
                                       env={**os.environ, "FREECAD_MCP_TOOLSETS": toolsets, "PYTHONPATH": str(ROOT / "src")})

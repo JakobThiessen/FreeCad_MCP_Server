@@ -7174,6 +7174,380 @@ class FreeCADIntegrationTests(unittest.TestCase):
             with self.assertRaises(ValueError) as caught:
                 compare(target, object_names=["Missing"])
             self.assertEqual(caught.exception.code, "object_not_found")
+    # --- sketch profiles (docs/SKETCH_PROFILES.md) -------------------------------------------------------------------
+
+    def _profile_helpers(self):
+        call = self._bridge_caller("sketcher_ops")
+
+        def new_sketch(name="PS", plane="XY", body=None):
+            return self.doc.getObject(call("create_sketch", name=name, plane=plane, **({"body_name": body} if body else {}))["name"])
+
+        def add(sketch, name="Base", construction=False, **profile):
+            return call("add_profile", sketch_name=sketch.Name, name=name, profile=profile, construction=construction)
+
+        def area(sketch):
+            return sum(Part.Face(wire).Area for wire in sketch.Shape.Wires)
+
+        def fails(code, sketch, **arguments):
+            before = (sketch.GeometryCount, sketch.ConstraintCount, list(sketch.ExpressionEngine))
+            with self.assertRaises(ValueError) as caught:
+                add(sketch, **arguments)
+            self.assertEqual(getattr(caught.exception, "code", None), code, (arguments, str(caught.exception)))
+            self.assertEqual((sketch.GeometryCount, sketch.ConstraintCount, list(sketch.ExpressionEngine)), before)
+
+        return call, new_sketch, add, area, fails
+
+    def _check_profile(self, sketch, result, expected_area, area):
+        self.assertEqual((result["degrees_of_freedom"], result["added_degrees_of_freedom"], result["solver_status"]), (0, 0, 0))
+        self.assertTrue(result["fully_constrained"])
+        self.assertFalse(result["warnings"])
+        self.assertAlmostEqual(area(sketch), expected_area, 5)
+        for item in result["dimensions"]:
+            constraint = sketch.Constraints[item["constraint_index"]]
+            self.assertEqual(constraint.Name, item["constraint_name"])
+            self.assertAlmostEqual(sketch.getDatum(item["constraint_name"]).Value, item["value"], 6)
+
+    def _profile_matrix(self, cases):
+        """cases: (profile, area function of a value dict, dimension suffix -> (profile field, new value))."""
+        call, new_sketch, add, area, _fails = self._profile_helpers()
+        for number, (profile, expected, changes) in enumerate(cases):
+            for position in ((0, 0), (30, -20), (-15, 0), (0, 12.5)):
+                with self.subTest(profile=profile, position=position):
+                    sketch = new_sketch(f"M{number}")
+                    result = add(sketch, position=list(position), **profile)
+                    self._check_profile(sketch, result, expected(profile), area)
+                    names = {item["constraint_name"]: item["constraint_index"] for item in result["dimensions"]}
+                    self.assertEqual({key for key in ("Base_X", "Base_Y") if key in names},
+                                     {key for key, value in zip(("Base_X", "Base_Y"), position) if value})
+                    for suffix, (field, value) in changes.items():
+                        index = names["Base_" + suffix]
+                        changed = call("set_constraint_value", sketch_name=sketch.Name, constraint_idx=index, value=value)
+                        self.assertEqual(changed["degrees_of_freedom"], 0)
+                        self.assertAlmostEqual(area(sketch), expected({**profile, field: value}), 4)
+                        call("set_constraint_value", sketch_name=sketch.Name, constraint_idx=index, value=profile[field])
+                    self.assertAlmostEqual(area(sketch), expected(profile), 4)
+                    if profile.get("anchor") != "corner":
+                        faces = [Part.Face(wire) for wire in sketch.Shape.Wires]
+                        center = sum((face.CenterOfMass * face.Area for face in faces), FreeCAD.Vector()) / area(sketch)
+                        self.assertAlmostEqual(center.x, position[0], 5)
+                        self.assertAlmostEqual(center.y, position[1], 5)
+                    else:
+                        self.assertAlmostEqual(sketch.Shape.BoundBox.XMin, position[0], 5)
+                        self.assertAlmostEqual(sketch.Shape.BoundBox.YMin, position[1], 5)
+                    self._bridge_caller("operations")("delete_object", obj_name=sketch.Name)
+
+    def test_sketch_profiles_basic(self):
+        rectangle = lambda p: p["width"] * p["height"] - (4 - math.pi) * p.get("corner_radius", 0) ** 2  # noqa: E731
+        slot = lambda p: p["center_distance"] * p["width"] + math.pi * p["width"] ** 2 / 4  # noqa: E731
+        cases = []
+        for anchor in ("center", "corner"):
+            cases.append((dict(kind="rectangle", width=40, height=20, anchor=anchor), rectangle,
+                          {"Width": ("width", 400), "Height": ("height", 2)}))
+            cases.append((dict(kind="rectangle", width=40, height=20, corner_radius=3, anchor=anchor), rectangle,
+                          {"CornerRadius": ("corner_radius", 9), "Width": ("width", 400)}))
+        for angle in (0, 90, 180, 270, 30, -135, 359):
+            cases.append((dict(kind="slot", center_distance=20, width=6, angle=angle), slot,
+                          {"CenterDistance": ("center_distance", 200), "Width": ("width", 12)}))
+        cases.append((dict(kind="circle", diameter=10), lambda p: math.pi * p["diameter"] ** 2 / 4, {"Diameter": ("diameter", 100)}))
+        self._profile_matrix(cases)
+
+    def test_sketch_profiles_patterns(self):
+        circles = lambda count, diameter: count * math.pi * diameter ** 2 / 4  # noqa: E731
+        grid = lambda p: circles(p["count_x"] * p["count_y"], p["hole_diameter"])  # noqa: E731
+        bolt = lambda p: circles(p["count"], p["hole_diameter"])  # noqa: E731
+
+        def polygon(p):
+            sides = p["sides"]
+            if "across_flats" in p:
+                return sides * (p["across_flats"] / 2) ** 2 * math.tan(math.pi / sides)
+            return sides / 2 * (p["circumdiameter"] / 2) ** 2 * math.sin(2 * math.pi / sides)
+
+        cases = [(dict(kind="hole_grid", count_x=4, count_y=3, pitch_x=20, pitch_y=15, hole_diameter=5), grid,
+                  {"PitchX": ("pitch_x", 200), "PitchY": ("pitch_y", 6), "HoleDiameter": ("hole_diameter", 14)}),
+                 (dict(kind="hole_grid", count_x=1, count_y=5, pitch_y=15, hole_diameter=5), grid, {"PitchY": ("pitch_y", 150)}),
+                 (dict(kind="hole_grid", count_x=2, count_y=1, pitch_x=15, hole_diameter=5), grid, {"PitchX": ("pitch_x", 150)})]
+        cases += [(dict(kind="bolt_circle", count=count, pitch_diameter=60, hole_diameter=5, start_angle=angle), bolt,
+                   {"PitchDiameter": ("pitch_diameter", 600), "HoleDiameter": ("hole_diameter", 9)})
+                  for count, angle in ((2, 0), (3, 90), (6, 0), (6, 15), (12, -30))]
+        cases += [(dict(kind="polygon", sides=6, across_flats=17, angle=angle), polygon, {"AcrossFlats": ("across_flats", 170)})
+                  for angle in (0, 30, 90)]
+        cases += [(dict(kind="polygon", sides=sides, circumdiameter=30), polygon, {"Circumdiameter": ("circumdiameter", 300)})
+                  for sides in (3, 5, 12)]
+        self._profile_matrix(cases)
+
+    def test_sketch_profiles_pattern_positions_and_limits(self):
+        call, new_sketch, add, area, fails = self._profile_helpers()
+        self._bridge_caller("document_ops")("create_varset", name="Params", variables=[
+            dict(name="Pitch", type="length", value=20), dict(name="Ring", type="length", value=60), dict(name="Key", type="length", value=17),
+            dict(name="Tilt", type="angle", value=0)])
+
+        def edit(**values):
+            self._bridge_caller("document_ops")("edit_varset", varset_name="Params", set_values=values)
+
+        def outline(sketch):
+            return [geo for index, geo in enumerate(sketch.Geometry) if not sketch.getConstruction(index)]
+
+        def check_points(actual, expected):
+            self.assertEqual(len(actual), len(expected))
+            for x, y in expected:
+                self.assertTrue(any(math.hypot(point.x - x, point.y - y) < 1e-5 for point in actual), (x, y, actual))
+
+        def ring(count, radius, angle, center):
+            return [(center[0] + radius * math.cos(math.radians(angle + 360 * i / count)),
+                     center[1] + radius * math.sin(math.radians(angle + 360 * i / count))) for i in range(count)]
+
+        grid, bolts, key = new_sketch("Grid"), new_sketch("Bolts"), new_sketch("Key")
+        add(grid, "Holes", kind="hole_grid", count_x=3, count_y=2, pitch_x={"expression": "Params.Pitch"},
+            pitch_y={"expression": "Params.Pitch / 2"}, hole_diameter=4, position=[5, 7])
+        add(bolts, "Bolts", kind="bolt_circle", count=6, pitch_diameter={"expression": "Params.Ring"}, hole_diameter=5,
+            start_angle={"expression": "Params.Tilt"}, position=[-8, 0])
+        add(key, "Key", kind="polygon", sides=6, across_flats={"expression": "Params.Key"}, angle={"expression": "Params.Tilt"})
+        for pitch, diameter, size, tilt in ((20, 60, 17, 0), (55, 200, 41, 25), (12, 30, 8, 90), (20, 60, 17, 180), (20, 60, 17, -45)):
+            edit(Pitch=pitch, Ring=diameter, Key=size, Tilt=tilt)
+            check_points([geo.Center for geo in outline(grid)],
+                         [(5 + (i - 1) * pitch, 7 + (j - 0.5) * pitch / 2) for i in range(3) for j in range(2)])
+            check_points([geo.Center for geo in outline(bolts)], ring(6, diameter / 2, tilt, (-8, 0)))
+            first = outline(bolts)[0].Center
+            self.assertAlmostEqual((math.degrees(math.atan2(first.y, first.x + 8)) - tilt + 180) % 360 - 180, 0, 5)
+            check_points([geo.StartPoint for geo in outline(key)], ring(6, size / 2 / math.cos(math.pi / 6), tilt, (0, 0)))
+            for sketch in (grid, bolts, key):
+                status = call("get_sketch_info", sketch_name=sketch.Name)
+                self.assertEqual((status["solver_status"], status["degrees_of_freedom"]), (0, 0))
+
+        large = add(new_sketch("Large"), "Many", kind="hole_grid", count_x=10, count_y=10, pitch_x=10, pitch_y=10, hole_diameter=3)
+        self.assertEqual((len(large["geometry_indices"]), large["degrees_of_freedom"]), (100, 0))
+        full = add(new_sketch("Full"), "Many", kind="bolt_circle", count=100, pitch_diameter=400, hole_diameter=3)
+        self.assertEqual((len(full["geometry_indices"]), full["degrees_of_freedom"]), (100, 0))
+        add(new_sketch("Round"), "Many", kind="polygon", sides=64, circumdiameter=40, angle=7)
+
+        base = dict(kind="hole_grid", count_x=2, count_y=2, pitch_x=10, pitch_y=10, hole_diameter=3)
+        fails("limit_exceeded", grid, name="Bad", **dict(base, count_x=11, count_y=10))
+        for bad in (dict(base, count_x=1, count_y=1), dict(base, count_x=1), dict(base, pitch_y=None), dict(base, pitch_x=3),
+                    dict(base, count_x=2.0), dict(base, count_x=True), dict(base, hole_diameter={"expression": "Params.Pitch"}),
+                    dict(kind="bolt_circle", count=6, pitch_diameter=10, hole_diameter=5), dict(kind="bolt_circle", count=1, pitch_diameter=9, hole_diameter=1),
+                    dict(kind="polygon", sides=6), dict(kind="polygon", sides=6, across_flats=5, circumdiameter=6),
+                    dict(kind="polygon", sides=2, across_flats=5), dict(kind="polygon", sides=65, across_flats=5)):
+            with self.subTest(bad=bad):
+                fails("invalid_arguments", grid, name="Bad", **bad)
+
+    def test_sketch_profiles_expressions_history_files(self):
+        call, new_sketch, add, area, fails = self._profile_helpers()
+        document_call = self._bridge_caller("document_ops")
+        document_call("create_varset", name="Params", variables=[
+            dict(name="PlateWidth", type="length", value=40), dict(name="Corner", type="length", value=3),
+            dict(name="Tilt", type="angle", value=0), dict(name="Number", type="float", value=8),
+            dict(name="Square", type="area", value=5), dict(name="Pa", type="length", value=1),
+            dict(name="Shift", type="float", value=10)])
+
+        def edit(**values):
+            document_call("edit_varset", varset_name="Params", set_values=values)
+
+        sketch = new_sketch("Bound")
+        result = add(sketch, "Base", kind="rectangle", width={"expression": "Params.PlateWidth"},
+                     height={"expression": "Params.PlateWidth / 2"}, corner_radius={"expression": "Params.Corner"})
+        self._check_profile(sketch, result, 800 - (4 - math.pi) * 9, area)
+        self.assertEqual({item["constraint_name"]: item["expression"] for item in result["dimensions"]},
+                         {"Base_CornerRadius": "Params.Corner", "Base_Width": "Params.PlateWidth", "Base_Height": "Params.PlateWidth / 2"})
+        add(sketch, "Key", kind="slot", center_distance=10, width=4, angle={"expression": "Params.Tilt"})
+        # dimensionless variables count as mm; a bound position keeps its sign and passes through zero
+        add(sketch, "Pin", kind="circle", diameter={"expression": "Params.Number"}, position=[{"expression": "Params.Shift"}, 0])
+        names = {item["name"]: item for item in call("get_sketch_info", sketch_name=sketch.Name)["constraints"] if item["name"]}
+        self.assertLessEqual({"Base_Width", "Key_Angle", "Pin_Diameter", "Pin_X"}, set(names))
+        self.assertNotIn("Pin_Y", names)
+        for tilt in (0, 45, 90, 135, 180, 270, -30, 0):
+            edit(Tilt=tilt)
+            status = call("get_sketch_info", sketch_name=sketch.Name)
+            self.assertEqual((status["solver_status"], status["degrees_of_freedom"]), (0, 0), tilt)
+            axis = next(geo for index, geo in enumerate(sketch.Geometry) if sketch.getConstruction(index))
+            actual = math.degrees(math.atan2(axis.EndPoint.y - axis.StartPoint.y, axis.EndPoint.x - axis.StartPoint.x))
+            self.assertAlmostEqual((actual - tilt + 180) % 360 - 180, 0, 5)
+        for shift in (0, -10, 10):
+            edit(Shift=shift)
+            circle = next(geo for geo in sketch.Geometry if type(geo).__name__ == "Circle")
+            self.assertAlmostEqual(circle.Center.x, shift, 5)
+        edit(PlateWidth=60)
+        self.assertAlmostEqual(sketch.getDatum("Base_Width").Value, 60)
+        self.assertAlmostEqual(sketch.getDatum("Base_Height").Value, 30)
+        edit(PlateWidth=40)
+
+        # spreadsheet aliases (with and without unit) and object properties are valid sources too
+        document_call("create_spreadsheet", name="Sheet")
+        document_call("set_spreadsheet_cells", obj_name="Sheet", cells={"A1": "30 mm", "A2": "12"})
+        document_call("set_spreadsheet_alias", obj_name="Sheet", cell="A1", alias="PlateLength")
+        document_call("set_spreadsheet_alias", obj_name="Sheet", cell="A2", alias="PlateDepth")
+        block = self._bridge_caller("part_ops")("make_box", length=5, width=5, height=7, name="Block")["name"]
+        sources = new_sketch("Sources")
+        add(sources, "Base", kind="rectangle", width={"expression": "Sheet.PlateLength"}, height={"expression": "Sheet.PlateDepth"},
+            corner_radius={"expression": f"{block}.Height / 7"})
+        self.assertAlmostEqual(area(sources), 360 - (4 - math.pi), 5)
+        document_call("set_spreadsheet_cells", obj_name="Sheet", cells={"A1": "50 mm", "A2": "20"})
+        document_call("set_properties", obj_name=block, values={"Height": {"value": 14, "unit": "mm"}})
+        self.assertAlmostEqual(area(sources), 1000 - (4 - math.pi) * 4, 5)
+
+        # failures leave the sketch untouched
+        circle = dict(kind="circle", diameter=5)
+        fails("precondition_failed", sketch, name="Base", kind="rectangle", width=5, height=5)
+        fails("precondition_failed", sketch, name="Base", **circle)  # other kind, no common dimension name
+        for expression in ("Params.Tilt", "Params.Square", "Params.Missing", "Params.Pa", "Nope.X", "abs(3)", "1 / 0"):
+            fails("invalid_expression", sketch, name="Bad", kind="circle", diameter={"expression": expression})
+        fails("invalid_expression", sketch, name="Bad", kind="slot", center_distance=5, width=2, angle={"expression": "Params.PlateWidth"})
+        fails("invalid_expression", sketch, name="Bad", kind="circle", diameter={"expression": "Bound.Constraints.Bad_Diameter"})
+        for bad in (dict(kind="circle", diameter={"expression": "Params.PlateWidth - 40 mm"}),
+                    dict(kind="circle", diameter={"expression": "-Params.PlateWidth"}),
+                    dict(kind="circle", diameter=0), dict(kind="circle", diameter=True), dict(kind="circle", diameter="5"),
+                    dict(kind="circle"), dict(circle, width=3), dict(kind="star"), dict(circle, position=[1]),
+                    dict(circle, position=[1, float("nan")]), dict(circle, diameter={"expression": "1", "x": 1}),
+                    dict(kind="rectangle", width=10, height=6, corner_radius=3), dict(kind="rectangle", width=10, height=6, anchor="top"),
+                    dict(kind="rectangle", width=10, height=6, corner_radius={"expression": "Params.Corner"}),
+                    dict(kind="slot", center_distance=-1, width=2)):
+            with self.subTest(bad=bad):
+                fails("invalid_arguments", sketch, name="Bad", **bad)
+        for name in ("", "1a", "a b", "a.b", "x" * 65, "Ä"):
+            fails("invalid_arguments", sketch, name=name, **circle)
+
+        # one Undo removes a profile with its bindings, Redo restores it and it still follows the variable
+        late = new_sketch("Late")
+        add(late, "Plate", kind="rectangle", width={"expression": "Params.PlateWidth"}, height=10)
+        self.doc.undo()
+        self.assertEqual((late.GeometryCount, late.ConstraintCount, list(late.ExpressionEngine)), (0, 0, []))
+        self.doc.redo()
+        self.doc.recompute()
+        self.assertAlmostEqual(area(late), 400)
+        edit(PlateWidth=50)
+        self.assertAlmostEqual(area(late), 500)
+        self.doc.undo()  # edit
+        self.doc.undo()  # profile
+        self.doc.undo()  # sketch
+        self.assertIsNone(self.doc.getObject("Late"))
+        for _ in range(3):
+            self.doc.redo()
+        self.doc.recompute()
+        late = self.doc.getObject("Late")
+        self.assertAlmostEqual(area(late), 500)
+        edit(PlateWidth=30)
+        self.assertAlmostEqual(area(late), 300)
+
+        # a sketch with free geometry keeps exactly those degrees of freedom and says so
+        free = new_sketch("Free")
+        call("add_line", sketch_name=free.Name, x1=100, y1=100, x2=120, y2=130)
+        result = add(free, "Hole", **circle)
+        self.assertEqual((result["degrees_of_freedom"], result["added_degrees_of_freedom"], len(result["warnings"])), (4, 0, 1))
+        helper = add(new_sketch("Helper"), "Guide", construction=True, **circle)
+        self.assertTrue(self.doc.getObject(helper["name"]).getConstruction(helper["geometry_indices"][0]))
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = str(Path(directory) / "profiles.FCStd")
+            copy = FreeCAD.newDocument("ProfileCopy")
+            try:
+                copied = copy.copyObject([self.doc.getObject("Params"), late], False)
+                copy.recompute()
+                copy.saveAs(path)
+                names = [item.Name for item in copied]
+            finally:
+                FreeCAD.closeDocument(copy.Name)
+            reopened = FreeCAD.openDocument(path)
+            try:
+                varset, plate = (reopened.getObject(name) for name in names)
+                self.assertIn("Plate_Width", [constraint.Name for constraint in plate.Constraints])
+                varset.PlateWidth = 70
+                reopened.recompute()
+                self.assertAlmostEqual(area(plate), 700)
+            finally:
+                FreeCAD.closeDocument(reopened.Name)
+
+    def test_sketch_profiles_batch_and_bound_dimensions(self):
+        call, new_sketch, add, area, fails = self._profile_helpers()
+        document_call = self._bridge_caller("document_ops")
+        document_call("create_varset", name="Params", variables=[dict(name="PlateWidth", type="length", value=40)])
+        from freecad_ai_bridge import batch
+
+        front, back = new_sketch("Front"), new_sketch("Back")
+
+        def step(identifier, sketch, name, **profile):
+            return {"id": identifier, "operation": "sketch_add_profile", "doc_name": self.doc.Name,
+                    "arguments": {"sketch_name": sketch.Name, "name": name, "profile": profile}}
+
+        steps = [step("plate", front, "Plate", kind="rectangle", width={"expression": "Params.PlateWidth"}, height=30),
+                 step("hole", front, "Hole", kind="circle", diameter=6), step("back", back, "Plate", kind="rectangle", width=20, height=10)]
+        preview = batch.run_batch(steps, preview=True)
+        self.assertEqual((preview["status"], front.GeometryCount), ("preview", 0))
+        result = batch.run_batch(steps)
+        self.assertEqual(result["status"], "succeeded", result)
+        self.assertEqual([item["data"]["degrees_of_freedom"] for item in result["steps"]], [0, 0, 0])
+        self.assertAlmostEqual(area(back), 200)
+        self.doc.undo()  # one Undo record for the whole batch
+        self.assertEqual((front.GeometryCount, front.ConstraintCount, back.GeometryCount), (0, 0, 0))
+        self.doc.redo()
+        self.doc.recompute()
+        document_call("edit_varset", varset_name="Params", set_values={"PlateWidth": 50})
+        self.assertAlmostEqual(front.Shape.BoundBox.XLength, 50)
+
+        counts = (front.GeometryCount, front.ConstraintCount, back.GeometryCount, back.ConstraintCount)
+        result = batch.run_batch([step("new", back, "New", kind="circle", diameter=3), step("again", front, "Hole", kind="circle", diameter=3)])
+        self.assertEqual((result["status"], [item["status"] for item in result["steps"]], result["error"]["code"]),
+                         ("rolled_back", ["rolled_back", "failed"], "precondition_failed"))
+        self.assertEqual((front.GeometryCount, front.ConstraintCount, back.GeometryCount, back.ConstraintCount), counts)
+
+        # bound dimensions cannot be overwritten; after removing the binding they can
+        index = {constraint.Name: position for position, constraint in enumerate(front.Constraints)}
+
+        def rejected(sketch, position):
+            before = sketch.getDatum(position).Value
+            with self.assertRaises(ValueError) as caught:
+                call("set_constraint_value", sketch_name=sketch.Name, constraint_idx=position, value=33)
+            self.assertEqual(caught.exception.code, "expression_driven")
+            self.assertAlmostEqual(sketch.getDatum(position).Value, before)
+
+        rejected(front, index["Plate_Width"])
+        call("set_constraint_value", sketch_name=front.Name, constraint_idx=index["Plate_Height"], value=35)
+        document_call("set_expression", obj_name=front.Name, property_name="Constraints.Plate_Width", expression=None)
+        call("set_constraint_value", sketch_name=front.Name, constraint_idx=index["Plate_Width"], value=33)
+        self.assertAlmostEqual(front.Shape.BoundBox.XLength, 33)
+        plain = new_sketch("Plain")
+        call("add_circle", sketch_name=plain.Name, cx=0, cy=0, radius=5)
+        call("add_constraint_diameter", sketch_name=plain.Name, geo_idx=0, diameter=10)
+        position = plain.ConstraintCount - 1
+        document_call("set_expression", obj_name=plain.Name, property_name=f"Constraints[{position}]", expression="Params.PlateWidth")
+        rejected(plain, position)
+
+    def test_sketch_profiles_drive_solids(self):
+        call, new_sketch, add, area, fails = self._profile_helpers()
+        self._bridge_caller("document_ops")("create_varset", name="Params", variables=[dict(name="PlateWidth", type="length", value=40)])
+        partdesign = self._bridge_caller("partdesign_ops")
+        for plane in ("XY", "XZ", "YZ"):
+            with self.subTest(plane=plane):
+                body = self.doc.addObject("PartDesign::Body", "Body" + plane)
+                if self.doc.HasPendingTransaction:
+                    self.doc.commitTransaction()
+                sketch = new_sketch("Plate" + plane, plane, body.Name)
+                add(sketch, "Plate", kind="rectangle", width={"expression": "Params.PlateWidth"}, height=20)
+                add(sketch, "Hole", kind="circle", diameter=6, position=[5, 0])
+                pad = partdesign("pad", sketch_name=sketch.Name, length=5)
+                volume = lambda width: (width * 20 - 9 * math.pi) * 5  # noqa: E731
+                self.assertAlmostEqual(pad["volume"], volume(40), 4)
+                self._bridge_caller("document_ops")("edit_varset", varset_name="Params", set_values={"PlateWidth": 60})
+                self.assertAlmostEqual(body.Shape.Volume, volume(60), 4)
+                self._bridge_caller("document_ops")("edit_varset", varset_name="Params", set_values={"PlateWidth": 40})
+        # on a planar body face: a boss placed by the profile position
+        geometry = self._bridge_caller("geometry_ops")
+        boss = new_sketch("Boss", "XY", "BodyXY")
+        top = geometry("list_subelements", obj_name="BodyXY", kind="face",
+                       filters={"geometry_type": "plane", "normal": [0, 0, 1]})["items"][0]["selection"]
+        call("set_sketch_attachment", sketch_name=boss.Name, support_selection=top)
+        add(boss, "Boss", kind="polygon", sides=6, across_flats=8, position=[-12, 0])
+        partdesign("pad", sketch_name=boss.Name, length=3)
+        shape = self.doc.getObject("BodyXY").Shape
+        self.assertAlmostEqual(shape.Volume, (800 - 9 * math.pi) * 5 + 3 * 6 * 16 * math.tan(math.pi / 6), 4)
+        self.assertAlmostEqual(shape.BoundBox.ZMax, 8, 5)
+        # a profile across the rotation axis breaks the Revolution: it is rolled back instead of leaving an invalid feature
+        body = partdesign("create_body", name="Turned")["name"]
+        ring = new_sketch("Ring", "XY", body)
+        add(ring, "Ring", kind="rectangle", width=4, height=6, position=[10, 0])
+        turned = partdesign("revolution", sketch_name=ring.Name, axis="V", angle=360)
+        self.assertAlmostEqual(turned["volume"], 2 * math.pi * 10 * 24, 3)
+        fails("recompute_failed", ring, name="Cross", kind="circle", diameter=5)
+        self.assertAlmostEqual(self.doc.getObject(body).Shape.Volume, 2 * math.pi * 10 * 24, 3)
+        self.assertNotIn("Invalid", self.doc.getObject(turned["name"]).State)
 
 
 def _cell_name(column, row):

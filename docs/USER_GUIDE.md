@@ -113,7 +113,7 @@ Das Token steht im Klartext in der Konfigurationsdatei: Datei nur fuer den eigen
 |---|---|---|---|
 | `FREECAD_MCP_PORT`, `FREECAD_MCP_HOST` | FreeCAD **und** MCP-Server | Port/Adresse der Bruecke (nur Loopback). Je Agent eine Instanz mit eigenem Port. | 9875, 127.0.0.1 |
 | `FREECAD_MCP_TOKEN` | FreeCAD **und** MCP-Server (gleicher Wert) | Gemeinsames Geheimnis (16..512 Zeichen); ohne passendes Token antwortet die Bruecke mit 401. | aus |
-| `FREECAD_MCP_TOOLSETS` | MCP-Server | Eingeschraenkte oder erweiterte Werkzeugliste, z. B. `core,sketch,partdesign` oder `all,bim,fem,cam,procurement,coordination`. | `all` (218 Werkzeuge) |
+| `FREECAD_MCP_TOOLSETS` | MCP-Server | Eingeschraenkte oder erweiterte Werkzeugliste, z. B. `core,sketch,partdesign` oder `all,bim,fem,cam,procurement,coordination`. | `all` (219 Werkzeuge) |
 | `FREECAD_MCP_LOCKS` | FreeCAD | `1` schaltet die Dokumentsperren ein (Werkzeuge im Toolset `coordination`). | aus |
 | `FREECAD_MCP_AGENT_ID` | MCP-Server | Kennung des Agenten fuer Sperren und `get_activity_log`. | zufaellig je Prozess |
 | `FREECAD_MCP_CONFIRM` | FreeCAD | Freigabedialog vor aendernden/zerstoerenden Aufrufen (`destructive`, `all`). | aus |
@@ -131,8 +131,8 @@ Jeder Ablauf beginnt mit `connect`. Werte sind Beispiele; Einheiten sind mm und 
 ### 4.1 Parametrisches Gehaeuse mit Tabelle
 1. "Lege ein Dokument 'Gehaeuse' an und eine Tabelle mit den Aliasen `laenge=80`, `breite=50`, `hoehe=30`, `wand=2`."
    (`create_document`, `create_spreadsheet`, `set_spreadsheet_cells`, `set_spreadsheet_alias`)
-2. "Skizziere ein Rechteck auf XY und bemasse es ueber die Tabellenwerte" (`partdesign_body`, `create_sketch`, `sketch_add_rectangle`,
-   `sketch_constrain_*`, `set_expression`), danach `partdesign_pad` und `partdesign_thickness` fuer die Wand.
+2. "Skizziere ein Rechteck auf XY und bemasse es ueber die Tabellenwerte" (`partdesign_body`, `create_sketch`, `sketch_add_profile`
+   mit an die Tabelle gebundenen Massen; fuer andere Formen `sketch_add_*`, `sketch_constrain_*`, `set_expression`), danach `partdesign_pad` und `partdesign_thickness` fuer die Wand.
 3. "Aendere `hoehe` auf 40 und pruefe das Volumen." (`set_spreadsheet_cells`, `recompute_document`, `get_mass_properties`)
 4. `save_document_safe`, anschliessend `lint_document` fuer Hinweise auf unbestimmte Skizzen oder lose Objekte.
 5. Statt einer Tabelle geht auch ein VarSet mit Einheiten: `create_varset` (Variablen `Laenge` als length, `Winkel` als angle), Objekte per `set_expression`

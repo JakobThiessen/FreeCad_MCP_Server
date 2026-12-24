@@ -24,6 +24,7 @@ BATCH_OPERATIONS = {
     "part_fillet": ("part_ops", "part_fillet"),
     "part_chamfer": ("part_ops", "part_chamfer"),
     "delete_object": ("operations", "delete_object"),
+    "sketch_add_profile": ("sketcher_ops", "add_profile"),
     # Stage 14a (host toolset "bim"): structured BIM operations; nested spec validated by the operation itself
     "bim_create_structure": ("bim_ops", "create_structure"),
     "bim_create_wall": ("bim_ops", "create_wall"),
@@ -63,6 +64,15 @@ def _invalid(message):
     raise BridgeError("invalid_batch", message)
 
 
+def _validate_profile(step_id, arguments):
+    from freecad_ai_bridge.sketch_profiles import validate
+
+    try:
+        validate(arguments["name"], arguments["profile"], arguments.get("construction", False))
+    except BridgeError as error:
+        _invalid(f"Step {step_id}: {error}")
+
+
 def _validate(steps, atomic):
     if type(atomic) is not bool or not isinstance(steps, list) or not 1 <= len(steps) <= 100:
         _invalid("Batch requires 1..100 steps and a boolean atomic flag")
@@ -93,7 +103,11 @@ def _validate(steps, atomic):
             bound = signature.bind(**arguments, doc_name=document)
         except TypeError as error:
             _invalid(str(error))
+        if operation == "sketch_add_profile":
+            _validate_profile(step_id, arguments)
         for name, value in arguments.items():
+            if operation == "sketch_add_profile" and name == "profile":
+                continue
             if isinstance(value, dict) and operation.startswith("bim_") and signature.parameters[name].annotation is dict:
                 for holder, key in _spec_references(arguments):
                     reference = holder[key]
@@ -111,6 +125,7 @@ def _validate(steps, atomic):
             expected = signature.parameters[name].annotation
             valid = ((expected is float and type(value) in {int, float} and math.isfinite(value))
                      or (expected is int and type(value) is int)
+                     or (expected is bool and type(value) is bool)
                      or (expected is str and isinstance(value, str) and bool(value.strip()))
                      or (expected is list and isinstance(value, list)))
             if not valid:
@@ -149,12 +164,13 @@ def run_batch(steps, atomic=True, preview=False):
         effects = []
         for step, module, function, arguments in planned:
             references = [{"document": step["doc_name"], "object": value}
-                          for name, value in arguments.items() if name in REFERENCE_PARAMETERS and isinstance(value, str)]
+                          for name, value in arguments.items() if (name in REFERENCE_PARAMETERS or name == "sketch_name") and isinstance(value, str)]
             effects.append({"id": step["id"], "status": "planned", "operation": step["operation"],
                             "document": step["doc_name"], "references": references,
                             "effect": "delete leaf object" if function == "delete_object" else
                             "replace placement" if function == "set_placement" else
                             "move object" if function == "move_object" else
+                            "add constrained profile to an existing sketch" if function == "add_profile" else
                             "create feature; source objects may be hidden"})
         return {"status": "preview", "atomic": atomic, "steps": effects,
                 "warnings": ["No geometry executed; object existence, dependency and kernel failures may occur at execution."]}

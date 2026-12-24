@@ -1441,3 +1441,12 @@ reproduzierbare Testbefehle stehen in [memory.md](../memory.md).
   `object_not_found`, `invalid_arguments` (Pfad, Archiv, Toleranzen). Mit `object_names` werden nur diese Objekte verglichen. Kein Nachweis einer
   Festigkeit oder Fertigungsgenauigkeit.
 
+## Skizzenprofile und gebundene Masse (2026-12-24)
+
+- `sketch_add_profile(doc_name, sketch_name, name, profile, construction=false) -> ContractResponse` (Toolset `sketch`): ein vollstaendig
+  bestimmtes Profil in einer vorhandenen Skizze, benannte Masse `<name>_<Mass>`, Zahl oder `{"expression": ...}`. Arten, Felder, Fehler und
+  Rueckgabe: [SKETCH_PROFILES.md](SKETCH_PROFILES.md).
+- `sketch_info`: je Constraint zusaetzlich `name` (`null` ohne Namen).
+- `execute_batch`/`start_batch_job`: zwoelfte Operation `sketch_add_profile`; Profile werden vor der ersten Aenderung geprueft (`invalid_batch`).
+- **Migration:** `sketch_set_constraint_value` lehnt Masse mit Expression mit `expression_driven` ab. Bisher wurde der Wert angenommen und beim
+  naechsten Recompute durch die Expression ersetzt. Aufrufer aendern die Variable oder loesen zuerst die Bindung (`set_expression` mit `null`).

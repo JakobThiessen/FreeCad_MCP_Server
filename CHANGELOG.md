@@ -9,6 +9,20 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-24 - Skizzenprofile P1-P3: `sketch_add_profile`, Stapelaufruf, Schutz gebundener Masse (nach 1.8.0, keine Versionsaenderung)
+
+- **Neu:** `sketch_add_profile` (Toolset `sketch`): ein Aufruf legt in einer vorhandenen Skizze ein vollstaendig bestimmtes Profil an (Rechteck auch mit Eckenradius,
+  Langloch, Kreis, Lochraster, Lochkreis, regelmaessiges Vieleck). Masse heissen `<name>_<Mass>` und sind Zahlen oder an Variablen, Tabellenzellen und
+  Objekteigenschaften gebunden. Vertrag: [docs/SKETCH_PROFILES.md](docs/SKETCH_PROFILES.md).
+  `execute_batch`/`start_batch_job` nehmen `sketch_add_profile` als zwoelfte Operation. `sketch_info` nennt je Constraint `name`.
+- **Geaendert (Migration):** `sketch_set_constraint_value` lehnt Masse mit Expression mit `expression_driven` ab; bisher wurde der Wert angenommen und beim naechsten
+  Recompute wieder ersetzt. Abhilfe: Variable aendern oder Bindung mit `set_expression` (`null`) loesen.
+- **Toolzahlen:** Standard 219 (vorher 218), alle sechs Sets 275. Neues Stage-12-Gate `sketch_profiles` (31. Gate). Bridge-API 0.12.0 unveraendert.
+- **Tests (Windows, FreeCAD 1.1.4 und 26.3.0):** Host 164/164, Ruff sauber; native Suite 131/131 auf beiden (sechs neue `test_sketch_profiles_*`); Stage 12
+  `--workers 3 --passes 1` 31/31 auf 1.1.4 (1391 s) und 26.3.0 (1681 s); Opt-in-Gates `bom_m1_m2`, `bom_m4_techdraw`, `stage13a/13b`, `stage14a`, `stage15a-15d` je Version gruen
+  (`stage15d` auf 1.1.4 erst in der Wiederholung: der Test vergleicht einen gemeinsamen Temp-Ordner, in den der gleichzeitige 26.3-Lauf schrieb).
+- **Nicht gelaufen:** Linux, `freecad-smoke`, zweiter Stage-12-Durchgang, `stage13e/13f`.
+
 ## 2026-12-22 - Release 1.8.0: Part-Wedge/-Helix/-ShapeString, Dokumentvergleich, Annotationen, VarSet, Berichtsansicht, 3MF/IGES (Commits e79fcd1, 528626a; Tag v1.8.0 folgt)
 
 **Nachpruefung Zaehler-Gates und Transaktionsbefund:** Zaehler-Gates (`bom_m1_m2`, `bom_m4_techdraw`, `stage13a/13b/13e`, `stage13f` grbl+linuxcnc, `stage14a`, `stage15a-15d`) auf Windows 1.1.4 und 26.3.0: 24/24 Exit 0 (nur Exit-Code ausgewertet). Befund 'offene Transaktion' geklaert: kein Produktfehler. `run_parameter_study` hinterlaesst keine Anwendungstransaktion (neue Pruefung `FreeCAD.getActiveTransaction()` nach dem Lauf besteht); Ursache war der Test selbst: seine 'foreign'-Transaktion wurde nur per `doc.abortTransaction()` beendet, die Anwendungstransaktion blieb offen. Behoben in `tests/freecad_integration.py` (schliesst sie mit `closeActiveTransaction`, prueft danach leer); native Suite 125/125 auf 1.1.4 (160 s) und 26.3.0 (201 s), nicht committet.
