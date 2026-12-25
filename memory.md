@@ -8,8 +8,8 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 Version 1.9.0 (`pyproject.toml`, README EN/DE, `docs/RELEASE_1.9.0.md`, `docs/PLATFORMS.md`, CHANGELOG). Standard 219 Tools, alle sechs Sets 275, Bridge-API 0.12.0.
 **Nachweis:** Stage 12 zwei Durchgaenge 66/66 und nativ 137/137 auf 1.1.4 und 26.3.0, Windows und Linux/WSL2 (Kopie `~/repo190`, Skript `~/linux190.sh`, Ausgaben `~/s12keep190`, `~/s12keep190b`);
 Opt-in-Gates samt `stage13e/13f` und lokaler Smoke auf beiden Versionen (Windows). **Nicht gelaufen:** Opt-in-Gates unter Linux, `freecad-smoke` auf GitHub.
-GitHub-Release mit Wheel, sdist und SHA256SUMS im Benutzerauftrag. **Pakete nur aus `git archive HEAD` bauen:** Im Arbeitsbaum nimmt das sdist lokale Dateien aus
-`.claude/worktrees` mit. **Offen:** PyPI-Upload (Benutzer). Weitere Arbeit nur auf Auftrag.
+Commit 0ffa670, GitHub-Release mit Wheel, sdist und SHA256SUMS veroeffentlicht. Release-Pakete aus `git archive HEAD` bauen, sonst koennen nicht versionierte lokale Dateien
+ins sdist geraten; `.claude` ist seit 2026-12-25 in `pyproject.toml` ausgeschlossen (nach 1.9.0). Offen: sdist im Release 1.8.0 enthaelt noch 70 solche Eintraege. **Offen:** PyPI-Upload (Benutzer). Weitere Arbeit nur auf Auftrag.
 
 ## Kantenfilter K2: Part und Stapel (2026-12-24, Commit b2a601e, umgesetzt und unter Windows geprueft)
 

@@ -9,7 +9,16 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
-## 2026-12-25 - Release 1.9.0 (Tag v1.9.0)
+## 2026-12-25 - Quellpaket ohne lokale Agenten-Ordner (nach 1.9.0, keine Versionsaenderung)
+
+- **Behoben:** Das sdist nahm `.claude/worktrees` aus dem Arbeitsbaum mit (70 Eintraege im Quellpaket von 1.8.0; Suche nach gaengigen Token-, Schluessel- und Passwortmustern ohne
+  Treffer). Ursache: `.claude` steht nicht in `.gitignore`, hatchling schliesst nur Ignoriertes aus. Jetzt `exclude = ["/.claude"]` in `pyproject.toml`. Wheel nicht betroffen;
+  1.9.0 wurde aus dem sauberen Git-Stand gebaut.
+- **Tests:** Bau aus dem Arbeitsbaum mit vorhandenem Worktree: sdist enthaelt genau die Dateien aus `git ls-files` plus `PKG-INFO`; neuer Hosttest
+  `test_source_package_excludes_local_agent_files`, Host 168/168, Ruff sauber. FreeCAD-Laeufe entfallen (keine Aenderung an Server oder Addon).
+- **Offen:** Quellpaket im GitHub-Release 1.8.0 ist unveraendert.
+
+## 2026-12-25 - Release 1.9.0 (Tag v1.9.0, Commit 0ffa670)
 
 - **Umfang:** alle Eintraege vom 2026-12-24 (Skizzenprofile, Stapelaufruf Q1/Q2, Umleitung auf den Tip, Kantenfilter K1/K2). Zwei Migrationen: `expression_driven` in
   `sketch_set_constraint_value`, `dependency_conflict` in `sketch_set_attachment`. Notizen: [docs/RELEASE_1.9.0.md](docs/RELEASE_1.9.0.md).

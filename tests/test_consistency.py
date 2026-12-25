@@ -49,6 +49,12 @@ class VersionConsistencyTests(unittest.TestCase):
         self.assertIn(f"(Bridge-API {addon})", _read("README.de.md"))
 
 
+class PackagingTests(unittest.TestCase):
+    def test_source_package_excludes_local_agent_files(self):
+        section = _read("pyproject.toml").split("[tool.hatch.build.targets.sdist]", 1)[1].split("\n[", 1)[0]
+        self.assertRegex(section, r'(?m)^exclude\s*=\s*\[[^\]]*"/\.claude"')
+
+
 class ToolCountDocumentationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
