@@ -3,6 +3,14 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
+## Release 1.10.0 (2026-12-25, Tag v1.10.0)
+
+- Inhalt: Volumenaenderung und Aussenmasse in PartDesign-Ergebnissen, Toolset `basic` mit Hinweis, Quellpaket ohne `.claude`. 219 Standard-Tools, Bridge-API 0.12.0.
+- Stage 12 `--workers 3 --passes 2`: Windows 1.1.4 66/66 (2564 s), 26.3.0 66/66 (3589 s); Linux/WSL2 1.1.4 66/66 (1889 s), 26.3.0 66/66 (2098 s).
+- Native Suite 138/138 je Version unter Windows und Linux; Hosttests 169/169; Ruff sauber; Windows: Opt-in-Gates (BOM, CAM 13a/13b/13e/13f, BIM 14a, FEM 15a-15d) und `ci_freecad_smoke` 9/9 je Version.
+- Offen: Opt-in-Gates unter Linux nicht gelaufen; PyPI nicht hochgeladen (kein Auftrag).
+- Hinweis: Ein erster Linux-Lauf brach beim Standby des Laptops (Deckel zu) ab; er wurde vollstaendig neu gestartet.
+
 ## Verbesserungspunkte 3 und 5 (2026-12-25, fuer 1.10.0)
 
 **Punkt 3 umgesetzt:** `volume_change`/`bounding_box` in PartDesign-Ergebnissen (`partdesign_ops._feature_result`). Host 168/168, nativ 138/138, Stage 12 33/33 je 1.1.4 und

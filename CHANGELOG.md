@@ -9,6 +9,12 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-25 - Release 1.10.0 (Tag v1.10.0)
+
+Additiv gegenueber 1.9.0: 219 Standard-Tools, Bridge-API 0.12.0, keine geaenderten Aufrufe. Inhalt: die drei folgenden Eintraege. Text: docs/RELEASE_1.10.0.md.
+
+- **Tests:** Stage 12 (zwei Durchgaenge) 66/66 und native Suite 138/138 je auf 1.1.4 und 26.3.0 unter Windows und Linux/WSL2; Hosttests 169/169, Ruff sauber; Opt-in-Gates (BOM, CAM, BIM 14a, FEM 15a-15d) und Smoke 9/9 auf beiden Versionen (Windows). Opt-in-Gates unter Linux nicht gelaufen.
+
 ## 2026-12-25 - Toolset `basic` mit Hinweis fuer die KI (nach 1.9.0, keine Versionsaenderung)
 
 - **Neu:** `FREECAD_MCP_TOOLSETS=basic` laedt 44 Tools fuer normale Teile, ohne `core`; weitere Sets werden addiert (`basic,sketch`). Standard unveraendert (219 Tools).
