@@ -123,6 +123,10 @@ own GUI processes). No automatic installation. Update: close FreeCAD, replace th
 `FREECAD_MCP_TOOLSETS` (optional, environment of the MCP process) limits the offered tool list, e.g. `core,sketch,partdesign`
 (toolsets: `core` always, `sketch`, `part`, `partdesign`, `assembly`, `techdraw`, `draft`, `mesh`; unknown name -> startup error; default
 empty/`all` = all 219 tools). The full tool list is about 0.5 MB of schema; `core` alone is 80 tools.
+`FREECAD_MCP_TOOLSETS=basic` loads a hand-picked set of 44 tools for normal parts (documents, batch, profile sketches, PartDesign, selection, STEP/STL) without
+`core`; add whole sets as needed (`basic,sketch`, `basic,assembly`). Whenever part of the default tools is not loaded, the server tells the assistant in its MCP
+instructions and in `get_capabilities` (`host_toolsets.not_loaded`) what is missing and how to add it; changing the set needs a restart of the MCP server.
+`execute_batch` still accepts its Part operations.
 Opt-in toolsets are never part of the default or of `all`; name them explicitly: `FREECAD_MCP_TOOLSETS=all,bim` adds the
 24 BIM/Arch tools on top of the 219 (243 in total; `bim` alone = 104 tools; `bim_` prefix: structure, walls, openings, roof, stairs, axes/grid, spaces,
 quantities, schedule, section plane/view, IFC type/properties, materials, IFC4 export/inspect/import; most creators also available as `execute_batch` steps;

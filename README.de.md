@@ -120,6 +120,10 @@ eigene GUI-Prozesse). Keine automatische Installation. Update: FreeCAD schliesse
 `FREECAD_MCP_TOOLSETS` (optional, Umgebung des MCP-Prozesses) begrenzt die angebotene Toolliste, z.B. `core,sketch,partdesign`
 (Toolsets: `core` immer, `sketch`, `part`, `partdesign`, `assembly`, `techdraw`, `draft`, `mesh`; unbekannter Name -> Startfehler; Standard
 leer/`all` = alle 219 Tools). Die vollstaendige Toolliste ist ca. 0,5 MB Schema; `core` allein sind 80 Tools.
+`FREECAD_MCP_TOOLSETS=basic` laedt eine Auswahl von 44 Tools fuer normale Teile (Dokumente, Stapel, Profilskizzen, PartDesign, Auswahl, STEP/STL) ohne `core`;
+ganze Sets lassen sich ergaenzen (`basic,sketch`, `basic,assembly`). Ist nur ein Teil der Standard-Tools geladen, sagt der Server der KI in den MCP-Instructions und in
+`get_capabilities` (`host_toolsets.not_loaded`), was fehlt und wie man es dazuschaltet; dafuer muss der MCP-Server neu starten. `execute_batch` nimmt weiterhin seine
+Part-Operationen an.
 Opt-in-Toolsets gehoeren nie zum Standard oder zu `all`; sie werden ausdruecklich genannt: `FREECAD_MCP_TOOLSETS=all,bim` fuegt die
 24 BIM/Arch-Tools zu den 219 hinzu (243 insgesamt; Praefix `bim_`: Struktur, Waende, Oeffnungen, Dach, Treppen, Achsen/Raster, Raeume, Mengen, Liste,
 Schnittebene/-ansicht, IFC-Typ/Eigenschaften, Materialien, IFC4-Export/-Inspektion/-Import; IFC-Import nur Geometrie, B16-B19 Gelaender/Vorhangfassaden/

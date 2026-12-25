@@ -14,7 +14,7 @@ from mcp.server.mcpserver import Image
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from freecad_mcp.connection import AUTH_HINT, FreeCADConnection, FreeCADRemoteError, bearer_header, default_endpoint
-from freecad_mcp.schema import OPT_IN_TOOLSETS, SchemaMCP, enabled_toolsets
+from freecad_mcp.schema import SchemaMCP, enabled_toolsets, reduced_toolsets_notice, toolsets_report
 
 
 class Reference(BaseModel):
@@ -139,7 +139,8 @@ def _package_version(package: str) -> str:
 EXPECTED_BRIDGE_API_VERSION = "0.12.0"
 
 # Initialize MCP server
-mcp = SchemaMCP("FreeCAD AI Server", version=_package_version("freecad-mcp-server"))
+mcp = SchemaMCP("FreeCAD AI Server", version=_package_version("freecad-mcp-server"),
+                instructions=reduced_toolsets_notice())
 
 # Global connection instance
 _conn = FreeCADConnection()
@@ -260,7 +261,7 @@ def get_capabilities() -> ContractResponse:
         result = _call("freecad_ai_bridge.operations", "get_capabilities")
         result["mcp_server_version"] = _package_version("freecad-mcp-server")
         result["mcp_sdk_version"] = _package_version("mcp")
-        result["host_toolsets"] = {"enabled": sorted(enabled_toolsets()), "opt_in": list(OPT_IN_TOOLSETS)}
+        result["host_toolsets"] = toolsets_report()
         reported = result.get("bridge_api_version")
         match = reported == EXPECTED_BRIDGE_API_VERSION
         result["compatibility"] = {
@@ -4518,8 +4519,8 @@ def errors_resource() -> str:
 @mcp.resource("freecad://guide/toolsets")
 def toolsets_resource() -> str:
     """Toolset names, which are enabled in this server process and which are opt-in."""
-    return json.dumps({"enabled": sorted(enabled_toolsets()), "opt_in": list(OPT_IN_TOOLSETS),
-                       "hint": "Set FREECAD_MCP_TOOLSETS (for example all,bim,fem,cam) before starting the MCP server."})
+    return json.dumps({**toolsets_report(),
+                       "hint": "Set FREECAD_MCP_TOOLSETS (for example basic, or all,bim,fem,cam) before starting the MCP server."})
 
 
 def main():

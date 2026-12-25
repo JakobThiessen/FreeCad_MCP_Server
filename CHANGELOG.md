@@ -9,6 +9,14 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-25 - Toolset `basic` mit Hinweis fuer die KI (nach 1.9.0, keine Versionsaenderung)
+
+- **Neu:** `FREECAD_MCP_TOOLSETS=basic` laedt 44 Tools fuer normale Teile, ohne `core`; weitere Sets werden addiert (`basic,sketch`). Standard unveraendert (219 Tools).
+- **Neu:** Fehlt ein Teil der Standard-Tools, nennen MCP-Instructions, `get_capabilities.host_toolsets` (`notice`, `not_loaded`) und `freecad://guide/toolsets` die
+  fehlenden Sets, die Einstellung und den noetigen Neustart. Vertrag: docs/CONTRACTS.md.
+- **Tests:** Ruff sauber, Host 169/169, Stage 12 (ein Durchgang) 33/33 auf 1.1.4 und 26.3.0, Windows; ueber den echten MCP-Transport mit `basic` auf beiden eine Platte
+  modelliert und als STEP exportiert. Native Suite nicht erneut gelaufen (Addon unveraendert), Opt-in-Gates und Linux nicht gelaufen.
+
 ## 2026-12-25 - Volumenaenderung und Aussenmasse in PartDesign-Ergebnissen (nach 1.9.0, keine Versionsaenderung)
 
 - **Neu (additiv):** Alle PartDesign-Feature-Ergebnisse liefern `volume_change` (mm^3, gegen das Basisfeature; 0 = das Feature hat nichts veraendert) und `bounding_box`

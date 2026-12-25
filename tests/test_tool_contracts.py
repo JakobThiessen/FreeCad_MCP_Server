@@ -1098,6 +1098,31 @@ class ToolsetTests(unittest.TestCase):
         self.assertEqual(schema.toolset_of("bim_create_wall"), "bim")
         self.assertFalse([name for name in names if name.startswith("bim_")])  # opt-in: absent by default
 
+    def test_basic_toolset_is_small_and_tells_the_assistant_what_is_missing(self):
+        from freecad_mcp import schema
+        self.assertEqual(schema.enabled_toolsets("basic"), frozenset({"basic"}))
+        self.assertEqual(schema.enabled_toolsets("all,basic"), frozenset(schema.DEFAULT_TOOLSETS))
+        code = ("import asyncio, json; from freecad_mcp import server, schema; "
+                "print(json.dumps([[t.name for t in asyncio.run(server.mcp.list_tools())], server.mcp.instructions, schema.toolsets_report()]))")
+        results = {}
+        for toolsets in ("basic", "basic,sketch", "all"):
+            done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
+                                  env={**os.environ, "FREECAD_MCP_TOOLSETS": toolsets, "PYTHONPATH": str(ROOT / "src")})
+            self.assertEqual(done.returncode, 0, done.stderr)
+            results[toolsets] = json.loads(done.stdout.strip().splitlines()[-1])
+        names, instructions, report = results["basic"]
+        self.assertEqual((set(names), len(names)), (set(schema.BASIC_TOOLS), 44))  # every listed tool exists
+        for text in ("FREECAD_MCP_TOOLSETS=basic", "assembly", "restart", "cannot load tools"):
+            self.assertIn(text, instructions)
+        self.assertEqual(sum(item["hidden_tools"] for item in report["not_loaded"].values()), 219 - 44)
+        names, instructions, report = results["basic,sketch"]
+        self.assertIn("sketch_add_line", names)
+        self.assertNotIn("sketch", report["not_loaded"])
+        self.assertNotIn("sketch (", instructions)
+        names, instructions, report = results["all"]
+        self.assertEqual((len(names), instructions), (219, None))
+        self.assertNotIn("notice", report)
+
     def test_bim_tools_appear_only_with_opt_in_toolset(self):
         code = ("import asyncio; from freecad_mcp import server; "
                 "print(sorted(t.name for t in asyncio.run(server.mcp.list_tools()) if t.name.startswith('bim_')), "

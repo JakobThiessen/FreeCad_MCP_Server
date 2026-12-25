@@ -1490,3 +1490,12 @@ MultiTransform, `partdesign_edit_feature`), auch als Schritt in `execute_batch`/
 - `volume_change` (mm^3): Volumen des Features minus Volumen seiner Basis (`BaseFeature`); beim ersten Feature das ganze Volumen. Abzug ist negativ, 0 heisst: das
   Feature hat nichts veraendert (z. B. Tasche neben dem Teil; weiterhin Erfolg). Bei `edit_feature` der Beitrag des bearbeiteten Features, nicht die Differenz zu vorher.
 - `bounding_box` (`{"min": [x, y, z], "max": [x, y, z]}`, mm): exakte BRep-Grenzen des Koerpers nach diesem Feature, in Body-Koordinaten.
+
+## Toolset `basic` und Hinweis bei verkleinerter Toolliste (2026-12-25)
+
+Additiv, Standard unveraendert (alle 219 Tools, keine Instructions).
+
+- `FREECAD_MCP_TOOLSETS=basic`: 44 ausgewaehlte Tools (`schema.BASIC_TOOLS`); `core` kommt nicht automatisch dazu. Weitere Sets werden addiert (`basic,sketch`);
+  mit `all` ist `basic` wirkungslos. `execute_batch` behaelt alle Stapel-Operationen, auch die von Part.
+- Gilt fuer jede Auswahl, die Standard-Tools weglaesst: Die MCP-Instructions nennen die fehlenden Sets mit Zweck, die Einstellung und dass die KI nicht selbst
+  nachladen kann; `get_capabilities.host_toolsets` und `freecad://guide/toolsets` ergaenzen `notice` und `not_loaded` (`{set: {hidden_tools, purpose}}`).

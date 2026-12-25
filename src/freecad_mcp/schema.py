@@ -166,8 +166,31 @@ def _serialized(function):
 TOOLSETS_ENVIRONMENT = "FREECAD_MCP_TOOLSETS"
 OPTIONAL_TOOLSETS = ("sketch", "part", "partdesign", "assembly", "techdraw", "draft", "mesh")
 OPT_IN_TOOLSETS = ("bim", "fem", "procurement", "cam", "coordination")  # not part of "all"/default; enabled only by naming them (e.g. FREECAD_MCP_TOOLSETS=all,bim,fem)
-TOOLSETS = ("core",) + OPTIONAL_TOOLSETS + OPT_IN_TOOLSETS
 DEFAULT_TOOLSETS = ("core",) + OPTIONAL_TOOLSETS
+# "basic" is a hand-picked selection across the default sets for normal parts; it replaces "core" instead of adding to it.
+BASIC_TOOLSET = "basic"
+BASIC_TOOLS = frozenset("""
+    connect get_status get_capabilities create_document open_document save_document_safe close_document_safe
+    list_objects inspect_object inspect_document
+    execute_batch get_properties set_properties preview_delete delete_objects undo redo
+    create_sketch sketch_add_profile sketch_info sketch_set_constraint_value sketch_set_attachment
+    partdesign_body partdesign_pad partdesign_pocket partdesign_hole partdesign_revolution partdesign_groove
+    partdesign_fillet partdesign_chamfer partdesign_thickness partdesign_linear_pattern partdesign_polar_pattern
+    partdesign_mirrored partdesign_edit_feature partdesign_datum
+    list_subelements select_subelement measure capture_view set_view
+    export_step export_stl import_step
+""".split())
+TOOLSETS = ("core", BASIC_TOOLSET) + OPTIONAL_TOOLSETS + OPT_IN_TOOLSETS
+TOOLSET_PURPOSES = {
+    "core": "jobs, spreadsheets, variables, expressions, links, placement, measuring and view helpers, STL/OBJ",
+    "sketch": "free sketch geometry (lines, arcs, splines) and single constraints",
+    "part": "Part primitives, booleans, surfaces and repair",
+    "partdesign": "all PartDesign features, including loft, sweep, draft and shape binder",
+    "assembly": "assemblies, joints and bills of materials",
+    "techdraw": "technical drawings",
+    "draft": "Draft objects and arrays",
+    "mesh": "mesh inspection, repair and conversion",
+}
 
 
 COORDINATION_TOOLS = ("claim_document", "release_document", "get_document_locks", "get_activity_log")  # A2, opt-in toolset "coordination"
@@ -186,7 +209,8 @@ def toolset_of(tool_name):
 
 
 def enabled_toolsets(raw=None):
-    """Parse FREECAD_MCP_TOOLSETS: unset/empty/'all' = every default tool; else comma list, core always included.
+    """Parse FREECAD_MCP_TOOLSETS: unset/empty/'all' = every default tool; else comma list, core always included
+    unless "basic" is named.
 
     'all' means the default sets only; opt-in sets (OPT_IN_TOOLSETS) must be named, e.g. 'all,bim'."""
     raw = os.environ.get(TOOLSETS_ENVIRONMENT) if raw is None else raw
@@ -196,7 +220,42 @@ def enabled_toolsets(raw=None):
     unknown = sorted(names - set(TOOLSETS) - {"all"})
     if unknown:
         raise ValueError(f"{TOOLSETS_ENVIRONMENT}: unknown toolset(s) {unknown}; valid: all, {', '.join(TOOLSETS)}")
-    return frozenset(DEFAULT_TOOLSETS) | (names & set(OPT_IN_TOOLSETS)) if "all" in names else frozenset(names | {"core"})
+    if "all" in names:
+        return frozenset(DEFAULT_TOOLSETS) | (names & set(OPT_IN_TOOLSETS))
+    return frozenset(names if BASIC_TOOLSET in names else names | {"core"})
+
+
+def is_exposed(tool_name, enabled):
+    return toolset_of(tool_name) in enabled or (BASIC_TOOLSET in enabled and tool_name in BASIC_TOOLS)
+
+
+# Default tools left out of this process by FREECAD_MCP_TOOLSETS, per set; filled while the server registers its tools.
+HIDDEN_TOOLS: dict[str, list[str]] = {}
+
+
+def reduced_toolsets_notice():
+    """What an assistant needs to know when only part of the default tools is loaded; None with the full list."""
+    enabled = enabled_toolsets()
+    missing = [name for name in DEFAULT_TOOLSETS if name not in enabled]
+    if not missing:
+        return None
+    current = ",".join(sorted(enabled))
+    return (f"Only part of this server's tools is loaded ({TOOLSETS_ENVIRONMENT}={current}). Not loaded or only partly loaded: "
+            + "; ".join(f"{name} ({TOOLSET_PURPOSES[name]})" for name in missing)
+            + f". The server does have these features. If the task needs one, do not work around it: ask the user to add the set to "
+              f"{TOOLSETS_ENVIRONMENT} (for example {current},{'assembly' if 'assembly' in missing else missing[0]}; "
+              "'all' loads every default tool) and to restart the MCP server. You cannot load tools yourself.")
+
+
+def toolsets_report():
+    enabled = enabled_toolsets()
+    report = {"enabled": sorted(enabled), "opt_in": list(OPT_IN_TOOLSETS)}
+    notice = reduced_toolsets_notice()
+    if notice:
+        report["not_loaded"] = {name: {"hidden_tools": len(HIDDEN_TOOLS[name]), "purpose": TOOLSET_PURPOSES[name]}
+                                for name in DEFAULT_TOOLSETS if HIDDEN_TOOLS.get(name)}
+        report["notice"] = notice
+    return report
 
 
 class SchemaMCP(MCPServer):
@@ -204,7 +263,10 @@ class SchemaMCP(MCPServer):
 
     def tool(self, *args, **kwargs):
         def decorate(function):
-            if toolset_of(function.__name__) not in enabled_toolsets():
+            if not is_exposed(function.__name__, enabled_toolsets()):
+                hidden = HIDDEN_TOOLS.setdefault(toolset_of(function.__name__), [])
+                if function.__name__ not in hidden:
+                    hidden.append(function.__name__)
                 return function  # not exposed: opt-in reduction of the tool list
             for parameter in inspect.signature(function).parameters.values():
                 if get_origin(parameter.annotation) is Annotated:

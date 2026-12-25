@@ -7,12 +7,8 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 
 **Punkt 3 umgesetzt:** `volume_change`/`bounding_box` in PartDesign-Ergebnissen (`partdesign_ops._feature_result`). Host 168/168, nativ 138/138, Stage 12 33/33 je 1.1.4 und
 26.3.0 (Windows). Opt-in-Gates und Linux nicht gelaufen.
-**Punkt 5 offen, Liste vom Benutzer freigegeben:** neues waehlbares Set `basic` (Name `core` ist vergeben), Standard unveraendert, 44 Tools: connect, get_status,
-get_capabilities, create_document, open_document, save_document_safe, close_document_safe, list_objects, inspect_object, inspect_document; execute_batch, get_properties,
-set_properties, preview_delete, delete_objects, undo, redo; create_sketch, sketch_add_profile, sketch_info, sketch_set_constraint_value, sketch_set_attachment;
-partdesign_body, _pad, _pocket, _hole, _revolution, _groove, _fillet, _chamfer, _thickness, _linear_pattern, _polar_pattern, _mirrored, _edit_feature, _datum;
-list_subelements, select_subelement, measure, capture_view, set_view; export_step, export_stl, import_step. `basic,sketch` ergaenzt freie Skizzen; `execute_batch` behaelt
-Part-Operationen. **Vorschlag, noch nicht entschieden:** Hinweis in Serverbeschreibung und `get_capabilities`, welche Sets/Tools fehlen.
+**Punkt 5 umgesetzt:** waehlbares Set `basic` (44 Tools, `schema.BASIC_TOOLS`) samt Hinweis bei verkleinerter Liste (Instructions, `get_capabilities`, Toolsets-Resource).
+Host 169/169, Stage 12 33/33 je 1.1.4 und 26.3.0, MCP-Probe mit `basic` auf beiden; native Suite nicht erneut (Addon unveraendert). Kein Release; Version bleibt 1.9.0.
 Punkt 4 (einheitliche Antworten) bleibt fuer 2.0.
 
 ## Release 1.9.0 (2026-12-25, Tag v1.9.0)
