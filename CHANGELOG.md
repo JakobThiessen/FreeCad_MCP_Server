@@ -9,7 +9,16 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
-## 2026-12-24 - Kantenfilter fuer Part und im Stapelaufruf (K2, nach 1.8.0, keine Versionsaenderung)
+## 2026-12-25 - Release 1.9.0 (Tag v1.9.0)
+
+- **Umfang:** alle Eintraege vom 2026-12-24 (Skizzenprofile, Stapelaufruf Q1/Q2, Umleitung auf den Tip, Kantenfilter K1/K2). Zwei Migrationen: `expression_driven` in
+  `sketch_set_constraint_value`, `dependency_conflict` in `sketch_set_attachment`. Notizen: [docs/RELEASE_1.9.0.md](docs/RELEASE_1.9.0.md).
+- **Toolzahlen:** Standard 219 (vorher 218), alle sechs Sets 275; Bridge-API 0.12.0 unveraendert.
+- **Tests:** Stage 12 `--workers 3 --passes 2` 66/66 und native Suite 137/137 auf 1.1.4 und 26.3.0, jeweils Windows und Linux/WSL2 (Linux 1642 s / 2310 s);
+  dazu `stage13e` und `stage13f` (grbl, linuxcnc) auf beiden Versionen (Windows); lokaler `ci_freecad_smoke` 9/9 auf beiden.
+- **Nicht gelaufen:** Opt-in-Gates unter Linux, `freecad-smoke` auf GitHub.
+
+## 2026-12-24 - Kantenfilter fuer Part und im Stapelaufruf (K2, nach 1.8.0, keine Versionsaenderung, Commit b2a601e)
 
 - **Neu:** `part_fillet` und `part_chamfer` nehmen statt `edges` auch `edge_filter`; Ergebnis zusaetzlich `selected_edges`.
 - **Neu:** `execute_batch`/`start_batch_job` nehmen `partdesign_fillet` und `partdesign_chamfer` mit `edge_filter` (zusammen 29 Operationen ohne BIM). `base_name` darf `{"$ref": id}` auf ein

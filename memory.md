@@ -3,11 +3,19 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
-## Kantenfilter K2: Part und Stapel (2026-12-24, umgesetzt und unter Windows geprueft)
+## Release 1.9.0 (2026-12-25, Tag v1.9.0)
+
+Version 1.9.0 (`pyproject.toml`, README EN/DE, `docs/RELEASE_1.9.0.md`, `docs/PLATFORMS.md`, CHANGELOG). Standard 219 Tools, alle sechs Sets 275, Bridge-API 0.12.0.
+**Nachweis:** Stage 12 zwei Durchgaenge 66/66 und nativ 137/137 auf 1.1.4 und 26.3.0, Windows und Linux/WSL2 (Kopie `~/repo190`, Skript `~/linux190.sh`, Ausgaben `~/s12keep190`, `~/s12keep190b`);
+Opt-in-Gates samt `stage13e/13f` und lokaler Smoke auf beiden Versionen (Windows). **Nicht gelaufen:** Opt-in-Gates unter Linux, `freecad-smoke` auf GitHub.
+GitHub-Release mit Wheel, sdist und SHA256SUMS im Benutzerauftrag. **Pakete nur aus `git archive HEAD` bauen:** Im Arbeitsbaum nimmt das sdist lokale Dateien aus
+`.claude/worktrees` mit. **Offen:** PyPI-Upload (Benutzer). Weitere Arbeit nur auf Auftrag.
+
+## Kantenfilter K2: Part und Stapel (2026-12-24, Commit b2a601e, umgesetzt und unter Windows geprueft)
 
 Code: `part_ops._dressup_edges`, `batch.py` (`_validate_dressup`, `_DRESSUPS`, `_DRESSUP_BASES`), `geometry_ops._edge_filter` (Pruefung ohne Dokument).
 **Nachweis (eigene Instanzen):** Host 167/167; nativ 137/137, Stage 12 `--workers 3 --passes 2` 66/66, neun Opt-in-Gates und lokaler `ci_freecad_smoke` 9/9 auf 1.1.4 und 26.3.0.
-**Nicht gelaufen:** Linux, `freecad-smoke` auf GitHub, `stage13e/13f`. Naechster Einstieg: Release 1.9.0 vorbereiten (Benutzerauftrag), davor Linux-Laeufe.
+**Nicht gelaufen:** Linux, `freecad-smoke` auf GitHub, `stage13e/13f`. 
 
 ## Kantenfilter K1 und Kantenverlust F1 (2026-12-24, Commit 25bc693, umgesetzt und unter Windows geprueft)
 
