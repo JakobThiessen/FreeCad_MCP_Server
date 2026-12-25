@@ -3,6 +3,12 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
+## Falscher Erfolg bei Skizzenmassen behoben (2026-12-25, nach 1.10.0)
+
+- `sketcher_ops.set_constraint_value` prueft nach dem Neuberechnen auf neu ungueltige Objekte und bricht mit `recompute_failed` ab (Rollback durch die Transaktion); vorher Erfolg trotz `Invalid`-Verrundung.
+- Geprueft (Windows, 1.1.4 und 26.3.0): Ruff, Host 169/169, native Suite 139/139, Stage 12 `--passes 1` 33/33. Nicht gelaufen: Opt-in-Gates, Linux, `freecad-smoke`.
+- Offen: andere Skizzenaenderungen und `sketch_set_constraint_mode` pruefen Folgefeatures nicht (bewusst nicht geaendert). Keine Versionsaenderung.
+
 ## Release 1.10.0 (2026-12-25, Tag v1.10.0)
 
 - Inhalt: Volumenaenderung und Aussenmasse in PartDesign-Ergebnissen, Toolset `basic` mit Hinweis, Quellpaket ohne `.claude`. 219 Standard-Tools, Bridge-API 0.12.0.

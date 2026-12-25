@@ -9,6 +9,12 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-25 - Skizzenmass meldet keinen falschen Erfolg mehr (nach 1.10.0, keine Versionsaenderung)
+
+- **Behoben, Verhalten geaendert:** `sketch_set_constraint_value` meldete Erfolg, auch wenn ein spaeteres Feature dadurch ungueltig wurde (Ursache: nach dem
+  Neuberechnen wurde der Objektzustand nicht geprueft). Jetzt `recompute_failed` mit den betroffenen Objekten, der alte Wert bleibt. Vertrag: docs/CONTRACTS.md.
+- **Tests:** Ruff sauber, Host 169/169, neuer nativer Test (vor der Korrektur rot auf 1.1.4), native Suite 139/139 und Stage 12 (ein Durchgang) 33/33 auf 1.1.4 und 26.3.0, Windows. Opt-in-Gates, Linux und `freecad-smoke` nicht gelaufen.
+
 ## 2026-12-25 - Release 1.10.0 (Tag v1.10.0)
 
 Additiv gegenueber 1.9.0: 219 Standard-Tools, Bridge-API 0.12.0, keine geaenderten Aufrufe. Inhalt: die drei folgenden Eintraege. Text: docs/RELEASE_1.10.0.md.

@@ -989,6 +989,9 @@ Keine Signatur geaendert, 194 Tools. Geaenderte Laufzeitvertraege:
   nur lokale Geometrie. `set_constraint_value` nur treibende Mass-Constraints (Distance/
   Radius/Diameter >0, DistanceX/Y vorzeichenbehaftet, Angle Grad); `driving` nur fuer
   Mass-Constraints.
+- `sketch_set_constraint_value` (seit 2026-12-25, nach 1.10.0): wuerde der neue Wert die Skizze oder ein abhaengiges Objekt ungueltig machen, bricht
+  der Aufruf mit `recompute_failed` ab, nennt die betroffenen Objekte und behaelt den alten Wert. Vorher meldete er Erfolg. Bereits vorher ungueltige
+  Objekte blockieren die Aenderung nicht. Andere Skizzenaenderungen (Geometrie, neue Constraints, `sketch_set_constraint_mode`) pruefen das nicht.
 - `sketch_trim`: Pick-Punkt muss auf Linie/Kreis/Bogen liegen (<=0,001 mm); vorher
   fuehrte ein entfernter Punkt zu "Unknown C++ exception" bzw. nativem Absturz. Ohne
   Schnittpunkte loescht FreeCAD das gewaehlte Element (nativ, dokumentiert).

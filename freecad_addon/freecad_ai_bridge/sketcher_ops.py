@@ -983,7 +983,21 @@ def set_constraint_value(sketch_name: str, constraint_idx: int, value: float,
     value = _finite(value, f"{constraint.Type} value",
                     positive=constraint.Type in {"Distance", "Radius", "Diameter"})
     unit = "deg" if constraint.Type.startswith("Angle") else "mm"
+    document = sketch.Document
+    # What was broken before stays changeable, otherwise a dimension could never repair a model.
+    document.recompute()
+    broken = {obj.Name for obj in document.Objects if "Invalid" in obj.State}
     sketch.setDatum(constraint_idx, FreeCAD.Units.Quantity(f"{value} {unit}"))
+    document.recompute()
+    invalid = [obj for obj in document.Objects if "Invalid" in obj.State and obj.Name not in broken]
+    if invalid:
+        from freecad_ai_bridge.contracts import BridgeError
+
+        # Raising inside the caller's transaction restores the old value.
+        raise BridgeError(
+            "recompute_failed", f"recompute_failed: {value} {unit} for constraint {constraint_idx} invalidates "
+            + "; ".join(f"{obj.Name}: {obj.getStatusString()}" for obj in invalid),
+            [{"document": document.Name, "object": obj.Name} for obj in invalid])
     return {"constraint_index": constraint_idx, "value": value, "unit": unit,
             **_get_constraint_status(sketch)}
 

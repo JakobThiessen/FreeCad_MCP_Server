@@ -1610,6 +1610,7 @@ def sketch_set_constraint_value(sketch_name: str, constraint_idx: int, value: fl
     """Change a dimensional constraint; angle constraints use degrees, all lengths use mm.
 
     Rejected with expression_driven if the dimension is bound to an expression: change the variable or use set_expression.
+    Rejected with recompute_failed, keeping the old value, if the new value would invalidate the sketch or a later feature.
     """
     result = _call("freecad_ai_bridge.sketcher_ops", "set_constraint_value",
                    sketch_name=sketch_name, constraint_idx=constraint_idx,

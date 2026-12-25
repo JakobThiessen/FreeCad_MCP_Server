@@ -7679,6 +7679,41 @@ class FreeCADIntegrationTests(unittest.TestCase):
         missed = partdesign("pocket", sketch_name=circle("Beside", body, 4, [80, 0]), length=5, reversed=True)
         self.assertAlmostEqual(missed["volume_change"], 0, 6)
 
+    def test_dimension_change_that_breaks_a_later_feature_is_rejected(self):
+        sketcher, partdesign = self._bridge_caller("sketcher_ops"), self._bridge_caller("partdesign_ops")
+        body = partdesign("create_body", name="Block")["name"]
+        sketch = sketcher("create_sketch", name="Outline", body_name=body)["name"]
+        sketcher("add_profile", sketch_name=sketch, name="Base", profile=dict(kind="rectangle", width=40, height=20))
+        pad = partdesign("pad", sketch_name=sketch, length=10)["name"]
+        fillet = self.doc.getObject(partdesign("fillet", base_name=pad, radius=5, edge_filter=dict(
+            filters=dict(geometry_type="line", axis=[0, 0, 1]), expected_count=4))["name"])
+        width = [item.Name for item in self.doc.getObject(sketch).Constraints].index("Base_Width")
+
+        def change(value):
+            return sketcher("set_constraint_value", sketch_name=sketch, constraint_idx=width, value=value)
+
+        def current():
+            return (self.doc.getObject(sketch).getDatum(width).Value, fillet.Shape.Volume, "Invalid" in fillet.State)
+
+        before = current()
+        with self.assertRaises(ValueError) as caught:
+            change(8)  # narrower than two radii
+        self.assertEqual(caught.exception.code, "recompute_failed")
+        self.assertIn(fillet.Name, str(caught.exception))
+        for actual, expected in zip(current(), before):
+            self.assertAlmostEqual(actual, expected, 6)
+        change(30)
+        self.assertLess(current()[1], before[1])
+        # a model that is already broken (changed past the tool) can still be repaired
+        self.doc.getObject(sketch).setDatum(width, FreeCAD.Units.Quantity("8 mm"))
+        self.doc.recompute()
+        self.assertIn("Invalid", fillet.State)
+        change(9)
+        self.assertIn("Invalid", fillet.State)
+        change(40)
+        for actual, expected in zip(current(), before):
+            self.assertAlmostEqual(actual, expected, 6)
+
     def test_edge_filter_and_first_change_after_dressup(self):
         sketcher, partdesign = self._bridge_caller("sketcher_ops"), self._bridge_caller("partdesign_ops")
         geometry, view = self._bridge_caller("geometry_ops"), self._bridge_caller("view_ops")
