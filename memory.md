@@ -3,6 +3,13 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
+## Release 1.10.1 (2026-12-25, Tag v1.10.1)
+
+- Inhalt: nur die Korrektur unten (525e3f2). 219 Standard-Tools, Bridge-API 0.12.0.
+- Stage 12 `--workers 3 --passes 2`: Windows 1.1.4 66/66 (1327 s), 26.3.0 66/66 (2197 s); Linux/WSL2 1.1.4 66/66 (1498 s), 26.3.0 66/66 (1705 s).
+- Native Suite 139/139 je Version unter Windows und Linux; Hosttests 169/169; Ruff sauber; Windows: Opt-in-Gates (BOM, CAM 13a/13b/13e/13f, BIM 14a, FEM 15a-15d) und `ci_freecad_smoke` 9/9 je Version.
+- Offen: Opt-in-Gates unter Linux nicht gelaufen; PyPI nicht hochgeladen (kein Auftrag).
+
 ## Falscher Erfolg bei Skizzenmassen behoben (2026-12-25, nach 1.10.0)
 
 - `sketcher_ops.set_constraint_value` prueft nach dem Neuberechnen auf neu ungueltige Objekte und bricht mit `recompute_failed` ab (Rollback durch die Transaktion); vorher Erfolg trotz `Invalid`-Verrundung.

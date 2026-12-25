@@ -9,6 +9,12 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-25 - Release 1.10.1 (Tag v1.10.1)
+
+Fehlerbehebung gegenueber 1.10.0: 219 Standard-Tools, Bridge-API 0.12.0. Inhalt: der folgende Eintrag. Text: docs/RELEASE_1.10.1.md.
+
+- **Tests:** Stage 12 (zwei Durchgaenge) 66/66 und native Suite 139/139 je auf 1.1.4 und 26.3.0 unter Windows und Linux/WSL2; Hosttests 169/169, Ruff sauber; Opt-in-Gates (BOM, CAM, BIM 14a, FEM 15a-15d) und Smoke 9/9 auf beiden Versionen (Windows). Opt-in-Gates unter Linux nicht gelaufen.
+
 ## 2026-12-25 - Skizzenmass meldet keinen falschen Erfolg mehr (nach 1.10.0, keine Versionsaenderung)
 
 - **Behoben, Verhalten geaendert:** `sketch_set_constraint_value` meldete Erfolg, auch wenn ein spaeteres Feature dadurch ungueltig wurde (Ursache: nach dem
