@@ -9,6 +9,13 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-25 - Quellpaket im GitHub-Release 1.8.0 ersetzt
+
+- **Behoben:** `freecad_mcp_server-1.8.0.tar.gz` und `SHA256SUMS.txt` im Release v1.8.0 ausgetauscht (2740483 -> 1606804 Byte). Neu aus dem Tag v1.8.0 gebaut: genau die
+  Dateien des Tags plus `PKG-INFO`, ohne die 70 `.claude`-Eintraege. Einzige weitere Abweichung zum alten Paket: `memory.md` enthaelt jetzt den Stand des Tags.
+  Wheel unveraendert. Neue SHA-256 des sdist: `d4c20dabd161bb1b3ecdf6cac43fb088c49b885b210320b977242b90ead439c1`.
+- **Tests:** Dateien nach dem Hochladen erneut geladen, Pruefsummen stimmen.
+
 ## 2026-12-25 - Quellpaket ohne lokale Agenten-Ordner (nach 1.9.0, keine Versionsaenderung)
 
 - **Behoben:** Das sdist nahm `.claude/worktrees` aus dem Arbeitsbaum mit (70 Eintraege im Quellpaket von 1.8.0; Suche nach gaengigen Token-, Schluessel- und Passwortmustern ohne
@@ -16,7 +23,6 @@ markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
   1.9.0 wurde aus dem sauberen Git-Stand gebaut.
 - **Tests:** Bau aus dem Arbeitsbaum mit vorhandenem Worktree: sdist enthaelt genau die Dateien aus `git ls-files` plus `PKG-INFO`; neuer Hosttest
   `test_source_package_excludes_local_agent_files`, Host 168/168, Ruff sauber. FreeCAD-Laeufe entfallen (keine Aenderung an Server oder Addon).
-- **Offen:** Quellpaket im GitHub-Release 1.8.0 ist unveraendert.
 
 ## 2026-12-25 - Release 1.9.0 (Tag v1.9.0, Commit 0ffa670)
 
