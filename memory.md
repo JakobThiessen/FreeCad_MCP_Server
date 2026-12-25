@@ -3,6 +3,18 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
+## Verbesserungspunkte 3 und 5 (2026-12-25, fuer 1.10.0)
+
+**Punkt 3 umgesetzt:** `volume_change`/`bounding_box` in PartDesign-Ergebnissen (`partdesign_ops._feature_result`). Host 168/168, nativ 138/138, Stage 12 33/33 je 1.1.4 und
+26.3.0 (Windows). Opt-in-Gates und Linux nicht gelaufen.
+**Punkt 5 offen, Liste vom Benutzer freigegeben:** neues waehlbares Set `basic` (Name `core` ist vergeben), Standard unveraendert, 44 Tools: connect, get_status,
+get_capabilities, create_document, open_document, save_document_safe, close_document_safe, list_objects, inspect_object, inspect_document; execute_batch, get_properties,
+set_properties, preview_delete, delete_objects, undo, redo; create_sketch, sketch_add_profile, sketch_info, sketch_set_constraint_value, sketch_set_attachment;
+partdesign_body, _pad, _pocket, _hole, _revolution, _groove, _fillet, _chamfer, _thickness, _linear_pattern, _polar_pattern, _mirrored, _edit_feature, _datum;
+list_subelements, select_subelement, measure, capture_view, set_view; export_step, export_stl, import_step. `basic,sketch` ergaenzt freie Skizzen; `execute_batch` behaelt
+Part-Operationen. **Vorschlag, noch nicht entschieden:** Hinweis in Serverbeschreibung und `get_capabilities`, welche Sets/Tools fehlen.
+Punkt 4 (einheitliche Antworten) bleibt fuer 2.0.
+
 ## Release 1.9.0 (2026-12-25, Tag v1.9.0)
 
 Version 1.9.0 (`pyproject.toml`, README EN/DE, `docs/RELEASE_1.9.0.md`, `docs/PLATFORMS.md`, CHANGELOG). Standard 219 Tools, alle sechs Sets 275, Bridge-API 0.12.0.

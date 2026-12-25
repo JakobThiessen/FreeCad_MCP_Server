@@ -7653,6 +7653,32 @@ class FreeCADIntegrationTests(unittest.TestCase):
         self.assertEqual(result["status"], "succeeded", result.get("error"))
         self.assertAlmostEqual(self.doc.getObject("Funnel").Shape.Volume, 10 / 3 * (400 + 100 + 200) - 10 / 3 * (36 + 16 + 24), 3)
 
+    def test_partdesign_results_report_volume_change_and_bounding_box(self):
+        sketcher, partdesign = self._bridge_caller("sketcher_ops"), self._bridge_caller("partdesign_ops")
+
+        def circle(name, body, diameter, position):
+            sketch = sketcher("create_sketch", name=name, body_name=body)["name"]
+            sketcher("add_profile", sketch_name=sketch, name=name,
+                     profile=dict(kind="circle", diameter=diameter, position=position))
+            return sketch
+
+        def check(result, change, low, high):
+            self.assertAlmostEqual(result["volume_change"], change, 4)
+            for actual, expected in zip(result["bounding_box"]["min"] + result["bounding_box"]["max"], low + high):
+                self.assertAlmostEqual(actual, expected, 6)
+
+        body = partdesign("create_body", name="Disc")["name"]
+        pad = partdesign("pad", sketch_name=circle("Round", body, 60, [0, 0]), length=10)
+        disc, box = 9000 * math.pi, ([-30, -30, 0], [30, 30, 10])
+        check(pad, disc, *box)
+        pocket = partdesign("pocket", sketch_name=circle("Bore", body, 10, [0, 0]), length=10, reversed=True)
+        check(pocket, -250 * math.pi, *box)
+        # a later change of an earlier feature reports that feature's own contribution
+        check(partdesign("edit_feature", feature_name=pad["name"], parameters=dict(length=20)), 2 * disc, [-30, -30, 0], [30, 30, 20])
+        # a pocket beside the part succeeds as before, and now says that it removed nothing
+        missed = partdesign("pocket", sketch_name=circle("Beside", body, 4, [80, 0]), length=5, reversed=True)
+        self.assertAlmostEqual(missed["volume_change"], 0, 6)
+
     def test_edge_filter_and_first_change_after_dressup(self):
         sketcher, partdesign = self._bridge_caller("sketcher_ops"), self._bridge_caller("partdesign_ops")
         geometry, view = self._bridge_caller("geometry_ops"), self._bridge_caller("view_ops")

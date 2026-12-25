@@ -9471,7 +9471,9 @@ async def check_edge_filter(session, call, directory):
         assert len(done["selected_edges"]) == 4, done
         area = 2400 - 9 * math.pi - 25 * (4 - math.pi)
         await check(area * 5)
-        await data("partdesign_edit_feature", doc_name=doc, feature_name="Pad", parameters={"length": 8})
+        longer = await data("partdesign_edit_feature", doc_name=doc, feature_name="Pad", parameters={"length": 8})
+        assert abs(longer["volume_change"] - (2400 - 9 * math.pi) * 8) < 1e-3, longer
+        assert [round(v, 6) for v in longer["bounding_box"]["max"]] == [30, 20, 8], longer
         await check(area * 8)
         rim = {"geometry_type": "circle", "radius": {"min": 3, "max": 3}, "on_face": {"geometry_type": "plane", "normal": [0, 0, 1]}}
         await data("partdesign_chamfer", doc_name=doc, base_name="Fillet", size=1, edge_filter={"filters": rim, "expected_count": 1})

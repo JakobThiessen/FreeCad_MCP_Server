@@ -9,6 +9,13 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-25 - Volumenaenderung und Aussenmasse in PartDesign-Ergebnissen (nach 1.9.0, keine Versionsaenderung)
+
+- **Neu (additiv):** Alle PartDesign-Feature-Ergebnisse liefern `volume_change` (mm^3, gegen das Basisfeature; 0 = das Feature hat nichts veraendert) und `bounding_box`
+  (`min`/`max` in mm, exakte BRep-Grenzen in Body-Koordinaten). Vertrag: docs/CONTRACTS.md.
+- **Tests:** Host 168/168, Ruff sauber, native Suite 138/138 und Stage 12 (ein Durchgang) 33/33, je FreeCAD 1.1.4 und 26.3.0, Windows. Neuer nativer Test
+  `test_partdesign_results_report_volume_change_and_bounding_box`, Pruefung im MCP-Gate `edge_filter`. Opt-in-Gates und Linux nicht gelaufen.
+
 ## 2026-12-25 - Quellpaket im GitHub-Release 1.8.0 ersetzt
 
 - **Behoben:** `freecad_mcp_server-1.8.0.tar.gz` und `SHA256SUMS.txt` im Release v1.8.0 ausgetauscht (2740483 -> 1606804 Byte). Neu aus dem Tag v1.8.0 gebaut: genau die

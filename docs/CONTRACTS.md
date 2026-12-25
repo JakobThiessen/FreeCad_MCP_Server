@@ -1481,3 +1481,12 @@ reproduzierbare Testbefehle stehen in [memory.md](../memory.md).
 - Auf FreeCAD 1.x wird die Basis vor Fillet/Chamfer neu berechnet, bis die internen Kantennamen stabil sind. Vertrag: [EDGE_FILTER.md](EDGE_FILTER.md).
 - K2: `part_fillet`/`part_chamfer` nehmen ebenfalls `edge_filter` (Ergebnis additiv `selected_edges`). `execute_batch`/`start_batch_job` kennen `partdesign_fillet` und
   `partdesign_chamfer` (nur mit `edge_filter`), zusammen 29 Operationen ohne BIM.
+
+## Volumenaenderung und Aussenmasse in PartDesign-Ergebnissen (2026-12-25)
+
+Additiv, keine Migration. Gilt fuer alle PartDesign-Features (Pad, Pocket, Revolution, Groove, Loft, Pipe, Hole, Fillet, Chamfer, Thickness, Draft, Muster,
+MultiTransform, `partdesign_edit_feature`), auch als Schritt in `execute_batch`/`start_batch_job`. Nicht fuer `partdesign_body`, Bezugselemente, ShapeBinder und Part-Tools.
+
+- `volume_change` (mm^3): Volumen des Features minus Volumen seiner Basis (`BaseFeature`); beim ersten Feature das ganze Volumen. Abzug ist negativ, 0 heisst: das
+  Feature hat nichts veraendert (z. B. Tasche neben dem Teil; weiterhin Erfolg). Bei `edit_feature` der Beitrag des bearbeiteten Features, nicht die Differenz zu vorher.
+- `bounding_box` (`{"min": [x, y, z], "max": [x, y, z]}`, mm): exakte BRep-Grenzen des Koerpers nach diesem Feature, in Body-Koordinaten.

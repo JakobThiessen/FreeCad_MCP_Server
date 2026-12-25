@@ -1383,6 +1383,12 @@ def _feature_result(obj, hint=None) -> dict:
     if hasattr(obj, "Shape") and obj.Shape and not obj.Shape.isNull():
         result["shape_valid"] = obj.Shape.isValid()
         result["volume"] = obj.Shape.Volume
+        # What this feature did to the solid it builds on; 0 for a pocket or groove that missed the part.
+        result["volume_change"] = obj.Shape.Volume - _dressup_base_volume(getattr(obj, "BaseFeature", None))
+        # Exact BRep bounds: BoundBox can follow the coarse display mesh of curved solids.
+        box = obj.Shape.optimalBoundingBox(False, False)
+        result["bounding_box"] = {"min": [round(value, 9) for value in (box.XMin, box.YMin, box.ZMin)],
+                                  "max": [round(value, 9) for value in (box.XMax, box.YMax, box.ZMax)]}
     return result
 
 
