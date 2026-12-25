@@ -626,5 +626,32 @@
       "referrer": "chatgpt.com",
       "uniques": 2
     }
+  ],
+  "2026-12-25": [
+    {
+      "count": 59,
+      "referrer": "github.com",
+      "uniques": 2
+    },
+    {
+      "count": 26,
+      "referrer": "Google",
+      "uniques": 19
+    },
+    {
+      "count": 11,
+      "referrer": "chatgpt.com",
+      "uniques": 9
+    },
+    {
+      "count": 8,
+      "referrer": "t.co",
+      "uniques": 7
+    },
+    {
+      "count": 1,
+      "referrer": "perplexity.ai",
+      "uniques": 1
+    }
   ]
 }
