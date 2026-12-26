@@ -13,7 +13,6 @@ import asyncio
 import json
 import os
 import re
-import subprocess
 import sys
 import tempfile
 import time
@@ -23,6 +22,7 @@ from unittest.mock import patch
 from mcp import StdioServerParameters
 from mcp.client.stdio import stdio_client
 
+import freecad_process
 import gate_client
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -40,14 +40,14 @@ def start_freecad(freecad, port, work, locks):
            "FREECAD_TEST_READY": str(ready), "FREECAD_MCP_GUI_TIMEOUT_SECONDS": "300", "FREECAD_MCP_LOCKS": "1" if locks else "0"}
     command = [str(freecad), "-u", str(work / "user.cfg"), "-s", str(work / "system.cfg"),
                str(ROOT / "tests" / "start_bridge.FCMacro")]
-    process = subprocess.Popen(command, env=env, cwd=str(work))
+    process = freecad_process.start(command, env=env, cwd=str(work))
     deadline = time.monotonic() + 180
     while time.monotonic() < deadline and not ready.exists():
         if process.poll() is not None:
             raise RuntimeError(f"FreeCAD on port {port} exited early with {process.returncode}")
         time.sleep(1)
     if not ready.exists():
-        process.kill()
+        freecad_process.stop(process)
         raise RuntimeError(f"FreeCAD on port {port} did not become ready")
     time.sleep(0.5)
     return process, json.loads(ready.read_text(encoding="utf-8"))
@@ -206,12 +206,7 @@ async def run(freecad, ports):
         return 0
     finally:
         for process in processes:
-            if process.poll() is None:
-                process.terminate()
-                try:
-                    process.wait(30)
-                except subprocess.TimeoutExpired:
-                    process.kill()
+            freecad_process.stop(process)
 
 
 def main(argv=None):

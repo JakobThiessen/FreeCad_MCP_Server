@@ -12,7 +12,6 @@ import argparse
 import asyncio
 import os
 import secrets
-import subprocess
 import sys
 import tempfile
 import time
@@ -21,6 +20,7 @@ from pathlib import Path
 from mcp import StdioServerParameters
 from mcp.client.stdio import stdio_client
 
+import freecad_process
 import gate_client
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,14 +36,14 @@ def start_freecad(freecad, port, work, token):
     if token:
         env["FREECAD_MCP_TOKEN"] = token
     command = [str(freecad), "-u", str(work / "user.cfg"), "-s", str(work / "system.cfg"), str(ROOT / "tests" / "start_bridge.FCMacro")]
-    process = subprocess.Popen(command, env=env, cwd=str(work))
+    process = freecad_process.start(command, env=env, cwd=str(work))
     deadline = time.monotonic() + 180
     while time.monotonic() < deadline and not ready.exists():
         if process.poll() is not None:
             raise RuntimeError(f"FreeCAD on port {port} exited early with {process.returncode}")
         time.sleep(1)
     if not ready.exists():
-        process.kill()
+        freecad_process.stop(process)
         raise RuntimeError(f"FreeCAD on port {port} did not become ready")
     time.sleep(0.5)
     return process
@@ -114,12 +114,7 @@ async def run(freecad, ports):
         return 0
     finally:
         for process in processes:
-            if process.poll() is None:
-                process.terminate()
-                try:
-                    process.wait(30)
-                except subprocess.TimeoutExpired:
-                    process.kill()
+            freecad_process.stop(process)
 
 
 def main(argv=None):

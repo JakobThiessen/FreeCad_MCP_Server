@@ -11,7 +11,8 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 - Pruefung: Windows und Linux/WSL2, je 1.1.4/26.3.0: Stage 12 (2 Durchgaenge) 66/66, native 139/139, 16 Gates; Windows `freecad-smoke` lokal 9/9. Nicht gelaufen: `stagec7d_mouse`.
 - Korrektur zu V2d: die native Suite dort lief gegen das installierte 0.12.0-Addon. Ein eigenes Testmakro muss die beim FreeCAD-Start geladenen `freecad_ai_bridge`-Module
   entfernen (wie `tests/start_bridge.FCMacro`) und den Ladepfad pruefen.
-- Offener Testfehler (kein Produktfehler): `stagea1/a2/a3` beenden unter Linux mit dem 1.1.4-AppImage nur `AppRun`, FreeCAD bleibt auf dem Port. Bis zum Fix jedem Gate eigene Ports geben.
+- Testfehler nach dem Release behoben (2026-12-27): `tests/freecad_process.py` beendet unter Linux die ganze Prozessgruppe (vorher blieb FreeCAD 1.1.4 hinter `AppRun` auf dem Port).
+  Neue Laeufer, die FreeCAD starten, `freecad_process.start`/`stop` verwenden. Naechstes laut Benutzer: BIM, FEM usw., danach Worktree/Branch `v2` entfernen.
 - Benutzerentscheidung 2026-12-26: BIM, FEM und die uebrigen offenen Punkte sowie das Loeschen von Worktree/Branch `v2` erst nach Release 2.0.0.
 
 ## Version 2.0, V2d: Pflicht-Dokument, Bridge-API 1.0.0 (2026-12-26, Branch `v2`, umgesetzt und unter Windows geprueft, nicht freigegeben)

@@ -9,6 +9,14 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-27 - Testaufbau: unter Linux bleibt keine FreeCAD-Instanz mehr zurueck (nur Tests)
+
+- **Behoben:** `stagea1/a2/a3`, der parallele Stage-12-Laeufer und `scripts/ci_freecad_smoke.py` beendeten unter Linux mit dem 1.1.4-AppImage nur `AppRun`
+  (ohne `exec`); FreeCAD lief weiter und belegte den Testport. Neu `tests/freecad_process.py`: eigene Prozessgruppe unter POSIX, die als Ganzes beendet wird.
+  Windows unveraendert. Kein Produktcode geaendert.
+- **Tests:** Hosttests und Ruff sauber; `tests/test_freecad_process.py` (nur Linux) 2/2 in WSL2. Linux und Windows, je 1.1.4 und 26.3.0: A1-A3, Smoke 9/9 und
+  Stage 12 (Stichprobe `contracts`, `part`) gruen; unter Linux A1-A3 nacheinander auf denselben Ports, danach keine uebrige Instanz. Voller Stage-12-Lauf nicht wiederholt.
+
 ## 2026-12-27 - Release 2.0.0 (V2e, Commit `0200d4f`, Tag `v2.0.0`)
 
 - **Geaendert:** Version 2.0.0; Migrationsanleitung in README EN/DE und `docs/RELEASE_2.0.0.md`; `docs/CONTRACTS.md` und `docs/USER_GUIDE.md` auf 2.0 umgestellt.

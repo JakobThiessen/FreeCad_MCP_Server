@@ -23,6 +23,8 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tests"))
+import freecad_process  # noqa: E402 - sys.path must be set before this import
 
 # Gate IDs of `mcp_smoke.py --stage12-only` with their typical duration in seconds (FreeCAD 1.1.4 / 26.3.0, one pass, 2026-12-20);
 # a host test keeps this list identical to the checks of mcp_smoke.py. `--weights <report.json>` replaces the estimates by a real run.
@@ -64,14 +66,14 @@ def start_freecad(freecad, port, work):
            "FREECAD_MCP_GUI_TIMEOUT_SECONDS": "600"}
     env.pop("FREECAD_MCP_LOCKS", None)
     command = [str(freecad), "-u", str(work / "user.cfg"), "-s", str(work / "system.cfg"), str(ROOT / "tests" / "start_bridge.FCMacro")]
-    process = subprocess.Popen(command, env=env, cwd=str(work))
+    process = freecad_process.start(command, env=env, cwd=str(work))
     deadline = time.monotonic() + 240
     while time.monotonic() < deadline and not ready.exists():
         if process.poll() is not None:
             raise RuntimeError(f"FreeCAD on port {port} exited early with {process.returncode}")
         time.sleep(1)
     if not ready.exists():
-        process.kill()
+        freecad_process.stop(process)
         raise RuntimeError(f"FreeCAD on port {port} did not become ready")
     time.sleep(0.5)
     return process, json.loads(ready.read_text(encoding="utf-8"))
@@ -159,12 +161,7 @@ def main(argv=None):
             if runner.poll() is None:
                 runner.kill()
         for process in freecads:
-            if process.poll() is None:
-                process.terminate()
-                try:
-                    process.wait(30)
-                except subprocess.TimeoutExpired:
-                    process.kill()
+            freecad_process.stop(process)
 
     merged = {"success": False, "workers": len(buckets), "passes": args.passes, "wall_seconds": round(time.monotonic() - started, 1),
               "worker_exit_codes": codes, "gates": [], "logs": str(work)}

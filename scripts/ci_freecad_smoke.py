@@ -11,13 +11,14 @@ it started. Exit 0 only if every selected test ran and passed. This does not rep
 import argparse
 import json
 import os
-import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tests"))
+import freecad_process  # noqa: E402 - sys.path must be set before this import
 DEFAULT_PATTERN = ",".join((
     "test_symmetric_pad",
     "test_stage5_reference_profiles_are_fully_constrained_and_editable",
@@ -50,7 +51,7 @@ def main(argv=None) -> int:
     command = [str(freecad), "-u", str(work / "user.cfg"), "-s", str(work / "system.cfg"),
                str(ROOT / "tests" / "start_bridge.FCMacro")]
     print("starting", " ".join(command))
-    process = subprocess.Popen(command, env=env, cwd=str(work))
+    process = freecad_process.start(command, env=env, cwd=str(work))
     try:
         deadline = time.monotonic() + args.timeout
         while time.monotonic() < deadline and not report.exists():
@@ -64,12 +65,7 @@ def main(argv=None) -> int:
         time.sleep(1)  # let the macro finish writing
         result = json.loads(report.read_text(encoding="utf-8"))
     finally:
-        if process.poll() is None:
-            process.terminate()
-            try:
-                process.wait(30)
-            except subprocess.TimeoutExpired:
-                process.kill()
+        freecad_process.stop(process)
     print(result.get("output", ""))
     selected = [name for name in args.pattern.split(",") if name]
     ran = result.get("tests", 0)
