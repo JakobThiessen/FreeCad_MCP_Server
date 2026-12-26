@@ -3,6 +3,15 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
+## Version 2.0, V2e: Release 2.0.0 (2026-12-27)
+
+- Version 2.0.0, Migrationsanleitung (README EN/DE, `docs/RELEASE_2.0.0.md`), `docs/CONTRACTS.md`/`USER_GUIDE.md` auf 2.0; README-Beispiel auf 1.1.4 und 26.3.0 durchgespielt.
+- Pruefung: Windows und Linux/WSL2, je 1.1.4/26.3.0: Stage 12 (2 Durchgaenge) 66/66, native 139/139, 16 Gates; Windows `freecad-smoke` lokal 9/9. Nicht gelaufen: `stagec7d_mouse`.
+- Korrektur zu V2d: die native Suite dort lief gegen das installierte 0.12.0-Addon. Ein eigenes Testmakro muss die beim FreeCAD-Start geladenen `freecad_ai_bridge`-Module
+  entfernen (wie `tests/start_bridge.FCMacro`) und den Ladepfad pruefen.
+- Offener Testfehler (kein Produktfehler): `stagea1/a2/a3` beenden unter Linux mit dem 1.1.4-AppImage nur `AppRun`, FreeCAD bleibt auf dem Port. Bis zum Fix jedem Gate eigene Ports geben.
+- Benutzerentscheidung 2026-12-26: BIM, FEM und die uebrigen offenen Punkte sowie das Loeschen von Worktree/Branch `v2` erst nach Release 2.0.0.
+
 ## Version 2.0, V2d: Pflicht-Dokument, Bridge-API 1.0.0 (2026-12-26, Branch `v2`, umgesetzt und unter Windows geprueft, nicht freigegeben)
 
 - Host: `doc_name` ueberall Pflicht (`server.py`, `schema.py`), `save_document`/`close_document` uebersetzen auf `name`. Addon: `gui_executor.py` lehnt fehlendes Dokument mit `document_required` ab; `contracts.py` 2.0/1.0.0.

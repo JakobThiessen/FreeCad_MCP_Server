@@ -125,7 +125,8 @@ Genaue Regeln und Grenzen: [CONTRACTS.md](CONTRACTS.md) und der Abschnitt "Secur
 
 ## 4. Beispiel-Workflows
 
-Jeder Ablauf beginnt mit `connect`. Werte sind Beispiele; Einheiten sind mm und Grad. Zur Kontrolle jeweils `get_mass_properties`,
+Jeder Ablauf beginnt mit `connect`. Jeder weitere Aufruf nennt sein Dokument mit `doc_name` (Name aus der Antwort von `create_document` oder
+`open_document`); die Nutzdaten stehen in `structuredContent.data`, Fehler erkennt man an `isError` und `error.code`. Werte sind Beispiele; Einheiten sind mm und Grad. Zur Kontrolle jeweils `get_mass_properties`,
 `measure` oder `screenshot` verwenden und das Ergebnis mit der eigenen Erwartung vergleichen (Volumen, Bounding Box).
 
 ### 4.1 Parametrisches Gehaeuse mit Tabelle
@@ -178,7 +179,7 @@ dass alles erhalten bleibt.
 | `the bridge requires a token` | FreeCAD hat `FREECAD_MCP_TOKEN` gesetzt, der MCP-Server nicht (oder anderer Wert). Beide Seiten gleich setzen und neu starten. |
 | `document_locked` | Ein anderer Agent hat das Dokument beansprucht (`get_document_locks`); freigeben lassen oder warten. |
 | Unklarer Fehler, der im Antworttext fehlt | `get_console_log` (lesend) zeigt die letzten Zeilen der Berichtsansicht, mit `level="error"` nur Fehler und Tracebacks. |
-| `document_required` | Waehrend einer fremden Sperre muss jeder aendernde Aufruf `doc_name` angeben. |
+| `document_required` | Der Aufruf nennt kein Dokument. Seit 2.0 ist `doc_name` Pflicht; das aktive Dokument wird nie ersatzweise genommen. |
 | Zeitueberschreitung bei langer Operation | Mit `start_batch_job` bzw. Auftraegen arbeiten, `get_job` abfragen; den Aufruf nicht blind wiederholen. |
 | Werkzeug fehlt in der Liste | Toolset nicht aktiv: `FREECAD_MCP_TOOLSETS` pruefen (Opt-in-Sets stehen nicht in `all`). |
 | Mehrere Agenten stoeren sich | Je Agent eine FreeCAD-Instanz mit eigenem `FREECAD_MCP_PORT` (siehe README "Several agents on one FreeCAD instance"). |

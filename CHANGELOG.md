@@ -9,6 +9,15 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-26 - Release 2.0.0 vorbereitet (V2e, Branch `v2`, noch nicht veroeffentlicht)
+
+- **Geaendert:** Version 2.0.0; Migrationsanleitung in README EN/DE und `docs/RELEASE_2.0.0.md`; `docs/CONTRACTS.md` und `docs/USER_GUIDE.md` auf 2.0 umgestellt.
+- **Behoben (Doku):** Die README-Beispiele riefen Tools ohne Dokument auf; das Beispiel ist auf 1.1.4 und 26.3.0 durchgespielt.
+- **Tests (2026-12-26/27):** Windows und Linux/WSL2, je 1.1.4 und 26.3.0: Stage 12 (beide Durchgaenge) 66/66, native Suite 139/139, 16 Opt-in-/Agenten-Gates;
+  Windows zusaetzlich `freecad-smoke` 9/9; Hosttests und Ruff sauber. Nicht gelaufen: `stagec7d_mouse`, natives Linux, Flatpak, macOS.
+  A2/A3 scheiterten unter Linux 1.1.4 zuerst an uebrig gebliebenen Testinstanzen (AppRun ohne `exec`) und bestehen mit eigenen Ports.
+- **Korrektur zu V2d:** Die dort genannte native Suite 139/139 lief unter Windows gegen das installierte 0.12.0-Addon, nicht gegen den Branch. Sie wurde fuer 2.0.0 mit dem richtigen Addon wiederholt.
+
 ## 2026-12-26 - Pflicht-Dokument, Bridge-API 1.0.0 (V2d, Branch `v2`, noch nicht freigegeben)
 
 - **Geaendert (Migration):** 121 Tools verlangen `doc_name`; `save_document` und `close_document` nehmen `doc_name` statt `name`. Das aktive Dokument wird nie mehr ersatzweise verwendet.

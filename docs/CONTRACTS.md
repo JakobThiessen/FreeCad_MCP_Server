@@ -1,4 +1,9 @@
-# MCP-Vertrag 1.0: Stufen 2 bis 11
+# MCP-Vertrag 2.0
+
+Seit Release 2.0.0 gelten die Abschnitte "Antworten und Fehler" fuer **alle** Tools. Aeltere datierte Abschnitte beschreiben Stufen und Werkzeuge; wo sie ein anderes Ergebnisformat
+oder ein weglassbares Dokument nennen, ist das ueberholt.
+
+## Stufen 2 bis 11
 
 Stand: 2026-10-10. Implementierte Stufen 2 bis 11 und Teilnachweis 12a aus
 [AGENTS.md](../AGENTS.md); Gesamtabnahme Stufe 12 bleibt offen.
@@ -300,31 +305,30 @@ Papierabmessungen mit 0,15 mm PDF-Rundungstoleranz. Siehe
 
 ## Antworten und Fehler
 
-Die neuen Vertragstools haben ein MCP-`outputSchema` und liefern `structuredContent` sowie
-denselben JSON-Inhalt als Text fuer Clients ohne strukturierte Ergebnisauswertung:
+Jedes Tool hat ein kompaktes MCP-`outputSchema` und liefert `structuredContent` sowie denselben JSON-Text als ersten Inhaltsblock; Bilder folgen danach:
 
 ```json
 {
-  "contract_version": "1.0",
+  "contract_version": "2.0",
   "status": "success",
-  "data": {"reference": {"document": "Doc"}, "label": "Doc", "type": "App::Document"},
-  "references": [{"document": "Doc", "object": null}],
+  "data": {"name": "Box", "volume": 1000.0},
+  "references": [{"document": "Teil", "object": "Box"}],
   "warnings": [],
   "error": null
 }
 ```
 
-Bei Domaenen-/Verbindungsfehlern: `status="error"` und
-`error={code,message,cause,references,retryable,state,rollback_error}`.
-`data=null` bei Ablehnung vor Ausfuehrung; Batchlaufzeitfehler liefern in `data`
-zusaetzlich die Schrittstatus. Solche gueltigen
-Vertragsantworten haben MCP-`isError=false`; Aufrufer muessen `status` pruefen.
-Schemafehler (fehlende Pflichtfelder, falscher Typ, leere Referenz) werden vom
-MCP-SDK vor dem RPC-Aufruf mit `isError=true` abgelehnt. Diese Protokollfehler
-haben kein zugesagtes eigenes `ContractResponse`-Format.
+- **Dokument:** Jedes Tool, das an einem Dokument arbeitet, verlangt `doc_name` (auch `save_document` und `close_document`). Es gibt keinen Rueckfall auf das aktive Dokument.
+  Ausnahmen ohne eigenes `doc_name`: Aufrufe ohne Dokumentbezug oder mit Dokument in den Argumenten (z. B. `execute_batch` je Schritt, `get_job`, `get_capabilities`).
+- **Fehler:** immer `isError=true` mit `status="error"` und `error={code,message,cause,references,retryable,state,rollback_error}`. `data=null` bei Ablehnung vor der
+  Ausfuehrung; Batchlaufzeitfehler liefern in `data` zusaetzlich die Schrittstatus. `status` beschreibt den Aufruf: ein gelesener fehlgeschlagener Job ist `success`.
+- **Schemafehler** (fehlende Pflichtfelder, falscher Typ) lehnt das MCP-SDK vor dem RPC-Aufruf mit `isError=true` ab; sie haben keinen Umschlag.
+- **Nicht endliche Zahlen** werden `null`, `warnings` nennt es. `get_status` ohne Verbindung ist `success` mit `connected=false`; ein gescheitertes `connect` ist `transport_error`.
+- Feldlisten je Tool und Unterschiede zu 1.x: [V2_CONTRACT.md](V2_CONTRACT.md).
 
 | Code | Bedeutung |
 | --- | --- |
+| `document_required` | Aufruf ohne Dokument (auch direkt ueber RPC); Modell unveraendert |
 | `invalid_arguments` | Ungueltige Argumente in der Bridge; MCP-Schemapruefung kann vorher ablehnen |
 | `document_not_found` | Expliziter interner Dokumentname ist nicht geoeffnet |
 | `object_not_found` | Objekt fehlt im expliziten Dokument |
@@ -1351,7 +1355,7 @@ stammen aus PR 3 von calebcsimmons; die Umsetzung hier ist ein Nachbau (Matrix, 
 - **Tools:** `claim_document` (ttl 1..14400 s, wiederholt = verlaengern, `extended`), `release_document` (`released` false wenn frei; fremde Sperre = `document_locked`),
   `get_document_locks` (`locks[]`). Ohne Schalter `locks_disabled`; ungueltige Werte `invalid_arguments`.
 - **Ablauf/Verlust:** nur Zeitablauf (Default 900 s, max. 4 h), kein Heartbeat; FreeCAD-Neustart loescht alle Sperren; Schliessen eines Dokuments gibt seine Sperre nicht frei (Ablauf).
-- **`document_required` (A4-Nachtrag):** Ein Schreibzugriff ohne `doc_name` (Standard = aktives Dokument; z. B. `undo`, `delete_object`) wird abgewiesen, solange ein anderer Agent eine gueltige Sperre haelt (`references` = beanspruchte Dokumente, `diagnostics.claims`). Ohne fremde Sperre unveraendert.
+- **`document_required`:** Seit 2.0 nennt jeder Schreibzugriff sein Dokument; ein Aufruf ohne Dokument wird immer abgewiesen, mit oder ohne fremde Sperre.
 - **Aktivitaetsprotokoll (A4, Toolset `coordination`):** `get_activity_log(limit=50 (1..500), agent?)` -> `{entries[], held, matching, max_entries, dropped}`; Eintrag `{seq, time (ISO UTC), agent, operation "modul.funktion", documents[], status "ok"|<Fehlercode>|"queued", job_id?}`, aelteste zuerst. Nur aendernde Aufrufe (nicht lesend/Sitzung), Ring von 500 im Speicher des FreeCAD-Prozesses, keine Argumente gespeichert, auch abgewiesene Aufrufe (`document_locked`, `document_required`) erscheinen. Aktiv unabhaengig von `FREECAD_MCP_LOCKS`. Job-Records (`get_job`) enthalten `submitted_by`; `document_locked`-Fehler `diagnostics.requested_by`. Die Agenten-ID ist ein Etikett, kein Beweis (A3 wuerde Authentisierung liefern).
 - **Grenzen:** je Dokument, nicht je Objekt/Body; Schutz vor Versehen, keine Sicherheit (Agenten-ID ist ein Etikett; der Entwicklerpfad `execute` ist nicht abgedeckt; A3 wuerde Authentisierung liefern).
   Aktives Dokument/Auswahl bleiben gemeinsamer Zustand. Nicht geprueft: mehr als zwei Agenten, Sperren ueber Benutzerkonten.
@@ -1503,16 +1507,9 @@ Additiv, Standard unveraendert (alle 219 Tools, keine Instructions).
 - Gilt fuer jede Auswahl, die Standard-Tools weglaesst: Die MCP-Instructions nennen die fehlenden Sets mit Zweck, die Einstellung und dass die KI nicht selbst
   nachladen kann; `get_capabilities.host_toolsets` und `freecad://guide/toolsets` ergaenzen `notice` und `not_loaded` (`{set: {hidden_tools, purpose}}`).
 
-## Ankuendigung Version 2.0: Warnung bei fehlendem Dokument (2026-12-26)
+## Version 2.0 (2026-12-26): Umstieg von 1.x
 
-Additiv, keine Eingabe wird abgelehnt. Plan: [V2_CONTRACT.md](V2_CONTRACT.md), Teilstufe V2a. Nur im Host, das Addon und Bridge-API 0.12.0 bleiben.
-
-- Laesst ein Aufruf das Dokument weg (`doc_name`, bei `save_document` der Parameter `name`) und gelingt er, enthaelt das JSON-Ergebnis zusaetzlich `deprecation_warning`.
-  Das betrifft die 120 Tools, die sonst das aktive Dokument nehmen. In 2.0 wird ein solcher Aufruf abgelehnt.
-- `list_objects` (Liste) und `screenshot` (Bild) behalten ihren ersten Inhaltsblock unveraendert und liefern die Warnung als zweiten Textblock; nicht jeder Client zeigt ihn an.
-- Mit Dokument ist die Antwort wie bisher. Fehlerantworten enthalten keine Warnung. `execute_batch` ist nicht betroffen, weil jeder Schritt sein Dokument nennt.
-- `get_capabilities.deprecations` kuendigt beide Aenderungen von 2.0 an: `document_required` (mit `affected_tools`) und `uniform_results`.
-
-## Version 2.0: einheitliches Ergebnisformat (V2c, 2026-12-26, Branch `v2`, nicht freigegeben)
-
-Auf diesem Branch gelten die Regeln aus [V2_CONTRACT.md](V2_CONTRACT.md) statt der 1.x-Formate oben: einheitliches Ergebnis, `doc_name` ist Pflicht (auch bei `save_document`/`close_document`), Bridge-API 1.0.0. Die vollstaendige Ueberarbeitung dieser Datei folgt in V2e.
+- `doc_name` ist Pflicht; `save_document`/`close_document` nennen den Parameter `doc_name` (ueber RPC weiter `name`). Unbekannte Argumente ignoriert das SDK still.
+- Alle Tools liefern den Umschlag oben; `list_objects` in `data.objects`, `screenshot` mit `width`, `height`, `format` und dem Bild als zweitem Block.
+- Bridge-API 1.0.0. Ein 1.x-Host mit neuem Addon kann weiter arbeiten, wenn er `doc_name` mitgibt; `get_capabilities` meldet `mismatch`.
+- Die Warnung `deprecation_warning` und `get_capabilities.deprecations` aus 1.x gibt es nicht mehr.

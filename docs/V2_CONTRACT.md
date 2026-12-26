@@ -1,6 +1,6 @@
 # Version 2.0: Vertrag und Migration
 
-Stand: 2026-12-26, gezaehlt auf Commit `86a41e9` (Release 1.10.1, Bridge-API 0.12.0). **Status: Vertrag bestaetigt (V1-V10 am 2026-12-26 wie empfohlen). V2a-V2d umgesetzt und unter Windows geprueft, noch nicht veroeffentlicht (V2c/V2d auf Branch `v2`); V2e offen.**
+Stand: 2026-12-26, gezaehlt auf Commit `86a41e9` (Release 1.10.1, Bridge-API 0.12.0). **Status: Vertrag bestaetigt (V1-V10 am 2026-12-26 wie empfohlen). V2a-V2e umgesetzt; Release 2.0.0 am 2026-12-27 unter Windows und Linux/WSL2 geprueft (Ergebnisse in [RELEASE_2.0.0.md](RELEASE_2.0.0.md)).**
 Grundlage: [CONTRACTS.md](CONTRACTS.md), [memory.md](../memory.md), Regeln in [AGENTS.md](../AGENTS.md).
 
 ## Ziel
