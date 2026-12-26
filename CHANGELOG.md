@@ -9,6 +9,16 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-26 - Einheitliches Ergebnisformat (V2c, Branch `v2`, noch nicht freigegeben)
+
+- **Geaendert (Migration, nur zusammen mit V2d als 2.0.0):** Jedes Tool antwortet mit demselben Umschlag `contract_version` 2.0, `status`, `data`, `references`, `warnings`, `error`,
+  gleich in `structuredContent` und im ersten Textblock, Bilder danach. Jeder Fehler setzt `isError=true`, auch bei den bisher strukturierten Tools.
+  `deprecation_warning` entfaellt; der Hinweis steht in `warnings`. Feldlisten je Tool: docs/V2_CONTRACT.md.
+- **Geaendert:** Veroeffentlichtes `outputSchema` kompakt; Standard-Toolliste 597.718 statt 708.925 Zeichen.
+- **Tests:** Ruff sauber, Hosttests gruen; auf 1.1.4 und 26.3.0 (Windows) Stage 12 (ein Durchgang) und 16 weitere Gates.
+  Vergleich 1.x gegen 2.0 ueber 124 Tools: gleiche Bridge-Aufrufe und Daten, geplante Unterschiede nur `list_objects` und `screenshot`.
+  Nicht gelaufen: native Suite (Addon unveraendert), `stagec7d_mouse`, Linux, `freecad-smoke`, zweiter Durchgang.
+
 ## 2026-12-26 - Testgates fuer Version 2.0 vorbereitet (V2b, nur Tests, keine Versionsaenderung)
 
 - **Tests, geaendert:** Alle Gates lesen Ergebnisse ueber die neue `tests/gate_client.py`, die 1.x- und 2.0-Format versteht. Ein Aufruf ohne Dokument laesst ein Gate scheitern.

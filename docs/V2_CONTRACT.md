@@ -1,6 +1,6 @@
 # Version 2.0: Vertrag und Migration
 
-Stand: 2026-12-26, gezaehlt auf Commit `86a41e9` (Release 1.10.1, Bridge-API 0.12.0). **Status: Vertrag bestaetigt (V1-V10 am 2026-12-26 wie empfohlen). V2a und V2b umgesetzt und unter Windows geprueft, noch nicht veroeffentlicht; V2c-V2e offen.**
+Stand: 2026-12-26, gezaehlt auf Commit `86a41e9` (Release 1.10.1, Bridge-API 0.12.0). **Status: Vertrag bestaetigt (V1-V10 am 2026-12-26 wie empfohlen). V2a-V2c umgesetzt und unter Windows geprueft, noch nicht veroeffentlicht (V2c auf Branch `v2`); V2d und V2e offen.**
 Grundlage: [CONTRACTS.md](CONTRACTS.md), [memory.md](../memory.md), Regeln in [AGENTS.md](../AGENTS.md).
 
 ## Ziel
@@ -89,8 +89,8 @@ prueft, einen Fehler fuer Erfolg. Das SDK (mcp 2.3.0) kann `isError=true` zusamm
 ### Regelfall (117 Tools)
 
 Heute: `doc_name` darf fehlen, Erfolg ist JSON-Text, Fehler ist Text. In 2.0: **`doc_name` ist Pflicht, das heutige JSON steht unveraendert in `data`, Fehler wie oben.**
-Die Tabellen nennen je Tool die Felder; `?` = nur in bestimmten Faellen. Die Felder sind aus dem Addon-Quelltext abgeleitet und noch nicht gegen eine laufende
-Antwort geprueft (Abnahme V2c). Abkuerzungen:
+Die Tabellen nennen je Tool die Felder; `?` = nur in bestimmten Faellen. Die Felder sind gegen die Antworten der V2c-Laeufe
+geprueft (siehe "Stand V2c"). Abkuerzungen:
 
 - **ST** (Skizzenstatus): `degrees_of_freedom`, `fully_constrained`, `solver_status`, `geometry_count`, `constraint_count`, `conflicting_constraint_indices`,
   `redundant_constraint_indices`, `partially_redundant_constraint_indices`
@@ -117,7 +117,7 @@ Antwort geprueft (Abnahme V2c). Abkuerzungen:
 | `export_stl` | `path`, `objects_exported`, `facets` | Dokument |
 | `import_step` | `path`, `document` | Dokument |
 | `import_stl` | `path`, `document` | Dokument |
-| `measure` | `name`, `volume`, `area`, `bounding_box`, `center_of_mass` | `obj_name` |
+| `measure` | `name`, `volume`, `area`, `bounding_box`, `center_of_mass`? | `obj_name` |
 | `undo` | `status`, `draft_wire_endpoint_repairs`?, `rebound_expressions`? | Dokument |
 | `redo` | `status`, `draft_wire_endpoint_repairs`?, `rebound_expressions`? | Dokument |
 | `export_obj` | `path`, `objects_exported`, `facets` | Dokument |
@@ -221,15 +221,15 @@ Antwort geprueft (Abnahme V2c). Abkuerzungen:
 | `partdesign_groove` | FR | `data.name` |
 | `partdesign_loft` | FR | `data.name` |
 | `partdesign_sweep` | FR | `data.name` |
-| `partdesign_hole` | FR, `diameter`, `depth_type`, `depth`, `cut_type`, `thread` | `data.name` |
+| `partdesign_hole` | FR, `diameter`, `depth_type`, `depth`, `cut_type`, `thread`? | `data.name` |
 | `partdesign_fillet` | FR, `selected_edges` | `data.name` |
 | `partdesign_chamfer` | FR, `selected_edges` | `data.name` |
 | `partdesign_thickness` | FR | `data.name` |
 | `partdesign_draft` | FR | `data.name` |
 | `partdesign_linear_pattern` | FR, `originals`, `occurrences` | `data.name` |
 | `partdesign_polar_pattern` | FR, `originals`, `occurrences` | `data.name` |
-| `partdesign_mirrored` | FR, `originals`, `occurrences` | `data.name` |
-| `partdesign_multi_transform` | FR, `originals`, `occurrences`, `transformations` | `data.name` |
+| `partdesign_mirrored` | FR, `originals` | `data.name` |
+| `partdesign_multi_transform` | FR, `originals`, `transformations` | `data.name` |
 | `partdesign_edit_feature` | FR, `body`, `tip` | `data.name` |
 | `partdesign_subtractive_loft` | FR | `data.name` |
 | `partdesign_subtractive_pipe` | FR | `data.name` |
@@ -260,7 +260,7 @@ Antwort geprueft (Abnahme V2c). Abkuerzungen:
 ### Leise Aenderungen, auf die der Test achten muss
 
 - **Unbekannte Argumente** werden vom SDK still ignoriert. `close_document(name=...)` scheitert in 2.0 daher mit "doc_name Field required", nicht mit "unbekanntes Argument".
-- **Nicht endliche Zahlen** (`NaN`, `Infinity`) kann `json.dumps` heute als Text ausgeben. Im Umschlag muessen sie zu `null` werden oder ein Fehler sein; in V2c festlegen und testen.
+- **Nicht endliche Zahlen** (`NaN`, `Infinity`) kann `json.dumps` heute als Text ausgeben. Im Umschlag werden sie zu `null`, und `warnings` nennt es (V2c).
 - **Python-Signaturen:** Ein Pflichtparameter kann nicht hinter Parametern mit Standardwert stehen. MCP-Aufrufe sind benannt und nicht betroffen, Hosttests mit
   Positionsargumenten (`server.part_box(...)`) schon.
 - **Groesse der Toolliste** (Zeichen JSON, gemessen): Standard heute 705.441; mit dem heutigen `outputSchema` fuer alle Tools 945.619 (+34 %); mit einem kompakten Schema
@@ -325,7 +325,7 @@ Jede Teilstufe einzeln und nur auf Auftrag. V2a und V2b brechen nichts und koenn
 |---|---|---|
 | **V2a** Warnung (1.11.0), **umgesetzt 2026-12-26** | `deprecation_warning`, Ankuendigung in `get_capabilities` | 120 von 120 Tools warnen ohne Dokument (Hosttest ueber die Registrierung); mit Dokument Antwort zeichengleich; Zaehlung bleibt 275/127/119 |
 | **V2b** Testgates vorbereiten, **umgesetzt 2026-12-26** | Eine gemeinsame Hilfsfunktion fuer beide Formate; alle Gates nennen `doc_name` | Alle Gates gruen auf 1.x; 0 Warnungen in den Protokollen, ausser in Tests der Warnung selbst; keine Pruefung entfernt |
-| **V2c** Umschlag (Host) | 127 Tools und Bilder auf den Umschlag, `isError`, `contract_version` 2.0, kompaktes Schema | Zaehlung 275/**0**/119; je Tool ein Erfolgs- und ein Fehlertest; `data` gleich dem heutigen JSON (Vergleich 1.x gegen 2.0); Toolliste nicht groesser als 708.925 Zeichen (Stand nach V2a) |
+| **V2c** Umschlag (Host), **umgesetzt 2026-12-26** | 127 Tools und Bilder auf den Umschlag, `isError`, `contract_version` 2.0, kompaktes Schema | Zaehlung 275/**0**/119; je Tool ein Erfolgs- und ein Fehlertest; `data` gleich dem heutigen JSON (Vergleich 1.x gegen 2.0); Toolliste nicht groesser als 708.925 Zeichen (Stand nach V2a) |
 | **V2d** Pflicht-`doc_name` | Host-Schema, Umbenennung V3, Pflicht im Addon, Bridge-API 1.0.0 | Zaehlung 275/0/**0**; fehlendes Dokument: Schemafehler ohne Bridge-Aufruf, per RPC `document_required` und Modell unveraendert; beide Mischpaare aus der Tabelle geprueft |
 | **V2e** Doku und Release 2.0.0 | Migrationsliste, README EN/DE, CONTRACTS, `RELEASE_2.0.0.md` | Vollstaendige Pruefung unten; Anleitung an einem Beispiel durchgespielt |
 
@@ -363,9 +363,19 @@ Erscheint 1.11.0 als eigenes Release, gelten dafuer zusaetzlich die ueblichen Re
 
 - Alle Gates lesen Ergebnisse ueber `tests/gate_client.py` (1.x und 2.0). `GateSession` bricht ab, wenn ein Aufruf das Dokument weglaesst; Tests des Rueckfalls selbst
   nutzen `document_omitted(...)` (derzeit nur `undo` in `stagea2_locks`). So koennen keine Warnungen unbemerkt zurueckkommen.
-- `FREECAD_GATE_SIMULATE_V2=1` wandelt 1.x-Antworten vor dem Lesen in das geplante 2.0-Format. Das prueft die Gates, nicht den Server. Fehler der 127 Tools tragen dabei nur den
+- `FREECAD_GATE_SIMULATE_V2=1` (nur in V2b, mit V2c entfernt) wandelte 1.x-Antworten vor dem Lesen in das geplante 2.0-Format. Das prueft die Gates, nicht den Server. Fehler der 127 Tools tragen dabei nur den
   Platzhalter `legacy_error`; deshalb besteht `stagea2_locks` diesen Zusatzlauf nicht (es erwartet `document_locked`), das klaert V2c.
 - In V2c/V2d noch anzupassen: `contract_version == "1.0"` in `mcp_smoke.py` (zwei Stellen), Bridge-API-Nummern, `name` bei `save_document`/`close_document` (V3), der `undo`-Test in
   `stagea2_locks`, `tests/test_deprecation_v2a.py` und die Fehlercodes der bisherigen Textfehler (`error="tool"`, `"toolerror"`, `"text:..."`).
 
-**Naechster Einstieg:** V2c (Umschlag, Host) auf eigenem Branch, nur auf Auftrag.
+### Stand V2c
+
+- Der Umschlag entsteht nur in `src/freecad_mcp/contracts.py`; `schema._serialized` macht daraus fuer jedes Tool das MCP-Ergebnis. Auch unerwartete Fehler im Host erhalten einen Umschlag:
+  Verbindung `transport_error`, ungueltige Werte `invalid_arguments`, sonst `operation_failed`, jeweils `state="unknown"`.
+- Zaehlung 275/0/119; Toolliste (Standard) 597.718 Zeichen, vor V2c 708.925.
+- Referenzen fehlen, solange ein Aufruf das Dokument noch weglaesst (bis V2d), und bei `close_document`, weil das Dokument dann nicht mehr offen ist.
+- `get_capabilities.data.contract_version` nennt die Fassung des Hosts, weil nur er den Umschlag baut.
+- Feldabgleich ueber die Live-Antworten aller Gates: alle Referenzen stimmen; berichtigt sind `measure.center_of_mass` und `partdesign_hole.thread` (nur in bestimmten Faellen)
+  sowie `occurrences`, das `partdesign_mirrored` und `partdesign_multi_transform` nie liefern.
+
+**Naechster Einstieg:** V2d (Pflicht-Dokument, Bridge-API 1.0.0) auf Branch `v2`.

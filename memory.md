@@ -3,6 +3,16 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
+## Version 2.0, V2c: einheitliches Ergebnisformat (2026-12-26, Branch `v2`, umgesetzt und unter Windows geprueft, nicht freigegeben)
+
+- Neu `src/freecad_mcp/contracts.py` (Umschlag 2.0, `success`, `contract_failure`, `tool_result`); `server.py` und `schema.py` umgestellt, Addon und Bridge-API 0.12.0 unveraendert.
+  `tests/test_deprecation_v2a.py` heisst jetzt `tests/test_envelope.py`. Neue Umgebungsvariable `FREECAD_GATE_FIELD_LOG` (protokolliert die Antwortfelder).
+- **Nachweis (eigene Instanzen, 1.1.4 und 26.3.0, Windows):** Ruff sauber, Hosttests gruen; Stage 12 `--workers 3 --passes 1` je 33/33, 16 weitere Gates je Version PASS.
+  Feldabgleich: 115 von 117 Tools live gesehen; nicht gesehen `export_obj`, `part_surface`, `partdesign_shapebinder`.
+- **Nicht gelaufen:** native Suite (Addon unveraendert), `stagec7d_mouse`, Linux, `freecad-smoke`, zweiter Durchgang.
+- V2c und V2d werden nur zusammen freigegeben; `main` bleibt bis dahin auf 1.x. Gearbeitet wird in `.claude/worktrees/v2` (`PYTHONPATH` auf dessen `src` setzen, die venv zeigt auf `main`).
+- **Naechster Einstieg:** V2d auf Branch `v2`.
+
 ## Version 2.0, V2b: Testgates vorbereitet (2026-12-26, umgesetzt und unter Windows geprueft, nur Tests)
 
 - Neu `tests/gate_client.py` (Lesen beider Formate, `GateSession` verweigert Aufrufe ohne Dokument, `document_omitted`, `FREECAD_GATE_SIMULATE_V2=1`) und `tests/test_gate_client.py`;

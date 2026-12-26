@@ -1512,3 +1512,7 @@ Additiv, keine Eingabe wird abgelehnt. Plan: [V2_CONTRACT.md](V2_CONTRACT.md), T
 - `list_objects` (Liste) und `screenshot` (Bild) behalten ihren ersten Inhaltsblock unveraendert und liefern die Warnung als zweiten Textblock; nicht jeder Client zeigt ihn an.
 - Mit Dokument ist die Antwort wie bisher. Fehlerantworten enthalten keine Warnung. `execute_batch` ist nicht betroffen, weil jeder Schritt sein Dokument nennt.
 - `get_capabilities.deprecations` kuendigt beide Aenderungen von 2.0 an: `document_required` (mit `affected_tools`) und `uniform_results`.
+
+## Version 2.0: einheitliches Ergebnisformat (V2c, 2026-12-26, Branch `v2`, nicht freigegeben)
+
+Auf diesem Branch gelten die Ergebnis- und Fehlerregeln aus [V2_CONTRACT.md](V2_CONTRACT.md) statt der 1.x-Formate oben; `deprecation_warning` steht in `warnings`. Die vollstaendige Ueberarbeitung dieser Datei folgt in V2e.
