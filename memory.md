@@ -3,6 +3,14 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
+## Merkzettel Version 2.0 (2026-12-26, nur Idee: kein Vertrag, kein Code)
+
+- Inhalt ist Punkt 4 der Verbesserungspunkte: einheitliches Ergebnisformat (heute liefern viele Tools JSON als Text) und Pflicht-`doc_name`. Beides bricht bestehende Aufrufer, daher Hauptversion.
+- Umfang laut Zaehlung vom 2026-12-24 (seitdem nicht neu gezaehlt): 126 Tools antworten in anderer Form, bei 119 Tools wuerde `doc_name` Pflicht.
+- Idee fuer den Uebergang: In 1.x warnt der Server vorab, wenn `doc_name` fehlt; 2.0 erscheint mit einer Liste aller Aenderungen.
+- Betroffen sind vor allem feste Aufrufer: Testgates, eigene Skripte, gespeicherte Anleitungen, abgeleitete Projekte. KI-Clients lesen die Schemas nach einem Neustart neu.
+- **Naechster Einstieg (nur auf Auftrag):** neu zaehlen, Brueche je Tool auflisten, Vertrag und Migration entwerfen, danach erst Code.
+
 ## Release 1.10.1 (2026-12-25, Tag v1.10.1)
 
 - Inhalt: nur die Korrektur unten (525e3f2). 219 Standard-Tools, Bridge-API 0.12.0.
