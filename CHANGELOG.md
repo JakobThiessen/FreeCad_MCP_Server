@@ -9,6 +9,14 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-26 - Warnung bei fehlendem Dokument, Ankuendigung Version 2.0 (V2a, nach 1.10.1, keine Versionsaenderung)
+
+- **Neu (additiv):** Laesst ein Aufruf das Dokument weg, enthaelt das Ergebnis `deprecation_warning` (120 Tools; `list_objects` und `screenshot` als zweiter Textblock).
+  Der Aufruf gelingt weiterhin; ab 2.0 ist das Dokument Pflicht. Mit Dokument bleibt die Antwort unveraendert. Vertrag: docs/CONTRACTS.md.
+- **Neu:** `get_capabilities.deprecations` kuendigt Pflicht-Dokument und einheitliches Ergebnisformat an; die Parameterbeschreibungen raten nicht mehr zum Weglassen.
+- **Tests:** Ruff sauber, Host 174/174, Stage 12 (ein Durchgang) 33/33 und MCP-Probe der Warnung auf 1.1.4 und 26.3.0, Windows. Native Suite nicht erneut gelaufen
+  (Addon unveraendert), Opt-in-Gates, Linux und `freecad-smoke` nicht gelaufen.
+
 ## 2026-12-26 - Vertrag Version 2.0 (keine Code-Aenderung, keine Versionsaenderung)
 
 - **Doku:** [docs/V2_CONTRACT.md](docs/V2_CONTRACT.md) plant ein einheitliches Ergebnisformat und Pflicht-`doc_name`: neu gezaehlte Bruchliste (127 bzw. 119 von 275 Tools),

@@ -14,7 +14,7 @@ from mcp.server.mcpserver import Image
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from freecad_mcp.connection import AUTH_HINT, FreeCADConnection, FreeCADRemoteError, bearer_header, default_endpoint
-from freecad_mcp.schema import SchemaMCP, enabled_toolsets, reduced_toolsets_notice, toolsets_report
+from freecad_mcp.schema import SchemaMCP, deprecations_report, enabled_toolsets, reduced_toolsets_notice, toolsets_report
 
 
 class Reference(BaseModel):
@@ -262,6 +262,7 @@ def get_capabilities() -> ContractResponse:
         result["mcp_server_version"] = _package_version("freecad-mcp-server")
         result["mcp_sdk_version"] = _package_version("mcp")
         result["host_toolsets"] = toolsets_report()
+        result["deprecations"] = deprecations_report()
         reported = result.get("bridge_api_version")
         match = reported == EXPECTED_BRIDGE_API_VERSION
         result["compatibility"] = {
@@ -392,7 +393,7 @@ def open_document(path: str) -> str:
 
 
 @mcp.tool()
-def save_document(name: Annotated[str | None, Field(min_length=1, pattern=r"\S", description="Document Name; omit for the active document.")] = None,
+def save_document(name: Annotated[str | None, Field(min_length=1, pattern=r"\S", description="Document Name. Always pass it: omitting it (active document) is deprecated and an error in version 2.0.")] = None,
                   path: Annotated[str | None, Field(description="Absolute .FCStd destination for Save As; omit to save to the document's own file.")] = None,
                   overwrite: Annotated[bool, Field(strict=True, description="Explicit permission to replace another existing file; saving to the document's own file needs none.")] = False) -> str:
     """Save a document. Relative paths, non-.FCStd extensions, missing folders and foreign existing files are refused.
@@ -3741,7 +3742,7 @@ ViewDirection = Literal["isometric", "front", "back", "top", "bottom", "left", "
 def screenshot(width: Annotated[int, Field(strict=True, ge=1, le=4096, description="Image width in pixels.", json_schema_extra={"x-unit": "px"})] = 800,
                height: Annotated[int, Field(strict=True, ge=1, le=4096, description="Image height in pixels.", json_schema_extra={"x-unit": "px"})] = 600,
                view: Annotated[ViewDirection | None, Field(description="Optional camera preset; it stays set after the capture.")] = None,
-               doc_name: Annotated[str | None, Field(min_length=1, pattern=r"\S", description="Document Name; omit for the active document.")] = None) -> Image:
+               doc_name: Annotated[str | None, Field(min_length=1, pattern=r"\S", description="Document Name. Always pass it: omitting it (active document) is deprecated and an error in version 2.0.")] = None) -> Image:
     """Capture the 3D view of a document as PNG after fitting all objects (1..4096 pixels per side).
 
     Larger sizes are refused because the offscreen buffer can crash FreeCAD. Requires the GUI and a 3D view.
@@ -3753,14 +3754,14 @@ def screenshot(width: Annotated[int, Field(strict=True, ge=1, le=4096, descripti
 
 @mcp.tool()
 def set_view(direction: ViewDirection,
-             doc_name: Annotated[str | None, Field(min_length=1, pattern=r"\S", description="Document Name; omit for the active document.")] = None) -> str:
+             doc_name: Annotated[str | None, Field(min_length=1, pattern=r"\S", description="Document Name. Always pass it: omitting it (active document) is deprecated and an error in version 2.0.")] = None) -> str:
     """Set the 3D view direction of a document (lowercase names)."""
     result = _call("freecad_ai_bridge.view_ops", "set_view", direction=direction, doc_name=doc_name)
     return json.dumps(result)
 
 
 @mcp.tool()
-def fit_view(doc_name: Annotated[str | None, Field(min_length=1, pattern=r"\S", description="Document Name; omit for the active document.")] = None) -> str:
+def fit_view(doc_name: Annotated[str | None, Field(min_length=1, pattern=r"\S", description="Document Name. Always pass it: omitting it (active document) is deprecated and an error in version 2.0.")] = None) -> str:
     """Zoom to fit all objects in the 3D view of a document."""
     result = _call("freecad_ai_bridge.view_ops", "fit_all", doc_name=doc_name)
     return json.dumps(result)

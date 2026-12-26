@@ -2,13 +2,15 @@
 
 import functools
 import inspect
+import json
 import os
 import threading
 from typing import Annotated, get_args, get_origin
 
-from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.shared.exceptions import MCPError
+from mcp.types import CallToolResult, TextContent
 from pydantic import Field
 
 from freecad_mcp.annotations import tool_annotations
@@ -16,7 +18,7 @@ from freecad_mcp.annotations import tool_annotations
 
 DESCRIPTIONS = {
     "base": "CAM operation base: list of {object: model object name, subelements: [Face<n>...]} on the job's model.",
-    "doc_name": "Internal document Name, never Label/path. Omitted/null uses active document (legacy); pass explicitly.",
+    "doc_name": "Internal document Name, never Label/path. Always pass it: omitting it (active document) is deprecated and an error in version 2.0.",
     "name": "Requested internal name for a new object/document; FreeCAD may uniquify it. Use the returned name.",
     "path": "File path on the FreeCAD host; FCStd/STEP/STL/OBJ as selected by this tool. File I/O is not undoable.",
     "host": "Trusted local bridge host; default IPv4 loopback. No remote security or authentication promised.",
@@ -138,7 +140,7 @@ def parameter_metadata(tool, parameter):
     else:
         description = DESCRIPTIONS[name]
     if name == "name" and tool in {"save_document", "close_document"}:
-        description = "Existing internal document Name; save null uses active document, close requires a name."
+        description = "Existing internal document Name; always pass it: saving without it (active document) is deprecated and an error in version 2.0."
     return description, metadata
 
 
@@ -148,12 +150,63 @@ def parameter_metadata(tool, parameter):
 _TOOL_LOCK = threading.Lock()
 
 
+# --- Announcement of version 2.0 (docs/V2_CONTRACT.md, V2a): the document becomes mandatory ---
+
+# Registered tools that still fall back to the active document -> their document parameter; filled at registration.
+DOCUMENT_FALLBACK_TOOLS: dict[str, str] = {}
+
+
+def document_fallback_parameter(function):
+    """Parameter that names the document but may be omitted, else None (save_document calls it `name`)."""
+    name = "name" if function.__name__ == "save_document" else "doc_name"
+    parameter = inspect.signature(function).parameters.get(name)
+    return name if parameter is not None and parameter.default is None else None
+
+
+def missing_document_warning(parameter):
+    return (f"{parameter} was omitted, so the active document was used. Deprecated: from version 2.0 the document must be named in "
+            f"every call. Pass {parameter} with the internal document Name returned by create_document, open_document or get_status.")
+
+
+def with_deprecation_warning(result, message):
+    """Add the warning to a successful result: as a field of a JSON object, else (list, image) as a second text block."""
+    if isinstance(result, str):
+        payload = json.loads(result)
+        if isinstance(payload, dict):
+            payload["deprecation_warning"] = message
+            return json.dumps(payload, indent=2 if "\n" in result else None)
+        return CallToolResult(content=[TextContent(type="text", text=result), TextContent(type="text", text=message)],
+                              structured_content={"result": result})
+    if isinstance(result, Image):
+        return CallToolResult(content=[result.to_image_content(), TextContent(type="text", text=message)])
+    raise TypeError(f"No place for a deprecation warning in a {type(result).__name__} result")
+
+
+def deprecations_report():
+    """Announced breaking changes of version 2.0 for get_capabilities."""
+    return [
+        {"change": "document_required", "since": "1.11.0", "removed_in": "2.0.0", "affected_tools": len(DOCUMENT_FALLBACK_TOOLS),
+         "message": "Tools no longer fall back to the active document: name the document in every call. Until then such a call "
+                    "still works and returns deprecation_warning."},
+        {"change": "uniform_results", "since": "1.11.0", "removed_in": "2.0.0",
+         "message": "Every tool returns the structured envelope (status, data, references, warnings, error); today's JSON text moves "
+                    "to data, and every failed call sets isError."},
+    ]
+
+
 def _serialized(function):
+    fallback = document_fallback_parameter(function)
+    if fallback:
+        DOCUMENT_FALLBACK_TOOLS[function.__name__] = fallback
+
     @functools.wraps(function)
     def wrapper(*args, **kwargs):
         try:
             with _TOOL_LOCK:
-                return function(*args, **kwargs)
+                result = function(*args, **kwargs)
+            if fallback and kwargs.get(fallback) is None:  # the SDK passes every argument by name
+                return with_deprecation_warning(result, missing_document_warning(fallback))
+            return result
         except (ToolError, MCPError):
             raise
         except Exception as error:

@@ -3,14 +3,24 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
-## Version 2.0: Vertrag bestaetigt (2026-12-26, nur Planung: kein Code, keine Versionsaenderung)
+## Version 2.0, V2a: Warnung bei fehlendem Dokument (2026-12-26, umgesetzt und unter Windows geprueft, keine Versionsaenderung)
+
+- Code nur im Host: `schema.py` (`DOCUMENT_FALLBACK_TOOLS`, `with_deprecation_warning`, `deprecations_report`, Aufruf in `_serialized`), `get_capabilities.deprecations` in `server.py`.
+  120 Tools; `list_objects` und `screenshot` warnen in einem zweiten Textblock. Vertrag: docs/CONTRACTS.md. Addon und Bridge-API 0.12.0 unveraendert.
+- **Nachweis (eigene Instanzen):** Host 174/174 (neu `tests/test_deprecation_v2a.py`), Ruff 0.17.8 sauber; Stage 12 `--workers 2 --passes 1`, beide Versionen gleichzeitig:
+  1.1.4 33/33 (2115 s), 26.3.0 33/33 (2897 s); MCP-Probe der Warnung (Objekt, Liste, Bild, Speichern, Fehler) auf beiden.
+- **Nicht gelaufen:** native Suite (Addon unveraendert), Opt-in-Gates, Linux, `freecad-smoke`, zweiter Durchgang.
+- 1.11.0 ist nicht vorbereitet; die Texte nennen `since: 1.11.0`. Wird die Version anders vergeben, `deprecations_report` anpassen.
+- `inspect_object` gibt fuer manche Eigenschaften Text mit Speicheradressen aus (`<Solid object at ...>`): beim Vergleich 1.x gegen 2.0 in V2c maskieren.
+- **Naechster Einstieg (nur auf Auftrag):** V2b (Gates: gemeinsame Hilfsfunktion, `doc_name` ueberall) oder Release 1.11.0.
+
+## Version 2.0: Vertrag bestaetigt (2026-12-26, nur Planung)
 
 - Vertrag [docs/V2_CONTRACT.md](docs/V2_CONTRACT.md): einheitliches Ergebnisformat und Pflicht-`doc_name`, Brueche je Tool, Migration, Teilstufen V2a-V2e. **Entscheidungen V1-V10 am 2026-12-26 vom Benutzer wie empfohlen bestaetigt.**
 - Neu gezaehlt auf `86a41e9` aus der Tool-Registrierung (Regel und Skript im Vertrag): 275 Tools, 127 nicht strukturiert, bei 119 davon darf `doc_name` fehlen
   (dazu `save_document` mit `name`, also 120). Alle liegen in core, sketch, part und partdesign. Die alte Zahl 126 war schon am 2026-12-24 um eins zu niedrig.
 - Wichtigster Befund: Die 127 Tools melden Fehler mit `isError=true` ohne Code, die 148 strukturierten mit `isError=false`. Entscheidung V1: ueberall `isError=true` und Umschlag.
 - Offene Pull Requests und Issues am 2026-12-26: keine. Nicht geprueft: die Feldlisten je Tool gegen echte Antworten (aus dem Quelltext abgeleitet, Abnahme in V2c); FreeCAD lief nicht.
-- **Naechster Einstieg (nur auf Auftrag):** V2a (Warnung in 1.x bei fehlendem Dokument, geplant als 1.11.0).
 
 ## Release 1.10.1 (2026-12-25, Tag v1.10.1)
 

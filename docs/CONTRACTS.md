@@ -1502,3 +1502,13 @@ Additiv, Standard unveraendert (alle 219 Tools, keine Instructions).
   mit `all` ist `basic` wirkungslos. `execute_batch` behaelt alle Stapel-Operationen, auch die von Part.
 - Gilt fuer jede Auswahl, die Standard-Tools weglaesst: Die MCP-Instructions nennen die fehlenden Sets mit Zweck, die Einstellung und dass die KI nicht selbst
   nachladen kann; `get_capabilities.host_toolsets` und `freecad://guide/toolsets` ergaenzen `notice` und `not_loaded` (`{set: {hidden_tools, purpose}}`).
+
+## Ankuendigung Version 2.0: Warnung bei fehlendem Dokument (2026-12-26)
+
+Additiv, keine Eingabe wird abgelehnt. Plan: [V2_CONTRACT.md](V2_CONTRACT.md), Teilstufe V2a. Nur im Host, das Addon und Bridge-API 0.12.0 bleiben.
+
+- Laesst ein Aufruf das Dokument weg (`doc_name`, bei `save_document` der Parameter `name`) und gelingt er, enthaelt das JSON-Ergebnis zusaetzlich `deprecation_warning`.
+  Das betrifft die 120 Tools, die sonst das aktive Dokument nehmen. In 2.0 wird ein solcher Aufruf abgelehnt.
+- `list_objects` (Liste) und `screenshot` (Bild) behalten ihren ersten Inhaltsblock unveraendert und liefern die Warnung als zweiten Textblock; nicht jeder Client zeigt ihn an.
+- Mit Dokument ist die Antwort wie bisher. Fehlerantworten enthalten keine Warnung. `execute_batch` ist nicht betroffen, weil jeder Schritt sein Dokument nennt.
+- `get_capabilities.deprecations` kuendigt beide Aenderungen von 2.0 an: `document_required` (mit `affected_tools`) und `uniform_results`.
