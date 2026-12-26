@@ -9,6 +9,11 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-26 - Vertrag Version 2.0 (keine Code-Aenderung, keine Versionsaenderung)
+
+- **Doku:** [docs/V2_CONTRACT.md](docs/V2_CONTRACT.md) plant ein einheitliches Ergebnisformat und Pflicht-`doc_name`: neu gezaehlte Bruchliste (127 bzw. 119 von 275 Tools),
+  Migration und Teilstufen V2a-V2e. Entscheidungen V1-V10 wie empfohlen bestaetigt, nichts umgesetzt.
+
 ## 2026-12-25 - Release 1.10.1 (Tag v1.10.1)
 
 Fehlerbehebung gegenueber 1.10.0: 219 Standard-Tools, Bridge-API 0.12.0. Inhalt: der folgende Eintrag. Text: docs/RELEASE_1.10.1.md.

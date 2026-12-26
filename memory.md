@@ -3,13 +3,14 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
-## Merkzettel Version 2.0 (2026-12-26, nur Idee: kein Vertrag, kein Code)
+## Version 2.0: Vertrag bestaetigt (2026-12-26, nur Planung: kein Code, keine Versionsaenderung)
 
-- Inhalt ist Punkt 4 der Verbesserungspunkte: einheitliches Ergebnisformat (heute liefern viele Tools JSON als Text) und Pflicht-`doc_name`. Beides bricht bestehende Aufrufer, daher Hauptversion.
-- Umfang laut Zaehlung vom 2026-12-24 (seitdem nicht neu gezaehlt): 126 Tools antworten in anderer Form, bei 119 Tools wuerde `doc_name` Pflicht.
-- Idee fuer den Uebergang: In 1.x warnt der Server vorab, wenn `doc_name` fehlt; 2.0 erscheint mit einer Liste aller Aenderungen.
-- Betroffen sind vor allem feste Aufrufer: Testgates, eigene Skripte, gespeicherte Anleitungen, abgeleitete Projekte. KI-Clients lesen die Schemas nach einem Neustart neu.
-- **Naechster Einstieg (nur auf Auftrag):** neu zaehlen, Brueche je Tool auflisten, Vertrag und Migration entwerfen, danach erst Code.
+- Vertrag [docs/V2_CONTRACT.md](docs/V2_CONTRACT.md): einheitliches Ergebnisformat und Pflicht-`doc_name`, Brueche je Tool, Migration, Teilstufen V2a-V2e. **Entscheidungen V1-V10 am 2026-12-26 vom Benutzer wie empfohlen bestaetigt.**
+- Neu gezaehlt auf `86a41e9` aus der Tool-Registrierung (Regel und Skript im Vertrag): 275 Tools, 127 nicht strukturiert, bei 119 davon darf `doc_name` fehlen
+  (dazu `save_document` mit `name`, also 120). Alle liegen in core, sketch, part und partdesign. Die alte Zahl 126 war schon am 2026-12-24 um eins zu niedrig.
+- Wichtigster Befund: Die 127 Tools melden Fehler mit `isError=true` ohne Code, die 148 strukturierten mit `isError=false`. Entscheidung V1: ueberall `isError=true` und Umschlag.
+- Offene Pull Requests und Issues am 2026-12-26: keine. Nicht geprueft: die Feldlisten je Tool gegen echte Antworten (aus dem Quelltext abgeleitet, Abnahme in V2c); FreeCAD lief nicht.
+- **Naechster Einstieg (nur auf Auftrag):** V2a (Warnung in 1.x bei fehlendem Dokument, geplant als 1.11.0).
 
 ## Release 1.10.1 (2026-12-25, Tag v1.10.1)
 
