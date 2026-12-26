@@ -20,7 +20,7 @@ import xmlrpc.client
 from mcp import StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-from gate_client import GateSession, connected, data_of, envelope, failed, payload, rejected_by_schema, result_of
+from gate_client import GateSession, connected, data_of, document_omitted, envelope, failed, payload, rejected_by_schema, result_of
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -31,7 +31,7 @@ async def check_contracts(session, call):
     capabilities = response.structured_content
     assert capabilities["status"] == "success", capabilities
     assert capabilities["data"]["contract_version"] == "2.0"
-    assert capabilities["data"]["bridge_api_version"] == "0.12.0"
+    assert capabilities["data"]["bridge_api_version"] == "1.0.0"
     assert capabilities["data"]["features"]["atomic_batch"] is True
     assert capabilities["data"]["features"]["explicit_reference_resolution"] is True
     assert json.loads(response.content[0].text) == capabilities
@@ -64,7 +64,8 @@ async def check_contracts(session, call):
             assert response.structured_content["error"]["retryable"] is False
         for arguments in [{}, {"doc_name": ""}, {"doc_name": " "}, {"doc_name": 42},
                           {"doc_name": documents[0], "obj_name": ""}]:
-            response = await session.call_tool("resolve_reference", arguments)
+            with document_omitted("the schema refuses a missing document"):
+                response = await session.call_tool("resolve_reference", arguments)
             assert rejected_by_schema(response), response
         after = payload(await call("get_status"))
         assert before == after
@@ -76,7 +77,7 @@ async def check_contracts(session, call):
         return capabilities["data"]
     finally:
         for document in reversed(documents):
-            payload(await call("close_document", name=document, discard_changes=True))
+            payload(await call("close_document", doc_name=document, discard_changes=True))
         final = payload(await call("get_status"))
         assert final["documents"] == initial["documents"]
 
@@ -275,7 +276,8 @@ async def check_stage3(session, call, directory):
             await invoke("set_properties", error=code, doc_name=main, obj_name="SameBox", values=arguments)
         await invoke("get_properties", error="object_not_found", doc_name=main, obj_name="Missing")
         for arguments in [{}, {"doc_name": ""}, {"doc_name": 42}]:
-            assert rejected_by_schema(await session.call_tool("inspect_document", arguments))
+            with document_omitted("the schema refuses a missing document"):
+                assert rejected_by_schema(await session.call_tool("inspect_document", arguments))
         group = (await invoke("create_container", doc_name=main, name="Group"))["name"]
         await invoke("set_container_members", doc_name=main, obj_name=group, members=["SameBox"])
         await invoke("set_container_members", error="dependency_cycle", doc_name=main, obj_name=group, members=[group])
@@ -1970,7 +1972,7 @@ async def check_stage12_security(session, call, directory):
 
 async def check_audit(session, call, directory):
     capabilities = (await call("get_capabilities")).structured_content["data"]
-    assert capabilities["bridge_api_version"] == "0.12.0"
+    assert capabilities["bridge_api_version"] == "1.0.0"
     assert not capabilities["features"]["raw_python_enabled"]
     assert capabilities["options"]["normal_mode"]["raw_python_disabled"]
     assert not capabilities["features"]["techdraw_drawings"]
@@ -8231,8 +8233,8 @@ async def check_stage12b_legacy(session, call, directory):
                 ("screenshot", {"doc_name": ""}), ("screenshot", {"doc_name": " "}),
                 ("set_view", {"doc_name": doc, "direction": "diagonal"}), ("set_view", {"doc_name": doc, "direction": "TOP"}), ("set_view", {"doc_name": doc}),
                 ("set_view", {"direction": "top", "doc_name": ""}), ("fit_view", {"doc_name": ""}),
-                ("save_document", {"name": doc, "overwrite": "yes"}), ("save_document", {"name": ""}), ("save_document", {"name": doc, "path": 5}),
-                ("close_document", {"name": ""}), ("close_document", {"name": doc, "discard_changes": "yes"}),
+                ("save_document", {"doc_name": doc, "overwrite": "yes"}), ("save_document", {"doc_name": ""}), ("save_document", {"doc_name": doc, "path": 5}),
+                ("close_document", {"doc_name": ""}), ("close_document", {"doc_name": doc, "discard_changes": "yes"}),
                 ("close_document", {}), ("cancel_job", {"job_id": "not-a-job"}), ("cancel_job", {"job_id": "0" * 35}),
                 ("cancel_job", {"job_id": 5}),
                 ("techdraw_scrub_edges", {"doc_name": doc, "edges": []}),
@@ -8240,66 +8242,67 @@ async def check_stage12b_legacy(session, call, directory):
                 ("techdraw_scrub_edges", {"doc_name": "", "edges": [{"document": doc, "object": "Bx", "revision": 1, "subelement": "Edge1"}]}),
                 ("techdraw_scrub_edges", {"doc_name": doc, "name": " ", "edges": [{"document": doc, "object": "Bx", "revision": 1, "subelement": "Edge1"}]}),
                 ("techdraw_scrub_edges", {"doc_name": doc, "edges": [{"document": doc, "object": "Bx", "revision": 1, "subelement": "Edge1"}] * 257})):
-            await invoke(tool, error="schema", **arguments)
+            with document_omitted("the list contains close_document without a document"):
+                await invoke(tool, error="schema", **arguments)
         same(await objects(doc), before)
         for tool, arguments in (("screenshot", {"doc_name": "NoSuchDoc"}), ("set_view", {"direction": "top", "doc_name": "NoSuchDoc"}),
-                                ("fit_view", {"doc_name": "NoSuchDoc"}), ("close_document", {"name": "NoSuchDoc"}),
-                                ("save_document", {"name": "NoSuchDoc"})):
+                                ("fit_view", {"doc_name": "NoSuchDoc"}), ("close_document", {"doc_name": "NoSuchDoc"}),
+                                ("save_document", {"doc_name": "NoSuchDoc"})):
             await invoke(tool, error="tool", **arguments)
 
         # --- save_document protections ----------------------------------------------------------------------------
         listing = sorted(files.iterdir())
-        await invoke("save_document", error="tool", name=doc)                                  # no file, no path
-        await invoke("save_document", error="tool", name=doc, path="relative.FCStd")
-        await invoke("save_document", error="tool", name=doc, path=str(files / "wrong.txt"))
-        await invoke("save_document", error="tool", name=doc, path=str(files / "no_parent" / "x.FCStd"))
-        await invoke("save_document", error="tool", name=doc, path=str(files))                  # directory
+        await invoke("save_document", error="tool", doc_name=doc)                                  # no file, no path
+        await invoke("save_document", error="tool", doc_name=doc, path="relative.FCStd")
+        await invoke("save_document", error="tool", doc_name=doc, path=str(files / "wrong.txt"))
+        await invoke("save_document", error="tool", doc_name=doc, path=str(files / "no_parent" / "x.FCStd"))
+        await invoke("save_document", error="tool", doc_name=doc, path=str(files))                  # directory
         assert sorted(files.iterdir()) == listing, "failed saves created files"
         assert not (Path.cwd() / "relative.FCStd").exists()
         (files / "keep.FCStd").write_text("precious")
-        await invoke("save_document", error="tool", name=doc, path=str(files / "keep.FCStd"))
+        await invoke("save_document", error="tool", doc_name=doc, path=str(files / "keep.FCStd"))
         assert (files / "keep.FCStd").read_text() == "precious"
-        saved = await invoke("save_document", name=doc, path=str(files / "legacy.FCStd"))
+        saved = await invoke("save_document", doc_name=doc, path=str(files / "legacy.FCStd"))
         assert saved["file_name"] == str(files / "legacy.FCStd") and saved["bytes"] == (files / "legacy.FCStd").stat().st_size > 0, saved
         assert (await status())[doc]["file_name"] == str(files / "legacy.FCStd")
         _first_size = saved["bytes"]
         await invoke("part_box", doc_name=doc, name="Bx2", length=1, width=1, height=1)
-        again = await invoke("save_document", name=doc)                                        # own file, no overwrite flag
+        again = await invoke("save_document", doc_name=doc)                                        # own file, no overwrite flag
         assert again["file_name"] == saved["file_name"] and (files / "legacy.FCStd").stat().st_size == again["bytes"], again
-        same_path = await invoke("save_document", name=doc, path=str(files / "legacy.FCStd"))  # explicit own path
+        same_path = await invoke("save_document", doc_name=doc, path=str(files / "legacy.FCStd"))  # explicit own path
         assert same_path["file_name"] == saved["file_name"], same_path
         sibling = (await invoke("create_document", name="MCP_Stage12b_Legacy_Sibling"))["name"]
         documents.append(sibling)
         await invoke("part_box", doc_name=sibling, name="SiblingBox", length=2, width=2, height=2)
-        await invoke("save_document", name=sibling, path=str(files / "sibling.FCStd"))
+        await invoke("save_document", doc_name=sibling, path=str(files / "sibling.FCStd"))
         sibling_size = (files / "sibling.FCStd").stat().st_size
-        await invoke("save_document", error="tool", name=doc, path=str(files / "sibling.FCStd"), overwrite=True)  # belongs to an open document
+        await invoke("save_document", error="tool", doc_name=doc, path=str(files / "sibling.FCStd"), overwrite=True)  # belongs to an open document
         assert (files / "sibling.FCStd").stat().st_size == sibling_size
-        await invoke("save_document", error="tool", name=doc, path=str(files / "legacy_copy.FCStd"), overwrite="true") if False else None
-        copy = await invoke("save_document", name=doc, path=str(files / "keep.FCStd"), overwrite=True)
+        await invoke("save_document", error="tool", doc_name=doc, path=str(files / "legacy_copy.FCStd"), overwrite="true") if False else None
+        copy = await invoke("save_document", doc_name=doc, path=str(files / "keep.FCStd"), overwrite=True)
         assert (files / "keep.FCStd").read_bytes()[:2] == b"PK" and copy["file_name"] == str(files / "keep.FCStd"), copy
         assert (await status())[doc]["file_name"] == str(files / "keep.FCStd")
-        await invoke("save_document", name=doc, path=str(files / "legacy.FCStd"), overwrite=True)
+        await invoke("save_document", doc_name=doc, path=str(files / "legacy.FCStd"), overwrite=True)
 
         # --- close_document protections ---------------------------------------------------------------------------
         await invoke("part_box", doc_name=doc, name="Unsaved", length=1, width=1, height=1)
         dirty_objects = await objects(doc)
-        await invoke("close_document", error="tool", name=doc)
+        await invoke("close_document", error="tool", doc_name=doc)
         assert doc in await status()
         same(await objects(doc), dirty_objects)
-        await invoke("save_document", name=doc, overwrite=True)
+        await invoke("save_document", doc_name=doc, overwrite=True)
         await invoke("part_box", doc_name=doc, name="Discarded", length=1, width=1, height=1)
-        assert (await invoke("close_document", name=doc, discard_changes=True))["closed"] == doc
+        assert (await invoke("close_document", doc_name=doc, discard_changes=True))["closed"] == doc
         documents.remove(doc)
         assert doc not in await status()
         doc = state["doc"] = (await invoke("open_document", path=str(files / "legacy.FCStd")))["name"]
         documents.append(doc)
         names = [item["name"] for item in await objects(doc)]
         assert "Unsaved" in names and "Discarded" not in names and "Bx2" in names, names
-        assert (await invoke("close_document", name=sibling))["closed"] == sibling            # clean document closes without a flag
+        assert (await invoke("close_document", doc_name=sibling))["closed"] == sibling            # clean document closes without a flag
         documents.remove(sibling)
         await invoke("part_box", doc_name=doc, name="AfterReopen", length=1, width=1, height=1)
-        await invoke("save_document", name=doc)
+        await invoke("save_document", doc_name=doc)
 
         # --- set_view / fit_view / screenshot ---------------------------------------------------------------------
         for direction, expected in quaternions.items():
@@ -8440,8 +8443,8 @@ async def check_stage12b_legacy(session, call, directory):
         await invoke("delete_object", obj_name="Can", doc_name=scrub)
         assert (await length_of("Ring")) == before_results["Ring"], "result is static and independent of its source"
         paths = {"scrub": files / "scrub.FCStd"}
-        await invoke("save_document", name=scrub, path=str(paths["scrub"]))
-        assert (await invoke("close_document", name=scrub))["closed"] == scrub
+        await invoke("save_document", doc_name=scrub, path=str(paths["scrub"]))
+        assert (await invoke("close_document", doc_name=scrub))["closed"] == scrub
         documents.remove(scrub)
         scrub = (await invoke("open_document", path=str(paths["scrub"])))["name"]
         documents.append(scrub)
@@ -8450,8 +8453,8 @@ async def check_stage12b_legacy(session, call, directory):
         edge_again = (await invoke("select_subelement", doc_name=scrub, obj_name="Cube", kind="edge", filters={"position": [5, 0, 10]}))["selection"]
         again = await invoke("techdraw_scrub_edges", doc_name=scrub, edges=[edge_again], name="AfterReopen")
         assert again["output_edges"] == 1, again
-        assert (await invoke("close_document", error="tool", name=scrub)) is not None             # dirty after the second scrub
-        await invoke("save_document", name=scrub)
+        assert (await invoke("close_document", error="tool", doc_name=scrub)) is not None             # dirty after the second scrub
+        await invoke("save_document", doc_name=scrub)
         assert (await invoke("inspect_document", doc_name=other))["objects"] if False else True
         same(await objects(other), other_before)
         return {"calls": len(transcript), "fcstd": str(paths["scrub"])}
@@ -9703,7 +9706,7 @@ async def check_stage12b_core(session, call, directory):
     try:
         # --- N01: capabilities, schemas and structured errors -------------------------------------------------------
         capabilities = (await call("get_capabilities")).structured_content["data"]
-        assert capabilities["contract_version"] == "2.0" and capabilities["bridge_api_version"] == "0.12.0", capabilities["contract_version"]
+        assert capabilities["contract_version"] == "2.0" and capabilities["bridge_api_version"] == "1.0.0", capabilities["contract_version"]
         assert capabilities["freecad_version"][:3] in (["1", "1", "4"], ["26", "3", "0"]) and capabilities["gui_available"] is True
         assert capabilities["features"]["raw_python_enabled"] is False
         for flag in ("structured_errors", "atomic_batch", "typed_properties", "spreadsheet_expressions", "geometry_selection", "revision_checked_subelements",
@@ -10441,7 +10444,7 @@ async def main():
                                   "checked": ["stdio", "RPC", "Part fillet", "measure", "undo", "redo",
                                               "STEP", "STL", "OBJ", "MCP image", python_check]}, indent=2))
             finally:
-                payload(await call("close_document", name=document, discard_changes=True))
+                payload(await call("close_document", doc_name=document, discard_changes=True))
 
 
 if __name__ == "__main__":

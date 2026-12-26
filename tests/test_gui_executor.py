@@ -91,6 +91,30 @@ class GuiExecutorTests(unittest.TestCase):
                 document.commitTransaction.assert_not_called()
                 document.abortTransaction.assert_not_called()
 
+    def test_the_active_document_never_replaces_a_missing_name(self):
+        document = Mock(Name="Doc", HasPendingTransaction=False)
+        freecad = types.SimpleNamespace(ActiveDocument=document, listDocuments=lambda: {"Doc": document})
+        modules = {"FreeCAD": freecad, "FreeCADGui": Mock(), "PySide6": types.SimpleNamespace(QtCore=types.SimpleNamespace())}
+        def parameter(name):
+            return inspect.Parameter(name, inspect.Parameter.KEYWORD_ONLY, default=None)
+
+        with patch.dict(sys.modules, modules), patch.object(sys, "path", [ADDON_PATH, *sys.path]):
+            sys.modules.pop("freecad_ai_bridge.gui_executor", None)
+            executor = importlib.import_module("freecad_ai_bridge.gui_executor").GuiExecutor()
+            security = importlib.import_module("freecad_ai_bridge.security")  # the module the executor imports from
+            for module, function, name in (("part_ops", "make_box", "doc_name"), ("view_ops", "undo", "doc_name"),
+                                           ("operations", "save_document", "name"), ("operations", "close_document", "name")):
+                for arguments in ({}, {name: None}, {name: ""}):
+                    with self.subTest(function=function, arguments=arguments), \
+                            patch.object(security, "resolve_function") as resolve:
+                        resolve.return_value.__signature__ = inspect.Signature([parameter(name)])
+                        with self.assertRaises(ValueError) as caught:
+                            executor._execute_function(f"freecad_ai_bridge.{module}", function, json.dumps(arguments))
+                        self.assertEqual((caught.exception.code, str(caught.exception).split("(")[1].split(")")[0]),
+                                         ("document_required", name))
+                        resolve.return_value.assert_not_called()
+            document.openTransaction.assert_not_called()
+
     def test_owned_transaction_rolls_back_geometry_and_visibility(self):
         with patch.object(sys, "path", [ADDON_PATH, *sys.path]):
             transaction_module = importlib.import_module("freecad_ai_bridge.transactions")

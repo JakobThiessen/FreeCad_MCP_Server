@@ -1,4 +1,4 @@
-"""Host tests for the uniform result envelope of version 2.0 (docs/V2_CONTRACT.md, V2c) and the warning about a missing document."""
+"""Host tests for the uniform result envelope of version 2.0 (docs/V2_CONTRACT.md, V2c) and the required document (V2d)."""
 
 import asyncio
 import inspect
@@ -20,9 +20,9 @@ from freecad_mcp.connection import FreeCADRemoteError  # noqa: E402 - sys.path m
 PNG = "iVBORw0KGgo="
 COUNT_CODE = """
 import asyncio, json, sys
-from freecad_mcp import schema, server
+from freecad_mcp import server
 tools = [t.model_dump(by_alias=True, mode="json", exclude_none=True) for t in asyncio.run(server.mcp.list_tools())]
-json.dump({"tools": tools, "fallback": sorted(schema.DOCUMENT_FALLBACK_TOOLS)}, sys.stdout)
+json.dump({"tools": tools}, sys.stdout)
 """
 IMAGE_TOOLS = {"screenshot", "capture_view"}
 NAMES = {"doc_name": "Doc", "obj_name": "Object", "sketch_name": "Sketch"}
@@ -84,9 +84,8 @@ class EnvelopeTests(unittest.TestCase):
         tools = self.every["tools"]
         optional = [t["name"] for t in tools if "doc_name" in t["inputSchema"].get("properties", {})
                     and "doc_name" not in t["inputSchema"].get("required", [])]
-        self.assertEqual((len(tools), len(optional)), (275, 119))
+        self.assertEqual((len(tools), optional), (275, []))
         self.assertEqual({t["name"] for t in tools if t.get("outputSchema") != contracts.OUTPUT_SCHEMA}, set())
-        self.assertEqual(self.every["fallback"], sorted(optional + ["save_document"]))
 
     def test_default_tool_list_is_smaller_than_before(self):
         self.assertLessEqual(len(json.dumps(registry("all")["tools"])), 708_925)  # size of 1.x after V2a
@@ -135,7 +134,7 @@ class EnvelopeTests(unittest.TestCase):
                 self.assertNotIn(PNG, result.content[0].text)
                 self.assertEqual((found["data"]["width"], found["references"][0]["document"]), (1, "Doc"))
             for name, arguments, references in [("create_document", {"name": "Wish"}, ["Box"]), ("open_document", {"path": "C:/a.FCStd"}, ["Box"]),
-                                                ("save_document", {"name": "Box"}, ["Box"]), ("close_document", {"name": "Box"}, [])]:
+                                                ("save_document", {"doc_name": "Box"}, ["Box"]), ("close_document", {"doc_name": "Box"}, [])]:
                 found = self.check(call(name, **arguments))
                 self.assertEqual([item["document"] for item in found["references"]], references)
                 self.assertEqual(found["data"], bridge_result("", ""))
@@ -188,32 +187,40 @@ class EnvelopeTests(unittest.TestCase):
         bridge.assert_not_called()
 
 
-class MissingDocumentTests(unittest.TestCase):
-    """Until V2d the document may still be left out; every such success warns."""
+class RequiredDocumentTests(unittest.TestCase):
+    def test_a_missing_document_is_a_schema_error_without_a_bridge_call(self):
+        tools = {tool.name: tool.input_schema for tool in asyncio.run(server.mcp.list_tools())}
+        with_document = sorted(name for name, schema_ in tools.items() if "doc_name" in schema_.get("properties", {}))
+        self.assertGreaterEqual(len(with_document), 121)
+        with patch.object(server, "_conn", MagicMock()) as bridge:
+            for name in with_document:
+                for arguments in ({}, {"doc_name": None}, {"doc_name": ""}, {"doc_name": "  "}, {"name": "Doc"}):
+                    with self.subTest(tool=name, arguments=arguments), self.assertRaises(Exception) as caught:
+                        call(name, **arguments)
+                    self.assertRegex(str(caught.exception), r"doc_name\n")  # the document is what the message complains about
+            self.assertEqual(bridge.mock_calls, [])
 
-    def test_every_fallback_tool_warns_only_without_document(self):
-        self.assertEqual(len(schema.DOCUMENT_FALLBACK_TOOLS), 120)
-        for name, parameter in schema.DOCUMENT_FALLBACK_TOOLS.items():
-            function = getattr(server, name)
-            registered = schema._serialized(function)
-            with self.subTest(tool=name), patch.object(server._conn, "call_function", side_effect=bridge_result):
-                omitted = registered(**arguments_of(function)).structured_content
-                named = registered(**arguments_of(function, **{parameter: "Doc"})).structured_content
-                self.assertEqual(omitted["data"], named["data"])
-                self.assertEqual(named["warnings"], [])
-                self.assertEqual(len(omitted["warnings"]), 1)
-                self.assertIn(f"{parameter} was omitted", omitted["warnings"][0])
+    def test_only_these_tools_have_no_document_parameter(self):
+        tools = registry("all,bim,fem,procurement,cam,coordination")["tools"]
+        self.assertEqual({tool["name"] for tool in tools if "doc_name" not in tool["inputSchema"].get("properties", {})}, {
+            "connect", "get_status", "create_document", "open_document", "execute_python",  # session
+            "execute_batch", "start_batch_job", "get_job", "cancel_job",  # document per step
+            "resolve_subelement", "measure_distance", "measure_angle", "check_interference",  # document in the selection
+            "bim_inspect_ifc", "cam_analyze_gcode", "techdraw_list_templates",  # files
+            "get_capabilities", "get_console_log", "get_document_locks", "get_activity_log"})
 
-    def test_failures_do_not_warn(self):
-        with patch.object(server._conn, "call_function", side_effect=FreeCADRemoteError("No active document", "document_not_found")):
-            self.assertEqual(call("part_box", length=1, width=1, height=1).structured_content["warnings"], [])
+    def test_rpc_keeps_the_parameter_name_of_save_and_close(self):
+        with patch.object(server._conn, "call_function", side_effect=bridge_result) as bridge:
+            call("save_document", doc_name="Doc")
+            call("close_document", doc_name="Doc")
+        self.assertEqual([entry.kwargs["name"] for entry in bridge.call_args_list], ["Doc", "Doc"])
 
-    def test_capabilities_announce_the_change(self):
-        with patch.object(server._conn, "call_function", return_value={"bridge_api_version": server.EXPECTED_BRIDGE_API_VERSION, "contract_version": "1.0"}):
-            data = server.get_capabilities().data
-        self.assertEqual(data["contract_version"], "2.0")
-        self.assertEqual([item["change"] for item in data["deprecations"]], ["document_required"])
-        self.assertEqual(data["deprecations"][0]["affected_tools"], len(schema.DOCUMENT_FALLBACK_TOOLS))
+    def test_capabilities_report_the_contract_of_the_host(self):
+        with patch.object(server._conn, "call_function", return_value={"bridge_api_version": "0.12.0", "contract_version": "1.0"}):
+            response = server.get_capabilities()
+        self.assertEqual(response.data["contract_version"], "2.0")
+        self.assertEqual(response.data["compatibility"]["status"], "mismatch")
+        self.assertIn("0.12.0", response.warnings[0])
 
 
 if __name__ == "__main__":

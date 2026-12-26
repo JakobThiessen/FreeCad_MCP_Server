@@ -70,7 +70,7 @@ ToolResult = Annotated[CallToolResult, PublishedResponse]
 
 
 def success(data, document=None, obj=None):
-    """Successful result; references name the affected object, else the document, else nothing (document not named in the call)."""
+    """Successful result; references name the affected object, else the document."""
     references = [Reference(document=document, object=obj)] if document else []
     return ContractResponse(status="success", data=data, references=references, warnings=data.get("warnings") or [])
 

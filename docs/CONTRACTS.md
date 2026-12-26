@@ -1515,4 +1515,4 @@ Additiv, keine Eingabe wird abgelehnt. Plan: [V2_CONTRACT.md](V2_CONTRACT.md), T
 
 ## Version 2.0: einheitliches Ergebnisformat (V2c, 2026-12-26, Branch `v2`, nicht freigegeben)
 
-Auf diesem Branch gelten die Ergebnis- und Fehlerregeln aus [V2_CONTRACT.md](V2_CONTRACT.md) statt der 1.x-Formate oben; `deprecation_warning` steht in `warnings`. Die vollstaendige Ueberarbeitung dieser Datei folgt in V2e.
+Auf diesem Branch gelten die Regeln aus [V2_CONTRACT.md](V2_CONTRACT.md) statt der 1.x-Formate oben: einheitliches Ergebnis, `doc_name` ist Pflicht (auch bei `save_document`/`close_document`), Bridge-API 1.0.0. Die vollstaendige Ueberarbeitung dieser Datei folgt in V2e.

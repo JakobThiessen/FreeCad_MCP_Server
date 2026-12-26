@@ -3,8 +3,8 @@
 The gates read results only through the functions below, which understand the mixed 1.x results (JSON text or envelope, contract
 errors without isError) and the uniform 2.0 results (always an envelope, isError on every failure).
 
-GateSession also guards the second 2.0 change: a call that leaves out the document of a tool that could fall back to the active
-document fails the gate, even if the tool call itself is expected to fail. Tests of the fallback itself use document_omitted().
+GateSession refuses calls that leave out the required document, even if the call is expected to fail: otherwise a negative test would
+pass for the wrong reason. Tests of the missing document itself use document_omitted().
 
 Environment (diagnosis only):
 - FREECAD_GATE_DOCUMENT_LOG=<file>: append such calls as JSON lines instead of failing.
@@ -88,7 +88,7 @@ def bridge_connected(response):
 
 @contextlib.contextmanager
 def document_omitted(reason):
-    """Allow calls without a document: only for tests of the 1.x fallback itself. V2d turns them into rejection tests."""
+    """Allow calls without a document: only for tests that such a call is rejected."""
     _omission_reasons.append(reason)
     try:
         yield
@@ -97,13 +97,14 @@ def document_omitted(reason):
 
 
 def document_parameters(tools):
-    """Tools whose document may be left out -> name of that parameter; empty from 2.0 on."""
+    """Tools that need a document -> name of that parameter (save_document and close_document of 1.x call it "name")."""
     found = {}
     for tool in tools:
-        schema = tool.input_schema
-        name = "name" if tool.name == "save_document" else "doc_name"
-        if name in schema.get("properties", {}) and name not in schema.get("required", []):
-            found[tool.name] = name
+        properties = tool.input_schema.get("properties", {})
+        if "doc_name" in properties:
+            found[tool.name] = "doc_name"
+        elif tool.name in {"save_document", "close_document"}:
+            found[tool.name] = "name"
     return found
 
 

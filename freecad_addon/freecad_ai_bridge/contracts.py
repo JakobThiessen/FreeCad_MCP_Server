@@ -1,7 +1,7 @@
 """Versioned metadata and errors for structured bridge operations."""
 
-CONTRACT_VERSION = "1.0"
-BRIDGE_API_VERSION = "0.12.0"
+CONTRACT_VERSION = "2.0"
+BRIDGE_API_VERSION = "1.0.0"
 
 
 class BridgeError(ValueError):

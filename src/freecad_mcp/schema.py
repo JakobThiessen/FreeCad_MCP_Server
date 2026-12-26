@@ -16,7 +16,6 @@ from freecad_mcp.contracts import ToolResult, contract_failure, tool_result
 
 DESCRIPTIONS = {
     "base": "CAM operation base: list of {object: model object name, subelements: [Face<n>...]} on the job's model.",
-    "doc_name": "Internal document Name, never Label/path. Always pass it: omitting it (active document) is deprecated and an error in version 2.0.",
     "name": "Requested internal name for a new object/document; FreeCAD may uniquify it. Use the returned name.",
     "path": "File path on the FreeCAD host; FCStd/STEP/STL/OBJ as selected by this tool. File I/O is not undoable.",
     "host": "Trusted local bridge host; default IPv4 loopback. No remote security or authentication promised.",
@@ -137,8 +136,6 @@ def parameter_metadata(tool, parameter):
         description = "Internal object Name in the selected document, never Label; must have the type required by this tool."
     else:
         description = DESCRIPTIONS[name]
-    if name == "name" and tool in {"save_document", "close_document"}:
-        description = "Existing internal document Name; always pass it: saving without it (active document) is deprecated and an error in version 2.0."
     return description, metadata
 
 
@@ -148,46 +145,12 @@ def parameter_metadata(tool, parameter):
 _TOOL_LOCK = threading.Lock()
 
 
-# --- Announcement of version 2.0 (docs/V2_CONTRACT.md, V2a): the document becomes mandatory ---
-
-# Registered tools that still fall back to the active document -> their document parameter; filled at registration.
-DOCUMENT_FALLBACK_TOOLS: dict[str, str] = {}
-
-
-def document_fallback_parameter(function):
-    """Parameter that names the document but may be omitted, else None (save_document calls it `name`)."""
-    name = "name" if function.__name__ == "save_document" else "doc_name"
-    parameter = inspect.signature(function).parameters.get(name)
-    return name if parameter is not None and parameter.default is None else None
-
-
-def missing_document_warning(parameter):
-    return (f"{parameter} was omitted, so the active document was used. Deprecated: from version 2.0 the document must be named in "
-            f"every call. Pass {parameter} with the internal document Name returned by create_document, open_document or get_status.")
-
-
-def deprecations_report():
-    """Announced breaking changes of version 2.0 for get_capabilities."""
-    return [
-        {"change": "document_required", "since": "1.11.0", "removed_in": "2.0.0", "affected_tools": len(DOCUMENT_FALLBACK_TOOLS),
-         "message": "Tools no longer fall back to the active document: name the document in every call. Until then such a call "
-                    "still works and returns a warning."},
-    ]
-
-
 def _serialized(function):
-    fallback = document_fallback_parameter(function)
-    if fallback:
-        DOCUMENT_FALLBACK_TOOLS[function.__name__] = fallback
-
     @functools.wraps(function)
     def wrapper(*args, **kwargs):
         try:
             with _TOOL_LOCK:
                 result = function(*args, **kwargs)
-            if fallback and kwargs.get(fallback) is None:  # the SDK passes every argument by name
-                response = result[0] if isinstance(result, list) else result
-                response.warnings.append(missing_document_warning(fallback))
             return tool_result(result)
         except MCPError:
             raise
@@ -323,7 +286,7 @@ class SchemaMCP(MCPServer):
                     annotation, Field(description=description, json_schema_extra=metadata)
                 ]
             function.__doc__ = (function.__doc__ or "") + (
-                "\n\nContract: explicit internal names recommended. Length mm, area mm^2, volume mm^3; "
+                "\n\nContract: documents and objects by internal Name, no active-document fallback. Length mm, area mm^2, volume mm^3; "
                 "field units override defaults. Errors: invalid_arguments, document_not_found, object_not_found, "
                 "transaction_conflict, operation_failed, execution_timeout; transport failures are possible. "
                 "Timeout is not cancellation: never blindly retry mutations. Payload is in data; failures set isError and error.code."

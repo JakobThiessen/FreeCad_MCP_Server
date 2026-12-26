@@ -61,7 +61,7 @@ OLD_REF = os.environ.get("FREECAD_12C_OLD_REF", "730aa0f")
 # a Python that has mcp<2 (FREECAD_12C_OLD_PYTHON). Unset: use the current interpreter (as before).
 OLD_PYTHON = os.environ.get("FREECAD_12C_OLD_PYTHON") or sys.executable
 OLD_BRIDGE = "0.10.0"
-NEW_BRIDGE = "0.12.0"
+NEW_BRIDGE = "1.0.0"
 USER_MOD = _default_user_mod()
 
 
@@ -454,7 +454,7 @@ async def phase_loss(context):
         # Prepare: saved document, unsaved document, finished job.
         await mcp.ok("create_document", name="Saved")
         await mcp.ok("part_box", length=10, width=10, height=10, name="SavedBox", doc_name="Saved")
-        await mcp.ok("save_document", name="Saved", path=str(saved))
+        await mcp.ok("save_document", doc_name="Saved", path=str(saved))
         await mcp.ok("create_document", name="Unsaved")
         job, _ = await mcp.data("start_batch_job", steps=batch_boxes("Unsaved", 5, "U"), atomic=True, preview=False)
         done = await wait_job(mcp, job["job_id"])

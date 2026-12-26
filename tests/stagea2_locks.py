@@ -18,6 +18,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from unittest.mock import patch
 
 from mcp import StdioServerParameters
 from mcp.client.stdio import stdio_client
@@ -25,6 +26,9 @@ from mcp.client.stdio import stdio_client
 import gate_client
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from freecad_mcp.connection import FreeCADConnection, FreeCADRemoteError  # noqa: E402 - sys.path must be set before this import
 DOCUMENT = "Shared"
 
 
@@ -110,10 +114,14 @@ async def scenario_locked(port):
             await b.locked("part_box", "agent-a", length=5, width=5, height=5, name="B1", doc_name=DOCUMENT)
             await b.locked("undo", "agent-a", doc_name=DOCUMENT)
             await b.locked("delete_object", "agent-a", obj_name="A1", doc_name=DOCUMENT)
-            with gate_client.document_omitted("bridge refuses the 1.x fallback while a claim exists (document_required)"):
-                raw = await sb.call_tool("undo", {})
-            found = gate_client.envelope(raw)
-            assert found["error"]["code"] == "document_required" and "pass doc_name explicitly" in found["error"]["message"], raw
+            with gate_client.document_omitted("the schema refuses the call before it reaches the bridge"):
+                assert gate_client.rejected_by_schema(await sb.call_tool("undo", {}))
+            with patch.dict(os.environ, FREECAD_MCP_AGENT_ID="agent-b"):  # a caller that talks to the bridge directly
+                try:
+                    FreeCADConnection(port=port).call_function("freecad_ai_bridge.view_ops", "undo")
+                    raise AssertionError("undo without a document must be refused")
+                except FreeCADRemoteError as error:
+                    assert error.code == "document_required" and "pass doc_name explicitly" in str(error), error
             await b.locked("execute_batch", "agent-a", atomic=True, steps=[
                 {"id": "s1", "operation": "part_box", "doc_name": DOCUMENT, "arguments": {"length": 1, "width": 1, "height": 1}}])
             await b.locked("start_batch_job", "agent-a", atomic=True, steps=[

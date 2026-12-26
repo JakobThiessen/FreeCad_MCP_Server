@@ -14,7 +14,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 import gate_client  # noqa: E402
 from freecad_mcp import server  # noqa: E402
-from freecad_mcp.schema import DOCUMENT_FALLBACK_TOOLS  # noqa: E402
 
 ERROR = {"code": "object_not_found", "message": "missing", "cause": "", "references": [], "retryable": False, "state": "unchanged",
          "rollback_error": None, "diagnostics": None}
@@ -73,20 +72,19 @@ class ResultFormats(unittest.TestCase):
 class DocumentGuard(unittest.IsolatedAsyncioTestCase):
     def session(self):
         session = gate_client.GateSession.__new__(gate_client.GateSession)
-        session._document_parameters = {"part_box": "doc_name", "save_document": "name"}
+        session._document_parameters = {"part_box": "doc_name", "save_document": "doc_name"}
         return session
 
-    async def test_guard_covers_exactly_the_tools_with_a_fallback(self):
+    async def test_guard_covers_the_tools_that_need_a_document(self):
         found = gate_client.document_parameters(await server.mcp.list_tools())
-        self.assertTrue(found)
-        self.assertLessEqual(set(found), set(DOCUMENT_FALLBACK_TOOLS))
-        self.assertEqual(found["save_document"], "name")
-        self.assertNotIn("inspect_document", found)
+        self.assertEqual(set(found.values()), {"doc_name"})
+        self.assertLessEqual({"part_box", "undo", "save_document", "close_document", "inspect_document"}, set(found))
+        self.assertTrue({"create_document", "get_status", "execute_batch"}.isdisjoint(found))
 
     async def test_call_without_document_is_refused_before_it_is_sent(self):
         with patch.object(ClientSession, "call_tool", AsyncMock(return_value=legacy({}))) as sent, \
                 patch.dict("os.environ", {"FREECAD_GATE_DOCUMENT_LOG": ""}):
-            for tool, arguments in (("part_box", {"length": 1}), ("part_box", {"doc_name": None}), ("save_document", {"doc_name": "A"})):
+            for tool, arguments in (("part_box", {"length": 1}), ("part_box", {"doc_name": None}), ("save_document", {"name": "A"})):
                 with self.assertRaisesRegex(AssertionError, "requires the document"):
                     await self.session().call_tool(tool, arguments)
             sent.assert_not_awaited()

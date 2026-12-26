@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from freecad_mcp.connection import AUTH_HINT, FreeCADConnection, FreeCADRemoteError, bearer_header, default_endpoint
 from freecad_mcp.contracts import CONTRACT_VERSION, ContractError, ContractResponse, contract_failure, success
-from freecad_mcp.schema import SchemaMCP, deprecations_report, enabled_toolsets, reduced_toolsets_notice, toolsets_report
+from freecad_mcp.schema import SchemaMCP, enabled_toolsets, reduced_toolsets_notice, toolsets_report
 
 
 _BATCH_OPERATIONS = ("part_box", "part_cylinder", "part_sphere", "part_cone", "part_torus",
@@ -85,6 +85,10 @@ class PartDesignTransformStep(BaseModel):
 Vector3 = Annotated[list[float], Field(min_length=3, max_length=3, description="Exactly three finite values.")]
 
 
+InternalName = Annotated[str, Field(strict=True, min_length=1, pattern=r"\S",
+                                    description="Explicit internal Name; no Label or active-document fallback.")]
+
+
 def _package_version(package: str) -> str:
     try:
         return version(package)
@@ -92,7 +96,7 @@ def _package_version(package: str) -> str:
         return "unknown"
 
 # Bridge API version this host package was released with (must equal contracts.BRIDGE_API_VERSION)
-EXPECTED_BRIDGE_API_VERSION = "0.12.0"
+EXPECTED_BRIDGE_API_VERSION = "1.0.0"
 
 # Initialize MCP server
 mcp = SchemaMCP("FreeCAD AI Server", version=_package_version("freecad-mcp-server"),
@@ -118,7 +122,7 @@ def _call(module: str, function: str, **kwargs) -> Any:
         raise
 
 
-def _created(data: dict, doc_name: str | None) -> ContractResponse:
+def _created(data: dict, doc_name: str) -> ContractResponse:
     """Success of a tool whose result names the object it created or changed."""
     return success(data, doc_name, data["name"])
 
@@ -224,7 +228,6 @@ def get_capabilities() -> ContractResponse:
         result["mcp_server_version"] = _package_version("freecad-mcp-server")
         result["mcp_sdk_version"] = _package_version("mcp")
         result["host_toolsets"] = toolsets_report()
-        result["deprecations"] = deprecations_report()
         reported = result.get("bridge_api_version")
         match = reported == EXPECTED_BRIDGE_API_VERSION
         result["compatibility"] = {
@@ -356,41 +359,41 @@ def open_document(path: str) -> ContractResponse:
 
 
 @mcp.tool()
-def save_document(name: Annotated[str | None, Field(min_length=1, pattern=r"\S", description="Document Name. Always pass it: omitting it (active document) is deprecated and an error in version 2.0.")] = None,
+def save_document(doc_name: InternalName,
                   path: Annotated[str | None, Field(description="Absolute .FCStd destination for Save As; omit to save to the document's own file.")] = None,
                   overwrite: Annotated[bool, Field(strict=True, description="Explicit permission to replace another existing file; saving to the document's own file needs none.")] = False) -> ContractResponse:
     """Save a document. Relative paths, non-.FCStd extensions, missing folders and foreign existing files are refused.
 
     Equivalent protections to save_document_safe.
     """
-    result = _call("freecad_ai_bridge.operations", "save_document", name=name, path=path, overwrite=overwrite)
+    result = _call("freecad_ai_bridge.operations", "save_document", name=doc_name, path=path, overwrite=overwrite)
     return success(result, result["name"])
 
 
 @mcp.tool()
-def close_document(name: Annotated[str, Field(min_length=1, pattern=r"\S", description="Document Name to close.")],
+def close_document(doc_name: InternalName,
                    discard_changes: Annotated[bool, Field(strict=True, description="Explicit permission to discard unsaved changes.")] = False) -> ContractResponse:
     """Close a document. Unsaved changes and documents other documents link to are refused unless discarded (like close_document_safe)."""
-    result = _call("freecad_ai_bridge.operations", "close_document", name=name, discard_changes=discard_changes)
+    result = _call("freecad_ai_bridge.operations", "close_document", name=doc_name, discard_changes=discard_changes)
     return success(result)  # no reference: the document is no longer open
 
 
 @mcp.tool()
-def list_objects(doc_name: str = None) -> ContractResponse:
-    """List all objects in the active (or specified) document with their types and properties."""
+def list_objects(doc_name: InternalName) -> ContractResponse:
+    """List all objects in a document with their types and properties."""
     result = _call("freecad_ai_bridge.operations", "list_objects", doc_name=doc_name)
     return success({"objects": result}, doc_name)
 
 
 @mcp.tool()
-def inspect_object(obj_name: str, doc_name: str = None) -> ContractResponse:
+def inspect_object(doc_name: InternalName, obj_name: str) -> ContractResponse:
     """Get detailed information about a specific object (properties, shape info, etc.)."""
     result = _call("freecad_ai_bridge.operations", "inspect_object", obj_name=obj_name, doc_name=doc_name)
     return success(result, doc_name, obj_name)
 
 
 @mcp.tool()
-def delete_object(obj_name: str, doc_name: str = None) -> ContractResponse:
+def delete_object(doc_name: InternalName, obj_name: str) -> ContractResponse:
     """Delete an object from the document."""
     result = _call("freecad_ai_bridge.operations", "delete_object", obj_name=obj_name, doc_name=doc_name)
     return success(result, doc_name)
@@ -399,10 +402,6 @@ def delete_object(obj_name: str, doc_name: str = None) -> ContractResponse:
 # =============================================================================
 # Sketcher - Geometry Tools
 # =============================================================================
-
-
-InternalName = Annotated[str, Field(strict=True, min_length=1, pattern=r"\S",
-                                    description="Explicit internal Name; no Label or active-document fallback.")]
 
 
 CoordinateVector = Annotated[list[Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-1e9, le=1e9)]],
@@ -1000,8 +999,8 @@ def delete_objects(doc_name: InternalName,
 
 
 @mcp.tool()
-def create_sketch(name: str = "Sketch", plane: str = "XY", offset: float = 0.0,
-                  body_name: str = None, doc_name: str = None) -> ContractResponse:
+def create_sketch(doc_name: InternalName, name: str = "Sketch", plane: str = "XY", offset: float = 0.0,
+                  body_name: str = None) -> ContractResponse:
     """Create a new sketch on a plane (XY, XZ, or YZ).
 
     If body_name is specified, attaches the sketch to that PartDesign Body.
@@ -1013,8 +1012,8 @@ def create_sketch(name: str = "Sketch", plane: str = "XY", offset: float = 0.0,
 
 
 @mcp.tool()
-def sketch_add_line(sketch_name: str, x1: float, y1: float, x2: float, y2: float,
-                    construction: bool = False, doc_name: str = None) -> ContractResponse:
+def sketch_add_line(doc_name: InternalName, sketch_name: str, x1: float, y1: float, x2: float, y2: float,
+                    construction: bool = False) -> ContractResponse:
     """Add a line segment to a sketch. Returns geometry index."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_line",
                    sketch_name=sketch_name, x1=x1, y1=y1, x2=x2, y2=y2,
@@ -1023,8 +1022,8 @@ def sketch_add_line(sketch_name: str, x1: float, y1: float, x2: float, y2: float
 
 
 @mcp.tool()
-def sketch_add_rectangle(sketch_name: str, x1: float, y1: float, x2: float, y2: float,
-                         construction: bool = False, doc_name: str = None) -> ContractResponse:
+def sketch_add_rectangle(doc_name: InternalName, sketch_name: str, x1: float, y1: float, x2: float, y2: float,
+                         construction: bool = False) -> ContractResponse:
     """Add a rectangle to a sketch (4 lines with coincident + H/V constraints).
 
     (x1,y1) is bottom-left, (x2,y2) is top-right corner.
@@ -1037,8 +1036,8 @@ def sketch_add_rectangle(sketch_name: str, x1: float, y1: float, x2: float, y2: 
 
 
 @mcp.tool()
-def sketch_add_circle(sketch_name: str, cx: float, cy: float, radius: float,
-                      construction: bool = False, doc_name: str = None) -> ContractResponse:
+def sketch_add_circle(doc_name: InternalName, sketch_name: str, cx: float, cy: float, radius: float,
+                      construction: bool = False) -> ContractResponse:
     """Add a circle with radius > 0 to a sketch. Returns geometry index."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_circle",
                    sketch_name=sketch_name, cx=cx, cy=cy, radius=radius,
@@ -1047,9 +1046,9 @@ def sketch_add_circle(sketch_name: str, cx: float, cy: float, radius: float,
 
 
 @mcp.tool()
-def sketch_add_arc(sketch_name: str, cx: float, cy: float, radius: float,
+def sketch_add_arc(doc_name: InternalName, sketch_name: str, cx: float, cy: float, radius: float,
                    start_angle: float, end_angle: float,
-                   construction: bool = False, doc_name: str = None) -> ContractResponse:
+                   construction: bool = False) -> ContractResponse:
     """Add a counterclockwise arc to a sketch. Angles in radians; radius > 0 and 0 < end_angle - start_angle < 2*pi."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_arc",
                    sketch_name=sketch_name, cx=cx, cy=cy, radius=radius,
@@ -1059,10 +1058,9 @@ def sketch_add_arc(sketch_name: str, cx: float, cy: float, radius: float,
 
 
 @mcp.tool()
-def sketch_add_ellipse(sketch_name: str, cx: float, cy: float,
+def sketch_add_ellipse(doc_name: InternalName, sketch_name: str, cx: float, cy: float,
                        major_radius: float, minor_radius: float,
-                       angle: float = 0.0, construction: bool = False,
-                       doc_name: str = None) -> ContractResponse:
+                       angle: float = 0.0, construction: bool = False) -> ContractResponse:
     """Add an ellipse to a sketch; major_radius > minor_radius > 0, major-axis angle in radians."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_ellipse",
                    sketch_name=sketch_name, cx=cx, cy=cy,
@@ -1072,8 +1070,8 @@ def sketch_add_ellipse(sketch_name: str, cx: float, cy: float,
 
 
 @mcp.tool()
-def sketch_add_bspline(sketch_name: str, points: list,
-                       construction: bool = False, doc_name: str = None) -> ContractResponse:
+def sketch_add_bspline(doc_name: InternalName, sketch_name: str, points: list,
+                       construction: bool = False) -> ContractResponse:
     """Add an interpolating B-spline through >=2 points; consecutive points must differ.
 
     Args:
@@ -1086,8 +1084,8 @@ def sketch_add_bspline(sketch_name: str, points: list,
 
 
 @mcp.tool()
-def sketch_add_point(sketch_name: str, x: float, y: float,
-                     construction: bool = False, doc_name: str = None) -> ContractResponse:
+def sketch_add_point(doc_name: InternalName, sketch_name: str, x: float, y: float,
+                     construction: bool = False) -> ContractResponse:
     """Add a point to a sketch."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_point",
                    sketch_name=sketch_name, x=x, y=y,
@@ -1096,8 +1094,8 @@ def sketch_add_point(sketch_name: str, x: float, y: float,
 
 
 @mcp.tool()
-def sketch_add_polygon(sketch_name: str, points: list, close: bool = True,
-                       construction: bool = False, doc_name: str = None) -> ContractResponse:
+def sketch_add_polygon(doc_name: InternalName, sketch_name: str, points: list, close: bool = True,
+                       construction: bool = False) -> ContractResponse:
     """Add a polygon (connected lines) to a sketch.
 
     Args:
@@ -1111,8 +1109,8 @@ def sketch_add_polygon(sketch_name: str, points: list, close: bool = True,
 
 
 @mcp.tool()
-def sketch_add_slot(sketch_name: str, x1: float, y1: float, x2: float, y2: float,
-                    radius: float, construction: bool = False, doc_name: str = None) -> ContractResponse:
+def sketch_add_slot(doc_name: InternalName, sketch_name: str, x1: float, y1: float, x2: float, y2: float,
+                    radius: float, construction: bool = False) -> ContractResponse:
     """Add a slot (two parallel lines connected by semicircles) to a sketch."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_slot",
                    sketch_name=sketch_name, x1=x1, y1=y1, x2=x2, y2=y2,
@@ -1215,8 +1213,8 @@ def sketch_add_profile(
 
 
 @mcp.tool()
-def sketch_move_point(sketch_name: str, geo_idx: int, point_idx: int,
-                      x: float, y: float, doc_name: str = None) -> ContractResponse:
+def sketch_move_point(doc_name: InternalName, sketch_name: str, geo_idx: int, point_idx: int,
+                      x: float, y: float) -> ContractResponse:
     """Move a geometry point to an absolute sketch-local XY position in mm."""
     result = _call("freecad_ai_bridge.sketcher_ops", "move_geometry_point",
                    sketch_name=sketch_name, geo_idx=geo_idx, point_idx=point_idx,
@@ -1225,8 +1223,7 @@ def sketch_move_point(sketch_name: str, geo_idx: int, point_idx: int,
 
 
 @mcp.tool()
-def sketch_set_construction(sketch_name: str, geo_idx: int, construction: bool,
-                            doc_name: str = None) -> ContractResponse:
+def sketch_set_construction(doc_name: InternalName, sketch_name: str, geo_idx: int, construction: bool) -> ContractResponse:
     """Set one geometry element to normal or construction geometry."""
     result = _call("freecad_ai_bridge.sketcher_ops", "set_geometry_construction",
                    sketch_name=sketch_name, geo_idx=geo_idx, construction=construction,
@@ -1235,7 +1232,7 @@ def sketch_set_construction(sketch_name: str, geo_idx: int, construction: bool,
 
 
 @mcp.tool()
-def sketch_delete_geometry(sketch_name: str, geo_idx: int, doc_name: str = None) -> ContractResponse:
+def sketch_delete_geometry(doc_name: InternalName, sketch_name: str, geo_idx: int) -> ContractResponse:
     """Delete one geometry element and constraints that natively depend on it."""
     result = _call("freecad_ai_bridge.sketcher_ops", "delete_geometry",
                    sketch_name=sketch_name, geo_idx=geo_idx, doc_name=doc_name)
@@ -1243,9 +1240,8 @@ def sketch_delete_geometry(sketch_name: str, geo_idx: int, doc_name: str = None)
 
 
 @mcp.tool()
-def sketch_add_external(sketch_name: str, selection: SubelementSelection,
-                        defining: bool = False, intersection: bool = False,
-                        doc_name: str = None) -> ContractResponse:
+def sketch_add_external(doc_name: InternalName, sketch_name: str, selection: SubelementSelection,
+                        defining: bool = False, intersection: bool = False) -> ContractResponse:
     """Project one revision-checked edge from another object into this sketch."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_external_geometry",
                    sketch_name=sketch_name, selection=selection.model_dump(),
@@ -1254,8 +1250,7 @@ def sketch_add_external(sketch_name: str, selection: SubelementSelection,
 
 
 @mcp.tool()
-def sketch_delete_external(sketch_name: str, external_idx: int,
-                           doc_name: str = None) -> ContractResponse:
+def sketch_delete_external(doc_name: InternalName, sketch_name: str, external_idx: int) -> ContractResponse:
     """Remove an external geometry link by its zero-based external-list index."""
     result = _call("freecad_ai_bridge.sketcher_ops", "delete_external_geometry",
                    sketch_name=sketch_name, external_idx=external_idx, doc_name=doc_name)
@@ -1263,11 +1258,10 @@ def sketch_delete_external(sketch_name: str, external_idx: int,
 
 
 @mcp.tool()
-def sketch_set_attachment(sketch_name: str, support_name: str = None,
+def sketch_set_attachment(doc_name: InternalName, sketch_name: str, support_name: str = None,
                           support_selection: SubelementSelection | None = None,
                           offset_x: float = 0.0, offset_y: float = 0.0, offset_z: float = 0.0,
-                          rotation_x: float = 0.0, rotation_y: float = 0.0, rotation_z: float = 0.0,
-                          doc_name: str = None) -> ContractResponse:
+                          rotation_x: float = 0.0, rotation_y: float = 0.0, rotation_z: float = 0.0) -> ContractResponse:
     """Attach to a datum plane (ObjectXY) or revision-checked planar face (FlatFace); omit both supports to detach. Rotations apply X then Y then Z.
 
     A face of the sketch's own Body is taken from the Body Tip instead (redirected_support); a feature built from this sketch is rejected (dependency_conflict)."""
@@ -1281,8 +1275,8 @@ def sketch_set_attachment(sketch_name: str, support_name: str = None,
 
 
 @mcp.tool()
-def sketch_trim(sketch_name: str, geo_idx: int, x: float, y: float,
-                include_axes: bool = False, doc_name: str = None) -> ContractResponse:
+def sketch_trim(doc_name: InternalName, sketch_name: str, geo_idx: int, x: float, y: float,
+                include_axes: bool = False) -> ContractResponse:
     """Trim a line, circle or circular arc at a sketch-local pick point lying on it (<=0.001 mm). Without intersections FreeCAD deletes the picked element. FreeCAD 1.1 rejects include_axes=true."""
     result = _call("freecad_ai_bridge.sketcher_ops", "trim_geometry",
                    sketch_name=sketch_name, geo_idx=geo_idx, x=x, y=y,
@@ -1291,8 +1285,7 @@ def sketch_trim(sketch_name: str, geo_idx: int, x: float, y: float,
 
 
 @mcp.tool()
-def sketch_extend(sketch_name: str, geo_idx: int, increment: float, point_idx: int,
-                  doc_name: str = None) -> ContractResponse:
+def sketch_extend(doc_name: InternalName, sketch_name: str, geo_idx: int, increment: float, point_idx: int) -> ContractResponse:
     """Extend start point 1 or end point 2 of a line/circular arc by a signed length increment in mm (arc length for arcs)."""
     result = _call("freecad_ai_bridge.sketcher_ops", "extend_geometry",
                    sketch_name=sketch_name, geo_idx=geo_idx, increment=increment,
@@ -1301,10 +1294,9 @@ def sketch_extend(sketch_name: str, geo_idx: int, increment: float, point_idx: i
 
 
 @mcp.tool()
-def sketch_fillet(sketch_name: str, geo_idx1: int, geo_idx2: int,
+def sketch_fillet(doc_name: InternalName, sketch_name: str, geo_idx1: int, geo_idx2: int,
                   near1_x: float, near1_y: float, near2_x: float, near2_y: float,
-                  radius: float, trim: bool = True, create_corner: bool = True,
-                  doc_name: str = None) -> ContractResponse:
+                  radius: float, trim: bool = True, create_corner: bool = True) -> ContractResponse:
     """Create a tangent fillet between two sketch lines or circular arcs."""
     result = _call("freecad_ai_bridge.sketcher_ops", "fillet_geometry",
                    sketch_name=sketch_name, geo_idx1=geo_idx1, geo_idx2=geo_idx2,
@@ -1314,11 +1306,10 @@ def sketch_fillet(sketch_name: str, geo_idx1: int, geo_idx2: int,
 
 
 @mcp.tool()
-def sketch_copy(sketch_name: str,
+def sketch_copy(doc_name: InternalName, sketch_name: str,
                 geometry_indices: Annotated[list[int], Field(min_length=1, max_length=100,
                                                              description="Unique zero-based local geometry indices to copy.")],
-                offset_x: float, offset_y: float, clone: bool = False,
-                doc_name: str = None) -> ContractResponse:
+                offset_x: float, offset_y: float, clone: bool = False) -> ContractResponse:
     """Copy selected local sketch geometry by an XY offset; clone=true adds equality-style clone constraints."""
     result = _call("freecad_ai_bridge.sketcher_ops", "copy_geometry",
                    sketch_name=sketch_name, geometry_indices=geometry_indices,
@@ -1327,11 +1318,10 @@ def sketch_copy(sketch_name: str,
 
 
 @mcp.tool()
-def sketch_mirror(sketch_name: str,
+def sketch_mirror(doc_name: InternalName, sketch_name: str,
                   geometry_indices: Annotated[list[int], Field(min_length=1, max_length=100,
                                                                description="Unique zero-based local geometry indices to mirror.")],
-                  reference_geo_idx: int, reference_point_idx: int = 0,
-                  doc_name: str = None) -> ContractResponse:
+                  reference_geo_idx: int, reference_point_idx: int = 0) -> ContractResponse:
     """Mirror selected local geometry about a local/external line (point 0) or supported point."""
     result = _call("freecad_ai_bridge.sketcher_ops", "mirror_geometry",
                    sketch_name=sketch_name, geometry_indices=geometry_indices,
@@ -1341,7 +1331,7 @@ def sketch_mirror(sketch_name: str,
 
 
 @mcp.tool()
-def sketch_info(sketch_name: str, doc_name: str = None) -> ContractResponse:
+def sketch_info(doc_name: InternalName, sketch_name: str) -> ContractResponse:
     """Get sketch geometries (incl. points, arc parameters, ellipse axes, B-spline poles), projected external geometries, constraints with name or null (angle values in rad), attachment/placement and solver status with 0-based conflicting/redundant constraint indices."""
     result = _call("freecad_ai_bridge.sketcher_ops", "get_sketch_info",
                    sketch_name=sketch_name, doc_name=doc_name)
@@ -1354,9 +1344,8 @@ def sketch_info(sketch_name: str, doc_name: str = None) -> ContractResponse:
 
 
 @mcp.tool()
-def sketch_constrain_coincident(sketch_name: str, geo_idx1: int, point_idx1: int,
-                                geo_idx2: int, point_idx2: int,
-                                doc_name: str = None) -> ContractResponse:
+def sketch_constrain_coincident(doc_name: InternalName, sketch_name: str, geo_idx1: int, point_idx1: int,
+                                geo_idx2: int, point_idx2: int) -> ContractResponse:
     """Make two points coincident (same location).
 
     Point indices: 1=start, 2=end, 3=center (circles/arcs).
@@ -1369,9 +1358,8 @@ def sketch_constrain_coincident(sketch_name: str, geo_idx1: int, point_idx1: int
 
 
 @mcp.tool()
-def sketch_constrain_tangent(sketch_name: str, geo_idx1: int, geo_idx2: int,
-                             point_idx1: int = None, point_idx2: int = None,
-                             doc_name: str = None) -> ContractResponse:
+def sketch_constrain_tangent(doc_name: InternalName, sketch_name: str, geo_idx1: int, geo_idx2: int,
+                             point_idx1: int = None, point_idx2: int = None) -> ContractResponse:
     """Make two curves tangent; give both point_idx1/point_idx2 (endpoints 1/2) for endpoint tangency or neither."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_constraint_tangent",
                    sketch_name=sketch_name, geo_idx1=geo_idx1, geo_idx2=geo_idx2,
@@ -1380,8 +1368,7 @@ def sketch_constrain_tangent(sketch_name: str, geo_idx1: int, geo_idx2: int,
 
 
 @mcp.tool()
-def sketch_constrain_perpendicular(sketch_name: str, geo_idx1: int, geo_idx2: int,
-                                   doc_name: str = None) -> ContractResponse:
+def sketch_constrain_perpendicular(doc_name: InternalName, sketch_name: str, geo_idx1: int, geo_idx2: int) -> ContractResponse:
     """Make two lines perpendicular, or a line normal to a circle/arc."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_constraint_perpendicular",
                    sketch_name=sketch_name, geo_idx1=geo_idx1, geo_idx2=geo_idx2, doc_name=doc_name)
@@ -1389,8 +1376,7 @@ def sketch_constrain_perpendicular(sketch_name: str, geo_idx1: int, geo_idx2: in
 
 
 @mcp.tool()
-def sketch_constrain_parallel(sketch_name: str, geo_idx1: int, geo_idx2: int,
-                              doc_name: str = None) -> ContractResponse:
+def sketch_constrain_parallel(doc_name: InternalName, sketch_name: str, geo_idx1: int, geo_idx2: int) -> ContractResponse:
     """Make two lines parallel."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_constraint_parallel",
                    sketch_name=sketch_name, geo_idx1=geo_idx1, geo_idx2=geo_idx2, doc_name=doc_name)
@@ -1398,8 +1384,7 @@ def sketch_constrain_parallel(sketch_name: str, geo_idx1: int, geo_idx2: int,
 
 
 @mcp.tool()
-def sketch_constrain_equal(sketch_name: str, geo_idx1: int, geo_idx2: int,
-                           doc_name: str = None) -> ContractResponse:
+def sketch_constrain_equal(doc_name: InternalName, sketch_name: str, geo_idx1: int, geo_idx2: int) -> ContractResponse:
     """Make two lines equal in length or two circles/arcs equal in radius; mixed types are rejected."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_constraint_equal",
                    sketch_name=sketch_name, geo_idx1=geo_idx1, geo_idx2=geo_idx2, doc_name=doc_name)
@@ -1407,11 +1392,10 @@ def sketch_constrain_equal(sketch_name: str, geo_idx1: int, geo_idx2: int,
 
 
 @mcp.tool()
-def sketch_constrain_symmetric(sketch_name: str,
+def sketch_constrain_symmetric(doc_name: InternalName, sketch_name: str,
                                geo_idx1: int, point_idx1: int,
                                geo_idx2: int, point_idx2: int,
-                               sym_geo: int, sym_point: int = None,
-                               doc_name: str = None) -> ContractResponse:
+                               sym_geo: int, sym_point: int = None) -> ContractResponse:
     """Make two points symmetric about a line (omit sym_point) or a point."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_constraint_symmetric",
                    sketch_name=sketch_name,
@@ -1422,8 +1406,7 @@ def sketch_constrain_symmetric(sketch_name: str,
 
 
 @mcp.tool()
-def sketch_constrain_horizontal(sketch_name: str, geo_idx: int,
-                                doc_name: str = None) -> ContractResponse:
+def sketch_constrain_horizontal(doc_name: InternalName, sketch_name: str, geo_idx: int) -> ContractResponse:
     """Constrain a line to be horizontal."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_constraint_horizontal",
                    sketch_name=sketch_name, geo_idx=geo_idx, doc_name=doc_name)
@@ -1431,8 +1414,7 @@ def sketch_constrain_horizontal(sketch_name: str, geo_idx: int,
 
 
 @mcp.tool()
-def sketch_constrain_vertical(sketch_name: str, geo_idx: int,
-                              doc_name: str = None) -> ContractResponse:
+def sketch_constrain_vertical(doc_name: InternalName, sketch_name: str, geo_idx: int) -> ContractResponse:
     """Constrain a line to be vertical."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_constraint_vertical",
                    sketch_name=sketch_name, geo_idx=geo_idx, doc_name=doc_name)
@@ -1440,8 +1422,7 @@ def sketch_constrain_vertical(sketch_name: str, geo_idx: int,
 
 
 @mcp.tool()
-def sketch_constrain_lock(sketch_name: str, geo_idx: int, point_idx: int,
-                          doc_name: str = None) -> ContractResponse:
+def sketch_constrain_lock(doc_name: InternalName, sketch_name: str, geo_idx: int, point_idx: int) -> ContractResponse:
     """Lock a point at its current position."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_constraint_lock",
                    sketch_name=sketch_name, geo_idx=geo_idx, point_idx=point_idx, doc_name=doc_name)
@@ -1449,8 +1430,7 @@ def sketch_constrain_lock(sketch_name: str, geo_idx: int, point_idx: int,
 
 
 @mcp.tool()
-def sketch_constrain_block(sketch_name: str, geo_idx: int,
-                           doc_name: str = None) -> ContractResponse:
+def sketch_constrain_block(doc_name: InternalName, sketch_name: str, geo_idx: int) -> ContractResponse:
     """Block a geometry element (prevent any movement)."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_constraint_block",
                    sketch_name=sketch_name, geo_idx=geo_idx, doc_name=doc_name)
@@ -1458,9 +1438,8 @@ def sketch_constrain_block(sketch_name: str, geo_idx: int,
 
 
 @mcp.tool()
-def sketch_constrain_distance(sketch_name: str, geo_idx1: int, point_idx1: int,
-                              geo_idx2: int, point_idx2: int, value: float,
-                              doc_name: str = None) -> ContractResponse:
+def sketch_constrain_distance(doc_name: InternalName, sketch_name: str, geo_idx1: int, point_idx1: int,
+                              geo_idx2: int, point_idx2: int, value: float) -> ContractResponse:
     """Set distance between two points."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_constraint_distance",
                    sketch_name=sketch_name, geo_idx1=geo_idx1, point_idx1=point_idx1,
@@ -1469,8 +1448,7 @@ def sketch_constrain_distance(sketch_name: str, geo_idx1: int, point_idx1: int,
 
 
 @mcp.tool()
-def sketch_constrain_length(sketch_name: str, geo_idx: int, value: float,
-                            doc_name: str = None) -> ContractResponse:
+def sketch_constrain_length(doc_name: InternalName, sketch_name: str, geo_idx: int, value: float) -> ContractResponse:
     """Set the length of a line segment in mm."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_constraint_length",
                    sketch_name=sketch_name, geo_idx=geo_idx, value=value, doc_name=doc_name)
@@ -1478,8 +1456,8 @@ def sketch_constrain_length(sketch_name: str, geo_idx: int, value: float,
 
 
 @mcp.tool()
-def sketch_constrain_distance_x(sketch_name: str, geo_idx: int, point_idx: int,
-                                value: float, doc_name: str = None) -> ContractResponse:
+def sketch_constrain_distance_x(doc_name: InternalName, sketch_name: str, geo_idx: int, point_idx: int,
+                                value: float) -> ContractResponse:
     """Set horizontal distance from origin to a point."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_constraint_distance_x",
                    sketch_name=sketch_name, geo_idx=geo_idx, point_idx=point_idx,
@@ -1488,8 +1466,8 @@ def sketch_constrain_distance_x(sketch_name: str, geo_idx: int, point_idx: int,
 
 
 @mcp.tool()
-def sketch_constrain_distance_y(sketch_name: str, geo_idx: int, point_idx: int,
-                                value: float, doc_name: str = None) -> ContractResponse:
+def sketch_constrain_distance_y(doc_name: InternalName, sketch_name: str, geo_idx: int, point_idx: int,
+                                value: float) -> ContractResponse:
     """Set vertical distance from origin to a point."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_constraint_distance_y",
                    sketch_name=sketch_name, geo_idx=geo_idx, point_idx=point_idx,
@@ -1498,10 +1476,10 @@ def sketch_constrain_distance_y(sketch_name: str, geo_idx: int, point_idx: int,
 
 
 @mcp.tool()
-def sketch_constrain_distance_x_between(sketch_name: str,
+def sketch_constrain_distance_x_between(doc_name: InternalName, sketch_name: str,
                                         geo_idx1: int, point_idx1: int,
                                         geo_idx2: int, point_idx2: int,
-                                        value: float, doc_name: str = None) -> ContractResponse:
+                                        value: float) -> ContractResponse:
     """Set signed horizontal distance in mm between two sketch points."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_constraint_distance_x_between",
                    sketch_name=sketch_name, geo_idx1=geo_idx1, point_idx1=point_idx1,
@@ -1510,10 +1488,10 @@ def sketch_constrain_distance_x_between(sketch_name: str,
 
 
 @mcp.tool()
-def sketch_constrain_distance_y_between(sketch_name: str,
+def sketch_constrain_distance_y_between(doc_name: InternalName, sketch_name: str,
                                         geo_idx1: int, point_idx1: int,
                                         geo_idx2: int, point_idx2: int,
-                                        value: float, doc_name: str = None) -> ContractResponse:
+                                        value: float) -> ContractResponse:
     """Set signed vertical distance in mm between two sketch points."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_constraint_distance_y_between",
                    sketch_name=sketch_name, geo_idx1=geo_idx1, point_idx1=point_idx1,
@@ -1522,8 +1500,8 @@ def sketch_constrain_distance_y_between(sketch_name: str,
 
 
 @mcp.tool()
-def sketch_constrain_angle(sketch_name: str, geo_idx1: int, geo_idx2: int,
-                           angle: float, doc_name: str = None) -> ContractResponse:
+def sketch_constrain_angle(doc_name: InternalName, sketch_name: str, geo_idx1: int, geo_idx2: int,
+                           angle: float) -> ContractResponse:
     """Set angle between two lines (in degrees)."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_constraint_angle",
                    sketch_name=sketch_name, geo_idx1=geo_idx1, geo_idx2=geo_idx2,
@@ -1532,8 +1510,7 @@ def sketch_constrain_angle(sketch_name: str, geo_idx1: int, geo_idx2: int,
 
 
 @mcp.tool()
-def sketch_constrain_angle_to_axis(sketch_name: str, geo_idx: int, angle: float,
-                                   doc_name: str = None) -> ContractResponse:
+def sketch_constrain_angle_to_axis(doc_name: InternalName, sketch_name: str, geo_idx: int, angle: float) -> ContractResponse:
     """Set a line angle in degrees relative to the sketch-local positive X axis."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_constraint_angle_to_axis",
                    sketch_name=sketch_name, geo_idx=geo_idx, angle=angle, doc_name=doc_name)
@@ -1541,8 +1518,7 @@ def sketch_constrain_angle_to_axis(sketch_name: str, geo_idx: int, angle: float,
 
 
 @mcp.tool()
-def sketch_constrain_radius(sketch_name: str, geo_idx: int, radius: float,
-                            doc_name: str = None) -> ContractResponse:
+def sketch_constrain_radius(doc_name: InternalName, sketch_name: str, geo_idx: int, radius: float) -> ContractResponse:
     """Set radius of a circle or arc."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_constraint_radius",
                    sketch_name=sketch_name, geo_idx=geo_idx, radius=radius, doc_name=doc_name)
@@ -1550,8 +1526,7 @@ def sketch_constrain_radius(sketch_name: str, geo_idx: int, radius: float,
 
 
 @mcp.tool()
-def sketch_constrain_diameter(sketch_name: str, geo_idx: int, diameter: float,
-                              doc_name: str = None) -> ContractResponse:
+def sketch_constrain_diameter(doc_name: InternalName, sketch_name: str, geo_idx: int, diameter: float) -> ContractResponse:
     """Set the diameter of a circle or arc in mm."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_constraint_diameter",
                    sketch_name=sketch_name, geo_idx=geo_idx, diameter=diameter, doc_name=doc_name)
@@ -1559,8 +1534,8 @@ def sketch_constrain_diameter(sketch_name: str, geo_idx: int, diameter: float,
 
 
 @mcp.tool()
-def sketch_constrain_point_on_object(sketch_name: str, geo_idx: int, point_idx: int,
-                                     target_geo_idx: int, doc_name: str = None) -> ContractResponse:
+def sketch_constrain_point_on_object(doc_name: InternalName, sketch_name: str, geo_idx: int, point_idx: int,
+                                     target_geo_idx: int) -> ContractResponse:
     """Constrain a sketch point onto another curve or a sketch axis."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_constraint_point_on_object",
                    sketch_name=sketch_name, geo_idx=geo_idx, point_idx=point_idx,
@@ -1569,8 +1544,7 @@ def sketch_constrain_point_on_object(sketch_name: str, geo_idx: int, point_idx: 
 
 
 @mcp.tool()
-def sketch_set_constraint_value(sketch_name: str, constraint_idx: int, value: float,
-                                doc_name: str = None) -> ContractResponse:
+def sketch_set_constraint_value(doc_name: InternalName, sketch_name: str, constraint_idx: int, value: float) -> ContractResponse:
     """Change a dimensional constraint; angle constraints use degrees, all lengths use mm.
 
     Rejected with expression_driven if the dimension is bound to an expression: change the variable or use set_expression.
@@ -1583,9 +1557,8 @@ def sketch_set_constraint_value(sketch_name: str, constraint_idx: int, value: fl
 
 
 @mcp.tool()
-def sketch_set_constraint_mode(sketch_name: str, constraint_idx: int,
-                               driving: bool = None, active: bool = None,
-                               doc_name: str = None) -> ContractResponse:
+def sketch_set_constraint_mode(doc_name: InternalName, sketch_name: str, constraint_idx: int,
+                               driving: bool = None, active: bool = None) -> ContractResponse:
     """Change a constraint between driving/reference and active/inactive; provide at least one mode."""
     result = _call("freecad_ai_bridge.sketcher_ops", "set_constraint_mode",
                    sketch_name=sketch_name, constraint_idx=constraint_idx,
@@ -1594,8 +1567,7 @@ def sketch_set_constraint_mode(sketch_name: str, constraint_idx: int,
 
 
 @mcp.tool()
-def sketch_delete_constraint(sketch_name: str, constraint_idx: int,
-                             doc_name: str = None) -> ContractResponse:
+def sketch_delete_constraint(doc_name: InternalName, sketch_name: str, constraint_idx: int) -> ContractResponse:
     """Delete one constraint from a sketch."""
     result = _call("freecad_ai_bridge.sketcher_ops", "delete_constraint",
                    sketch_name=sketch_name, constraint_idx=constraint_idx,
@@ -1609,7 +1581,7 @@ def sketch_delete_constraint(sketch_name: str, constraint_idx: int,
 
 
 @mcp.tool()
-def partdesign_body(name: str = "Body", doc_name: str = None) -> ContractResponse:
+def partdesign_body(doc_name: InternalName, name: str = "Body") -> ContractResponse:
     """Create a new PartDesign Body (container for features)."""
     result = _call("freecad_ai_bridge.partdesign_ops", "create_body", name=name, doc_name=doc_name)
     return _created(result, doc_name)
@@ -1617,7 +1589,7 @@ def partdesign_body(name: str = "Body", doc_name: str = None) -> ContractRespons
 
 @mcp.tool()
 def partdesign_shapebinder(
-    body_name: str,
+    doc_name: InternalName, body_name: str,
     sources: Annotated[list[dict], Field(min_length=1, max_length=32, description=(
         "Entries {obj_name, subelements?}: objects outside the Body; subelements are 'Face3', 'Edge1', 'Vertex2' "
         "(omitted/empty = whole object)."))],
@@ -1625,7 +1597,7 @@ def partdesign_shapebinder(
     fuse: Annotated[bool, Field(strict=True, description="Fuse the bound shapes into one.")] = False,
     make_face: Annotated[bool, Field(strict=True, description="Turn bound closed wires into faces.")] = True,
     refine: Annotated[bool, Field(strict=True, description="Refine the bound shape (merge coplanar faces).")] = True,
-    name: str = "ShapeBinder", doc_name: str = None) -> ContractResponse:
+    name: str = "ShapeBinder") -> ContractResponse:
     """Add a PartDesign SubShapeBinder to a Body to reference geometry from other objects (e.g. as sketch support).
 
     The binder is a reference shape, not a solid, and is not the Body Tip. A failed recompute removes it again.
@@ -1635,11 +1607,11 @@ def partdesign_shapebinder(
 
 
 @mcp.tool()
-def partdesign_datum(body_name: str, kind: str, name: str = None,
+def partdesign_datum(doc_name: InternalName, body_name: str, kind: str, name: str = None,
                      support_selection: SubelementSelection = None,
                      x: float = 0, y: float = 0, z: float = 0,
                      rotation_x: float = 0, rotation_y: float = 0,
-                     rotation_z: float = 0, doc_name: str = None) -> ContractResponse:
+                     rotation_z: float = 0) -> ContractResponse:
     """Create a datum plane, axis, or point with an optional revision-checked support and attachment offset.
 
     Without support the datum is placed at x/y/z (mm, Body-local) with rotation_x/y/z in degrees applied
@@ -1659,11 +1631,10 @@ def partdesign_datum(body_name: str, kind: str, name: str = None,
 
 
 @mcp.tool()
-def partdesign_pad(sketch_name: str, length: float, name: str = "Pad",
+def partdesign_pad(doc_name: InternalName, sketch_name: str, length: float, name: str = "Pad",
                    symmetric: bool = False, reversed: bool = False,
                    end_condition: str = "dimension", second_length: float = None,
-                   target_selection: SubelementSelection = None,
-                   doc_name: str = None) -> ContractResponse:
+                   target_selection: SubelementSelection = None) -> ContractResponse:
     """Pad (extrude) a sketch to create a solid.
 
     Args:
@@ -1685,12 +1656,11 @@ def partdesign_pad(sketch_name: str, length: float, name: str = "Pad",
 
 
 @mcp.tool()
-def partdesign_pocket(sketch_name: str, length: float = 10.0, name: str = "Pocket",
+def partdesign_pocket(doc_name: InternalName, sketch_name: str, length: float = 10.0, name: str = "Pocket",
                       through_all: bool = False, reversed: bool = False,
                       symmetric: bool = False, end_condition: str = None,
                       second_length: float = None,
-                      target_selection: SubelementSelection = None,
-                      doc_name: str = None) -> ContractResponse:
+                      target_selection: SubelementSelection = None) -> ContractResponse:
     """Create a pocket (subtractive extrusion) from a sketch.
 
     Requires an existing solid in the sketch's Body. Options as partdesign_pad plus through_all.
@@ -1710,11 +1680,10 @@ def partdesign_pocket(sketch_name: str, length: float = 10.0, name: str = "Pocke
 
 
 @mcp.tool()
-def partdesign_revolution(sketch_name: str, angle: float = 360.0,
+def partdesign_revolution(doc_name: InternalName, sketch_name: str, angle: float = 360.0,
                           name: str = "Revolution", axis: str = "V",
                           reversed: bool = False, symmetric: bool = False,
-                          second_angle: float = None, axis_name: str = None,
-                          doc_name: str = None) -> ContractResponse:
+                          second_angle: float = None, axis_name: str = None) -> ContractResponse:
     """Revolve a sketch around an axis to create a solid of revolution.
 
     Args:
@@ -1733,11 +1702,10 @@ def partdesign_revolution(sketch_name: str, angle: float = 360.0,
 
 
 @mcp.tool()
-def partdesign_groove(sketch_name: str, angle: float = 360.0,
+def partdesign_groove(doc_name: InternalName, sketch_name: str, angle: float = 360.0,
                       name: str = "Groove", axis: str = "V",
                       reversed: bool = False, symmetric: bool = False,
-                      second_angle: float = None, axis_name: str = None,
-                      doc_name: str = None) -> ContractResponse:
+                      second_angle: float = None, axis_name: str = None) -> ContractResponse:
     """Create a groove (subtractive revolution); options as partdesign_revolution, requires a base solid."""
     result = _call("freecad_ai_bridge.partdesign_ops", "groove",
                    sketch_name=sketch_name, angle=angle, name=name,
@@ -1748,9 +1716,9 @@ def partdesign_groove(sketch_name: str, angle: float = 360.0,
 
 
 @mcp.tool()
-def partdesign_loft(sketch_names: list, name: str = "Loft",
+def partdesign_loft(doc_name: InternalName, sketch_names: list, name: str = "Loft",
                     solid: bool = True, ruled: bool = False,
-                    closed: bool = False, doc_name: str = None) -> ContractResponse:
+                    closed: bool = False) -> ContractResponse:
     """Create a loft (blend) between multiple sketch profiles.
 
     Args:
@@ -1766,10 +1734,9 @@ def partdesign_loft(sketch_names: list, name: str = "Loft",
 
 
 @mcp.tool()
-def partdesign_sweep(sketch_name: str, spine_name: str, name: str = "Sweep",
+def partdesign_sweep(doc_name: InternalName, sketch_name: str, spine_name: str, name: str = "Sweep",
                      solid: bool = True, path_edges: list = None,
-                     orientation: str = "standard", transition: str = "transformed",
-                     doc_name: str = None) -> ContractResponse:
+                     orientation: str = "standard", transition: str = "transformed") -> ContractResponse:
     """Sweep a profile sketch along a spine/path.
 
     Args:
@@ -1788,14 +1755,13 @@ def partdesign_sweep(sketch_name: str, spine_name: str, name: str = "Sweep",
 
 
 @mcp.tool()
-def partdesign_hole(sketch_name: str, diameter: Annotated[float, Field(gt=0)], depth: Annotated[float, Field(gt=0)],
+def partdesign_hole(doc_name: InternalName, sketch_name: str, diameter: Annotated[float, Field(gt=0)], depth: Annotated[float, Field(gt=0)],
                     name: str = "Hole", threaded: bool = False,
                     thread_type: Literal["ISO", "UTS"] = "ISO", thread_size: str = "M6",
                     thread_pitch: Annotated[float, Field(gt=0)] = None, through_all: bool = False,
                     cut_type: str = "simple", cut_diameter: Annotated[float, Field(gt=0)] = None,
                     cut_depth: Annotated[float, Field(gt=0)] = None,
-                    countersink_angle: Annotated[float, Field(gt=0, lt=180)] = 90,
-                    doc_name: str = None) -> ContractResponse:
+                    countersink_angle: Annotated[float, Field(gt=0, lt=180)] = 90) -> ContractResponse:
     """Create a hole feature: one hole per circle or point of the profile sketch in a PartDesign Body that already has a solid.
 
     Args:
@@ -1830,8 +1796,8 @@ EdgeFilterArgument = Annotated[EdgeFilter, Field(
 
 
 @mcp.tool()
-def partdesign_fillet(base_name: str, radius: Annotated[float, Field(gt=0)], edges: EdgeSelections = None,
-                     name: str = "Fillet", doc_name: str = None, edge_filter: EdgeFilterArgument = None) -> ContractResponse:
+def partdesign_fillet(doc_name: InternalName, base_name: str, radius: Annotated[float, Field(gt=0)], edges: EdgeSelections = None,
+                     name: str = "Fillet", edge_filter: EdgeFilterArgument = None) -> ContractResponse:
     """Add a constant-radius fillet to edges of the Body Tip (the base must be the Tip).
 
     Args:
@@ -1848,9 +1814,8 @@ def partdesign_fillet(base_name: str, radius: Annotated[float, Field(gt=0)], edg
 
 
 @mcp.tool()
-def partdesign_chamfer(base_name: str, size: Annotated[float, Field(gt=0)], edges: EdgeSelections = None,
-                       name: str = "Chamfer", second_size: Annotated[float, Field(gt=0)] = None,
-                       doc_name: str = None, edge_filter: EdgeFilterArgument = None) -> ContractResponse:
+def partdesign_chamfer(doc_name: InternalName, base_name: str, size: Annotated[float, Field(gt=0)], edges: EdgeSelections = None,
+                       name: str = "Chamfer", second_size: Annotated[float, Field(gt=0)] = None, edge_filter: EdgeFilterArgument = None) -> ContractResponse:
     """Add a chamfer to edges of the Body Tip (the base must be the Tip).
 
     Args:
@@ -1868,9 +1833,9 @@ def partdesign_chamfer(base_name: str, size: Annotated[float, Field(gt=0)], edge
 
 
 @mcp.tool()
-def partdesign_thickness(base_name: str, faces: FaceSelections, value: Annotated[float, Field(gt=0)],
+def partdesign_thickness(doc_name: InternalName, base_name: str, faces: FaceSelections, value: Annotated[float, Field(gt=0)],
                          name: str = "Thickness", direction: Literal["inside", "outside"] = "inside",
-                         join: Literal["arc", "intersection"] = "arc", doc_name: str = None) -> ContractResponse:
+                         join: Literal["arc", "intersection"] = "arc") -> ContractResponse:
     """Shell the Body Tip: the selected faces are removed and the walls get the given thickness.
 
     Args:
@@ -1887,8 +1852,8 @@ def partdesign_thickness(base_name: str, faces: FaceSelections, value: Annotated
 
 
 @mcp.tool()
-def partdesign_draft(base_name: str, faces: FaceSelections, angle: float,
-                     name: str = "Draft", doc_name: str = None,
+def partdesign_draft(doc_name: InternalName, base_name: str, faces: FaceSelections, angle: float,
+                     name: str = "Draft",
                      plane_name: str = None,
                      pull_selection: SubelementSelection = None,
                      plane_selection: SubelementSelection = None) -> ContractResponse:
@@ -1910,11 +1875,11 @@ def partdesign_draft(base_name: str, faces: FaceSelections, angle: float,
 
 
 @mcp.tool()
-def partdesign_linear_pattern(feature_name: str, direction: str = "X",
+def partdesign_linear_pattern(doc_name: InternalName, feature_name: str, direction: str = "X",
                               length: Annotated[float, Field(gt=0)] = 100.0,
                               occurrences: Annotated[int, Field(ge=2, le=100)] = 3,
                               name: str = "LinearPattern", feature_names: list = None,
-                              direction_name: str = None, doc_name: str = None) -> ContractResponse:
+                              direction_name: str = None) -> ContractResponse:
     """Create a linear pattern (array) of a feature.
 
     Args:
@@ -1933,11 +1898,11 @@ def partdesign_linear_pattern(feature_name: str, direction: str = "X",
 
 
 @mcp.tool()
-def partdesign_polar_pattern(feature_name: str, axis: str = "Z",
+def partdesign_polar_pattern(doc_name: InternalName, feature_name: str, axis: str = "Z",
                              angle: Annotated[float, Field(gt=0, le=360)] = 360.0,
                              occurrences: Annotated[int, Field(ge=2, le=100)] = 6,
                              name: str = "PolarPattern", feature_names: list = None,
-                             axis_name: str = None, doc_name: str = None) -> ContractResponse:
+                             axis_name: str = None) -> ContractResponse:
     """Create a polar (circular) pattern of a feature.
 
     Args:
@@ -1955,9 +1920,9 @@ def partdesign_polar_pattern(feature_name: str, axis: str = "Z",
 
 
 @mcp.tool()
-def partdesign_mirrored(feature_name: str, plane: str = "XY",
+def partdesign_mirrored(doc_name: InternalName, feature_name: str, plane: str = "XY",
                         name: str = "Mirrored", feature_names: list = None,
-                        plane_name: str = None, doc_name: str = None) -> ContractResponse:
+                        plane_name: str = None) -> ContractResponse:
     """Mirror a feature about a plane (XY, XZ, or YZ)."""
     result = _call("freecad_ai_bridge.partdesign_ops", "mirrored",
                    feature_name=feature_name, plane=plane,
@@ -1968,11 +1933,11 @@ def partdesign_mirrored(feature_name: str, plane: str = "XY",
 
 @mcp.tool()
 def partdesign_multi_transform(
-    feature_names: Annotated[list[str], Field(min_length=1, max_length=32,
+    doc_name: InternalName, feature_names: Annotated[list[str], Field(min_length=1, max_length=32,
                                               description="Ordered original PartDesign feature Names in one Body.")],
     transformations: Annotated[list[PartDesignTransformStep], Field(min_length=1, max_length=16,
                                                                     description="Ordered linear, polar, and mirrored transformation chain.")],
-    name: str = "MultiTransform", doc_name: str = None,
+    name: str = "MultiTransform",
 ) -> ContractResponse:
     """Apply an ordered native MultiTransform chain to one or more feature originals.
 
@@ -1988,8 +1953,8 @@ def partdesign_multi_transform(
 
 
 @mcp.tool()
-def partdesign_edit_feature(feature_name: str, profile_names: list = None,
-                            parameters: dict = None, doc_name: str = None) -> ContractResponse:
+def partdesign_edit_feature(doc_name: InternalName, feature_name: str, profile_names: list = None,
+                            parameters: dict = None) -> ContractResponse:
     """Replace profiles or edit allowlisted dimensions of an existing PartDesign feature while preserving the Body Tip.
 
     parameters (positive numbers; angles in degrees; only keys the feature type exposes): length, second_length,
@@ -2011,10 +1976,10 @@ def partdesign_edit_feature(feature_name: str, profile_names: list = None,
 
 
 @mcp.tool()
-def part_box(length: Annotated[float, Field(gt=0)], width: Annotated[float, Field(gt=0)],
+def part_box(doc_name: InternalName, length: Annotated[float, Field(gt=0)], width: Annotated[float, Field(gt=0)],
              height: Annotated[float, Field(gt=0)],
              x: float = 0, y: float = 0, z: float = 0,
-             name: str = "Box", doc_name: str = None) -> ContractResponse:
+             name: str = "Box") -> ContractResponse:
     """Create a box (Part primitive) with corner at (x, y, z) in document-global mm; dimensions must be > 0."""
     result = _call("freecad_ai_bridge.part_ops", "make_box",
                    length=length, width=width, height=height,
@@ -2023,10 +1988,9 @@ def part_box(length: Annotated[float, Field(gt=0)], width: Annotated[float, Fiel
 
 
 @mcp.tool()
-def part_cylinder(radius: Annotated[float, Field(gt=0)], height: Annotated[float, Field(gt=0)],
+def part_cylinder(doc_name: InternalName, radius: Annotated[float, Field(gt=0)], height: Annotated[float, Field(gt=0)],
                   x: float = 0, y: float = 0, z: float = 0,
-                  angle: Annotated[float, Field(gt=0, le=360)] = 360.0, name: str = "Cylinder",
-                  doc_name: str = None) -> ContractResponse:
+                  angle: Annotated[float, Field(gt=0, le=360)] = 360.0, name: str = "Cylinder") -> ContractResponse:
     """Create a cylinder (Part primitive) with its axis along +Z from (x, y, z); radius/height > 0.
 
     angle in degrees, 0 < angle <= 360; less than 360 creates a partial cylinder (sector from the +X axis, counterclockwise).
@@ -2038,8 +2002,8 @@ def part_cylinder(radius: Annotated[float, Field(gt=0)], height: Annotated[float
 
 
 @mcp.tool()
-def part_sphere(radius: Annotated[float, Field(gt=0)], x: float = 0, y: float = 0, z: float = 0,
-                name: str = "Sphere", doc_name: str = None) -> ContractResponse:
+def part_sphere(doc_name: InternalName, radius: Annotated[float, Field(gt=0)], x: float = 0, y: float = 0, z: float = 0,
+                name: str = "Sphere") -> ContractResponse:
     """Create a sphere (Part primitive) centered at (x, y, z); radius > 0."""
     result = _call("freecad_ai_bridge.part_ops", "make_sphere",
                    radius=radius, x=x, y=y, z=z, name=name, doc_name=doc_name)
@@ -2047,10 +2011,10 @@ def part_sphere(radius: Annotated[float, Field(gt=0)], x: float = 0, y: float = 
 
 
 @mcp.tool()
-def part_cone(radius1: Annotated[float, Field(ge=0)], radius2: Annotated[float, Field(ge=0)],
+def part_cone(doc_name: InternalName, radius1: Annotated[float, Field(ge=0)], radius2: Annotated[float, Field(ge=0)],
               height: Annotated[float, Field(gt=0)],
               x: float = 0, y: float = 0, z: float = 0,
-              name: str = "Cone", doc_name: str = None) -> ContractResponse:
+              name: str = "Cone") -> ContractResponse:
     """Create a cone (Part primitive), base radius1 at z, top radius2 at z + height along +Z.
 
     One radius may be 0 (pointed cone), not both; height > 0.
@@ -2062,9 +2026,9 @@ def part_cone(radius1: Annotated[float, Field(ge=0)], radius2: Annotated[float, 
 
 
 @mcp.tool()
-def part_torus(radius1: Annotated[float, Field(gt=0)], radius2: Annotated[float, Field(gt=0)],
+def part_torus(doc_name: InternalName, radius1: Annotated[float, Field(gt=0)], radius2: Annotated[float, Field(gt=0)],
                x: float = 0, y: float = 0, z: float = 0,
-               name: str = "Torus", doc_name: str = None) -> ContractResponse:
+               name: str = "Torus") -> ContractResponse:
     """Create a torus around the Z axis centered at (x, y, z); radius1 = major, radius2 = minor, 0 < radius2 <= radius1."""
     result = _call("freecad_ai_bridge.part_ops", "make_torus",
                    radius1=radius1, radius2=radius2,
@@ -2073,10 +2037,10 @@ def part_torus(radius1: Annotated[float, Field(gt=0)], radius2: Annotated[float,
 
 
 @mcp.tool()
-def part_wedge(x_min: float, x_max: float, y_min: float, y_max: float, z_min: float, z_max: float,
+def part_wedge(doc_name: InternalName, x_min: float, x_max: float, y_min: float, y_max: float, z_min: float, z_max: float,
                x2_min: float, x2_max: float, z2_min: float, z2_max: float,
                x: float = 0, y: float = 0, z: float = 0,
-               name: str = "Wedge", doc_name: str = None) -> ContractResponse:
+               name: str = "Wedge") -> ContractResponse:
     """Create a wedge (Part::Wedge, frustum with rectangular ends); all lengths in mm, document-global after offset (x, y, z).
 
     The base rectangle lies at y = y_min (x_min..x_max, z_min..z_max), the top rectangle at y = y_max
@@ -2092,12 +2056,12 @@ def part_wedge(x_min: float, x_max: float, y_min: float, y_max: float, z_min: fl
 
 
 @mcp.tool()
-def part_helix(pitch: Annotated[float, Field(gt=0)], height: Annotated[float, Field(gt=0)],
+def part_helix(doc_name: InternalName, pitch: Annotated[float, Field(gt=0)], height: Annotated[float, Field(gt=0)],
                radius: Annotated[float, Field(gt=0)],
                angle: Annotated[float, Field(ge=-80, le=80, description="Cone half-angle in degrees; 0 = cylindrical helix.")] = 0.0,
                left_handed: Annotated[bool, Field(strict=True)] = False,
                x: float = 0, y: float = 0, z: float = 0,
-               name: str = "Helix", doc_name: str = None) -> ContractResponse:
+               name: str = "Helix") -> ContractResponse:
     """Create a helix wire (Part::Helix) around +Z from (x, y, z); pitch, height, radius in mm, height / pitch <= 1000 turns.
 
     A positive angle widens the helix with height, a negative one narrows it (radius must stay > 0).
@@ -2111,14 +2075,14 @@ def part_helix(pitch: Annotated[float, Field(gt=0)], height: Annotated[float, Fi
 
 
 @mcp.tool()
-def part_shapestring(text: Annotated[str, Field(min_length=1, max_length=200, pattern=r"\S")],
+def part_shapestring(doc_name: InternalName, text: Annotated[str, Field(min_length=1, max_length=200, pattern=r"\S")],
                      height: Annotated[float, Field(gt=0, le=100000)],
                      font_file: Annotated[str | None, Field(description=(
                          "null = the font bundled with FreeCAD (osifont, TechDraw resources). Otherwise an absolute path to a "
                          "TrueType/OpenType file (.ttf, .otf, .ttc) named by the user; no font search happens."))] = None,
                      tracking: Annotated[float, Field(allow_inf_nan=False, description="Extra letter spacing in mm.")] = 0.0,
                      x: float = 0, y: float = 0, z: float = 0,
-                     name: str = "ShapeString", doc_name: str = None) -> ContractResponse:
+                     name: str = "ShapeString") -> ContractResponse:
     """Create text outlines as planar faces (Draft ShapeString) in the XY plane at (x, y, z); height = capital height in mm.
 
     `name` becomes the Label; Draft fixes the internal Name (ShapeString, ShapeString001, ...), so reference the
@@ -2157,10 +2121,10 @@ def techdraw_scrub_edges(
 
 
 @mcp.tool()
-def part_wire(obj_name: str,
+def part_wire(doc_name: InternalName, obj_name: str,
               edges: Annotated[list, Field(min_length=1, max_length=256,
                                            description="Ordered edge indices/names or revision-checked edge selections from obj_name.")],
-              closed: bool = False, name: str = "Wire", doc_name: str = None) -> ContractResponse:
+              closed: bool = False, name: str = "Wire") -> ContractResponse:
     """Build a wire from ordered edges; optionally require it to be closed."""
     return _created(_call("freecad_ai_bridge.part_ops", "make_wire",
                          obj_name=obj_name, edges=edges, closed=closed,
@@ -2169,7 +2133,7 @@ def part_wire(obj_name: str,
 
 @mcp.tool()
 def part_surface(
-    kind: Annotated[Literal["filling", "geom_fill", "sections", "extend"], Field(description=(
+    doc_name: InternalName, kind: Annotated[Literal["filling", "geom_fill", "sections", "extend"], Field(description=(
         "filling: N-sided patch bounded by edges (Surface::Filling); geom_fill: face from 3-4 boundary edges (Surface::GeomFillSurface); "
         "sections: surface through two or more section curves (Surface::Sections); extend: enlarge one face (Surface::Extend)."))],
     sources: Annotated[list[dict], Field(min_length=1, max_length=32, description=(
@@ -2177,7 +2141,7 @@ def part_surface(
         "or {obj_name, faces: ['Face1']} (kind extend, exactly one face)."))],
     fill_type: Annotated[Literal["Stretched", "Coons", "Curved"], Field(description="Only for geom_fill. Coons needs consistently oriented, end-to-end connected edges and fails otherwise (Curved/Stretched are tolerant).")] = "Stretched",
     extend_ratio: Annotated[float, Field(ge=0, le=5, allow_inf_nan=False, description="Only for extend: fraction of the face size added on every side (> 0).")] = 0.0,
-    name: str = "Surface", doc_name: str = None) -> ContractResponse:
+    name: str = "Surface") -> ContractResponse:
     """Create a native Surface-workbench face (an open shell face, not a solid; close it with part_sew/part_solid when needed).
 
     The boundary edges must be connected; a failed recompute is rolled back (no leftover feature).
@@ -2187,8 +2151,8 @@ def part_surface(
 
 
 @mcp.tool()
-def part_face(outer_wire_name: str, hole_wire_names: list = None,
-              name: str = "Face", doc_name: str = None) -> ContractResponse:
+def part_face(doc_name: InternalName, outer_wire_name: str, hole_wire_names: list = None,
+              name: str = "Face") -> ContractResponse:
     """Build a planar face from a closed outer wire and optional closed hole wires."""
     return _created(_call("freecad_ai_bridge.part_ops", "make_face",
                          outer_wire_name=outer_wire_name, hole_wire_names=hole_wire_names,
@@ -2196,24 +2160,24 @@ def part_face(outer_wire_name: str, hole_wire_names: list = None,
 
 
 @mcp.tool()
-def part_shell(face_names: Annotated[list[str], Field(min_length=1, max_length=256,
+def part_shell(doc_name: InternalName, face_names: Annotated[list[str], Field(min_length=1, max_length=256,
                                                       description="Internal Names of individual Face objects to join into one shell.")],
-               name: str = "Shell", doc_name: str = None) -> ContractResponse:
+               name: str = "Shell") -> ContractResponse:
     """Build a shell from individual face objects."""
     return _created(_call("freecad_ai_bridge.part_ops", "make_shell",
                          face_names=face_names, name=name, doc_name=doc_name), doc_name)
 
 
 @mcp.tool()
-def part_solid(shell_name: str, name: str = "Solid", doc_name: str = None) -> ContractResponse:
+def part_solid(doc_name: InternalName, shell_name: str, name: str = "Solid") -> ContractResponse:
     """Convert a closed shell to exactly one solid; reject open shells."""
     return _created(_call("freecad_ai_bridge.part_ops", "make_solid",
                          shell_name=shell_name, name=name, doc_name=doc_name), doc_name)
 
 
 @mcp.tool()
-def part_extrude(obj_name: str, vector_x: float, vector_y: float, vector_z: float,
-                 solid: bool = True, name: str = "Extrusion", doc_name: str = None) -> ContractResponse:
+def part_extrude(doc_name: InternalName, obj_name: str, vector_x: float, vector_y: float, vector_z: float,
+                 solid: bool = True, name: str = "Extrusion") -> ContractResponse:
     """Extrude a wire, a face or a compound of faces (e.g. part_shapestring lettering) along a document-global vector in mm."""
     return _created(_call("freecad_ai_bridge.part_ops", "extrude",
                          obj_name=obj_name, vector_x=vector_x, vector_y=vector_y,
@@ -2221,11 +2185,10 @@ def part_extrude(obj_name: str, vector_x: float, vector_y: float, vector_z: floa
 
 
 @mcp.tool()
-def part_revolve(obj_name: str, axis_x: float = 0, axis_y: float = 0,
+def part_revolve(doc_name: InternalName, obj_name: str, axis_x: float = 0, axis_y: float = 0,
                  axis_z: float = 1, angle: float = 360,
                  center_x: float = 0, center_y: float = 0, center_z: float = 0,
-                 solid: bool = True, name: str = "Revolution",
-                 doc_name: str = None) -> ContractResponse:
+                 solid: bool = True, name: str = "Revolution") -> ContractResponse:
     """Revolve a wire or face around a document-global axis; angle is degrees."""
     return _created(_call("freecad_ai_bridge.part_ops", "revolve",
                          obj_name=obj_name, axis_x=axis_x, axis_y=axis_y, axis_z=axis_z,
@@ -2234,10 +2197,10 @@ def part_revolve(obj_name: str, axis_x: float = 0, axis_y: float = 0,
 
 
 @mcp.tool()
-def part_loft(section_names: Annotated[list[str], Field(min_length=2, max_length=64,
+def part_loft(doc_name: InternalName, section_names: Annotated[list[str], Field(min_length=2, max_length=64,
                                                         description="Ordered internal Names of Wire section objects.")],
               solid: bool = True, ruled: bool = False, closed: bool = False,
-              name: str = "Loft", doc_name: str = None) -> ContractResponse:
+              name: str = "Loft") -> ContractResponse:
     """Create a ruled or smooth loft through ordered wire sections; closed=true (periodic) needs at least three."""
     return _created(_call("freecad_ai_bridge.part_ops", "loft",
                          section_names=section_names, solid=solid, ruled=ruled,
@@ -2245,10 +2208,10 @@ def part_loft(section_names: Annotated[list[str], Field(min_length=2, max_length
 
 
 @mcp.tool()
-def part_sweep(profile_name: str, path_name: str, solid: bool = True,
+def part_sweep(doc_name: InternalName, profile_name: str, path_name: str, solid: bool = True,
                frenet: bool = False,
                transition: Literal["transformed", "right_corner", "round"] = "transformed",
-               name: str = "Sweep", doc_name: str = None) -> ContractResponse:
+               name: str = "Sweep") -> ContractResponse:
     """Sweep one constant wire profile along a wire path (document-global mm).
 
     The profile should be roughly perpendicular to the path start. solid=true needs a closed profile.
@@ -2267,9 +2230,9 @@ def part_sweep(profile_name: str, path_name: str, solid: bool = True,
 
 
 @mcp.tool()
-def boolean_fuse(obj_names: Annotated[list[str], Field(min_length=2, max_length=64,
+def boolean_fuse(doc_name: InternalName, obj_names: Annotated[list[str], Field(min_length=2, max_length=64,
                                                        description="Two or more distinct internal object Names with valid shapes.")],
-                 name: str = "Fuse", doc_name: str = None) -> ContractResponse:
+                 name: str = "Fuse") -> ContractResponse:
     """Fuse (union/add) two or more distinct objects; parametric Part::MultiFuse."""
     result = _call("freecad_ai_bridge.part_ops", "boolean_fuse",
                    obj_names=obj_names, name=name, doc_name=doc_name)
@@ -2277,8 +2240,7 @@ def boolean_fuse(obj_names: Annotated[list[str], Field(min_length=2, max_length=
 
 
 @mcp.tool()
-def boolean_cut(base_name: str, tool_name: str, name: str = "Cut",
-                doc_name: str = None) -> ContractResponse:
+def boolean_cut(doc_name: InternalName, base_name: str, tool_name: str, name: str = "Cut") -> ContractResponse:
     """Cut (subtract) tool from base; parametric Part::Cut. Base and tool must differ and the base must not vanish."""
     result = _call("freecad_ai_bridge.part_ops", "boolean_cut",
                    base_name=base_name, tool_name=tool_name,
@@ -2287,10 +2249,9 @@ def boolean_cut(base_name: str, tool_name: str, name: str = "Cut",
 
 
 @mcp.tool()
-def boolean_common(obj_names: Annotated[list[str], Field(min_length=2, max_length=64,
+def boolean_common(doc_name: InternalName, obj_names: Annotated[list[str], Field(min_length=2, max_length=64,
                                                          description="Two or more distinct internal object Names with valid shapes.")],
-                   name: str = "Common",
-                   doc_name: str = None) -> ContractResponse:
+                   name: str = "Common") -> ContractResponse:
     """Common (intersection) of two or more distinct objects; parametric Part::MultiCommon. Empty results are rejected."""
     result = _call("freecad_ai_bridge.part_ops", "boolean_common",
                    obj_names=obj_names, name=name, doc_name=doc_name)
@@ -2298,15 +2259,14 @@ def boolean_common(obj_names: Annotated[list[str], Field(min_length=2, max_lengt
 
 
 @mcp.tool()
-def part_validate(obj_name: str, doc_name: str = None) -> ContractResponse:
+def part_validate(doc_name: InternalName, obj_name: str) -> ContractResponse:
     """Inspect BRep validity and bounded topology diagnostics without mutation."""
     return success(_call("freecad_ai_bridge.part_ops", "validate_shape",
                         obj_name=obj_name, doc_name=doc_name), doc_name, obj_name)
 
 
 @mcp.tool()
-def part_section(first_name: str, second_name: str, name: str = "Section",
-                 doc_name: str = None) -> ContractResponse:
+def part_section(doc_name: InternalName, first_name: str, second_name: str, name: str = "Section") -> ContractResponse:
     """Create intersection curves between two shapes."""
     return _created(_call("freecad_ai_bridge.part_ops", "section",
                          first_name=first_name, second_name=second_name,
@@ -2314,9 +2274,9 @@ def part_section(first_name: str, second_name: str, name: str = "Section",
 
 
 @mcp.tool()
-def part_split(obj_name: str, tool_name: str = None,
+def part_split(doc_name: InternalName, obj_name: str, tool_name: str = None,
                plane_origin: list = None, plane_normal: list = None,
-               name: str = "Split", doc_name: str = None) -> ContractResponse:
+               name: str = "Split") -> ContractResponse:
     """Split a solid using exactly one cutting shape or document-global plane (centered at plane_origin).
 
     The result is a compound of at least two solids; a plane or tool that does not cut through the solid is rejected.
@@ -2328,10 +2288,9 @@ def part_split(obj_name: str, tool_name: str = None,
 
 
 @mcp.tool()
-def part_offset_2d(obj_name: str, distance: float,
+def part_offset_2d(doc_name: InternalName, obj_name: str, distance: float,
                    join: Literal["arc", "tangent", "intersection"] = "arc",
-                   fill: bool = False, name: str = "Offset2D",
-                   doc_name: str = None) -> ContractResponse:
+                   fill: bool = False, name: str = "Offset2D") -> ContractResponse:
     """Offset a planar wire in its plane; distance is mm."""
     return _created(_call("freecad_ai_bridge.part_ops", "offset_2d",
                          obj_name=obj_name, distance=distance, join=join,
@@ -2339,10 +2298,9 @@ def part_offset_2d(obj_name: str, distance: float,
 
 
 @mcp.tool()
-def part_offset_shape(obj_name: str, distance: float, tolerance: float = 0.01,
+def part_offset_shape(doc_name: InternalName, obj_name: str, distance: float, tolerance: float = 0.01,
                       join: Literal["arc", "tangent", "intersection"] = "arc",
-                      fill: bool = False, name: str = "OffsetShape",
-                      doc_name: str = None) -> ContractResponse:
+                      fill: bool = False, name: str = "OffsetShape") -> ContractResponse:
     """Offset a face, shell, or solid in 3D with explicit mm tolerance; join is arc or intersection.
 
     join=tangent is rejected with unsupported_feature (the OpenCASCADE 3D kernel cannot build it). A negative
@@ -2354,17 +2312,16 @@ def part_offset_shape(obj_name: str, distance: float, tolerance: float = 0.01,
 
 
 @mcp.tool()
-def part_refine(obj_name: str, name: str = "Refined", doc_name: str = None) -> ContractResponse:
+def part_refine(doc_name: InternalName, obj_name: str, name: str = "Refined") -> ContractResponse:
     """Remove redundant splitter edges and report before/after quality."""
     return _created(_call("freecad_ai_bridge.part_ops", "refine_shape",
                          obj_name=obj_name, name=name, doc_name=doc_name), doc_name)
 
 
 @mcp.tool()
-def part_sew(face_names: Annotated[list[str], Field(min_length=1, max_length=256,
+def part_sew(doc_name: InternalName, face_names: Annotated[list[str], Field(min_length=1, max_length=256,
                                                     description="Internal Names of Face objects to sew within tolerance.")],
-             tolerance: float = 0.01, name: str = "Sewing",
-             doc_name: str = None) -> ContractResponse:
+             tolerance: float = 0.01, name: str = "Sewing") -> ContractResponse:
     """Sew face objects within an explicit tolerance of at most 1 mm."""
     return _created(_call("freecad_ai_bridge.part_ops", "sew_faces",
                          face_names=face_names, tolerance=tolerance,
@@ -2372,9 +2329,8 @@ def part_sew(face_names: Annotated[list[str], Field(min_length=1, max_length=256
 
 
 @mcp.tool()
-def part_repair(obj_name: str, tolerance: float = 0.01,
-                max_tolerance: float = 0.1, name: str = "Repaired",
-                doc_name: str = None) -> ContractResponse:
+def part_repair(doc_name: InternalName, obj_name: str, tolerance: float = 0.01,
+                max_tolerance: float = 0.1, name: str = "Repaired") -> ContractResponse:
     """Apply bounded OpenCascade shape fixing and report before/after quality; `changed` compares before and after."""
     return _created(_call("freecad_ai_bridge.part_ops", "repair_shape",
                          obj_name=obj_name, tolerance=tolerance,
@@ -2387,9 +2343,8 @@ def part_repair(obj_name: str, tolerance: float = 0.01,
 
 
 @mcp.tool()
-def set_placement(obj_name: str, x: float = 0, y: float = 0, z: float = 0,
-                  rx: float = 0, ry: float = 0, rz: float = 0,
-                  doc_name: str = None) -> ContractResponse:
+def set_placement(doc_name: InternalName, obj_name: str, x: float = 0, y: float = 0, z: float = 0,
+                  rx: float = 0, ry: float = 0, rz: float = 0) -> ContractResponse:
     """Set position and X/Y/Z rotations in degrees, applied X then Y then Z."""
     result = _call("freecad_ai_bridge.part_ops", "set_placement",
                    obj_name=obj_name, x=x, y=y, z=z, rx=rx, ry=ry, rz=rz, doc_name=doc_name)
@@ -2397,8 +2352,7 @@ def set_placement(obj_name: str, x: float = 0, y: float = 0, z: float = 0,
 
 
 @mcp.tool()
-def move_object(obj_name: str, dx: float = 0, dy: float = 0, dz: float = 0,
-                doc_name: str = None) -> ContractResponse:
+def move_object(doc_name: InternalName, obj_name: str, dx: float = 0, dy: float = 0, dz: float = 0) -> ContractResponse:
     """Move an object by a relative offset."""
     result = _call("freecad_ai_bridge.part_ops", "move_object",
                    obj_name=obj_name, dx=dx, dy=dy, dz=dz, doc_name=doc_name)
@@ -2406,9 +2360,8 @@ def move_object(obj_name: str, dx: float = 0, dy: float = 0, dz: float = 0,
 
 
 @mcp.tool()
-def rotate_object(obj_name: str, axis_x: float = 0, axis_y: float = 0,
-                  axis_z: float = 1, angle: float = 0,
-                  doc_name: str = None) -> ContractResponse:
+def rotate_object(doc_name: InternalName, obj_name: str, axis_x: float = 0, axis_y: float = 0,
+                  axis_z: float = 1, angle: float = 0) -> ContractResponse:
     """Rotate an object about its own placement origin around a nonzero parent-frame axis; angle in degrees.
 
     The rotation is applied after the existing rotation; the object position (Placement.Base) is unchanged.
@@ -2420,8 +2373,7 @@ def rotate_object(obj_name: str, axis_x: float = 0, axis_y: float = 0,
 
 
 @mcp.tool()
-def scale_object(obj_name: str, factor: Annotated[float, Field(gt=0, le=1e6)], name: str = None,
-                 doc_name: str = None) -> ContractResponse:
+def scale_object(doc_name: InternalName, obj_name: str, factor: Annotated[float, Field(gt=0, le=1e6)], name: str = None) -> ContractResponse:
     """Scale an object uniformly about the global origin (creates an independent static shape copy); 0 < factor <= 1e6."""
     result = _call("freecad_ai_bridge.part_ops", "scale_object",
                    obj_name=obj_name, factor=factor, name=name, doc_name=doc_name)
@@ -2429,8 +2381,7 @@ def scale_object(obj_name: str, factor: Annotated[float, Field(gt=0, le=1e6)], n
 
 
 @mcp.tool()
-def mirror_object(obj_name: str, plane: str = "XY", name: str = None,
-                  doc_name: str = None) -> ContractResponse:
+def mirror_object(doc_name: InternalName, obj_name: str, plane: str = "XY", name: str = None) -> ContractResponse:
     """Mirror an object across a global coordinate plane through the origin (XY, XZ, or YZ, case-insensitive; parametric)."""
     result = _call("freecad_ai_bridge.part_ops", "mirror_object",
                    obj_name=obj_name, plane=plane, name=name, doc_name=doc_name)
@@ -3702,10 +3653,9 @@ ViewDirection = Literal["isometric", "front", "back", "top", "bottom", "left", "
 
 
 @mcp.tool()
-def screenshot(width: Annotated[int, Field(strict=True, ge=1, le=4096, description="Image width in pixels.", json_schema_extra={"x-unit": "px"})] = 800,
+def screenshot(doc_name: InternalName, width: Annotated[int, Field(strict=True, ge=1, le=4096, description="Image width in pixels.", json_schema_extra={"x-unit": "px"})] = 800,
                height: Annotated[int, Field(strict=True, ge=1, le=4096, description="Image height in pixels.", json_schema_extra={"x-unit": "px"})] = 600,
-               view: Annotated[ViewDirection | None, Field(description="Optional camera preset; it stays set after the capture.")] = None,
-               doc_name: Annotated[str | None, Field(min_length=1, pattern=r"\S", description="Document Name. Always pass it: omitting it (active document) is deprecated and an error in version 2.0.")] = None) -> list[ContractResponse | Image]:
+               view: Annotated[ViewDirection | None, Field(description="Optional camera preset; it stays set after the capture.")] = None) -> list[ContractResponse | Image]:
     """Capture the 3D view of a document as PNG after fitting all objects (1..4096 pixels per side).
 
     Larger sizes are refused because the offscreen buffer can crash FreeCAD. Requires the GUI and a 3D view.
@@ -3718,22 +3668,21 @@ def screenshot(width: Annotated[int, Field(strict=True, ge=1, le=4096, descripti
 
 
 @mcp.tool()
-def set_view(direction: ViewDirection,
-             doc_name: Annotated[str | None, Field(min_length=1, pattern=r"\S", description="Document Name. Always pass it: omitting it (active document) is deprecated and an error in version 2.0.")] = None) -> ContractResponse:
+def set_view(doc_name: InternalName, direction: ViewDirection) -> ContractResponse:
     """Set the 3D view direction of a document (lowercase names)."""
     result = _call("freecad_ai_bridge.view_ops", "set_view", direction=direction, doc_name=doc_name)
     return success(result, doc_name)
 
 
 @mcp.tool()
-def fit_view(doc_name: Annotated[str | None, Field(min_length=1, pattern=r"\S", description="Document Name. Always pass it: omitting it (active document) is deprecated and an error in version 2.0.")] = None) -> ContractResponse:
+def fit_view(doc_name: InternalName) -> ContractResponse:
     """Zoom to fit all objects in the 3D view of a document."""
     result = _call("freecad_ai_bridge.view_ops", "fit_all", doc_name=doc_name)
     return success(result, doc_name)
 
 
 @mcp.tool()
-def set_visibility(obj_name: str, visible: bool, doc_name: str = None) -> ContractResponse:
+def set_visibility(doc_name: InternalName, obj_name: str, visible: bool) -> ContractResponse:
     """Show or hide an object."""
     result = _call("freecad_ai_bridge.view_ops", "set_visibility",
                    obj_name=obj_name, visible=visible, doc_name=doc_name)
@@ -3741,8 +3690,7 @@ def set_visibility(obj_name: str, visible: bool, doc_name: str = None) -> Contra
 
 
 @mcp.tool()
-def set_color(obj_name: str, r: float, g: float, b: float,
-              doc_name: str = None) -> ContractResponse:
+def set_color(doc_name: InternalName, obj_name: str, r: float, g: float, b: float) -> ContractResponse:
     """Set object color (RGB values 0.0-1.0)."""
     result = _call("freecad_ai_bridge.view_ops", "set_color",
                    obj_name=obj_name, r=r, g=g, b=b, doc_name=doc_name)
@@ -3750,7 +3698,7 @@ def set_color(obj_name: str, r: float, g: float, b: float,
 
 
 @mcp.tool()
-def set_transparency(obj_name: str, transparency: int, doc_name: str = None) -> ContractResponse:
+def set_transparency(doc_name: InternalName, obj_name: str, transparency: int) -> ContractResponse:
     """Set object transparency (0=opaque, 100=fully transparent)."""
     result = _call("freecad_ai_bridge.view_ops", "set_transparency",
                    obj_name=obj_name, transparency=transparency, doc_name=doc_name)
@@ -3763,7 +3711,7 @@ def set_transparency(obj_name: str, transparency: int, doc_name: str = None) -> 
 
 
 @mcp.tool()
-def export_step(path: str, obj_names: list = None, doc_name: str = None) -> ContractResponse:
+def export_step(doc_name: InternalName, path: str, obj_names: list = None) -> ContractResponse:
     """Export to STEP format (industry standard)."""
     result = _call("freecad_ai_bridge.view_ops", "export_step",
                    path=path, obj_names=obj_names, doc_name=doc_name)
@@ -3771,7 +3719,7 @@ def export_step(path: str, obj_names: list = None, doc_name: str = None) -> Cont
 
 
 @mcp.tool()
-def export_stl(path: str, obj_names: list = None, doc_name: str = None) -> ContractResponse:
+def export_stl(doc_name: InternalName, path: str, obj_names: list = None) -> ContractResponse:
     """Export to STL format (for 3D printing)."""
     result = _call("freecad_ai_bridge.view_ops", "export_stl",
                    path=path, obj_names=obj_names, doc_name=doc_name)
@@ -3779,7 +3727,7 @@ def export_stl(path: str, obj_names: list = None, doc_name: str = None) -> Contr
 
 
 @mcp.tool()
-def import_step(path: str, doc_name: str = None) -> ContractResponse:
+def import_step(doc_name: InternalName, path: str) -> ContractResponse:
     """Import a STEP file."""
     result = _call("freecad_ai_bridge.view_ops", "import_step",
                    path=path, doc_name=doc_name)
@@ -3787,7 +3735,7 @@ def import_step(path: str, doc_name: str = None) -> ContractResponse:
 
 
 @mcp.tool()
-def import_stl(path: str, doc_name: str = None) -> ContractResponse:
+def import_stl(doc_name: InternalName, path: str) -> ContractResponse:
     """Import an STL file."""
     result = _call("freecad_ai_bridge.view_ops", "import_stl",
                    path=path, doc_name=doc_name)
@@ -3800,7 +3748,7 @@ def import_stl(path: str, doc_name: str = None) -> ContractResponse:
 
 
 @mcp.tool()
-def measure(obj_name: str, doc_name: str = None) -> ContractResponse:
+def measure(doc_name: InternalName, obj_name: str) -> ContractResponse:
     """Measure an object: volume, area, bounding box, center of mass."""
     result = _call("freecad_ai_bridge.view_ops", "measure_object",
                    obj_name=obj_name, doc_name=doc_name)
@@ -3808,14 +3756,14 @@ def measure(obj_name: str, doc_name: str = None) -> ContractResponse:
 
 
 @mcp.tool()
-def undo(doc_name: str = None) -> ContractResponse:
+def undo(doc_name: InternalName) -> ContractResponse:
     """Undo the last operation. Expressions of re-created objects are reconnected (rebound_expressions)."""
     result = _call("freecad_ai_bridge.view_ops", "undo", doc_name=doc_name)
     return success(result, doc_name)
 
 
 @mcp.tool()
-def redo(doc_name: str = None) -> ContractResponse:
+def redo(doc_name: InternalName) -> ContractResponse:
     """Redo the last undone operation. Expressions of re-created objects are reconnected (rebound_expressions)."""
     result = _call("freecad_ai_bridge.view_ops", "redo", doc_name=doc_name)
     return success(result, doc_name)
@@ -3845,9 +3793,8 @@ def execute_python(code: str) -> ContractResponse:
 
 
 @mcp.tool()
-def partdesign_subtractive_loft(sketch_names: list, name: str = "SubtractiveLoft",
-                                solid: bool = True, ruled: bool = False,
-                                doc_name: str = None) -> ContractResponse:
+def partdesign_subtractive_loft(doc_name: InternalName, sketch_names: list, name: str = "SubtractiveLoft",
+                                solid: bool = True, ruled: bool = False) -> ContractResponse:
     """Cut a solid using a loft between at least two distinct sketch profiles; requires a base solid."""
     return _created(_call("freecad_ai_bridge.partdesign_ops", "subtractive_loft",
                          sketch_names=sketch_names, name=name, solid=solid,
@@ -3855,10 +3802,9 @@ def partdesign_subtractive_loft(sketch_names: list, name: str = "SubtractiveLoft
 
 
 @mcp.tool()
-def partdesign_subtractive_pipe(sketch_name: str, spine_name: str,
+def partdesign_subtractive_pipe(doc_name: InternalName, sketch_name: str, spine_name: str,
                                 name: str = "SubtractivePipe", path_edges: list = None,
-                                orientation: str = "standard", transition: str = "transformed",
-                                doc_name: str = None) -> ContractResponse:
+                                orientation: str = "standard", transition: str = "transformed") -> ContractResponse:
     """Cut a solid by sweeping a sketch profile along a path; options as partdesign_sweep, requires a base solid."""
     return _created(_call("freecad_ai_bridge.partdesign_ops", "subtractive_pipe",
                          sketch_name=sketch_name, spine_name=spine_name,
@@ -3868,8 +3814,8 @@ def partdesign_subtractive_pipe(sketch_name: str, spine_name: str,
 
 
 @mcp.tool()
-def part_fillet(obj_name: str, radius: Annotated[float, Field(gt=0)], edges: EdgeSelections = None,
-                name: str = "Fillet", doc_name: str = None, edge_filter: EdgeFilterArgument = None) -> ContractResponse:
+def part_fillet(doc_name: InternalName, obj_name: str, radius: Annotated[float, Field(gt=0)], edges: EdgeSelections = None,
+                name: str = "Fillet", edge_filter: EdgeFilterArgument = None) -> ContractResponse:
     """Round edges of a Part object with a constant radius (parametric Part::Fillet).
 
     Exactly one of edges and edge_filter: edges are revision-checked selections of obj_name (no duplicates, requery after any
@@ -3883,8 +3829,8 @@ def part_fillet(obj_name: str, radius: Annotated[float, Field(gt=0)], edges: Edg
 
 
 @mcp.tool()
-def part_chamfer(obj_name: str, size: Annotated[float, Field(gt=0)], edges: EdgeSelections = None,
-                 name: str = "Chamfer", doc_name: str = None, edge_filter: EdgeFilterArgument = None) -> ContractResponse:
+def part_chamfer(doc_name: InternalName, obj_name: str, size: Annotated[float, Field(gt=0)], edges: EdgeSelections = None,
+                 name: str = "Chamfer", edge_filter: EdgeFilterArgument = None) -> ContractResponse:
     """Bevel edges of a Part object with an equal-distance chamfer (parametric Part::Chamfer).
 
     Exactly one of edges and edge_filter: edges are revision-checked selections of obj_name (no duplicates, requery after any
@@ -3898,7 +3844,7 @@ def part_chamfer(obj_name: str, size: Annotated[float, Field(gt=0)], edges: Edge
 
 
 @mcp.tool()
-def export_obj(path: str, obj_names: list = None, doc_name: str = None) -> ContractResponse:
+def export_obj(doc_name: InternalName, path: str, obj_names: list = None) -> ContractResponse:
     """Export selected objects, or visible final objects, as a Wavefront OBJ mesh."""
     return success(_call("freecad_ai_bridge.view_ops", "export_obj",
                         path=path, obj_names=obj_names, doc_name=doc_name), doc_name)

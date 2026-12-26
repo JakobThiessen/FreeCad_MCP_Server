@@ -9,6 +9,14 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-26 - Pflicht-Dokument, Bridge-API 1.0.0 (V2d, Branch `v2`, noch nicht freigegeben)
+
+- **Geaendert (Migration):** 121 Tools verlangen `doc_name`; `save_document` und `close_document` nehmen `doc_name` statt `name`. Das aktive Dokument wird nie mehr ersatzweise verwendet.
+- **Geaendert (Migration):** Addon mit Bridge-API 1.0.0 lehnt Aufrufe ohne Dokument mit `document_required` ab, auch ueber RPC. Addon und Host gemeinsam aktualisieren.
+- **Geaendert:** `get_capabilities.deprecations` und die Uebergangswarnung entfallen.
+- **Tests:** Ruff sauber, Hosttests gruen; auf 1.1.4 und 26.3.0 (Windows) native Suite 139/139, Stage 12 (ein Durchgang) 33/33, 16 weitere Gates, `freecad-smoke` lokal 9/9 und beide Mischpaare mit 0.12.0.
+  Zwei Gates mussten ihre absichtlichen Aufrufe ohne Dokument als solche kennzeichnen. Nicht gelaufen: `stagec7d_mouse`, Linux, zweiter Durchgang.
+
 ## 2026-12-26 - Einheitliches Ergebnisformat (V2c, Branch `v2`, noch nicht freigegeben)
 
 - **Geaendert (Migration, nur zusammen mit V2d als 2.0.0):** Jedes Tool antwortet mit demselben Umschlag `contract_version` 2.0, `status`, `data`, `references`, `warnings`, `error`,

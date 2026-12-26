@@ -1,6 +1,6 @@
 # Version 2.0: Vertrag und Migration
 
-Stand: 2026-12-26, gezaehlt auf Commit `86a41e9` (Release 1.10.1, Bridge-API 0.12.0). **Status: Vertrag bestaetigt (V1-V10 am 2026-12-26 wie empfohlen). V2a-V2c umgesetzt und unter Windows geprueft, noch nicht veroeffentlicht (V2c auf Branch `v2`); V2d und V2e offen.**
+Stand: 2026-12-26, gezaehlt auf Commit `86a41e9` (Release 1.10.1, Bridge-API 0.12.0). **Status: Vertrag bestaetigt (V1-V10 am 2026-12-26 wie empfohlen). V2a-V2d umgesetzt und unter Windows geprueft, noch nicht veroeffentlicht (V2c/V2d auf Branch `v2`); V2e offen.**
 Grundlage: [CONTRACTS.md](CONTRACTS.md), [memory.md](../memory.md), Regeln in [AGENTS.md](../AGENTS.md).
 
 ## Ziel
@@ -378,4 +378,13 @@ Erscheint 1.11.0 als eigenes Release, gelten dafuer zusaetzlich die ueblichen Re
 - Feldabgleich ueber die Live-Antworten aller Gates: alle Referenzen stimmen; berichtigt sind `measure.center_of_mass` und `partdesign_hole.thread` (nur in bestimmten Faellen)
   sowie `occurrences`, das `partdesign_mirrored` und `partdesign_multi_transform` nie liefern.
 
-**Naechster Einstieg:** V2d (Pflicht-Dokument, Bridge-API 1.0.0) auf Branch `v2`.
+### Stand V2d
+
+- Umgesetzt 2026-12-26. 121 Tools verlangen `doc_name` als ersten Parameter; `save_document` und `close_document` nennen ihn jetzt `doc_name`, ueber RPC bleibt `name`.
+  Zaehlung 275/0/0 (Standard 219/0/0); Toolliste (Standard) 596.324 Zeichen.
+- Addon (Bridge-API 1.0.0): Fehlt das Dokument, antwortet es `document_required`, auch bei direktem RPC; `inspect_ifc` und `analyze_gcode` sind ausgenommen (arbeiten auf Dateien).
+- `get_capabilities.deprecations` und die Warnung aus V2a sind entfernt.
+- Geprueft (Windows, 1.1.4 und 26.3.0): beide Mischpaare gegen 4d5d0f9 (Bridge-API 0.12.0); native Suite 139/139; Stage 12 33/33 (24 im Hauptlauf, 9 nach einer Testkorrektur
+  nachgeholt); 16 weitere Gates; `freecad-smoke` lokal 9/9. Nicht gelaufen: `stagec7d_mouse`, Linux, zweiter Durchgang.
+
+**Naechster Einstieg:** V2e (Doku, Release 2.0.0), nur auf Auftrag.

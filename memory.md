@@ -3,6 +3,14 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
+## Version 2.0, V2d: Pflicht-Dokument, Bridge-API 1.0.0 (2026-12-26, Branch `v2`, umgesetzt und unter Windows geprueft, nicht freigegeben)
+
+- Host: `doc_name` ueberall Pflicht (`server.py`, `schema.py`), `save_document`/`close_document` uebersetzen auf `name`. Addon: `gui_executor.py` lehnt fehlendes Dokument mit `document_required` ab; `contracts.py` 2.0/1.0.0.
+- **Nachweis (eigene Instanzen, 1.1.4 und 26.3.0, Windows):** Ruff sauber, Hosttests gruen; native Suite 139/139; Stage 12 `--passes 1` 33/33 (24 im Hauptlauf, 9 nachgeholt, nachdem zwei Gates ihre
+  absichtlichen Aufrufe ohne Dokument mit `document_omitted` kennzeichnen); 16 weitere Gates; `ci_freecad_smoke` 9/9; Mischpaare 1.x-Host/neues Addon und neuer Host/0.12.0-Addon (eigenes Probeskript, nicht im Repository).
+- **Nicht gelaufen:** `stagec7d_mouse` (braucht Bedienung), Linux, zweiter Durchgang.
+- **Naechster Einstieg (nur auf Auftrag):** V2d committen, dann V2e (Doku, READMEs, Release 2.0.0).
+
 ## Version 2.0, V2c: einheitliches Ergebnisformat (2026-12-26, Branch `v2`, umgesetzt und unter Windows geprueft, nicht freigegeben)
 
 - Neu `src/freecad_mcp/contracts.py` (Umschlag 2.0, `success`, `contract_failure`, `tool_result`); `server.py` und `schema.py` umgestellt, Addon und Bridge-API 0.12.0 unveraendert.

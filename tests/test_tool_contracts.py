@@ -520,7 +520,7 @@ class ToolContractTests(unittest.TestCase):
                     asyncio.run(server.mcp.call_tool(tool, {"doc_name": "Doc", **arguments}))
                 call.assert_not_called()
         with patch.object(server._conn, "call_function", return_value={"name": "Extrusion"}) as call:
-            result = server.part_extrude("Face", 0, 0, 10, doc_name="Doc").data
+            result = server.part_extrude("Doc", "Face", 0, 0, 10).data
             self.assertEqual(result["name"], "Extrusion")
             call.assert_called_once_with(
                 "freecad_ai_bridge.part_ops", "extrude", obj_name="Face",
@@ -538,7 +538,7 @@ class ToolContractTests(unittest.TestCase):
                     asyncio.run(server.mcp.call_tool(tool, {"doc_name": "Doc", **arguments}))
                 call.assert_not_called()
         with patch.object(server._conn, "call_function", return_value={"name": "Split", "num_parts": 2}) as call:
-            result = server.part_split("Box", plane_origin=[5, 0, 0], plane_normal=[1, 0, 0], doc_name="Doc").data
+            result = server.part_split("Doc", "Box", plane_origin=[5, 0, 0], plane_normal=[1, 0, 0]).data
             self.assertEqual(result["num_parts"], 2)
             call.assert_called_once_with(
                 "freecad_ai_bridge.part_ops", "split_shape", obj_name="Box",
@@ -570,7 +570,7 @@ class ToolContractTests(unittest.TestCase):
                     asyncio.run(server.mcp.call_tool(tool, {"doc_name": "Doc", **arguments}))
                 call.assert_not_called()
         with patch.object(server._conn, "call_function", return_value={"name": "Fillet"}) as call:
-            server.part_fillet("Box", 2, [server.SubelementSelection(**selection)], doc_name="Doc")
+            server.part_fillet("Doc", "Box", 2, [server.SubelementSelection(**selection)])
             call.assert_called_once_with("freecad_ai_bridge.part_ops", "part_fillet", obj_name="Box",
                                          edges=[selection], radius=2, name="Fillet", doc_name="Doc")
         schemas = {tool.name: tool.input_schema for tool in asyncio.run(server.mcp.list_tools())}
@@ -609,7 +609,7 @@ class ToolContractTests(unittest.TestCase):
             call.assert_called_once_with("freecad_ai_bridge.part_ops", "make_wedge", **wedge, x=0, y=0, z=0,
                                          name="Wedge", doc_name="Doc")
         with patch.object(server._conn, "call_function", return_value={"name": "Helix"}) as call:
-            server.part_helix(5, 20, 3, left_handed=True, doc_name="Doc")
+            server.part_helix("Doc", 5, 20, 3, left_handed=True)
             call.assert_called_once_with("freecad_ai_bridge.part_ops", "make_helix", pitch=5, height=20, radius=3, angle=0.0,
                                          left_handed=True, x=0, y=0, z=0, name="Helix", doc_name="Doc")
         with patch.object(server._conn, "call_function", return_value={"reference": {"document": "Doc"}, "matches": True}) as call:
@@ -620,7 +620,7 @@ class ToolContractTests(unittest.TestCase):
                                          length_tolerance_mm=1e-4, density_kg_m3=None, limit=200)
         schemas = {tool.name: tool.input_schema for tool in asyncio.run(server.mcp.list_tools())}
         self.assertEqual(schemas["part_wedge"]["properties"]["x2_max"]["x-unit"], "mm")
-        self.assertEqual(sorted(schemas["part_wedge"]["required"]), sorted(wedge))
+        self.assertEqual(sorted(schemas["part_wedge"]["required"]), sorted([*wedge, "doc_name"]))
         self.assertEqual(schemas["part_helix"]["properties"]["angle"]["maximum"], 80)
         self.assertEqual(schemas["part_shapestring"]["properties"]["text"]["maxLength"], 200)
         self.assertEqual(schemas["compare_document_state"]["required"], ["doc_name", "path"])
@@ -716,9 +716,9 @@ class ToolContractTests(unittest.TestCase):
         for tool, arguments in (("screenshot", {"doc_name": "Doc", "width": 0}), ("screenshot", {"doc_name": "Doc", "width": 4097}), ("screenshot", {"doc_name": "Doc", "height": 4097}),
                                 ("screenshot", {"doc_name": "Doc", "width": 1.5}), ("screenshot", {"doc_name": "Doc", "view": "TOP"}), ("screenshot", {"doc_name": ""}),
                                 ("set_view", {"doc_name": "Doc", "direction": "diagonal"}), ("set_view", {"doc_name": "Doc", "direction": "TOP"}),
-                                ("fit_view", {"doc_name": " "}), ("save_document", {"name": "Doc", "overwrite": "yes"}),
-                                ("save_document", {"name": ""}), ("close_document", {"name": ""}),
-                                ("close_document", {"name": "Doc", "discard_changes": "yes"}), ("close_document", {})):
+                                ("fit_view", {"doc_name": " "}), ("save_document", {"doc_name": "Doc", "overwrite": "yes"}),
+                                ("save_document", {"doc_name": ""}), ("close_document", {"doc_name": ""}),
+                                ("close_document", {"doc_name": "Doc", "discard_changes": "yes"}), ("close_document", {"name": "Doc"}), ("save_document", {"name": "Doc"})):
             with self.subTest(tool=tool, arguments=arguments), patch.object(server, "_call") as call:
                 with self.assertRaises(Exception):
                     asyncio.run(server.mcp.call_tool(tool, arguments))
@@ -729,10 +729,10 @@ class ToolContractTests(unittest.TestCase):
         self.assertIn("overwrite", schemas["save_document"]["properties"])
         self.assertIn("discard_changes", schemas["close_document"]["properties"])
         with patch.object(server, "_call", return_value={"closed": "Doc"}) as call:
-            asyncio.run(server.mcp.call_tool("close_document", {"name": "Doc", "discard_changes": True}))
+            asyncio.run(server.mcp.call_tool("close_document", {"doc_name": "Doc", "discard_changes": True}))
             call.assert_called_once_with("freecad_ai_bridge.operations", "close_document", name="Doc", discard_changes=True)
         with patch.object(server, "_call", return_value={"name": "Doc"}) as call:
-            asyncio.run(server.mcp.call_tool("save_document", {"name": "Doc", "path": "C:/a.FCStd", "overwrite": True}))
+            asyncio.run(server.mcp.call_tool("save_document", {"doc_name": "Doc", "path": "C:/a.FCStd", "overwrite": True}))
             call.assert_called_once_with("freecad_ai_bridge.operations", "save_document", name="Doc", path="C:/a.FCStd", overwrite=True)
         with patch.object(server, "_call", return_value={"view": "top"}) as call:
             asyncio.run(server.mcp.call_tool("set_view", {"direction": "top", "doc_name": "Doc"}))
@@ -763,21 +763,21 @@ class ToolContractTests(unittest.TestCase):
                 call.assert_not_called()
         selection = {"document": "Doc", "object": "Pad", "revision": "session:1", "subelement": "Face1"}
         with patch.object(server._conn, "call_function", return_value={"name": "Pad2"}) as call:
-            server.partdesign_pad("Sketch", 10, end_condition="up_to_face",
-                                  target_selection=server.SubelementSelection(**selection), doc_name="Doc")
+            server.partdesign_pad("Doc", "Sketch", 10, end_condition="up_to_face",
+                                  target_selection=server.SubelementSelection(**selection))
             call.assert_called_once_with(
                 "freecad_ai_bridge.partdesign_ops", "pad", sketch_name="Sketch", length=10,
                 name="Pad", symmetric=False, reversed=False, end_condition="up_to_face",
                 target_selection=selection, doc_name="Doc")
         with patch.object(server._conn, "call_function", return_value={"name": "DatumPlane"}) as call:
-            server.partdesign_datum("Body", "plane", x=2, doc_name="Doc")
+            server.partdesign_datum("Doc", "Body", "plane", x=2)
             call.assert_called_once_with(
                 "freecad_ai_bridge.partdesign_ops", "create_datum", body_name="Body", kind="plane",
                 x=2, y=0, z=0, rotation_x=0,
                 rotation_y=0, rotation_z=0, doc_name="Doc")
         with patch.object(server._conn, "call_function", return_value={"name": "Pipe"}) as call:
-            server.partdesign_sweep("Profile", "Path", path_edges=["Edge1"],
-                                    orientation="frenet", transition="round", doc_name="Doc")
+            server.partdesign_sweep("Doc", "Profile", "Path", path_edges=["Edge1"],
+                                    orientation="frenet", transition="round")
             call.assert_called_once_with(
                 "freecad_ai_bridge.partdesign_ops", "sweep", sketch_name="Profile",
                 spine_name="Path", name="Sweep", solid=True, path_edges=["Edge1"],
@@ -795,13 +795,13 @@ class ToolContractTests(unittest.TestCase):
                 call.assert_not_called()
         selection = {"document": "Doc", "object": "Box", "revision": "session:1", "subelement": "Edge1"}
         with patch.object(server._conn, "call_function", return_value={"geometry_index": -3}) as call:
-            result = server.sketch_add_external("Sketch", server.SubelementSelection(**selection), doc_name="Doc").data
+            result = server.sketch_add_external("Doc", "Sketch", server.SubelementSelection(**selection)).data
             self.assertEqual(result["geometry_index"], -3)
             call.assert_called_once_with("freecad_ai_bridge.sketcher_ops", "add_external_geometry",
                                          sketch_name="Sketch", selection=selection,
                                          defining=False, intersection=False, doc_name="Doc")
         with patch.object(server._conn, "call_function", return_value={"constraint_index": 0}) as call:
-            server.sketch_set_constraint_mode("Sketch", 0, active=False, doc_name="Doc")
+            server.sketch_set_constraint_mode("Doc", "Sketch", 0, active=False)
             call.assert_called_once_with("freecad_ai_bridge.sketcher_ops", "set_constraint_mode",
                                          sketch_name="Sketch", constraint_idx=0, active=False, doc_name="Doc")
 

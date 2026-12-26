@@ -185,16 +185,23 @@ class GuiExecutor:
                 raise ValueError("Contract operation arguments must be an object")
             return func(**args)
 
+        signature = inspect.signature(func)
         if isinstance(args, dict):
-            bound = inspect.signature(func).bind(**args)
+            partial = signature.bind_partial(**args)
         elif isinstance(args, list):
-            bound = inspect.signature(func).bind(*args)
+            partial = signature.bind_partial(*args)
         else:
             raise BridgeError("invalid_arguments", "Function arguments must be an object or array")
-        doc_name = bound.arguments.get("doc_name")
-        if function in {"save_document", "close_document"}:
-            doc_name = bound.arguments.get("name")
-        doc = FreeCAD.listDocuments().get(doc_name) if doc_name is not None else FreeCAD.ActiveDocument
+        # Bridge API 1.0.0: an operation on a document must name it; nothing falls back to the active document.
+        document_parameter = "name" if function in {"save_document", "close_document"} else "doc_name"
+        doc_name = partial.arguments.get(document_parameter)
+        # inspect_ifc and analyze_gcode read a file and ignore a document.
+        if document_parameter in signature.parameters and function not in {"inspect_ifc", "analyze_gcode"} and (
+                doc_name is None or doc_name == ""):
+            raise BridgeError("document_required", f"An explicit document Name is required ({document_parameter}); "
+                              "the active document is never used instead")
+        bound = signature.bind(*partial.args, **partial.kwargs)
+        doc = FreeCAD.listDocuments().get(doc_name) if doc_name is not None else None
         if doc_name is not None and doc is None:
             raise BridgeError("document_not_found", f"Document '{doc_name}' is not open", [{"document": doc_name}])
         mutates = (
@@ -207,44 +214,28 @@ class GuiExecutor:
                                       "bom_to_spreadsheet"}  # these refresh the BOM themselves; bom_to_spreadsheet opens its own transaction
         if module == "freecad_ai_bridge.draft_ops":
             mutates = function != "inspect_element"
-            if doc_name is None:
-                raise BridgeError("invalid_arguments", "An explicit document Name is required")
         if module == "freecad_ai_bridge.bim_ops":
             mutates = function not in {"inspect", "quantities", "inspect_ifc", "export_ifc"}
             if doc and function == "export_ifc" and (doc.HasPendingTransaction or FreeCAD.getActiveTransaction()):
                 raise BridgeError("transaction_conflict", "Cannot export during another caller's transaction", [{"document": doc.Name}])
-            if doc_name is None and function != "inspect_ifc":
-                raise BridgeError("invalid_arguments", "An explicit document Name is required")
         if module == "freecad_ai_bridge.fem_ops":
             mutates = function not in {"inspect_analysis", "check_analysis", "start_solve", "solve_status", "cancel_solve", "get_results"}
-            if doc_name is None:
-                raise BridgeError("invalid_arguments", "An explicit document Name is required")
         if module == "freecad_ai_bridge.cam_ops":
             mutates = function not in {"inspect_job", "preview_delete", "check_job", "export_gcode", "analyze_gcode"}
             if doc and function == "export_gcode" and (doc.HasPendingTransaction or FreeCAD.getActiveTransaction()):
                 raise BridgeError("transaction_conflict", "Cannot export during another caller's transaction", [{"document": doc.Name}])
-            if doc_name is None and function != "analyze_gcode":
-                raise BridgeError("invalid_arguments", "An explicit document Name is required")
         if module == "freecad_ai_bridge.lint_ops":
             mutates = False  # read-only model lint
-            if doc_name is None:
-                raise BridgeError("invalid_arguments", "An explicit document Name is required")
         if module == "freecad_ai_bridge.mesh_ops":
             mutates = function != "inspect_mesh"
-            if doc_name is None:
-                raise BridgeError("invalid_arguments", "An explicit document Name is required")
         if module == "freecad_ai_bridge.exchange_ops":
             mutates = function == "import_model"
-            if doc_name is None:
-                raise BridgeError("invalid_arguments", "An explicit document Name is required")
             if doc and function == "export_model" and (doc.HasPendingTransaction or FreeCAD.getActiveTransaction()):
                 raise BridgeError("transaction_conflict", "Cannot export during another caller's transaction", [{"document": doc.Name}])
         if module == "freecad_ai_bridge.techdraw_ops":
             # the BOM tools refresh the BOM outside the undo history, then open their own transaction
             mutates = function not in {"list_templates", "list_geometry", "inspect_page", "export_page", "create_bom_table",
                                        "create_balloons", "update_bom_annotations"}
-            if function != "list_templates" and doc_name is None:
-                raise BridgeError("invalid_arguments", "An explicit document Name is required")
             if doc and function == "export_page" and (doc.HasPendingTransaction or FreeCAD.getActiveTransaction()):
                 raise BridgeError("transaction_conflict", "Cannot export during another caller's transaction",
                                   [{"document": doc.Name}])
@@ -253,8 +244,6 @@ class GuiExecutor:
                                        "save_document_safe", "close_document_safe", "get_expressions",
                                        "read_spreadsheet", "get_dependencies", "preview_delete",
                                        "run_parameter_study", "inspect_varset"}  # the study manages its own rolled-back transaction
-            if doc_name is None:
-                raise BridgeError("invalid_arguments", "An explicit document Name is required")
             if doc and function in {"save_document_safe", "close_document_safe", "activate_document"} and doc.HasPendingTransaction:
                 raise BridgeError("transaction_conflict", "Document has an open transaction owned by another caller",
                                   [{"document": doc.Name}])
@@ -262,7 +251,7 @@ class GuiExecutor:
             raise BridgeError("transaction_conflict", "Document has an open transaction owned by another caller",
                               [{"document": doc.Name}])
         if mutates and doc is None:
-            raise BridgeError("document_not_found", "No active or explicit document")
+            raise BridgeError("document_not_found", "No document named")
         from freecad_ai_bridge import approval
 
         approval.check(module, function, dict(bound.arguments), mutates, doc)
