@@ -9,7 +9,7 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
-## 2026-12-26 - Release 2.0.0 vorbereitet (V2e, Branch `v2`, noch nicht veroeffentlicht)
+## 2026-12-27 - Release 2.0.0 (V2e, Commit `0200d4f`, Tag `v2.0.0`)
 
 - **Geaendert:** Version 2.0.0; Migrationsanleitung in README EN/DE und `docs/RELEASE_2.0.0.md`; `docs/CONTRACTS.md` und `docs/USER_GUIDE.md` auf 2.0 umgestellt.
 - **Behoben (Doku):** Die README-Beispiele riefen Tools ohne Dokument auf; das Beispiel ist auf 1.1.4 und 26.3.0 durchgespielt.

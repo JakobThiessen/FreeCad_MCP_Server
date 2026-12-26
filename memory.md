@@ -5,6 +5,8 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 
 ## Version 2.0, V2e: Release 2.0.0 (2026-12-27)
 
+- **Veroeffentlicht:** `main` auf 0200d4f, Tag `v2.0.0`, GitHub-Release mit Wheel, sdist, SHA256SUMS; GitHub `test`, `codeql`, `freecad-smoke` auf 0200d4f gruen.
+  Offen: PyPI (Benutzer; vorher `twine check`, hier nicht installiert). Lokales `main` im Hauptordner steht noch auf 4d5d0f9: `git pull` erst zusammen mit dem Addon-Update.
 - Version 2.0.0, Migrationsanleitung (README EN/DE, `docs/RELEASE_2.0.0.md`), `docs/CONTRACTS.md`/`USER_GUIDE.md` auf 2.0; README-Beispiel auf 1.1.4 und 26.3.0 durchgespielt.
 - Pruefung: Windows und Linux/WSL2, je 1.1.4/26.3.0: Stage 12 (2 Durchgaenge) 66/66, native 139/139, 16 Gates; Windows `freecad-smoke` lokal 9/9. Nicht gelaufen: `stagec7d_mouse`.
 - Korrektur zu V2d: die native Suite dort lief gegen das installierte 0.12.0-Addon. Ein eigenes Testmakro muss die beim FreeCAD-Start geladenen `freecad_ai_bridge`-Module
