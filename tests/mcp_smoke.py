@@ -20,7 +20,7 @@ import xmlrpc.client
 from mcp import StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-from gate_client import GateSession, connected, data_of, envelope, payload, rejected_by_schema, result_of
+from gate_client import GateSession, connected, data_of, envelope, failed, payload, rejected_by_schema, result_of
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,7 +30,7 @@ async def check_contracts(session, call):
     response = await call("get_capabilities")
     capabilities = response.structured_content
     assert capabilities["status"] == "success", capabilities
-    assert capabilities["data"]["contract_version"] == "1.0"
+    assert capabilities["data"]["contract_version"] == "2.0"
     assert capabilities["data"]["bridge_api_version"] == "0.12.0"
     assert capabilities["data"]["features"]["atomic_batch"] is True
     assert capabilities["data"]["features"]["explicit_reference_resolution"] is True
@@ -7104,8 +7104,8 @@ async def _stage12b_draft_audit(session, call, directory, scope):
             transcript.append({"tool": tool, "arguments": arguments, "is_error": response.is_error, "result": result or text})
             if error == "schema":
                 assert rejected_by_schema(response), (tool, arguments, text)
-            elif error == "tool":  # plain tool error in 1.x, envelope error in 2.0
-                assert response.is_error, (tool, arguments, text)
+            elif error == "tool":  # any failure reported by the tool itself
+                assert failed(response) and not rejected_by_schema(response), (tool, arguments, text)
             else:
                 assert result and result["status"] == "error" and result["error"]["code"] == error, (tool, arguments, result or text)
                 assert result["error"]["state"] in {"rolled_back", "unchanged"}, result
@@ -8156,8 +8156,8 @@ async def check_stage12b_legacy(session, call, directory):
             transcript.append({"tool": tool, "arguments": arguments, "is_error": response.is_error, "result": result or text})
             if error == "schema":
                 assert rejected_by_schema(response), (tool, arguments, text)
-            elif error == "tool":  # plain tool error in 1.x, envelope error in 2.0
-                assert response.is_error, (tool, arguments, text)
+            elif error == "tool":  # any failure reported by the tool itself
+                assert failed(response) and not rejected_by_schema(response), (tool, arguments, text)
             else:
                 assert result and result["status"] == "error" and result["error"]["code"] == error, (tool, arguments, result or text)
                 assert result["error"]["state"] in {"rolled_back", "unchanged"}, result
@@ -9672,8 +9672,8 @@ async def check_stage12b_core(session, call, directory):
         if error is not None:
             if error == "schema":
                 assert rejected_by_schema(response), (tool, arguments, text[:300])
-            elif error == "toolerror":  # legacy tools without a contract envelope report plain tool errors
-                assert response.is_error, (tool, arguments, text[:300])
+            elif error == "toolerror":  # any failure reported by the tool itself
+                assert failed(response) and not rejected_by_schema(response), (tool, arguments, text[:300])
             else:
                 assert result and result["status"] == "error" and result["error"]["code"] == error, (tool, arguments, result or text[:300])
                 assert result["error"]["state"] in {"rolled_back", "unchanged", "unknown"}, result
@@ -9703,7 +9703,7 @@ async def check_stage12b_core(session, call, directory):
     try:
         # --- N01: capabilities, schemas and structured errors -------------------------------------------------------
         capabilities = (await call("get_capabilities")).structured_content["data"]
-        assert capabilities["contract_version"] == "1.0" and capabilities["bridge_api_version"] == "0.12.0", capabilities["contract_version"]
+        assert capabilities["contract_version"] == "2.0" and capabilities["bridge_api_version"] == "0.12.0", capabilities["contract_version"]
         assert capabilities["freecad_version"][:3] in (["1", "1", "4"], ["26", "3", "0"]) and capabilities["gui_available"] is True
         assert capabilities["features"]["raw_python_enabled"] is False
         for flag in ("structured_errors", "atomic_batch", "typed_properties", "spreadsheet_expressions", "geometry_selection", "revision_checked_subelements",

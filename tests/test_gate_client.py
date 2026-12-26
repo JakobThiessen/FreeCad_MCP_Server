@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 from mcp import ClientSession
-from mcp.types import CallToolResult, ImageContent, TextContent
+from mcp.types import CallToolResult, TextContent
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -25,42 +25,35 @@ def legacy(value, error=False):
     return CallToolResult(content=[TextContent(type="text", text=text)], structured_content=None if error else {"result": text}, is_error=error)
 
 
-def contract(data=None, error=None):
-    found = {"contract_version": "1.0", "status": "error" if error else "success", "data": data, "references": [], "warnings": [], "error": error}
-    return CallToolResult(content=[TextContent(type="text", text=json.dumps(found))], structured_content=found, is_error=False)
+def contract(data=None, error=None, version="2.0"):
+    found = {"contract_version": version, "status": "error" if error else "success", "data": data, "references": [], "warnings": [], "error": error}
+    return CallToolResult(content=[TextContent(type="text", text=json.dumps(found))], structured_content=found,
+                          is_error=version == "2.0" and error is not None)
 
 
 class ResultFormats(unittest.TestCase):
-    def both(self, tool, response):
-        converted = gate_client.simulate_v2(tool, response)
-        self.assertEqual(converted.structured_content["contract_version"], "2.0")
-        self.assertEqual(json.loads(converted.content[0].text), converted.structured_content)
-        return response, converted
+    """1.x results still occur when stage12c_operations runs the old host package."""
 
     def test_success_data_is_the_same_in_both_formats(self):
-        for tool, response, data in (("part_box", legacy({"name": "Box"}), {"name": "Box"}),
-                                     ("list_objects", legacy([{"name": "Box"}]), [{"name": "Box"}]),
-                                     ("list_objects", legacy([]), []),
-                                     ("measure_distance", contract({"distance": 1}), {"distance": 1}),
-                                     ("inspect_document", contract({"reference": {}, "objects": []}), {"reference": {}, "objects": []})):
-            for variant in self.both(tool, response):
+        for data, *variants in (({"name": "Box"}, legacy({"name": "Box"}), contract({"name": "Box"}, version="1.0"), contract({"name": "Box"})),
+                                ([{"name": "Box"}], legacy([{"name": "Box"}]), contract({"objects": [{"name": "Box"}]})),
+                                ([], legacy([]), contract({"objects": []})),
+                                ({"reference": {}, "objects": []}, contract({"reference": {}, "objects": []}))):
+            for variant in variants:
                 self.assertFalse(gate_client.failed(variant))
                 self.assertEqual(gate_client.payload(variant), data)
 
     def test_errors_are_recognized_in_both_formats(self):
-        for variant in self.both("measure_distance", contract(error=ERROR)):
+        for variant in (contract(error=ERROR, version="1.0"), contract(error=ERROR)):
             self.assertTrue(gate_client.failed(variant))
             self.assertFalse(gate_client.rejected_by_schema(variant))
             self.assertEqual(gate_client.result_of(variant)["error"]["code"], "object_not_found")
             with self.assertRaises(AssertionError):
                 gate_client.payload(variant)
-        for variant in self.both("part_box", legacy("FreeCAD error: length must be positive", error=True)):
-            self.assertTrue(gate_client.failed(variant))
-            self.assertIn("length must be positive", gate_client.text_of(variant))
+        self.assertTrue(gate_client.failed(legacy("FreeCAD error: length must be positive", error=True)))
 
     def test_schema_error_stays_without_an_envelope(self):
-        response = legacy("1 validation error for part_box", error=True)
-        self.assertTrue(gate_client.rejected_by_schema(gate_client.simulate_v2("part_box", response)))
+        self.assertTrue(gate_client.rejected_by_schema(legacy("1 validation error for part_box", error=True)))
 
     def test_is_error_must_match_the_contract_version(self):
         for version, status, is_error in (("1.0", "error", True), ("2.0", "error", False), ("2.0", "success", True)):
@@ -68,18 +61,13 @@ class ResultFormats(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 gate_client.envelope(CallToolResult(content=[], structured_content=found, is_error=is_error))
 
-    def test_connect_and_status_sentences(self):
-        for text, ok in (("Connected to FreeCAD 1.1.4 at 127.0.0.1:9876", True), ("Failed to connect to FreeCAD", False)):
-            for variant in self.both("connect", legacy(text)):
-                self.assertEqual(gate_client.connected(variant), ok)
-        for response, ok in ((legacy({"documents": {}}), True), (legacy("Not connected to FreeCAD."), False)):
-            for variant in self.both("get_status", response):
-                self.assertEqual(gate_client.bridge_connected(variant), ok)
-
-    def test_image_is_kept(self):
-        image = ImageContent(type="image", data="AA==", mime_type="image/png")
-        converted = gate_client.simulate_v2("screenshot", CallToolResult(content=[image], is_error=False))
-        self.assertEqual([content.type for content in converted.content], ["text", "image"])
+    def test_connect_and_status_in_both_formats(self):
+        for variant, ok in ((legacy("Connected to FreeCAD 1.1.4 at 127.0.0.1:9876"), True), (contract({"port": 1}), True),
+                            (legacy("Failed to connect to FreeCAD"), False), (contract(error=ERROR), False)):
+            self.assertEqual(gate_client.connected(variant), ok)
+        for variant, ok in ((legacy({"documents": {}}), True), (contract({"connected": True}), True),
+                            (legacy("Not connected to FreeCAD."), False), (contract({"connected": False}), False)):
+            self.assertEqual(gate_client.bridge_connected(variant), ok)
 
 
 class DocumentGuard(unittest.IsolatedAsyncioTestCase):

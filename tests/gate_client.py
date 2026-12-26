@@ -8,8 +8,7 @@ document fails the gate, even if the tool call itself is expected to fail. Tests
 
 Environment (diagnosis only):
 - FREECAD_GATE_DOCUMENT_LOG=<file>: append such calls as JSON lines instead of failing.
-- FREECAD_GATE_SIMULATE_V2=1: convert every 1.x response to the planned 2.0 form first, to prove that the gates read both. It does not
-  test the server; error codes of tools without an envelope are unknown in 1.x and appear as "legacy_error".
+- FREECAD_GATE_FIELD_LOG=<file>: append tool, arguments' names, data fields and references of every success as JSON lines.
 """
 
 import contextlib
@@ -19,9 +18,7 @@ import sys
 from pathlib import Path
 
 from mcp import ClientSession
-from mcp.types import CallToolResult, TextContent
 
-SIMULATE_V2 = os.environ.get("FREECAD_GATE_SIMULATE_V2") == "1"
 _omission_reasons = []
 
 
@@ -137,36 +134,10 @@ class GateSession(ClientSession):
             with open(log, "a", encoding="utf-8") as stream:
                 stream.write(json.dumps({"tool": name, "at": _caller()}) + "\n")
         response = await super().call_tool(name, arguments, *args, **kwargs)
-        return simulate_v2(name, response) if SIMULATE_V2 else response
-
-
-# --- Planned 2.0 form --------------------------------------------------------------------------------------------------------------
-
-def simulate_v2(tool, response):
-    """The response as the 2.0 contract describes it (docs/V2_CONTRACT.md, tables of changes)."""
-    found = envelope(response)
-    images = [content for content in response.content if content.type == "image"]
-    if found is None and tool == "capture_view" and not response.is_error:
-        found = json.loads(response.content[0].text)
-    if found is None:
-        text = text_of(response)
-        if response.is_error and ("validation error" in text or "Unknown tool" in text):
-            return response
-        found = {"status": "success", "data": None, "references": [], "warnings": [], "error": None}
-        if response.is_error or (tool == "connect" and not text.startswith("Connected")):
-            found.update(status="error", error={
-                "code": "legacy_error", "message": text, "cause": "", "references": [], "retryable": False, "state": "unknown",
-                "rollback_error": None, "diagnostics": None})
-        elif tool == "connect":
-            found["data"] = {"message": text}
-        elif tool == "get_status":
-            found["data"] = ({"connected": True, **json.loads(text)} if text.startswith("{")
-                             else {"connected": False, "documents": {}, "active_document": None})
-        elif images:
-            found["data"] = {"format": "png"}
-        else:
-            data = json.loads(response.content[0].text)
-            found["data"] = {"objects": data} if isinstance(data, list) else data
-    found = {**found, "contract_version": "2.0"}
-    return CallToolResult(content=[TextContent(type="text", text=json.dumps(found)), *images], structured_content=found,
-                          is_error=found["status"] == "error")
+        fields = os.environ.get("FREECAD_GATE_FIELD_LOG")
+        found = response.structured_content or {}
+        if fields and found.get("status") == "success":
+            with open(fields, "a", encoding="utf-8") as stream:
+                stream.write(json.dumps({"tool": name, "arguments": arguments, "data": sorted(found["data"] or {}), "name": (found["data"] or {}).get("name"),
+                                         "references": found["references"]}, default=str) + "\n")
+        return response

@@ -2,18 +2,16 @@
 
 import functools
 import inspect
-import json
 import os
 import threading
 from typing import Annotated, get_args, get_origin
 
-from mcp.server.mcpserver import Image, MCPServer
-from mcp.server.mcpserver.exceptions import ToolError
+from mcp.server.mcpserver import MCPServer
 from mcp.shared.exceptions import MCPError
-from mcp.types import CallToolResult, TextContent
 from pydantic import Field
 
 from freecad_mcp.annotations import tool_annotations
+from freecad_mcp.contracts import ToolResult, contract_failure, tool_result
 
 
 DESCRIPTIONS = {
@@ -168,29 +166,12 @@ def missing_document_warning(parameter):
             f"every call. Pass {parameter} with the internal document Name returned by create_document, open_document or get_status.")
 
 
-def with_deprecation_warning(result, message):
-    """Add the warning to a successful result: as a field of a JSON object, else (list, image) as a second text block."""
-    if isinstance(result, str):
-        payload = json.loads(result)
-        if isinstance(payload, dict):
-            payload["deprecation_warning"] = message
-            return json.dumps(payload, indent=2 if "\n" in result else None)
-        return CallToolResult(content=[TextContent(type="text", text=result), TextContent(type="text", text=message)],
-                              structured_content={"result": result})
-    if isinstance(result, Image):
-        return CallToolResult(content=[result.to_image_content(), TextContent(type="text", text=message)])
-    raise TypeError(f"No place for a deprecation warning in a {type(result).__name__} result")
-
-
 def deprecations_report():
     """Announced breaking changes of version 2.0 for get_capabilities."""
     return [
         {"change": "document_required", "since": "1.11.0", "removed_in": "2.0.0", "affected_tools": len(DOCUMENT_FALLBACK_TOOLS),
          "message": "Tools no longer fall back to the active document: name the document in every call. Until then such a call "
-                    "still works and returns deprecation_warning."},
-        {"change": "uniform_results", "since": "1.11.0", "removed_in": "2.0.0",
-         "message": "Every tool returns the structured envelope (status, data, references, warnings, error); today's JSON text moves "
-                    "to data, and every failed call sets isError."},
+                    "still works and returns a warning."},
     ]
 
 
@@ -205,14 +186,16 @@ def _serialized(function):
             with _TOOL_LOCK:
                 result = function(*args, **kwargs)
             if fallback and kwargs.get(fallback) is None:  # the SDK passes every argument by name
-                return with_deprecation_warning(result, missing_document_warning(fallback))
-            return result
-        except (ToolError, MCPError):
+                response = result[0] if isinstance(result, list) else result
+                response.warnings.append(missing_document_warning(fallback))
+            return tool_result(result)
+        except MCPError:
             raise
-        except Exception as error:
-            # SDK 2.x hides the text of unexpected exceptions; SDK 1.x returned "Error executing tool X: <text>".
-            # Keep the 1.x client-visible message (bridge errors, validation hints) by marking it as a ToolError.
-            raise ToolError(str(error)) from error
+        except Exception as error:  # bridge errors, argument checks and lost connections of tools that do not catch them
+            return tool_result(contract_failure(error))
+    # functools.wraps lets inspect.signature see the parameters of the tool; the published result is the envelope.
+    signature = inspect.signature(function)
+    wrapper.__signature__ = signature.replace(return_annotation=ToolResult)
     return wrapper
 
 
@@ -343,7 +326,7 @@ class SchemaMCP(MCPServer):
                 "\n\nContract: explicit internal names recommended. Length mm, area mm^2, volume mm^3; "
                 "field units override defaults. Errors: invalid_arguments, document_not_found, object_not_found, "
                 "transaction_conflict, operation_failed, execution_timeout; transport failures are possible. "
-                "Timeout is not cancellation: never blindly retry mutations. Legacy return shape preserved."
+                "Timeout is not cancellation: never blindly retry mutations. Payload is in data; failures set isError and error.code."
             )
             options = dict(kwargs)
             options.setdefault("annotations", tool_annotations(function.__name__, function))

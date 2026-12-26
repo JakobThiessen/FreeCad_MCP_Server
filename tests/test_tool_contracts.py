@@ -520,7 +520,7 @@ class ToolContractTests(unittest.TestCase):
                     asyncio.run(server.mcp.call_tool(tool, {"doc_name": "Doc", **arguments}))
                 call.assert_not_called()
         with patch.object(server._conn, "call_function", return_value={"name": "Extrusion"}) as call:
-            result = json.loads(server.part_extrude("Face", 0, 0, 10, doc_name="Doc"))
+            result = server.part_extrude("Face", 0, 0, 10, doc_name="Doc").data
             self.assertEqual(result["name"], "Extrusion")
             call.assert_called_once_with(
                 "freecad_ai_bridge.part_ops", "extrude", obj_name="Face",
@@ -538,8 +538,7 @@ class ToolContractTests(unittest.TestCase):
                     asyncio.run(server.mcp.call_tool(tool, {"doc_name": "Doc", **arguments}))
                 call.assert_not_called()
         with patch.object(server._conn, "call_function", return_value={"name": "Split", "num_parts": 2}) as call:
-            result = json.loads(server.part_split("Box", plane_origin=[5, 0, 0],
-                                                  plane_normal=[1, 0, 0], doc_name="Doc"))
+            result = server.part_split("Box", plane_origin=[5, 0, 0], plane_normal=[1, 0, 0], doc_name="Doc").data
             self.assertEqual(result["num_parts"], 2)
             call.assert_called_once_with(
                 "freecad_ai_bridge.part_ops", "split_shape", obj_name="Box",
@@ -796,7 +795,7 @@ class ToolContractTests(unittest.TestCase):
                 call.assert_not_called()
         selection = {"document": "Doc", "object": "Box", "revision": "session:1", "subelement": "Edge1"}
         with patch.object(server._conn, "call_function", return_value={"geometry_index": -3}) as call:
-            result = json.loads(server.sketch_add_external("Sketch", server.SubelementSelection(**selection), doc_name="Doc"))
+            result = server.sketch_add_external("Sketch", server.SubelementSelection(**selection), doc_name="Doc").data
             self.assertEqual(result["geometry_index"], -3)
             call.assert_called_once_with("freecad_ai_bridge.sketcher_ops", "add_external_geometry",
                                          sketch_name="Sketch", selection=selection,
@@ -1070,7 +1069,7 @@ class ToolContractTests(unittest.TestCase):
 
     def test_screenshot_returns_native_mcp_image(self):
         with patch.object(server, "_call", return_value={"image_base64": "aW1hZ2U="}):
-            image = server.screenshot(doc_name="Doc").to_image_content()
+            image = server.screenshot(doc_name="Doc")[1].to_image_content()
             self.assertEqual(image.type, "image")
             self.assertEqual(image.mime_type, "image/png")
             self.assertEqual(image.data, "aW1hZ2U=")
@@ -1331,11 +1330,11 @@ class ToolsetTests(unittest.TestCase):
                          "bim_create_axes": ("doc_name", "positions", "length", "direction")}[tool], bad))))
 
     def test_tool_exception_text_stays_visible_to_clients(self):
-        from mcp.server.mcpserver.exceptions import ToolError
-        with patch.object(server._conn, "execute", side_effect=server.FreeCADRemoteError("Raw Python is disabled")):
-            with self.assertRaises(ToolError) as caught:
-                asyncio.run(server.mcp.call_tool("execute_python", {"code": "pass"}))
-        self.assertIn("Raw Python is disabled", str(caught.exception))
+        with patch.object(server._conn, "execute", side_effect=server.FreeCADRemoteError("Raw Python is disabled", "raw_python_disabled")):
+            result = asyncio.run(server.mcp.call_tool("execute_python", {"code": "pass"}))
+        self.assertTrue(result.is_error)
+        self.assertEqual(result.structured_content["error"]["code"], "raw_python_disabled")
+        self.assertIn("Raw Python is disabled", result.content[0].text)
 
 
 if __name__ == "__main__":

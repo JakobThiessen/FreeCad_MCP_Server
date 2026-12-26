@@ -112,7 +112,8 @@ async def scenario_locked(port):
             await b.locked("delete_object", "agent-a", obj_name="A1", doc_name=DOCUMENT)
             with gate_client.document_omitted("bridge refuses the 1.x fallback while a claim exists (document_required)"):
                 raw = await sb.call_tool("undo", {})
-            assert raw.is_error and "pass doc_name explicitly" in raw.content[0].text, raw
+            found = gate_client.envelope(raw)
+            assert found["error"]["code"] == "document_required" and "pass doc_name explicitly" in found["error"]["message"], raw
             await b.locked("execute_batch", "agent-a", atomic=True, steps=[
                 {"id": "s1", "operation": "part_box", "doc_name": DOCUMENT, "arguments": {"length": 1, "width": 1, "height": 1}}])
             await b.locked("start_batch_job", "agent-a", atomic=True, steps=[

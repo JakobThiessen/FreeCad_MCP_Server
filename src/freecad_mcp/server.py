@@ -14,36 +14,8 @@ from mcp.server.mcpserver import Image
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from freecad_mcp.connection import AUTH_HINT, FreeCADConnection, FreeCADRemoteError, bearer_header, default_endpoint
+from freecad_mcp.contracts import CONTRACT_VERSION, ContractError, ContractResponse, contract_failure, success
 from freecad_mcp.schema import SchemaMCP, deprecations_report, enabled_toolsets, reduced_toolsets_notice, toolsets_report
-
-
-class Reference(BaseModel):
-    """Exact names in currently open documents, not persistent identity tokens."""
-
-    document: str = Field(description="Internal document Name, not Label or file path.")
-    object: str | None = Field(default=None, description="Internal object Name within document, not Label.")
-
-
-class ContractError(BaseModel):
-    code: str
-    message: str
-    cause: str
-    references: list[Reference] = Field(default_factory=list)
-    retryable: bool = False
-    state: Literal["unchanged", "rolled_back", "unknown"] = "unknown"
-    rollback_error: str | None = None
-    diagnostics: dict[str, Any] | None = None
-
-
-class ContractResponse(BaseModel):
-    """Additive v1 response; existing tools retain their legacy JSON text."""
-
-    contract_version: Literal["1.0"] = "1.0"
-    status: Literal["success", "error"]
-    data: dict[str, Any] | None = None
-    references: list[Reference] = Field(default_factory=list)
-    warnings: list[str] = Field(default_factory=list)
-    error: ContractError | None = None
 
 
 _BATCH_OPERATIONS = ("part_box", "part_cylinder", "part_sphere", "part_cone", "part_torus",
@@ -113,22 +85,6 @@ class PartDesignTransformStep(BaseModel):
 Vector3 = Annotated[list[float], Field(min_length=3, max_length=3, description="Exactly three finite values.")]
 
 
-def _contract_failure(error: Exception) -> ContractResponse:
-    if isinstance(error, FreeCADRemoteError):
-        details = error.details
-        failure = ContractError(
-            code=error.code, message=details.get("message", str(error)),
-            cause=details.get("cause", type(error).__name__),
-            references=details.get("references", []),
-            retryable=details.get("retryable", False), state=details.get("state", "unknown"),
-            rollback_error=details.get("rollback_error"),
-            diagnostics=details.get("diagnostics"),
-        )
-    else:
-        failure = ContractError(code="transport_error", message=str(error), cause=type(error).__name__)
-    return ContractResponse(status="error", error=failure, references=failure.references)
-
-
 def _package_version(package: str) -> str:
     try:
         return version(package)
@@ -160,6 +116,11 @@ def _call(module: str, function: str, **kwargs) -> Any:
                 f"package, which expects bridge API {EXPECTED_BRIDGE_API_VERSION}; call get_capabilities, update host and "
                 "addon together and restart FreeCAD)", code=error.code, details=error.details) from error
         raise
+
+
+def _created(data: dict, doc_name: str | None) -> ContractResponse:
+    """Success of a tool whose result names the object it created or changed."""
+    return success(data, doc_name, data["name"])
 
 
 # =============================================================================
@@ -200,7 +161,7 @@ def execute_batch(
                                 warnings=result.get("warnings", []), error=None if success else ContractError(
                                     **result["error"]))
     except (FreeCADRemoteError, OSError, xmlrpc.client.Error) as error:
-        return _contract_failure(error)
+        return contract_failure(error)
 
 
 @mcp.tool()
@@ -221,7 +182,7 @@ def start_batch_job(
                                  steps=[step.model_dump() for step in steps], atomic=atomic, preview=preview)
         return ContractResponse(status="success", data=result)
     except (FreeCADRemoteError, OSError, xmlrpc.client.Error) as error:
-        return _contract_failure(error)
+        return contract_failure(error)
 
 
 @mcp.tool()
@@ -235,7 +196,7 @@ def get_job(job_id: JobId) -> ContractResponse:
         result = _conn.get_job(job_id)
         return ContractResponse(status="success", data=result, warnings=result.get("warnings", []))
     except (FreeCADRemoteError, OSError, xmlrpc.client.Error) as error:
-        return _contract_failure(error)
+        return contract_failure(error)
 
 
 @mcp.tool()
@@ -245,7 +206,7 @@ def cancel_job(job_id: JobId) -> ContractResponse:
         result = _conn.cancel_job(job_id)
         return ContractResponse(status="success", data=result, warnings=result.get("warnings", []))
     except (FreeCADRemoteError, OSError, xmlrpc.client.Error) as error:
-        return _contract_failure(error)
+        return contract_failure(error)
 
 
 @mcp.tool()
@@ -259,6 +220,7 @@ def get_capabilities() -> ContractResponse:
     """
     try:
         result = _call("freecad_ai_bridge.operations", "get_capabilities")
+        result["contract_version"] = CONTRACT_VERSION  # the host builds the envelope, whatever addon is loaded
         result["mcp_server_version"] = _package_version("freecad-mcp-server")
         result["mcp_sdk_version"] = _package_version("mcp")
         result["host_toolsets"] = toolsets_report()
@@ -275,7 +237,7 @@ def get_capabilities() -> ContractResponse:
             f"{reported}; update host and addon together and restart FreeCAD and the MCP client."]
         return ContractResponse(status="success", data=result, warnings=warnings)
     except (FreeCADRemoteError, OSError, xmlrpc.client.Error) as error:
-        return _contract_failure(error)
+        return contract_failure(error)
 
 
 @mcp.tool()
@@ -296,15 +258,15 @@ def resolve_reference(
         result = _call("freecad_ai_bridge.operations", "resolve_reference", doc_name=doc_name, obj_name=obj_name)
         return ContractResponse(status="success", data=result, references=[result["reference"]])
     except (FreeCADRemoteError, OSError, xmlrpc.client.Error) as error:
-        return _contract_failure(error)
+        return contract_failure(error)
 
 
 @mcp.tool()
-def connect(host: str = "127.0.0.1", port: int = 9875) -> str:
+def connect(host: str = "127.0.0.1", port: int = 9875) -> ContractResponse:
     """Connect to a running FreeCAD instance with the AI Bridge addon.
 
     Must be called before using any other tools. FreeCAD must be running
-    with the FreecadAIBridge addon loaded.
+    with the FreecadAIBridge addon loaded. A failed connection is transport_error.
     """
     global _conn
     if host == "127.0.0.1" and port == 9875:  # untouched defaults follow FREECAD_MCP_HOST / FREECAD_MCP_PORT
@@ -312,24 +274,25 @@ def connect(host: str = "127.0.0.1", port: int = 9875) -> str:
     try:
         bearer_header()  # validate FREECAD_MCP_TOKEN (A3) before connecting; the message never shows the value
     except ValueError as error:
-        return f"Failed to connect to FreeCAD at {host}:{port}: {error}"
+        return contract_failure(ConnectionError(f"Failed to connect to FreeCAD at {host}:{port}: {error}"))
     _conn = FreeCADConnection(host=host, port=port)
     if _conn.connect():
-        version = _conn.get_version()
-        return f"Connected to FreeCAD {version} at {host}:{port}"
+        return success({"freecad_version": _conn.get_version(), "host": host, "port": port})
     elif _conn.auth_failed:
-        return f"Failed to connect to FreeCAD at {host}:{port}: {AUTH_HINT}."
+        return contract_failure(ConnectionError(f"Failed to connect to FreeCAD at {host}:{port}: {AUTH_HINT}."))
     else:
-        return f"Failed to connect to FreeCAD at {host}:{port}. Is FreeCAD running with the AI Bridge addon?"
+        return contract_failure(ConnectionError(
+            f"Failed to connect to FreeCAD at {host}:{port}. Is FreeCAD running with the AI Bridge addon?"))
 
 
 @mcp.tool()
-def get_status() -> str:
-    """Check connection status and get document state."""
+def get_status() -> ContractResponse:
+    """Check connection status and get document state. Without a connection the call succeeds with connected=false."""
     if not _conn.is_connected:
-        return "Not connected to FreeCAD. Use 'connect' tool first."
+        return ContractResponse(status="success", data={"connected": False, "documents": {}, "active_document": None},
+                                warnings=["Not connected to FreeCAD. Use 'connect' tool first."])
     state = _conn.get_document_state()
-    return json.dumps(state, indent=2)
+    return success({"connected": True, **state})
 
 
 @mcp.tool()
@@ -355,7 +318,7 @@ def get_console_log(
                        since_cursor=since_cursor, since_time=since_time, contains=contains)
         return ContractResponse(status="success", data=result, warnings=result.get("warnings", []))
     except (FreeCADRemoteError, OSError, xmlrpc.client.Error) as error:
-        return _contract_failure(error)
+        return contract_failure(error)
 
 
 @mcp.tool()
@@ -375,62 +338,62 @@ def list_objects_page(
                        doc_name=doc_name, offset=offset, limit=limit)
         return ContractResponse(status="success", data=result, references=[result["reference"]])
     except (FreeCADRemoteError, OSError, xmlrpc.client.Error) as error:
-        return _contract_failure(error)
+        return contract_failure(error)
 
 
 @mcp.tool()
-def create_document(name: str = "Unnamed") -> str:
+def create_document(name: str = "Unnamed") -> ContractResponse:
     """Create a new FreeCAD document."""
     result = _call("freecad_ai_bridge.operations", "create_document", name=name)
-    return json.dumps(result)
+    return success(result, result["name"])
 
 
 @mcp.tool()
-def open_document(path: str) -> str:
+def open_document(path: str) -> ContractResponse:
     """Open a FreeCAD document from file."""
     result = _call("freecad_ai_bridge.operations", "open_document", path=path)
-    return json.dumps(result)
+    return success(result, result["name"])
 
 
 @mcp.tool()
 def save_document(name: Annotated[str | None, Field(min_length=1, pattern=r"\S", description="Document Name. Always pass it: omitting it (active document) is deprecated and an error in version 2.0.")] = None,
                   path: Annotated[str | None, Field(description="Absolute .FCStd destination for Save As; omit to save to the document's own file.")] = None,
-                  overwrite: Annotated[bool, Field(strict=True, description="Explicit permission to replace another existing file; saving to the document's own file needs none.")] = False) -> str:
+                  overwrite: Annotated[bool, Field(strict=True, description="Explicit permission to replace another existing file; saving to the document's own file needs none.")] = False) -> ContractResponse:
     """Save a document. Relative paths, non-.FCStd extensions, missing folders and foreign existing files are refused.
 
-    Equivalent protections to save_document_safe, which returns a structured contract instead of JSON text.
+    Equivalent protections to save_document_safe.
     """
     result = _call("freecad_ai_bridge.operations", "save_document", name=name, path=path, overwrite=overwrite)
-    return json.dumps(result)
+    return success(result, result["name"])
 
 
 @mcp.tool()
 def close_document(name: Annotated[str, Field(min_length=1, pattern=r"\S", description="Document Name to close.")],
-                   discard_changes: Annotated[bool, Field(strict=True, description="Explicit permission to discard unsaved changes.")] = False) -> str:
+                   discard_changes: Annotated[bool, Field(strict=True, description="Explicit permission to discard unsaved changes.")] = False) -> ContractResponse:
     """Close a document. Unsaved changes and documents other documents link to are refused unless discarded (like close_document_safe)."""
     result = _call("freecad_ai_bridge.operations", "close_document", name=name, discard_changes=discard_changes)
-    return json.dumps(result)
+    return success(result)  # no reference: the document is no longer open
 
 
 @mcp.tool()
-def list_objects(doc_name: str = None) -> str:
+def list_objects(doc_name: str = None) -> ContractResponse:
     """List all objects in the active (or specified) document with their types and properties."""
     result = _call("freecad_ai_bridge.operations", "list_objects", doc_name=doc_name)
-    return json.dumps(result, indent=2)
+    return success({"objects": result}, doc_name)
 
 
 @mcp.tool()
-def inspect_object(obj_name: str, doc_name: str = None) -> str:
+def inspect_object(obj_name: str, doc_name: str = None) -> ContractResponse:
     """Get detailed information about a specific object (properties, shape info, etc.)."""
     result = _call("freecad_ai_bridge.operations", "inspect_object", obj_name=obj_name, doc_name=doc_name)
-    return json.dumps(result, indent=2)
+    return success(result, doc_name, obj_name)
 
 
 @mcp.tool()
-def delete_object(obj_name: str, doc_name: str = None) -> str:
+def delete_object(obj_name: str, doc_name: str = None) -> ContractResponse:
     """Delete an object from the document."""
     result = _call("freecad_ai_bridge.operations", "delete_object", obj_name=obj_name, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name)
 
 
 # =============================================================================
@@ -505,7 +468,7 @@ def _geometry_call(function: str, **arguments) -> ContractResponse:
         references = result.get("references", [result["reference"]] if "reference" in result else [])
         return ContractResponse(status="success", data=result, references=references, warnings=result.get("warnings", []))
     except (FreeCADRemoteError, OSError, xmlrpc.client.Error) as error:
-        return _contract_failure(error)
+        return contract_failure(error)
 
 
 @mcp.tool()
@@ -602,23 +565,23 @@ def get_view_state(doc_name: InternalName,
     return _geometry_call("get_view_state", doc_name=doc_name, obj_names=obj_names)
 
 
-@mcp.tool(structured_output=False)
+@mcp.tool()
 def capture_view(doc_name: InternalName,
                   width: Annotated[int, Field(strict=True, ge=64, le=2048, description="PNG width in pixels.")] = 800,
                   height: Annotated[int, Field(strict=True, ge=64, le=2048, description="PNG height in pixels.")] = 600,
                   view: Annotated[Literal["isometric", "front", "back", "top", "bottom", "left", "right"],
                                   Field(description="Explicit target document camera preset; fit all visible objects.")] = "isometric",
                   selections: Annotated[list[SubelementSelection] | None, Field(max_length=100,
-                      description="Null preserves highlight; empty clears; otherwise validate and replace only this document's selection.")] = None) -> list[Image | str]:
-    """Return ContractResponse JSON metadata plus a native MCP PNG image. No recompute; stale/dirty geometry fails. Camera/highlight are GUI-only changes."""
+                      description="Null preserves highlight; empty clears; otherwise validate and replace only this document's selection.")] = None) -> list[ContractResponse | Image]:
+    """Return the envelope with metadata plus a native MCP PNG image. No recompute; stale/dirty geometry fails. Camera/highlight are GUI-only changes."""
     try:
         result = _call("freecad_ai_bridge.geometry_ops", "capture_view", doc_name=doc_name, width=width, height=height,
                        view=view, selections=[selection.model_dump() for selection in selections] if selections is not None else None)
         image = Image(data=base64.b64decode(result.pop("image_base64")), format="png")
         response = ContractResponse(status="success", data=result, references=[result["reference"]], warnings=result.get("warnings", []))
-        return [response.model_dump_json(), image]
+        return [response, image]
     except (FreeCADRemoteError, OSError, xmlrpc.client.Error) as error:
-        return [_contract_failure(error).model_dump_json()]
+        return [contract_failure(error)]
 
 
 def _document_call(function: str, **arguments) -> ContractResponse:
@@ -627,7 +590,7 @@ def _document_call(function: str, **arguments) -> ContractResponse:
         references = result.get("references", [result["reference"]] if "reference" in result else [])
         return ContractResponse(status="success", data=result, references=references, warnings=result.get("warnings", []))
     except (FreeCADRemoteError, OSError, xmlrpc.client.Error) as error:
-        return _contract_failure(error)
+        return contract_failure(error)
 
 
 @mcp.tool()
@@ -641,7 +604,7 @@ def _lint_call(function: str, **arguments) -> ContractResponse:
         result = _conn.call_function("freecad_ai_bridge.lint_ops", function, **arguments)
         return ContractResponse(status="success", data=result, references=[result["reference"]], warnings=result.get("warnings", []))
     except (FreeCADRemoteError, OSError, xmlrpc.client.Error) as error:
-        return _contract_failure(error)
+        return contract_failure(error)
 
 
 @mcp.tool()
@@ -1038,7 +1001,7 @@ def delete_objects(doc_name: InternalName,
 
 @mcp.tool()
 def create_sketch(name: str = "Sketch", plane: str = "XY", offset: float = 0.0,
-                  body_name: str = None, doc_name: str = None) -> str:
+                  body_name: str = None, doc_name: str = None) -> ContractResponse:
     """Create a new sketch on a plane (XY, XZ, or YZ).
 
     If body_name is specified, attaches the sketch to that PartDesign Body.
@@ -1046,22 +1009,22 @@ def create_sketch(name: str = "Sketch", plane: str = "XY", offset: float = 0.0,
     """
     result = _call("freecad_ai_bridge.sketcher_ops", "create_sketch",
                    name=name, plane=plane, offset=offset, body_name=body_name, doc_name=doc_name)
-    return json.dumps(result)
+    return _created(result, doc_name)
 
 
 @mcp.tool()
 def sketch_add_line(sketch_name: str, x1: float, y1: float, x2: float, y2: float,
-                    construction: bool = False, doc_name: str = None) -> str:
+                    construction: bool = False, doc_name: str = None) -> ContractResponse:
     """Add a line segment to a sketch. Returns geometry index."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_line",
                    sketch_name=sketch_name, x1=x1, y1=y1, x2=x2, y2=y2,
                    construction=construction, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, sketch_name)
 
 
 @mcp.tool()
 def sketch_add_rectangle(sketch_name: str, x1: float, y1: float, x2: float, y2: float,
-                         construction: bool = False, doc_name: str = None) -> str:
+                         construction: bool = False, doc_name: str = None) -> ContractResponse:
     """Add a rectangle to a sketch (4 lines with coincident + H/V constraints).
 
     (x1,y1) is bottom-left, (x2,y2) is top-right corner.
@@ -1070,47 +1033,47 @@ def sketch_add_rectangle(sketch_name: str, x1: float, y1: float, x2: float, y2: 
     result = _call("freecad_ai_bridge.sketcher_ops", "add_rectangle",
                    sketch_name=sketch_name, x1=x1, y1=y1, x2=x2, y2=y2,
                    construction=construction, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, sketch_name)
 
 
 @mcp.tool()
 def sketch_add_circle(sketch_name: str, cx: float, cy: float, radius: float,
-                      construction: bool = False, doc_name: str = None) -> str:
+                      construction: bool = False, doc_name: str = None) -> ContractResponse:
     """Add a circle with radius > 0 to a sketch. Returns geometry index."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_circle",
                    sketch_name=sketch_name, cx=cx, cy=cy, radius=radius,
                    construction=construction, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, sketch_name)
 
 
 @mcp.tool()
 def sketch_add_arc(sketch_name: str, cx: float, cy: float, radius: float,
                    start_angle: float, end_angle: float,
-                   construction: bool = False, doc_name: str = None) -> str:
+                   construction: bool = False, doc_name: str = None) -> ContractResponse:
     """Add a counterclockwise arc to a sketch. Angles in radians; radius > 0 and 0 < end_angle - start_angle < 2*pi."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_arc",
                    sketch_name=sketch_name, cx=cx, cy=cy, radius=radius,
                    start_angle=start_angle, end_angle=end_angle,
                    construction=construction, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, sketch_name)
 
 
 @mcp.tool()
 def sketch_add_ellipse(sketch_name: str, cx: float, cy: float,
                        major_radius: float, minor_radius: float,
                        angle: float = 0.0, construction: bool = False,
-                       doc_name: str = None) -> str:
+                       doc_name: str = None) -> ContractResponse:
     """Add an ellipse to a sketch; major_radius > minor_radius > 0, major-axis angle in radians."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_ellipse",
                    sketch_name=sketch_name, cx=cx, cy=cy,
                    major_radius=major_radius, minor_radius=minor_radius,
                    angle=angle, construction=construction, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, sketch_name)
 
 
 @mcp.tool()
 def sketch_add_bspline(sketch_name: str, points: list,
-                       construction: bool = False, doc_name: str = None) -> str:
+                       construction: bool = False, doc_name: str = None) -> ContractResponse:
     """Add an interpolating B-spline through >=2 points; consecutive points must differ.
 
     Args:
@@ -1119,22 +1082,22 @@ def sketch_add_bspline(sketch_name: str, points: list,
     result = _call("freecad_ai_bridge.sketcher_ops", "add_bspline",
                    sketch_name=sketch_name, points=points,
                    construction=construction, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, sketch_name)
 
 
 @mcp.tool()
 def sketch_add_point(sketch_name: str, x: float, y: float,
-                     construction: bool = False, doc_name: str = None) -> str:
+                     construction: bool = False, doc_name: str = None) -> ContractResponse:
     """Add a point to a sketch."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_point",
                    sketch_name=sketch_name, x=x, y=y,
                    construction=construction, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, sketch_name)
 
 
 @mcp.tool()
 def sketch_add_polygon(sketch_name: str, points: list, close: bool = True,
-                       construction: bool = False, doc_name: str = None) -> str:
+                       construction: bool = False, doc_name: str = None) -> ContractResponse:
     """Add a polygon (connected lines) to a sketch.
 
     Args:
@@ -1144,17 +1107,17 @@ def sketch_add_polygon(sketch_name: str, points: list, close: bool = True,
     result = _call("freecad_ai_bridge.sketcher_ops", "add_polygon",
                    sketch_name=sketch_name, points=points, close=close,
                    construction=construction, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, sketch_name)
 
 
 @mcp.tool()
 def sketch_add_slot(sketch_name: str, x1: float, y1: float, x2: float, y2: float,
-                    radius: float, construction: bool = False, doc_name: str = None) -> str:
+                    radius: float, construction: bool = False, doc_name: str = None) -> ContractResponse:
     """Add a slot (two parallel lines connected by semicircles) to a sketch."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_slot",
                    sketch_name=sketch_name, x1=x1, y1=y1, x2=x2, y2=y2,
                    radius=radius, construction=construction, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, sketch_name)
 
 
 class ProfileExpression(BaseModel):
@@ -1248,55 +1211,55 @@ def sketch_add_profile(
                                      name=name, profile=profile.model_dump(exclude_none=True), construction=construction)
         return ContractResponse(status="success", data=result, references=result["references"], warnings=result["warnings"])
     except (FreeCADRemoteError, OSError, xmlrpc.client.Error) as error:
-        return _contract_failure(error)
+        return contract_failure(error)
 
 
 @mcp.tool()
 def sketch_move_point(sketch_name: str, geo_idx: int, point_idx: int,
-                      x: float, y: float, doc_name: str = None) -> str:
+                      x: float, y: float, doc_name: str = None) -> ContractResponse:
     """Move a geometry point to an absolute sketch-local XY position in mm."""
     result = _call("freecad_ai_bridge.sketcher_ops", "move_geometry_point",
                    sketch_name=sketch_name, geo_idx=geo_idx, point_idx=point_idx,
                    x=x, y=y, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, sketch_name)
 
 
 @mcp.tool()
 def sketch_set_construction(sketch_name: str, geo_idx: int, construction: bool,
-                            doc_name: str = None) -> str:
+                            doc_name: str = None) -> ContractResponse:
     """Set one geometry element to normal or construction geometry."""
     result = _call("freecad_ai_bridge.sketcher_ops", "set_geometry_construction",
                    sketch_name=sketch_name, geo_idx=geo_idx, construction=construction,
                    doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, sketch_name)
 
 
 @mcp.tool()
-def sketch_delete_geometry(sketch_name: str, geo_idx: int, doc_name: str = None) -> str:
+def sketch_delete_geometry(sketch_name: str, geo_idx: int, doc_name: str = None) -> ContractResponse:
     """Delete one geometry element and constraints that natively depend on it."""
     result = _call("freecad_ai_bridge.sketcher_ops", "delete_geometry",
                    sketch_name=sketch_name, geo_idx=geo_idx, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, sketch_name)
 
 
 @mcp.tool()
 def sketch_add_external(sketch_name: str, selection: SubelementSelection,
                         defining: bool = False, intersection: bool = False,
-                        doc_name: str = None) -> str:
+                        doc_name: str = None) -> ContractResponse:
     """Project one revision-checked edge from another object into this sketch."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_external_geometry",
                    sketch_name=sketch_name, selection=selection.model_dump(),
                    defining=defining, intersection=intersection, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, sketch_name)
 
 
 @mcp.tool()
 def sketch_delete_external(sketch_name: str, external_idx: int,
-                           doc_name: str = None) -> str:
+                           doc_name: str = None) -> ContractResponse:
     """Remove an external geometry link by its zero-based external-list index."""
     result = _call("freecad_ai_bridge.sketcher_ops", "delete_external_geometry",
                    sketch_name=sketch_name, external_idx=external_idx, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, sketch_name)
 
 
 @mcp.tool()
@@ -1304,7 +1267,7 @@ def sketch_set_attachment(sketch_name: str, support_name: str = None,
                           support_selection: SubelementSelection | None = None,
                           offset_x: float = 0.0, offset_y: float = 0.0, offset_z: float = 0.0,
                           rotation_x: float = 0.0, rotation_y: float = 0.0, rotation_z: float = 0.0,
-                          doc_name: str = None) -> str:
+                          doc_name: str = None) -> ContractResponse:
     """Attach to a datum plane (ObjectXY) or revision-checked planar face (FlatFace); omit both supports to detach. Rotations apply X then Y then Z.
 
     A face of the sketch's own Body is taken from the Body Tip instead (redirected_support); a feature built from this sketch is rejected (dependency_conflict)."""
@@ -1314,40 +1277,40 @@ def sketch_set_attachment(sketch_name: str, support_name: str = None,
                    offset_x=offset_x, offset_y=offset_y, offset_z=offset_z,
                    rotation_x=rotation_x, rotation_y=rotation_y, rotation_z=rotation_z,
                    doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, sketch_name)
 
 
 @mcp.tool()
 def sketch_trim(sketch_name: str, geo_idx: int, x: float, y: float,
-                include_axes: bool = False, doc_name: str = None) -> str:
+                include_axes: bool = False, doc_name: str = None) -> ContractResponse:
     """Trim a line, circle or circular arc at a sketch-local pick point lying on it (<=0.001 mm). Without intersections FreeCAD deletes the picked element. FreeCAD 1.1 rejects include_axes=true."""
     result = _call("freecad_ai_bridge.sketcher_ops", "trim_geometry",
                    sketch_name=sketch_name, geo_idx=geo_idx, x=x, y=y,
                    include_axes=include_axes, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, sketch_name)
 
 
 @mcp.tool()
 def sketch_extend(sketch_name: str, geo_idx: int, increment: float, point_idx: int,
-                  doc_name: str = None) -> str:
+                  doc_name: str = None) -> ContractResponse:
     """Extend start point 1 or end point 2 of a line/circular arc by a signed length increment in mm (arc length for arcs)."""
     result = _call("freecad_ai_bridge.sketcher_ops", "extend_geometry",
                    sketch_name=sketch_name, geo_idx=geo_idx, increment=increment,
                    point_idx=point_idx, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, sketch_name)
 
 
 @mcp.tool()
 def sketch_fillet(sketch_name: str, geo_idx1: int, geo_idx2: int,
                   near1_x: float, near1_y: float, near2_x: float, near2_y: float,
                   radius: float, trim: bool = True, create_corner: bool = True,
-                  doc_name: str = None) -> str:
+                  doc_name: str = None) -> ContractResponse:
     """Create a tangent fillet between two sketch lines or circular arcs."""
     result = _call("freecad_ai_bridge.sketcher_ops", "fillet_geometry",
                    sketch_name=sketch_name, geo_idx1=geo_idx1, geo_idx2=geo_idx2,
                    near1_x=near1_x, near1_y=near1_y, near2_x=near2_x, near2_y=near2_y,
                    radius=radius, trim=trim, create_corner=create_corner, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, sketch_name)
 
 
 @mcp.tool()
@@ -1355,12 +1318,12 @@ def sketch_copy(sketch_name: str,
                 geometry_indices: Annotated[list[int], Field(min_length=1, max_length=100,
                                                              description="Unique zero-based local geometry indices to copy.")],
                 offset_x: float, offset_y: float, clone: bool = False,
-                doc_name: str = None) -> str:
+                doc_name: str = None) -> ContractResponse:
     """Copy selected local sketch geometry by an XY offset; clone=true adds equality-style clone constraints."""
     result = _call("freecad_ai_bridge.sketcher_ops", "copy_geometry",
                    sketch_name=sketch_name, geometry_indices=geometry_indices,
                    offset_x=offset_x, offset_y=offset_y, clone=clone, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, sketch_name)
 
 
 @mcp.tool()
@@ -1368,21 +1331,21 @@ def sketch_mirror(sketch_name: str,
                   geometry_indices: Annotated[list[int], Field(min_length=1, max_length=100,
                                                                description="Unique zero-based local geometry indices to mirror.")],
                   reference_geo_idx: int, reference_point_idx: int = 0,
-                  doc_name: str = None) -> str:
+                  doc_name: str = None) -> ContractResponse:
     """Mirror selected local geometry about a local/external line (point 0) or supported point."""
     result = _call("freecad_ai_bridge.sketcher_ops", "mirror_geometry",
                    sketch_name=sketch_name, geometry_indices=geometry_indices,
                    reference_geo_idx=reference_geo_idx, reference_point_idx=reference_point_idx,
                    doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, sketch_name)
 
 
 @mcp.tool()
-def sketch_info(sketch_name: str, doc_name: str = None) -> str:
+def sketch_info(sketch_name: str, doc_name: str = None) -> ContractResponse:
     """Get sketch geometries (incl. points, arc parameters, ellipse axes, B-spline poles), projected external geometries, constraints with name or null (angle values in rad), attachment/placement and solver status with 0-based conflicting/redundant constraint indices."""
     result = _call("freecad_ai_bridge.sketcher_ops", "get_sketch_info",
                    sketch_name=sketch_name, doc_name=doc_name)
-    return json.dumps(result, indent=2)
+    return success(result, doc_name, sketch_name)
 
 
 # =============================================================================
@@ -1393,7 +1356,7 @@ def sketch_info(sketch_name: str, doc_name: str = None) -> str:
 @mcp.tool()
 def sketch_constrain_coincident(sketch_name: str, geo_idx1: int, point_idx1: int,
                                 geo_idx2: int, point_idx2: int,
-                                doc_name: str = None) -> str:
+                                doc_name: str = None) -> ContractResponse:
     """Make two points coincident (same location).
 
     Point indices: 1=start, 2=end, 3=center (circles/arcs).
@@ -1402,45 +1365,45 @@ def sketch_constrain_coincident(sketch_name: str, geo_idx1: int, point_idx1: int
     result = _call("freecad_ai_bridge.sketcher_ops", "add_constraint_coincident",
                    sketch_name=sketch_name, geo_idx1=geo_idx1, point_idx1=point_idx1,
                    geo_idx2=geo_idx2, point_idx2=point_idx2, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, sketch_name)
 
 
 @mcp.tool()
 def sketch_constrain_tangent(sketch_name: str, geo_idx1: int, geo_idx2: int,
                              point_idx1: int = None, point_idx2: int = None,
-                             doc_name: str = None) -> str:
+                             doc_name: str = None) -> ContractResponse:
     """Make two curves tangent; give both point_idx1/point_idx2 (endpoints 1/2) for endpoint tangency or neither."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_constraint_tangent",
                    sketch_name=sketch_name, geo_idx1=geo_idx1, geo_idx2=geo_idx2,
                    point_idx1=point_idx1, point_idx2=point_idx2, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, sketch_name)
 
 
 @mcp.tool()
 def sketch_constrain_perpendicular(sketch_name: str, geo_idx1: int, geo_idx2: int,
-                                   doc_name: str = None) -> str:
+                                   doc_name: str = None) -> ContractResponse:
     """Make two lines perpendicular, or a line normal to a circle/arc."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_constraint_perpendicular",
                    sketch_name=sketch_name, geo_idx1=geo_idx1, geo_idx2=geo_idx2, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, sketch_name)
 
 
 @mcp.tool()
 def sketch_constrain_parallel(sketch_name: str, geo_idx1: int, geo_idx2: int,
-                              doc_name: str = None) -> str:
+                              doc_name: str = None) -> ContractResponse:
     """Make two lines parallel."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_constraint_parallel",
                    sketch_name=sketch_name, geo_idx1=geo_idx1, geo_idx2=geo_idx2, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, sketch_name)
 
 
 @mcp.tool()
 def sketch_constrain_equal(sketch_name: str, geo_idx1: int, geo_idx2: int,
-                           doc_name: str = None) -> str:
+                           doc_name: str = None) -> ContractResponse:
     """Make two lines equal in length or two circles/arcs equal in radius; mixed types are rejected."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_constraint_equal",
                    sketch_name=sketch_name, geo_idx1=geo_idx1, geo_idx2=geo_idx2, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, sketch_name)
 
 
 @mcp.tool()
@@ -1448,166 +1411,166 @@ def sketch_constrain_symmetric(sketch_name: str,
                                geo_idx1: int, point_idx1: int,
                                geo_idx2: int, point_idx2: int,
                                sym_geo: int, sym_point: int = None,
-                               doc_name: str = None) -> str:
+                               doc_name: str = None) -> ContractResponse:
     """Make two points symmetric about a line (omit sym_point) or a point."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_constraint_symmetric",
                    sketch_name=sketch_name,
                    geo_idx1=geo_idx1, point_idx1=point_idx1,
                    geo_idx2=geo_idx2, point_idx2=point_idx2,
                    sym_geo=sym_geo, sym_point=sym_point, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, sketch_name)
 
 
 @mcp.tool()
 def sketch_constrain_horizontal(sketch_name: str, geo_idx: int,
-                                doc_name: str = None) -> str:
+                                doc_name: str = None) -> ContractResponse:
     """Constrain a line to be horizontal."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_constraint_horizontal",
                    sketch_name=sketch_name, geo_idx=geo_idx, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, sketch_name)
 
 
 @mcp.tool()
 def sketch_constrain_vertical(sketch_name: str, geo_idx: int,
-                              doc_name: str = None) -> str:
+                              doc_name: str = None) -> ContractResponse:
     """Constrain a line to be vertical."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_constraint_vertical",
                    sketch_name=sketch_name, geo_idx=geo_idx, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, sketch_name)
 
 
 @mcp.tool()
 def sketch_constrain_lock(sketch_name: str, geo_idx: int, point_idx: int,
-                          doc_name: str = None) -> str:
+                          doc_name: str = None) -> ContractResponse:
     """Lock a point at its current position."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_constraint_lock",
                    sketch_name=sketch_name, geo_idx=geo_idx, point_idx=point_idx, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, sketch_name)
 
 
 @mcp.tool()
 def sketch_constrain_block(sketch_name: str, geo_idx: int,
-                           doc_name: str = None) -> str:
+                           doc_name: str = None) -> ContractResponse:
     """Block a geometry element (prevent any movement)."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_constraint_block",
                    sketch_name=sketch_name, geo_idx=geo_idx, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, sketch_name)
 
 
 @mcp.tool()
 def sketch_constrain_distance(sketch_name: str, geo_idx1: int, point_idx1: int,
                               geo_idx2: int, point_idx2: int, value: float,
-                              doc_name: str = None) -> str:
+                              doc_name: str = None) -> ContractResponse:
     """Set distance between two points."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_constraint_distance",
                    sketch_name=sketch_name, geo_idx1=geo_idx1, point_idx1=point_idx1,
                    geo_idx2=geo_idx2, point_idx2=point_idx2, value=value, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, sketch_name)
 
 
 @mcp.tool()
 def sketch_constrain_length(sketch_name: str, geo_idx: int, value: float,
-                            doc_name: str = None) -> str:
+                            doc_name: str = None) -> ContractResponse:
     """Set the length of a line segment in mm."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_constraint_length",
                    sketch_name=sketch_name, geo_idx=geo_idx, value=value, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, sketch_name)
 
 
 @mcp.tool()
 def sketch_constrain_distance_x(sketch_name: str, geo_idx: int, point_idx: int,
-                                value: float, doc_name: str = None) -> str:
+                                value: float, doc_name: str = None) -> ContractResponse:
     """Set horizontal distance from origin to a point."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_constraint_distance_x",
                    sketch_name=sketch_name, geo_idx=geo_idx, point_idx=point_idx,
                    value=value, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, sketch_name)
 
 
 @mcp.tool()
 def sketch_constrain_distance_y(sketch_name: str, geo_idx: int, point_idx: int,
-                                value: float, doc_name: str = None) -> str:
+                                value: float, doc_name: str = None) -> ContractResponse:
     """Set vertical distance from origin to a point."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_constraint_distance_y",
                    sketch_name=sketch_name, geo_idx=geo_idx, point_idx=point_idx,
                    value=value, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, sketch_name)
 
 
 @mcp.tool()
 def sketch_constrain_distance_x_between(sketch_name: str,
                                         geo_idx1: int, point_idx1: int,
                                         geo_idx2: int, point_idx2: int,
-                                        value: float, doc_name: str = None) -> str:
+                                        value: float, doc_name: str = None) -> ContractResponse:
     """Set signed horizontal distance in mm between two sketch points."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_constraint_distance_x_between",
                    sketch_name=sketch_name, geo_idx1=geo_idx1, point_idx1=point_idx1,
                    geo_idx2=geo_idx2, point_idx2=point_idx2, value=value, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, sketch_name)
 
 
 @mcp.tool()
 def sketch_constrain_distance_y_between(sketch_name: str,
                                         geo_idx1: int, point_idx1: int,
                                         geo_idx2: int, point_idx2: int,
-                                        value: float, doc_name: str = None) -> str:
+                                        value: float, doc_name: str = None) -> ContractResponse:
     """Set signed vertical distance in mm between two sketch points."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_constraint_distance_y_between",
                    sketch_name=sketch_name, geo_idx1=geo_idx1, point_idx1=point_idx1,
                    geo_idx2=geo_idx2, point_idx2=point_idx2, value=value, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, sketch_name)
 
 
 @mcp.tool()
 def sketch_constrain_angle(sketch_name: str, geo_idx1: int, geo_idx2: int,
-                           angle: float, doc_name: str = None) -> str:
+                           angle: float, doc_name: str = None) -> ContractResponse:
     """Set angle between two lines (in degrees)."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_constraint_angle",
                    sketch_name=sketch_name, geo_idx1=geo_idx1, geo_idx2=geo_idx2,
                    angle=angle, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, sketch_name)
 
 
 @mcp.tool()
 def sketch_constrain_angle_to_axis(sketch_name: str, geo_idx: int, angle: float,
-                                   doc_name: str = None) -> str:
+                                   doc_name: str = None) -> ContractResponse:
     """Set a line angle in degrees relative to the sketch-local positive X axis."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_constraint_angle_to_axis",
                    sketch_name=sketch_name, geo_idx=geo_idx, angle=angle, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, sketch_name)
 
 
 @mcp.tool()
 def sketch_constrain_radius(sketch_name: str, geo_idx: int, radius: float,
-                            doc_name: str = None) -> str:
+                            doc_name: str = None) -> ContractResponse:
     """Set radius of a circle or arc."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_constraint_radius",
                    sketch_name=sketch_name, geo_idx=geo_idx, radius=radius, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, sketch_name)
 
 
 @mcp.tool()
 def sketch_constrain_diameter(sketch_name: str, geo_idx: int, diameter: float,
-                              doc_name: str = None) -> str:
+                              doc_name: str = None) -> ContractResponse:
     """Set the diameter of a circle or arc in mm."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_constraint_diameter",
                    sketch_name=sketch_name, geo_idx=geo_idx, diameter=diameter, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, sketch_name)
 
 
 @mcp.tool()
 def sketch_constrain_point_on_object(sketch_name: str, geo_idx: int, point_idx: int,
-                                     target_geo_idx: int, doc_name: str = None) -> str:
+                                     target_geo_idx: int, doc_name: str = None) -> ContractResponse:
     """Constrain a sketch point onto another curve or a sketch axis."""
     result = _call("freecad_ai_bridge.sketcher_ops", "add_constraint_point_on_object",
                    sketch_name=sketch_name, geo_idx=geo_idx, point_idx=point_idx,
                    target_geo_idx=target_geo_idx, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, sketch_name)
 
 
 @mcp.tool()
 def sketch_set_constraint_value(sketch_name: str, constraint_idx: int, value: float,
-                                doc_name: str = None) -> str:
+                                doc_name: str = None) -> ContractResponse:
     """Change a dimensional constraint; angle constraints use degrees, all lengths use mm.
 
     Rejected with expression_driven if the dimension is bound to an expression: change the variable or use set_expression.
@@ -1616,28 +1579,28 @@ def sketch_set_constraint_value(sketch_name: str, constraint_idx: int, value: fl
     result = _call("freecad_ai_bridge.sketcher_ops", "set_constraint_value",
                    sketch_name=sketch_name, constraint_idx=constraint_idx,
                    value=value, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, sketch_name)
 
 
 @mcp.tool()
 def sketch_set_constraint_mode(sketch_name: str, constraint_idx: int,
                                driving: bool = None, active: bool = None,
-                               doc_name: str = None) -> str:
+                               doc_name: str = None) -> ContractResponse:
     """Change a constraint between driving/reference and active/inactive; provide at least one mode."""
     result = _call("freecad_ai_bridge.sketcher_ops", "set_constraint_mode",
                    sketch_name=sketch_name, constraint_idx=constraint_idx,
                    driving=driving, active=active, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, sketch_name)
 
 
 @mcp.tool()
 def sketch_delete_constraint(sketch_name: str, constraint_idx: int,
-                             doc_name: str = None) -> str:
+                             doc_name: str = None) -> ContractResponse:
     """Delete one constraint from a sketch."""
     result = _call("freecad_ai_bridge.sketcher_ops", "delete_constraint",
                    sketch_name=sketch_name, constraint_idx=constraint_idx,
                    doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, sketch_name)
 
 
 # =============================================================================
@@ -1646,10 +1609,10 @@ def sketch_delete_constraint(sketch_name: str, constraint_idx: int,
 
 
 @mcp.tool()
-def partdesign_body(name: str = "Body", doc_name: str = None) -> str:
+def partdesign_body(name: str = "Body", doc_name: str = None) -> ContractResponse:
     """Create a new PartDesign Body (container for features)."""
     result = _call("freecad_ai_bridge.partdesign_ops", "create_body", name=name, doc_name=doc_name)
-    return json.dumps(result)
+    return _created(result, doc_name)
 
 
 @mcp.tool()
@@ -1662,13 +1625,13 @@ def partdesign_shapebinder(
     fuse: Annotated[bool, Field(strict=True, description="Fuse the bound shapes into one.")] = False,
     make_face: Annotated[bool, Field(strict=True, description="Turn bound closed wires into faces.")] = True,
     refine: Annotated[bool, Field(strict=True, description="Refine the bound shape (merge coplanar faces).")] = True,
-    name: str = "ShapeBinder", doc_name: str = None) -> str:
+    name: str = "ShapeBinder", doc_name: str = None) -> ContractResponse:
     """Add a PartDesign SubShapeBinder to a Body to reference geometry from other objects (e.g. as sketch support).
 
     The binder is a reference shape, not a solid, and is not the Body Tip. A failed recompute removes it again.
     """
-    return json.dumps(_call("freecad_ai_bridge.partdesign_ops", "create_shapebinder", body_name=body_name, sources=sources,
-                           bind_mode=bind_mode, fuse=fuse, make_face=make_face, refine=refine, name=name, doc_name=doc_name))
+    return _created(_call("freecad_ai_bridge.partdesign_ops", "create_shapebinder", body_name=body_name, sources=sources,
+                         bind_mode=bind_mode, fuse=fuse, make_face=make_face, refine=refine, name=name, doc_name=doc_name), doc_name)
 
 
 @mcp.tool()
@@ -1676,7 +1639,7 @@ def partdesign_datum(body_name: str, kind: str, name: str = None,
                      support_selection: SubelementSelection = None,
                      x: float = 0, y: float = 0, z: float = 0,
                      rotation_x: float = 0, rotation_y: float = 0,
-                     rotation_z: float = 0, doc_name: str = None) -> str:
+                     rotation_z: float = 0, doc_name: str = None) -> ContractResponse:
     """Create a datum plane, axis, or point with an optional revision-checked support and attachment offset.
 
     Without support the datum is placed at x/y/z (mm, Body-local) with rotation_x/y/z in degrees applied
@@ -1692,7 +1655,7 @@ def partdesign_datum(body_name: str, kind: str, name: str = None,
                    x=x, y=y, z=z, rotation_x=rotation_x,
                    rotation_y=rotation_y, rotation_z=rotation_z,
                    doc_name=doc_name)
-    return json.dumps(result)
+    return _created(result, doc_name)
 
 
 @mcp.tool()
@@ -1700,7 +1663,7 @@ def partdesign_pad(sketch_name: str, length: float, name: str = "Pad",
                    symmetric: bool = False, reversed: bool = False,
                    end_condition: str = "dimension", second_length: float = None,
                    target_selection: SubelementSelection = None,
-                   doc_name: str = None) -> str:
+                   doc_name: str = None) -> ContractResponse:
     """Pad (extrude) a sketch to create a solid.
 
     Args:
@@ -1718,7 +1681,7 @@ def partdesign_pad(sketch_name: str, length: float, name: str = "Pad",
                    end_condition=end_condition, second_length=second_length,
                    target_selection=target_selection.model_dump() if target_selection else None,
                    doc_name=doc_name)
-    return json.dumps(result)
+    return _created(result, doc_name)
 
 
 @mcp.tool()
@@ -1727,7 +1690,7 @@ def partdesign_pocket(sketch_name: str, length: float = 10.0, name: str = "Pocke
                       symmetric: bool = False, end_condition: str = None,
                       second_length: float = None,
                       target_selection: SubelementSelection = None,
-                      doc_name: str = None) -> str:
+                      doc_name: str = None) -> ContractResponse:
     """Create a pocket (subtractive extrusion) from a sketch.
 
     Requires an existing solid in the sketch's Body. Options as partdesign_pad plus through_all.
@@ -1743,7 +1706,7 @@ def partdesign_pocket(sketch_name: str, length: float = 10.0, name: str = "Pocke
                    end_condition=end_condition, second_length=second_length,
                    target_selection=target_selection.model_dump() if target_selection else None,
                    doc_name=doc_name)
-    return json.dumps(result)
+    return _created(result, doc_name)
 
 
 @mcp.tool()
@@ -1751,7 +1714,7 @@ def partdesign_revolution(sketch_name: str, angle: float = 360.0,
                           name: str = "Revolution", axis: str = "V",
                           reversed: bool = False, symmetric: bool = False,
                           second_angle: float = None, axis_name: str = None,
-                          doc_name: str = None) -> str:
+                          doc_name: str = None) -> ContractResponse:
     """Revolve a sketch around an axis to create a solid of revolution.
 
     Args:
@@ -1766,7 +1729,7 @@ def partdesign_revolution(sketch_name: str, angle: float = 360.0,
                    axis=axis, reversed=reversed, symmetric=symmetric,
                    second_angle=second_angle, axis_name=axis_name,
                    doc_name=doc_name)
-    return json.dumps(result)
+    return _created(result, doc_name)
 
 
 @mcp.tool()
@@ -1774,20 +1737,20 @@ def partdesign_groove(sketch_name: str, angle: float = 360.0,
                       name: str = "Groove", axis: str = "V",
                       reversed: bool = False, symmetric: bool = False,
                       second_angle: float = None, axis_name: str = None,
-                      doc_name: str = None) -> str:
+                      doc_name: str = None) -> ContractResponse:
     """Create a groove (subtractive revolution); options as partdesign_revolution, requires a base solid."""
     result = _call("freecad_ai_bridge.partdesign_ops", "groove",
                    sketch_name=sketch_name, angle=angle, name=name,
                    axis=axis, reversed=reversed, symmetric=symmetric,
                    second_angle=second_angle, axis_name=axis_name,
                    doc_name=doc_name)
-    return json.dumps(result)
+    return _created(result, doc_name)
 
 
 @mcp.tool()
 def partdesign_loft(sketch_names: list, name: str = "Loft",
                     solid: bool = True, ruled: bool = False,
-                    closed: bool = False, doc_name: str = None) -> str:
+                    closed: bool = False, doc_name: str = None) -> ContractResponse:
     """Create a loft (blend) between multiple sketch profiles.
 
     Args:
@@ -1799,14 +1762,14 @@ def partdesign_loft(sketch_names: list, name: str = "Loft",
     result = _call("freecad_ai_bridge.partdesign_ops", "loft",
                    sketch_names=sketch_names, name=name, solid=solid,
                    ruled=ruled, closed=closed, doc_name=doc_name)
-    return json.dumps(result)
+    return _created(result, doc_name)
 
 
 @mcp.tool()
 def partdesign_sweep(sketch_name: str, spine_name: str, name: str = "Sweep",
                      solid: bool = True, path_edges: list = None,
                      orientation: str = "standard", transition: str = "transformed",
-                     doc_name: str = None) -> str:
+                     doc_name: str = None) -> ContractResponse:
     """Sweep a profile sketch along a spine/path.
 
     Args:
@@ -1821,7 +1784,7 @@ def partdesign_sweep(sketch_name: str, spine_name: str, name: str = "Sweep",
                    name=name, solid=solid, path_edges=path_edges,
                    orientation=orientation, transition=transition,
                    doc_name=doc_name)
-    return json.dumps(result)
+    return _created(result, doc_name)
 
 
 @mcp.tool()
@@ -1832,7 +1795,7 @@ def partdesign_hole(sketch_name: str, diameter: Annotated[float, Field(gt=0)], d
                     cut_type: str = "simple", cut_diameter: Annotated[float, Field(gt=0)] = None,
                     cut_depth: Annotated[float, Field(gt=0)] = None,
                     countersink_angle: Annotated[float, Field(gt=0, lt=180)] = 90,
-                    doc_name: str = None) -> str:
+                    doc_name: str = None) -> ContractResponse:
     """Create a hole feature: one hole per circle or point of the profile sketch in a PartDesign Body that already has a solid.
 
     Args:
@@ -1851,7 +1814,7 @@ def partdesign_hole(sketch_name: str, diameter: Annotated[float, Field(gt=0)], d
                    through_all=through_all, cut_type=cut_type,
                    cut_diameter=cut_diameter, cut_depth=cut_depth,
                    countersink_angle=countersink_angle, doc_name=doc_name)
-    return json.dumps(result)
+    return _created(result, doc_name)
 
 
 EdgeSelections = Annotated[list[SubelementSelection], Field(
@@ -1868,7 +1831,7 @@ EdgeFilterArgument = Annotated[EdgeFilter, Field(
 
 @mcp.tool()
 def partdesign_fillet(base_name: str, radius: Annotated[float, Field(gt=0)], edges: EdgeSelections = None,
-                     name: str = "Fillet", doc_name: str = None, edge_filter: EdgeFilterArgument = None) -> str:
+                     name: str = "Fillet", doc_name: str = None, edge_filter: EdgeFilterArgument = None) -> ContractResponse:
     """Add a constant-radius fillet to edges of the Body Tip (the base must be the Tip).
 
     Args:
@@ -1881,13 +1844,13 @@ def partdesign_fillet(base_name: str, radius: Annotated[float, Field(gt=0)], edg
                    base_name=base_name, radius=radius, name=name, doc_name=doc_name,
                    edges=None if edges is None else [edge.model_dump() for edge in edges],
                    edge_filter=None if edge_filter is None else edge_filter.model_dump(exclude_none=True))
-    return json.dumps(result)
+    return _created(result, doc_name)
 
 
 @mcp.tool()
 def partdesign_chamfer(base_name: str, size: Annotated[float, Field(gt=0)], edges: EdgeSelections = None,
                        name: str = "Chamfer", second_size: Annotated[float, Field(gt=0)] = None,
-                       doc_name: str = None, edge_filter: EdgeFilterArgument = None) -> str:
+                       doc_name: str = None, edge_filter: EdgeFilterArgument = None) -> ContractResponse:
     """Add a chamfer to edges of the Body Tip (the base must be the Tip).
 
     Args:
@@ -1901,13 +1864,13 @@ def partdesign_chamfer(base_name: str, size: Annotated[float, Field(gt=0)], edge
                    base_name=base_name, size=size, name=name, second_size=second_size, doc_name=doc_name,
                    edges=None if edges is None else [edge.model_dump() for edge in edges],
                    edge_filter=None if edge_filter is None else edge_filter.model_dump(exclude_none=True))
-    return json.dumps(result)
+    return _created(result, doc_name)
 
 
 @mcp.tool()
 def partdesign_thickness(base_name: str, faces: FaceSelections, value: Annotated[float, Field(gt=0)],
                          name: str = "Thickness", direction: Literal["inside", "outside"] = "inside",
-                         join: Literal["arc", "intersection"] = "arc", doc_name: str = None) -> str:
+                         join: Literal["arc", "intersection"] = "arc", doc_name: str = None) -> ContractResponse:
     """Shell the Body Tip: the selected faces are removed and the walls get the given thickness.
 
     Args:
@@ -1920,7 +1883,7 @@ def partdesign_thickness(base_name: str, faces: FaceSelections, value: Annotated
     result = _call("freecad_ai_bridge.partdesign_ops", "thickness",
                    base_name=base_name, faces=[face.model_dump() for face in faces], value=value,
                    name=name, direction=direction, join=join, doc_name=doc_name)
-    return json.dumps(result)
+    return _created(result, doc_name)
 
 
 @mcp.tool()
@@ -1928,7 +1891,7 @@ def partdesign_draft(base_name: str, faces: FaceSelections, angle: float,
                      name: str = "Draft", doc_name: str = None,
                      plane_name: str = None,
                      pull_selection: SubelementSelection = None,
-                     plane_selection: SubelementSelection = None) -> str:
+                     plane_selection: SubelementSelection = None) -> ContractResponse:
     """Add a draft angle to faces of the Body Tip (for mold release).
 
     Args:
@@ -1943,7 +1906,7 @@ def partdesign_draft(base_name: str, faces: FaceSelections, angle: float,
                    name=name, doc_name=doc_name, plane_name=plane_name,
                    plane_selection=plane_selection.model_dump() if plane_selection else None,
                    pull_selection=pull_selection.model_dump() if pull_selection else None)
-    return json.dumps(result)
+    return _created(result, doc_name)
 
 
 @mcp.tool()
@@ -1951,7 +1914,7 @@ def partdesign_linear_pattern(feature_name: str, direction: str = "X",
                               length: Annotated[float, Field(gt=0)] = 100.0,
                               occurrences: Annotated[int, Field(ge=2, le=100)] = 3,
                               name: str = "LinearPattern", feature_names: list = None,
-                              direction_name: str = None, doc_name: str = None) -> str:
+                              direction_name: str = None, doc_name: str = None) -> ContractResponse:
     """Create a linear pattern (array) of a feature.
 
     Args:
@@ -1966,7 +1929,7 @@ def partdesign_linear_pattern(feature_name: str, direction: str = "X",
                    length=length, occurrences=occurrences,
                    name=name, feature_names=feature_names,
                    direction_name=direction_name, doc_name=doc_name)
-    return json.dumps(result)
+    return _created(result, doc_name)
 
 
 @mcp.tool()
@@ -1974,7 +1937,7 @@ def partdesign_polar_pattern(feature_name: str, axis: str = "Z",
                              angle: Annotated[float, Field(gt=0, le=360)] = 360.0,
                              occurrences: Annotated[int, Field(ge=2, le=100)] = 6,
                              name: str = "PolarPattern", feature_names: list = None,
-                             axis_name: str = None, doc_name: str = None) -> str:
+                             axis_name: str = None, doc_name: str = None) -> ContractResponse:
     """Create a polar (circular) pattern of a feature.
 
     Args:
@@ -1988,19 +1951,19 @@ def partdesign_polar_pattern(feature_name: str, axis: str = "Z",
                    angle=angle, occurrences=occurrences,
                    name=name, feature_names=feature_names,
                    axis_name=axis_name, doc_name=doc_name)
-    return json.dumps(result)
+    return _created(result, doc_name)
 
 
 @mcp.tool()
 def partdesign_mirrored(feature_name: str, plane: str = "XY",
                         name: str = "Mirrored", feature_names: list = None,
-                        plane_name: str = None, doc_name: str = None) -> str:
+                        plane_name: str = None, doc_name: str = None) -> ContractResponse:
     """Mirror a feature about a plane (XY, XZ, or YZ)."""
     result = _call("freecad_ai_bridge.partdesign_ops", "mirrored",
                    feature_name=feature_name, plane=plane,
                    name=name, feature_names=feature_names,
                    plane_name=plane_name, doc_name=doc_name)
-    return json.dumps(result)
+    return _created(result, doc_name)
 
 
 @mcp.tool()
@@ -2010,7 +1973,7 @@ def partdesign_multi_transform(
     transformations: Annotated[list[PartDesignTransformStep], Field(min_length=1, max_length=16,
                                                                     description="Ordered linear, polar, and mirrored transformation chain.")],
     name: str = "MultiTransform", doc_name: str = None,
-) -> str:
+) -> ContractResponse:
     """Apply an ordered native MultiTransform chain to one or more feature originals.
 
     Each step needs its type's fields (linear: length, occurrences + direction|direction_name; polar: angle,
@@ -2021,12 +1984,12 @@ def partdesign_multi_transform(
                    feature_names=feature_names,
                    transformations=[step.model_dump(exclude_none=True) for step in transformations],
                    name=name, doc_name=doc_name)
-    return json.dumps(result)
+    return _created(result, doc_name)
 
 
 @mcp.tool()
 def partdesign_edit_feature(feature_name: str, profile_names: list = None,
-                            parameters: dict = None, doc_name: str = None) -> str:
+                            parameters: dict = None, doc_name: str = None) -> ContractResponse:
     """Replace profiles or edit allowlisted dimensions of an existing PartDesign feature while preserving the Body Tip.
 
     parameters (positive numbers; angles in degrees; only keys the feature type exposes): length, second_length,
@@ -2039,7 +2002,7 @@ def partdesign_edit_feature(feature_name: str, profile_names: list = None,
     result = _call("freecad_ai_bridge.partdesign_ops", "edit_feature",
                    feature_name=feature_name, profile_names=profile_names,
                    parameters=parameters, doc_name=doc_name)
-    return json.dumps(result)
+    return _created(result, doc_name)
 
 
 # =============================================================================
@@ -2051,19 +2014,19 @@ def partdesign_edit_feature(feature_name: str, profile_names: list = None,
 def part_box(length: Annotated[float, Field(gt=0)], width: Annotated[float, Field(gt=0)],
              height: Annotated[float, Field(gt=0)],
              x: float = 0, y: float = 0, z: float = 0,
-             name: str = "Box", doc_name: str = None) -> str:
+             name: str = "Box", doc_name: str = None) -> ContractResponse:
     """Create a box (Part primitive) with corner at (x, y, z) in document-global mm; dimensions must be > 0."""
     result = _call("freecad_ai_bridge.part_ops", "make_box",
                    length=length, width=width, height=height,
                    x=x, y=y, z=z, name=name, doc_name=doc_name)
-    return json.dumps(result)
+    return _created(result, doc_name)
 
 
 @mcp.tool()
 def part_cylinder(radius: Annotated[float, Field(gt=0)], height: Annotated[float, Field(gt=0)],
                   x: float = 0, y: float = 0, z: float = 0,
                   angle: Annotated[float, Field(gt=0, le=360)] = 360.0, name: str = "Cylinder",
-                  doc_name: str = None) -> str:
+                  doc_name: str = None) -> ContractResponse:
     """Create a cylinder (Part primitive) with its axis along +Z from (x, y, z); radius/height > 0.
 
     angle in degrees, 0 < angle <= 360; less than 360 creates a partial cylinder (sector from the +X axis, counterclockwise).
@@ -2071,23 +2034,23 @@ def part_cylinder(radius: Annotated[float, Field(gt=0)], height: Annotated[float
     result = _call("freecad_ai_bridge.part_ops", "make_cylinder",
                    radius=radius, height=height, x=x, y=y, z=z,
                    angle=angle, name=name, doc_name=doc_name)
-    return json.dumps(result)
+    return _created(result, doc_name)
 
 
 @mcp.tool()
 def part_sphere(radius: Annotated[float, Field(gt=0)], x: float = 0, y: float = 0, z: float = 0,
-                name: str = "Sphere", doc_name: str = None) -> str:
+                name: str = "Sphere", doc_name: str = None) -> ContractResponse:
     """Create a sphere (Part primitive) centered at (x, y, z); radius > 0."""
     result = _call("freecad_ai_bridge.part_ops", "make_sphere",
                    radius=radius, x=x, y=y, z=z, name=name, doc_name=doc_name)
-    return json.dumps(result)
+    return _created(result, doc_name)
 
 
 @mcp.tool()
 def part_cone(radius1: Annotated[float, Field(ge=0)], radius2: Annotated[float, Field(ge=0)],
               height: Annotated[float, Field(gt=0)],
               x: float = 0, y: float = 0, z: float = 0,
-              name: str = "Cone", doc_name: str = None) -> str:
+              name: str = "Cone", doc_name: str = None) -> ContractResponse:
     """Create a cone (Part primitive), base radius1 at z, top radius2 at z + height along +Z.
 
     One radius may be 0 (pointed cone), not both; height > 0.
@@ -2095,25 +2058,25 @@ def part_cone(radius1: Annotated[float, Field(ge=0)], radius2: Annotated[float, 
     result = _call("freecad_ai_bridge.part_ops", "make_cone",
                    radius1=radius1, radius2=radius2, height=height,
                    x=x, y=y, z=z, name=name, doc_name=doc_name)
-    return json.dumps(result)
+    return _created(result, doc_name)
 
 
 @mcp.tool()
 def part_torus(radius1: Annotated[float, Field(gt=0)], radius2: Annotated[float, Field(gt=0)],
                x: float = 0, y: float = 0, z: float = 0,
-               name: str = "Torus", doc_name: str = None) -> str:
+               name: str = "Torus", doc_name: str = None) -> ContractResponse:
     """Create a torus around the Z axis centered at (x, y, z); radius1 = major, radius2 = minor, 0 < radius2 <= radius1."""
     result = _call("freecad_ai_bridge.part_ops", "make_torus",
                    radius1=radius1, radius2=radius2,
                    x=x, y=y, z=z, name=name, doc_name=doc_name)
-    return json.dumps(result)
+    return _created(result, doc_name)
 
 
 @mcp.tool()
 def part_wedge(x_min: float, x_max: float, y_min: float, y_max: float, z_min: float, z_max: float,
                x2_min: float, x2_max: float, z2_min: float, z2_max: float,
                x: float = 0, y: float = 0, z: float = 0,
-               name: str = "Wedge", doc_name: str = None) -> str:
+               name: str = "Wedge", doc_name: str = None) -> ContractResponse:
     """Create a wedge (Part::Wedge, frustum with rectangular ends); all lengths in mm, document-global after offset (x, y, z).
 
     The base rectangle lies at y = y_min (x_min..x_max, z_min..z_max), the top rectangle at y = y_max
@@ -2125,7 +2088,7 @@ def part_wedge(x_min: float, x_max: float, y_min: float, y_max: float, z_min: fl
                    x_min=x_min, x_max=x_max, y_min=y_min, y_max=y_max, z_min=z_min, z_max=z_max,
                    x2_min=x2_min, x2_max=x2_max, z2_min=z2_min, z2_max=z2_max,
                    x=x, y=y, z=z, name=name, doc_name=doc_name)
-    return json.dumps(result)
+    return _created(result, doc_name)
 
 
 @mcp.tool()
@@ -2134,7 +2097,7 @@ def part_helix(pitch: Annotated[float, Field(gt=0)], height: Annotated[float, Fi
                angle: Annotated[float, Field(ge=-80, le=80, description="Cone half-angle in degrees; 0 = cylindrical helix.")] = 0.0,
                left_handed: Annotated[bool, Field(strict=True)] = False,
                x: float = 0, y: float = 0, z: float = 0,
-               name: str = "Helix", doc_name: str = None) -> str:
+               name: str = "Helix", doc_name: str = None) -> ContractResponse:
     """Create a helix wire (Part::Helix) around +Z from (x, y, z); pitch, height, radius in mm, height / pitch <= 1000 turns.
 
     A positive angle widens the helix with height, a negative one narrows it (radius must stay > 0).
@@ -2144,7 +2107,7 @@ def part_helix(pitch: Annotated[float, Field(gt=0)], height: Annotated[float, Fi
     result = _call("freecad_ai_bridge.part_ops", "make_helix",
                    pitch=pitch, height=height, radius=radius, angle=angle, left_handed=left_handed,
                    x=x, y=y, z=z, name=name, doc_name=doc_name)
-    return json.dumps(result)
+    return _created(result, doc_name)
 
 
 @mcp.tool()
@@ -2155,7 +2118,7 @@ def part_shapestring(text: Annotated[str, Field(min_length=1, max_length=200, pa
                          "TrueType/OpenType file (.ttf, .otf, .ttc) named by the user; no font search happens."))] = None,
                      tracking: Annotated[float, Field(allow_inf_nan=False, description="Extra letter spacing in mm.")] = 0.0,
                      x: float = 0, y: float = 0, z: float = 0,
-                     name: str = "ShapeString", doc_name: str = None) -> str:
+                     name: str = "ShapeString", doc_name: str = None) -> ContractResponse:
     """Create text outlines as planar faces (Draft ShapeString) in the XY plane at (x, y, z); height = capital height in mm.
 
     `name` becomes the Label; Draft fixes the internal Name (ShapeString, ShapeString001, ...), so reference the
@@ -2166,7 +2129,7 @@ def part_shapestring(text: Annotated[str, Field(min_length=1, max_length=200, pa
     result = _call("freecad_ai_bridge.part_ops", "make_shapestring",
                    text=text, height=height, font_file=font_file, tracking=tracking,
                    x=x, y=y, z=z, name=name, doc_name=doc_name)
-    return json.dumps(result)
+    return _created(result, doc_name)
 
 
 @mcp.tool()
@@ -2190,18 +2153,18 @@ def techdraw_scrub_edges(
                     warnings=["Native TechDraw face-boundary cleanup may prune open or dangling edges; "
                           "result is not a geometric union."])
     except (FreeCADRemoteError, OSError, xmlrpc.client.Error) as error:
-        return _contract_failure(error)
+        return contract_failure(error)
 
 
 @mcp.tool()
 def part_wire(obj_name: str,
               edges: Annotated[list, Field(min_length=1, max_length=256,
                                            description="Ordered edge indices/names or revision-checked edge selections from obj_name.")],
-              closed: bool = False, name: str = "Wire", doc_name: str = None) -> str:
+              closed: bool = False, name: str = "Wire", doc_name: str = None) -> ContractResponse:
     """Build a wire from ordered edges; optionally require it to be closed."""
-    return json.dumps(_call("freecad_ai_bridge.part_ops", "make_wire",
-                           obj_name=obj_name, edges=edges, closed=closed,
-                           name=name, doc_name=doc_name))
+    return _created(_call("freecad_ai_bridge.part_ops", "make_wire",
+                         obj_name=obj_name, edges=edges, closed=closed,
+                         name=name, doc_name=doc_name), doc_name)
 
 
 @mcp.tool()
@@ -2214,47 +2177,47 @@ def part_surface(
         "or {obj_name, faces: ['Face1']} (kind extend, exactly one face)."))],
     fill_type: Annotated[Literal["Stretched", "Coons", "Curved"], Field(description="Only for geom_fill. Coons needs consistently oriented, end-to-end connected edges and fails otherwise (Curved/Stretched are tolerant).")] = "Stretched",
     extend_ratio: Annotated[float, Field(ge=0, le=5, allow_inf_nan=False, description="Only for extend: fraction of the face size added on every side (> 0).")] = 0.0,
-    name: str = "Surface", doc_name: str = None) -> str:
+    name: str = "Surface", doc_name: str = None) -> ContractResponse:
     """Create a native Surface-workbench face (an open shell face, not a solid; close it with part_sew/part_solid when needed).
 
     The boundary edges must be connected; a failed recompute is rolled back (no leftover feature).
     """
-    return json.dumps(_call("freecad_ai_bridge.part_ops", "create_surface", kind=kind, sources=sources, fill_type=fill_type,
-                           extend_ratio=extend_ratio, name=name, doc_name=doc_name))
+    return _created(_call("freecad_ai_bridge.part_ops", "create_surface", kind=kind, sources=sources, fill_type=fill_type,
+                         extend_ratio=extend_ratio, name=name, doc_name=doc_name), doc_name)
 
 
 @mcp.tool()
 def part_face(outer_wire_name: str, hole_wire_names: list = None,
-              name: str = "Face", doc_name: str = None) -> str:
+              name: str = "Face", doc_name: str = None) -> ContractResponse:
     """Build a planar face from a closed outer wire and optional closed hole wires."""
-    return json.dumps(_call("freecad_ai_bridge.part_ops", "make_face",
-                           outer_wire_name=outer_wire_name, hole_wire_names=hole_wire_names,
-                           name=name, doc_name=doc_name))
+    return _created(_call("freecad_ai_bridge.part_ops", "make_face",
+                         outer_wire_name=outer_wire_name, hole_wire_names=hole_wire_names,
+                         name=name, doc_name=doc_name), doc_name)
 
 
 @mcp.tool()
 def part_shell(face_names: Annotated[list[str], Field(min_length=1, max_length=256,
                                                       description="Internal Names of individual Face objects to join into one shell.")],
-               name: str = "Shell", doc_name: str = None) -> str:
+               name: str = "Shell", doc_name: str = None) -> ContractResponse:
     """Build a shell from individual face objects."""
-    return json.dumps(_call("freecad_ai_bridge.part_ops", "make_shell",
-                           face_names=face_names, name=name, doc_name=doc_name))
+    return _created(_call("freecad_ai_bridge.part_ops", "make_shell",
+                         face_names=face_names, name=name, doc_name=doc_name), doc_name)
 
 
 @mcp.tool()
-def part_solid(shell_name: str, name: str = "Solid", doc_name: str = None) -> str:
+def part_solid(shell_name: str, name: str = "Solid", doc_name: str = None) -> ContractResponse:
     """Convert a closed shell to exactly one solid; reject open shells."""
-    return json.dumps(_call("freecad_ai_bridge.part_ops", "make_solid",
-                           shell_name=shell_name, name=name, doc_name=doc_name))
+    return _created(_call("freecad_ai_bridge.part_ops", "make_solid",
+                         shell_name=shell_name, name=name, doc_name=doc_name), doc_name)
 
 
 @mcp.tool()
 def part_extrude(obj_name: str, vector_x: float, vector_y: float, vector_z: float,
-                 solid: bool = True, name: str = "Extrusion", doc_name: str = None) -> str:
+                 solid: bool = True, name: str = "Extrusion", doc_name: str = None) -> ContractResponse:
     """Extrude a wire, a face or a compound of faces (e.g. part_shapestring lettering) along a document-global vector in mm."""
-    return json.dumps(_call("freecad_ai_bridge.part_ops", "extrude",
-                           obj_name=obj_name, vector_x=vector_x, vector_y=vector_y,
-                           vector_z=vector_z, solid=solid, name=name, doc_name=doc_name))
+    return _created(_call("freecad_ai_bridge.part_ops", "extrude",
+                         obj_name=obj_name, vector_x=vector_x, vector_y=vector_y,
+                         vector_z=vector_z, solid=solid, name=name, doc_name=doc_name), doc_name)
 
 
 @mcp.tool()
@@ -2262,30 +2225,30 @@ def part_revolve(obj_name: str, axis_x: float = 0, axis_y: float = 0,
                  axis_z: float = 1, angle: float = 360,
                  center_x: float = 0, center_y: float = 0, center_z: float = 0,
                  solid: bool = True, name: str = "Revolution",
-                 doc_name: str = None) -> str:
+                 doc_name: str = None) -> ContractResponse:
     """Revolve a wire or face around a document-global axis; angle is degrees."""
-    return json.dumps(_call("freecad_ai_bridge.part_ops", "revolve",
-                           obj_name=obj_name, axis_x=axis_x, axis_y=axis_y, axis_z=axis_z,
-                           angle=angle, center_x=center_x, center_y=center_y, center_z=center_z,
-                           solid=solid, name=name, doc_name=doc_name))
+    return _created(_call("freecad_ai_bridge.part_ops", "revolve",
+                         obj_name=obj_name, axis_x=axis_x, axis_y=axis_y, axis_z=axis_z,
+                         angle=angle, center_x=center_x, center_y=center_y, center_z=center_z,
+                         solid=solid, name=name, doc_name=doc_name), doc_name)
 
 
 @mcp.tool()
 def part_loft(section_names: Annotated[list[str], Field(min_length=2, max_length=64,
                                                         description="Ordered internal Names of Wire section objects.")],
               solid: bool = True, ruled: bool = False, closed: bool = False,
-              name: str = "Loft", doc_name: str = None) -> str:
+              name: str = "Loft", doc_name: str = None) -> ContractResponse:
     """Create a ruled or smooth loft through ordered wire sections; closed=true (periodic) needs at least three."""
-    return json.dumps(_call("freecad_ai_bridge.part_ops", "loft",
-                           section_names=section_names, solid=solid, ruled=ruled,
-                           closed=closed, name=name, doc_name=doc_name))
+    return _created(_call("freecad_ai_bridge.part_ops", "loft",
+                         section_names=section_names, solid=solid, ruled=ruled,
+                         closed=closed, name=name, doc_name=doc_name), doc_name)
 
 
 @mcp.tool()
 def part_sweep(profile_name: str, path_name: str, solid: bool = True,
                frenet: bool = False,
                transition: Literal["transformed", "right_corner", "round"] = "transformed",
-               name: str = "Sweep", doc_name: str = None) -> str:
+               name: str = "Sweep", doc_name: str = None) -> ContractResponse:
     """Sweep one constant wire profile along a wire path (document-global mm).
 
     The profile should be roughly perpendicular to the path start. solid=true needs a closed profile.
@@ -2293,9 +2256,9 @@ def part_sweep(profile_name: str, path_name: str, solid: bool = True,
     rejected); right_corner = mitred corners; round = rounded corners.
     frenet=true keeps the Frenet frame (differs from the standard frame only on twisting 3D paths).
     """
-    return json.dumps(_call("freecad_ai_bridge.part_ops", "sweep",
-                           profile_name=profile_name, path_name=path_name, solid=solid,
-                           frenet=frenet, transition=transition, name=name, doc_name=doc_name))
+    return _created(_call("freecad_ai_bridge.part_ops", "sweep",
+                         profile_name=profile_name, path_name=path_name, solid=solid,
+                         frenet=frenet, transition=transition, name=name, doc_name=doc_name), doc_name)
 
 
 # =============================================================================
@@ -2306,116 +2269,116 @@ def part_sweep(profile_name: str, path_name: str, solid: bool = True,
 @mcp.tool()
 def boolean_fuse(obj_names: Annotated[list[str], Field(min_length=2, max_length=64,
                                                        description="Two or more distinct internal object Names with valid shapes.")],
-                 name: str = "Fuse", doc_name: str = None) -> str:
+                 name: str = "Fuse", doc_name: str = None) -> ContractResponse:
     """Fuse (union/add) two or more distinct objects; parametric Part::MultiFuse."""
     result = _call("freecad_ai_bridge.part_ops", "boolean_fuse",
                    obj_names=obj_names, name=name, doc_name=doc_name)
-    return json.dumps(result)
+    return _created(result, doc_name)
 
 
 @mcp.tool()
 def boolean_cut(base_name: str, tool_name: str, name: str = "Cut",
-                doc_name: str = None) -> str:
+                doc_name: str = None) -> ContractResponse:
     """Cut (subtract) tool from base; parametric Part::Cut. Base and tool must differ and the base must not vanish."""
     result = _call("freecad_ai_bridge.part_ops", "boolean_cut",
                    base_name=base_name, tool_name=tool_name,
                    name=name, doc_name=doc_name)
-    return json.dumps(result)
+    return _created(result, doc_name)
 
 
 @mcp.tool()
 def boolean_common(obj_names: Annotated[list[str], Field(min_length=2, max_length=64,
                                                          description="Two or more distinct internal object Names with valid shapes.")],
                    name: str = "Common",
-                   doc_name: str = None) -> str:
+                   doc_name: str = None) -> ContractResponse:
     """Common (intersection) of two or more distinct objects; parametric Part::MultiCommon. Empty results are rejected."""
     result = _call("freecad_ai_bridge.part_ops", "boolean_common",
                    obj_names=obj_names, name=name, doc_name=doc_name)
-    return json.dumps(result)
+    return _created(result, doc_name)
 
 
 @mcp.tool()
-def part_validate(obj_name: str, doc_name: str = None) -> str:
+def part_validate(obj_name: str, doc_name: str = None) -> ContractResponse:
     """Inspect BRep validity and bounded topology diagnostics without mutation."""
-    return json.dumps(_call("freecad_ai_bridge.part_ops", "validate_shape",
-                           obj_name=obj_name, doc_name=doc_name))
+    return success(_call("freecad_ai_bridge.part_ops", "validate_shape",
+                        obj_name=obj_name, doc_name=doc_name), doc_name, obj_name)
 
 
 @mcp.tool()
 def part_section(first_name: str, second_name: str, name: str = "Section",
-                 doc_name: str = None) -> str:
+                 doc_name: str = None) -> ContractResponse:
     """Create intersection curves between two shapes."""
-    return json.dumps(_call("freecad_ai_bridge.part_ops", "section",
-                           first_name=first_name, second_name=second_name,
-                           name=name, doc_name=doc_name))
+    return _created(_call("freecad_ai_bridge.part_ops", "section",
+                         first_name=first_name, second_name=second_name,
+                         name=name, doc_name=doc_name), doc_name)
 
 
 @mcp.tool()
 def part_split(obj_name: str, tool_name: str = None,
                plane_origin: list = None, plane_normal: list = None,
-               name: str = "Split", doc_name: str = None) -> str:
+               name: str = "Split", doc_name: str = None) -> ContractResponse:
     """Split a solid using exactly one cutting shape or document-global plane (centered at plane_origin).
 
     The result is a compound of at least two solids; a plane or tool that does not cut through the solid is rejected.
     """
-    return json.dumps(_call("freecad_ai_bridge.part_ops", "split_shape",
-                           obj_name=obj_name, tool_name=tool_name,
-                           plane_origin=plane_origin, plane_normal=plane_normal,
-                           name=name, doc_name=doc_name))
+    return _created(_call("freecad_ai_bridge.part_ops", "split_shape",
+                         obj_name=obj_name, tool_name=tool_name,
+                         plane_origin=plane_origin, plane_normal=plane_normal,
+                         name=name, doc_name=doc_name), doc_name)
 
 
 @mcp.tool()
 def part_offset_2d(obj_name: str, distance: float,
                    join: Literal["arc", "tangent", "intersection"] = "arc",
                    fill: bool = False, name: str = "Offset2D",
-                   doc_name: str = None) -> str:
+                   doc_name: str = None) -> ContractResponse:
     """Offset a planar wire in its plane; distance is mm."""
-    return json.dumps(_call("freecad_ai_bridge.part_ops", "offset_2d",
-                           obj_name=obj_name, distance=distance, join=join,
-                           fill=fill, name=name, doc_name=doc_name))
+    return _created(_call("freecad_ai_bridge.part_ops", "offset_2d",
+                         obj_name=obj_name, distance=distance, join=join,
+                         fill=fill, name=name, doc_name=doc_name), doc_name)
 
 
 @mcp.tool()
 def part_offset_shape(obj_name: str, distance: float, tolerance: float = 0.01,
                       join: Literal["arc", "tangent", "intersection"] = "arc",
                       fill: bool = False, name: str = "OffsetShape",
-                      doc_name: str = None) -> str:
+                      doc_name: str = None) -> ContractResponse:
     """Offset a face, shell, or solid in 3D with explicit mm tolerance; join is arc or intersection.
 
     join=tangent is rejected with unsupported_feature (the OpenCASCADE 3D kernel cannot build it). A negative
     distance shrinks; a collapsing offset is rejected.
     """
-    return json.dumps(_call("freecad_ai_bridge.part_ops", "offset_shape",
-                           obj_name=obj_name, distance=distance, tolerance=tolerance,
-                           join=join, fill=fill, name=name, doc_name=doc_name))
+    return _created(_call("freecad_ai_bridge.part_ops", "offset_shape",
+                         obj_name=obj_name, distance=distance, tolerance=tolerance,
+                         join=join, fill=fill, name=name, doc_name=doc_name), doc_name)
 
 
 @mcp.tool()
-def part_refine(obj_name: str, name: str = "Refined", doc_name: str = None) -> str:
+def part_refine(obj_name: str, name: str = "Refined", doc_name: str = None) -> ContractResponse:
     """Remove redundant splitter edges and report before/after quality."""
-    return json.dumps(_call("freecad_ai_bridge.part_ops", "refine_shape",
-                           obj_name=obj_name, name=name, doc_name=doc_name))
+    return _created(_call("freecad_ai_bridge.part_ops", "refine_shape",
+                         obj_name=obj_name, name=name, doc_name=doc_name), doc_name)
 
 
 @mcp.tool()
 def part_sew(face_names: Annotated[list[str], Field(min_length=1, max_length=256,
                                                     description="Internal Names of Face objects to sew within tolerance.")],
              tolerance: float = 0.01, name: str = "Sewing",
-             doc_name: str = None) -> str:
+             doc_name: str = None) -> ContractResponse:
     """Sew face objects within an explicit tolerance of at most 1 mm."""
-    return json.dumps(_call("freecad_ai_bridge.part_ops", "sew_faces",
-                           face_names=face_names, tolerance=tolerance,
-                           name=name, doc_name=doc_name))
+    return _created(_call("freecad_ai_bridge.part_ops", "sew_faces",
+                         face_names=face_names, tolerance=tolerance,
+                         name=name, doc_name=doc_name), doc_name)
 
 
 @mcp.tool()
 def part_repair(obj_name: str, tolerance: float = 0.01,
                 max_tolerance: float = 0.1, name: str = "Repaired",
-                doc_name: str = None) -> str:
+                doc_name: str = None) -> ContractResponse:
     """Apply bounded OpenCascade shape fixing and report before/after quality; `changed` compares before and after."""
-    return json.dumps(_call("freecad_ai_bridge.part_ops", "repair_shape",
-                           obj_name=obj_name, tolerance=tolerance,
-                           max_tolerance=max_tolerance, name=name, doc_name=doc_name))
+    return _created(_call("freecad_ai_bridge.part_ops", "repair_shape",
+                         obj_name=obj_name, tolerance=tolerance,
+                         max_tolerance=max_tolerance, name=name, doc_name=doc_name), doc_name)
 
 
 # =============================================================================
@@ -2426,26 +2389,26 @@ def part_repair(obj_name: str, tolerance: float = 0.01,
 @mcp.tool()
 def set_placement(obj_name: str, x: float = 0, y: float = 0, z: float = 0,
                   rx: float = 0, ry: float = 0, rz: float = 0,
-                  doc_name: str = None) -> str:
+                  doc_name: str = None) -> ContractResponse:
     """Set position and X/Y/Z rotations in degrees, applied X then Y then Z."""
     result = _call("freecad_ai_bridge.part_ops", "set_placement",
                    obj_name=obj_name, x=x, y=y, z=z, rx=rx, ry=ry, rz=rz, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, obj_name)
 
 
 @mcp.tool()
 def move_object(obj_name: str, dx: float = 0, dy: float = 0, dz: float = 0,
-                doc_name: str = None) -> str:
+                doc_name: str = None) -> ContractResponse:
     """Move an object by a relative offset."""
     result = _call("freecad_ai_bridge.part_ops", "move_object",
                    obj_name=obj_name, dx=dx, dy=dy, dz=dz, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, obj_name)
 
 
 @mcp.tool()
 def rotate_object(obj_name: str, axis_x: float = 0, axis_y: float = 0,
                   axis_z: float = 1, angle: float = 0,
-                  doc_name: str = None) -> str:
+                  doc_name: str = None) -> ContractResponse:
     """Rotate an object about its own placement origin around a nonzero parent-frame axis; angle in degrees.
 
     The rotation is applied after the existing rotation; the object position (Placement.Base) is unchanged.
@@ -2453,25 +2416,25 @@ def rotate_object(obj_name: str, axis_x: float = 0, axis_y: float = 0,
     result = _call("freecad_ai_bridge.part_ops", "rotate_object",
                    obj_name=obj_name, axis_x=axis_x, axis_y=axis_y,
                    axis_z=axis_z, angle=angle, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, obj_name)
 
 
 @mcp.tool()
 def scale_object(obj_name: str, factor: Annotated[float, Field(gt=0, le=1e6)], name: str = None,
-                 doc_name: str = None) -> str:
+                 doc_name: str = None) -> ContractResponse:
     """Scale an object uniformly about the global origin (creates an independent static shape copy); 0 < factor <= 1e6."""
     result = _call("freecad_ai_bridge.part_ops", "scale_object",
                    obj_name=obj_name, factor=factor, name=name, doc_name=doc_name)
-    return json.dumps(result)
+    return _created(result, doc_name)
 
 
 @mcp.tool()
 def mirror_object(obj_name: str, plane: str = "XY", name: str = None,
-                  doc_name: str = None) -> str:
+                  doc_name: str = None) -> ContractResponse:
     """Mirror an object across a global coordinate plane through the origin (XY, XZ, or YZ, case-insensitive; parametric)."""
     result = _call("freecad_ai_bridge.part_ops", "mirror_object",
                    obj_name=obj_name, plane=plane, name=name, doc_name=doc_name)
-    return json.dumps(result)
+    return _created(result, doc_name)
 
 
 # =============================================================================
@@ -2487,7 +2450,7 @@ def _techdraw_call(function: str, **arguments) -> ContractResponse:
                                 references=[result["reference"]] if result.get("reference") else [],
                                 warnings=result.get("warnings", []))
     except (FreeCADRemoteError, OSError, xmlrpc.client.Error) as error:
-        return _contract_failure(error)
+        return contract_failure(error)
 
 
 DrawingName = Annotated[str, Field(strict=True, min_length=1, max_length=128, pattern=r"\S",
@@ -2590,7 +2553,7 @@ def _draft_call(function: str, **arguments) -> ContractResponse:
         return ContractResponse(status="success", data=result, references=[result["reference"]],
                                 warnings=result.get("warnings", []))
     except (FreeCADRemoteError, OSError, xmlrpc.client.Error) as error:
-        return _contract_failure(error)
+        return contract_failure(error)
 
 
 @mcp.tool()
@@ -2673,7 +2636,7 @@ def _bim_call(function: str, **arguments) -> ContractResponse:
         references = [result["reference"]] if "reference" in result else []
         return ContractResponse(status="success", data=result, references=references, warnings=result.get("warnings", []))
     except (FreeCADRemoteError, OSError, xmlrpc.client.Error) as error:
-        return _contract_failure(error)
+        return contract_failure(error)
 
 
 @mcp.tool()
@@ -3123,7 +3086,7 @@ def _mesh_call(function: str, **arguments) -> ContractResponse:
         result = _conn.call_function("freecad_ai_bridge.mesh_ops", function, **arguments)
         return ContractResponse(status="success", data=result, references=[result["reference"]], warnings=result.get("warnings", []))
     except (FreeCADRemoteError, OSError, xmlrpc.client.Error) as error:
-        return _contract_failure(error)
+        return contract_failure(error)
 
 
 @mcp.tool()
@@ -3215,7 +3178,7 @@ def _exchange_call(function: str, **arguments) -> ContractResponse:
         result = _conn.call_function("freecad_ai_bridge.exchange_ops", function, **arguments)
         return ContractResponse(status="success", data=result, references=result["references"], warnings=result.get("warnings", []))
     except (FreeCADRemoteError, OSError, xmlrpc.client.Error) as error:
-        return _contract_failure(error)
+        return contract_failure(error)
 
 
 @mcp.tool()
@@ -3472,7 +3435,7 @@ def _assembly_call(function: str, **arguments) -> ContractResponse:
                                 references=[result["reference"]] if result.get("reference") else [],
                                 warnings=result.get("warnings", []))
     except (FreeCADRemoteError, OSError, xmlrpc.client.Error) as error:
-        return _contract_failure(error)
+        return contract_failure(error)
 
 
 @mcp.tool()
@@ -3742,54 +3705,56 @@ ViewDirection = Literal["isometric", "front", "back", "top", "bottom", "left", "
 def screenshot(width: Annotated[int, Field(strict=True, ge=1, le=4096, description="Image width in pixels.", json_schema_extra={"x-unit": "px"})] = 800,
                height: Annotated[int, Field(strict=True, ge=1, le=4096, description="Image height in pixels.", json_schema_extra={"x-unit": "px"})] = 600,
                view: Annotated[ViewDirection | None, Field(description="Optional camera preset; it stays set after the capture.")] = None,
-               doc_name: Annotated[str | None, Field(min_length=1, pattern=r"\S", description="Document Name. Always pass it: omitting it (active document) is deprecated and an error in version 2.0.")] = None) -> Image:
+               doc_name: Annotated[str | None, Field(min_length=1, pattern=r"\S", description="Document Name. Always pass it: omitting it (active document) is deprecated and an error in version 2.0.")] = None) -> list[ContractResponse | Image]:
     """Capture the 3D view of a document as PNG after fitting all objects (1..4096 pixels per side).
 
     Larger sizes are refused because the offscreen buffer can crash FreeCAD. Requires the GUI and a 3D view.
+    The envelope (width, height, format) comes first, then the image.
     """
     result = _call("freecad_ai_bridge.view_ops", "get_screenshot",
                    width=width, height=height, view=view, doc_name=doc_name)
-    return Image(data=base64.b64decode(result["image_base64"]), format="png")
+    image = Image(data=base64.b64decode(result.pop("image_base64")), format="png")
+    return [success(result, doc_name), image]
 
 
 @mcp.tool()
 def set_view(direction: ViewDirection,
-             doc_name: Annotated[str | None, Field(min_length=1, pattern=r"\S", description="Document Name. Always pass it: omitting it (active document) is deprecated and an error in version 2.0.")] = None) -> str:
+             doc_name: Annotated[str | None, Field(min_length=1, pattern=r"\S", description="Document Name. Always pass it: omitting it (active document) is deprecated and an error in version 2.0.")] = None) -> ContractResponse:
     """Set the 3D view direction of a document (lowercase names)."""
     result = _call("freecad_ai_bridge.view_ops", "set_view", direction=direction, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name)
 
 
 @mcp.tool()
-def fit_view(doc_name: Annotated[str | None, Field(min_length=1, pattern=r"\S", description="Document Name. Always pass it: omitting it (active document) is deprecated and an error in version 2.0.")] = None) -> str:
+def fit_view(doc_name: Annotated[str | None, Field(min_length=1, pattern=r"\S", description="Document Name. Always pass it: omitting it (active document) is deprecated and an error in version 2.0.")] = None) -> ContractResponse:
     """Zoom to fit all objects in the 3D view of a document."""
     result = _call("freecad_ai_bridge.view_ops", "fit_all", doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name)
 
 
 @mcp.tool()
-def set_visibility(obj_name: str, visible: bool, doc_name: str = None) -> str:
+def set_visibility(obj_name: str, visible: bool, doc_name: str = None) -> ContractResponse:
     """Show or hide an object."""
     result = _call("freecad_ai_bridge.view_ops", "set_visibility",
                    obj_name=obj_name, visible=visible, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, obj_name)
 
 
 @mcp.tool()
 def set_color(obj_name: str, r: float, g: float, b: float,
-              doc_name: str = None) -> str:
+              doc_name: str = None) -> ContractResponse:
     """Set object color (RGB values 0.0-1.0)."""
     result = _call("freecad_ai_bridge.view_ops", "set_color",
                    obj_name=obj_name, r=r, g=g, b=b, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, obj_name)
 
 
 @mcp.tool()
-def set_transparency(obj_name: str, transparency: int, doc_name: str = None) -> str:
+def set_transparency(obj_name: str, transparency: int, doc_name: str = None) -> ContractResponse:
     """Set object transparency (0=opaque, 100=fully transparent)."""
     result = _call("freecad_ai_bridge.view_ops", "set_transparency",
                    obj_name=obj_name, transparency=transparency, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name, obj_name)
 
 
 # =============================================================================
@@ -3798,35 +3763,35 @@ def set_transparency(obj_name: str, transparency: int, doc_name: str = None) -> 
 
 
 @mcp.tool()
-def export_step(path: str, obj_names: list = None, doc_name: str = None) -> str:
+def export_step(path: str, obj_names: list = None, doc_name: str = None) -> ContractResponse:
     """Export to STEP format (industry standard)."""
     result = _call("freecad_ai_bridge.view_ops", "export_step",
                    path=path, obj_names=obj_names, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name)
 
 
 @mcp.tool()
-def export_stl(path: str, obj_names: list = None, doc_name: str = None) -> str:
+def export_stl(path: str, obj_names: list = None, doc_name: str = None) -> ContractResponse:
     """Export to STL format (for 3D printing)."""
     result = _call("freecad_ai_bridge.view_ops", "export_stl",
                    path=path, obj_names=obj_names, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name)
 
 
 @mcp.tool()
-def import_step(path: str, doc_name: str = None) -> str:
+def import_step(path: str, doc_name: str = None) -> ContractResponse:
     """Import a STEP file."""
     result = _call("freecad_ai_bridge.view_ops", "import_step",
                    path=path, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name)
 
 
 @mcp.tool()
-def import_stl(path: str, doc_name: str = None) -> str:
+def import_stl(path: str, doc_name: str = None) -> ContractResponse:
     """Import an STL file."""
     result = _call("freecad_ai_bridge.view_ops", "import_stl",
                    path=path, doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name)
 
 
 # =============================================================================
@@ -3835,25 +3800,25 @@ def import_stl(path: str, doc_name: str = None) -> str:
 
 
 @mcp.tool()
-def measure(obj_name: str, doc_name: str = None) -> str:
+def measure(obj_name: str, doc_name: str = None) -> ContractResponse:
     """Measure an object: volume, area, bounding box, center of mass."""
     result = _call("freecad_ai_bridge.view_ops", "measure_object",
                    obj_name=obj_name, doc_name=doc_name)
-    return json.dumps(result, indent=2)
+    return success(result, doc_name, obj_name)
 
 
 @mcp.tool()
-def undo(doc_name: str = None) -> str:
+def undo(doc_name: str = None) -> ContractResponse:
     """Undo the last operation. Expressions of re-created objects are reconnected (rebound_expressions)."""
     result = _call("freecad_ai_bridge.view_ops", "undo", doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name)
 
 
 @mcp.tool()
-def redo(doc_name: str = None) -> str:
+def redo(doc_name: str = None) -> ContractResponse:
     """Redo the last undone operation. Expressions of re-created objects are reconnected (rebound_expressions)."""
     result = _call("freecad_ai_bridge.view_ops", "redo", doc_name=doc_name)
-    return json.dumps(result)
+    return success(result, doc_name)
 
 
 # =============================================================================
@@ -3862,7 +3827,7 @@ def redo(doc_name: str = None) -> str:
 
 
 @mcp.tool()
-def execute_python(code: str) -> str:
+def execute_python(code: str) -> ContractResponse:
     """Execute arbitrary Python code in FreeCAD (for operations not covered by other tools).
 
     The code runs in FreeCAD's Python environment with access to all modules.
@@ -3871,7 +3836,7 @@ def execute_python(code: str) -> str:
     Example: "import Part; result = Part.makeBox(10,10,10).Volume"
     """
     result = _conn.execute(code)
-    return json.dumps({"result": result})
+    return success({"result": result})
 
 
 # =============================================================================
@@ -3882,61 +3847,61 @@ def execute_python(code: str) -> str:
 @mcp.tool()
 def partdesign_subtractive_loft(sketch_names: list, name: str = "SubtractiveLoft",
                                 solid: bool = True, ruled: bool = False,
-                                doc_name: str = None) -> str:
+                                doc_name: str = None) -> ContractResponse:
     """Cut a solid using a loft between at least two distinct sketch profiles; requires a base solid."""
-    return json.dumps(_call("freecad_ai_bridge.partdesign_ops", "subtractive_loft",
-                           sketch_names=sketch_names, name=name, solid=solid,
-                           ruled=ruled, doc_name=doc_name))
+    return _created(_call("freecad_ai_bridge.partdesign_ops", "subtractive_loft",
+                         sketch_names=sketch_names, name=name, solid=solid,
+                         ruled=ruled, doc_name=doc_name), doc_name)
 
 
 @mcp.tool()
 def partdesign_subtractive_pipe(sketch_name: str, spine_name: str,
                                 name: str = "SubtractivePipe", path_edges: list = None,
                                 orientation: str = "standard", transition: str = "transformed",
-                                doc_name: str = None) -> str:
+                                doc_name: str = None) -> ContractResponse:
     """Cut a solid by sweeping a sketch profile along a path; options as partdesign_sweep, requires a base solid."""
-    return json.dumps(_call("freecad_ai_bridge.partdesign_ops", "subtractive_pipe",
-                           sketch_name=sketch_name, spine_name=spine_name,
-                           name=name, path_edges=path_edges,
-                           orientation=orientation, transition=transition,
-                           doc_name=doc_name))
+    return _created(_call("freecad_ai_bridge.partdesign_ops", "subtractive_pipe",
+                         sketch_name=sketch_name, spine_name=spine_name,
+                         name=name, path_edges=path_edges,
+                         orientation=orientation, transition=transition,
+                         doc_name=doc_name), doc_name)
 
 
 @mcp.tool()
 def part_fillet(obj_name: str, radius: Annotated[float, Field(gt=0)], edges: EdgeSelections = None,
-                name: str = "Fillet", doc_name: str = None, edge_filter: EdgeFilterArgument = None) -> str:
+                name: str = "Fillet", doc_name: str = None, edge_filter: EdgeFilterArgument = None) -> ContractResponse:
     """Round edges of a Part object with a constant radius (parametric Part::Fillet).
 
     Exactly one of edges and edge_filter: edges are revision-checked selections of obj_name (no duplicates, requery after any
     change); edge_filter describes them, e.g. {'filters': {'convexity': 'convex'}, 'expected_count': 12};
     radius in mm; a radius too large for the geometry is rejected with a rollback.
     """
-    return json.dumps(_call("freecad_ai_bridge.part_ops", "part_fillet",
-                           obj_name=obj_name, radius=radius, name=name, doc_name=doc_name,
-                           edges=None if edges is None else [edge.model_dump() for edge in edges],
-                           edge_filter=None if edge_filter is None else edge_filter.model_dump(exclude_none=True)))
+    return _created(_call("freecad_ai_bridge.part_ops", "part_fillet",
+                         obj_name=obj_name, radius=radius, name=name, doc_name=doc_name,
+                         edges=None if edges is None else [edge.model_dump() for edge in edges],
+                         edge_filter=None if edge_filter is None else edge_filter.model_dump(exclude_none=True)), doc_name)
 
 
 @mcp.tool()
 def part_chamfer(obj_name: str, size: Annotated[float, Field(gt=0)], edges: EdgeSelections = None,
-                 name: str = "Chamfer", doc_name: str = None, edge_filter: EdgeFilterArgument = None) -> str:
+                 name: str = "Chamfer", doc_name: str = None, edge_filter: EdgeFilterArgument = None) -> ContractResponse:
     """Bevel edges of a Part object with an equal-distance chamfer (parametric Part::Chamfer).
 
     Exactly one of edges and edge_filter: edges are revision-checked selections of obj_name (no duplicates, requery after any
     change); edge_filter describes them, e.g. {'filters': {'convexity': 'convex'}, 'expected_count': 12};
     size in mm; a size too large for the geometry is rejected with a rollback.
     """
-    return json.dumps(_call("freecad_ai_bridge.part_ops", "part_chamfer",
-                           obj_name=obj_name, size=size, name=name, doc_name=doc_name,
-                           edges=None if edges is None else [edge.model_dump() for edge in edges],
-                           edge_filter=None if edge_filter is None else edge_filter.model_dump(exclude_none=True)))
+    return _created(_call("freecad_ai_bridge.part_ops", "part_chamfer",
+                         obj_name=obj_name, size=size, name=name, doc_name=doc_name,
+                         edges=None if edges is None else [edge.model_dump() for edge in edges],
+                         edge_filter=None if edge_filter is None else edge_filter.model_dump(exclude_none=True)), doc_name)
 
 
 @mcp.tool()
-def export_obj(path: str, obj_names: list = None, doc_name: str = None) -> str:
+def export_obj(path: str, obj_names: list = None, doc_name: str = None) -> ContractResponse:
     """Export selected objects, or visible final objects, as a Wavefront OBJ mesh."""
-    return json.dumps(_call("freecad_ai_bridge.view_ops", "export_obj",
-                           path=path, obj_names=obj_names, doc_name=doc_name))
+    return success(_call("freecad_ai_bridge.view_ops", "export_obj",
+                        path=path, obj_names=obj_names, doc_name=doc_name), doc_name)
 
 
 # --- FEM (stage 15b; opt-in toolset "fem", see schema.OPT_IN_TOOLSETS): analysis setup only, no mesh or solver yet ---
@@ -3957,7 +3922,7 @@ def _fem_call(function: str, **arguments) -> ContractResponse:
         references = [result["reference"]] if "reference" in result else []
         return ContractResponse(status="success", data=result, references=references, warnings=result.get("warnings", []))
     except (FreeCADRemoteError, OSError, xmlrpc.client.Error) as error:
-        return _contract_failure(error)
+        return contract_failure(error)
 
 
 @mcp.tool()
@@ -4154,7 +4119,7 @@ def _cam_call(function: str, **arguments) -> ContractResponse:
         references = [result["reference"]] if "reference" in result else []
         return ContractResponse(status="success", data=result, references=references, warnings=result.get("warnings", []))
     except (FreeCADRemoteError, OSError, xmlrpc.client.Error) as error:
-        return _contract_failure(error)
+        return contract_failure(error)
 
 
 @mcp.tool()
@@ -4412,7 +4377,7 @@ def _coordination_call(function: str, *arguments) -> ContractResponse:
             [{"document": result["document"]}] if "document" in result else [])
         return ContractResponse(status="success", data=result, references=references)
     except (FreeCADRemoteError, OSError, xmlrpc.client.Error) as error:
-        return _contract_failure(error)
+        return contract_failure(error)
 
 
 @mcp.tool()
@@ -4455,7 +4420,7 @@ def get_activity_log(
         result = _conn.get_activity_log(limit, agent or "")
         return ContractResponse(status="success", data=result)
     except (FreeCADRemoteError, OSError, xmlrpc.client.Error) as error:
-        return _contract_failure(error)
+        return contract_failure(error)
 
 
 # --- MCP prompts and resources (no FreeCAD access; static workflow guidance) ---
@@ -4486,7 +4451,8 @@ _WORKFLOW_GUIDES = {
 }
 
 _ERROR_GUIDE = (
-    "Errors come as ContractResponse with status 'error', a machine-readable code (for example object_not_found, invalid_arguments, "
+    "Every tool returns the same envelope (contract_version, status, data, references, warnings, error). A failed call sets isError and "
+    "status 'error' with a machine-readable error.code (for example object_not_found, invalid_arguments, "
     "invalid_reference, unsupported_geometry, recompute_failed, transaction_conflict, limit_exceeded) and a state field "
     "('unchanged' / 'rolled_back' / 'unknown'). After state 'unknown' (for example a timeout) re-read the document before repeating "
     "a mutating call; never blindly duplicate it.")
