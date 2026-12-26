@@ -180,20 +180,20 @@ class ToolContractTests(unittest.TestCase):
                 call.assert_not_called()
 
         src = [{"obj_name": "W", "edges": ["Edge1", "Edge2", "Edge3"]}]
-        forward("part_surface", dict(kind="geom_fill", sources=src), "part_ops", "create_surface", kind="geom_fill", sources=src,
-                fill_type="Stretched", extend_ratio=0.0, name="Surface")
+        forward("part_surface", dict(kind="geom_fill", sources=src, doc_name="D"), "part_ops", "create_surface", kind="geom_fill", sources=src,
+                fill_type="Stretched", extend_ratio=0.0, name="Surface", doc_name="D")
         forward("part_surface", dict(kind="extend", sources=[{"obj_name": "S", "faces": ["Face1"]}], extend_ratio=0.5, name="E", doc_name="D"),
                 "part_ops", "create_surface", kind="extend", sources=[{"obj_name": "S", "faces": ["Face1"]}], fill_type="Stretched",
                 extend_ratio=0.5, name="E", doc_name="D")
         for arguments in (dict(kind="spiral", sources=src), dict(kind="filling", sources=[]), dict(kind="geom_fill", sources=src, fill_type="Round"),
                           dict(kind="extend", sources=src, extend_ratio=-1), dict(kind="extend", sources=src, extend_ratio=6)):
-            reject("part_surface", arguments)
-        forward("partdesign_shapebinder", dict(body_name="B", sources=[{"obj_name": "Box", "subelements": ["Face1"]}]), "partdesign_ops",
+            reject("part_surface", dict(arguments, doc_name="D"))
+        forward("partdesign_shapebinder", dict(body_name="B", sources=[{"obj_name": "Box", "subelements": ["Face1"]}], doc_name="D"), "partdesign_ops",
                 "create_shapebinder", body_name="B", sources=[{"obj_name": "Box", "subelements": ["Face1"]}], bind_mode="Synchronized",
-                fuse=False, make_face=True, refine=True, name="ShapeBinder")
+                fuse=False, make_face=True, refine=True, name="ShapeBinder", doc_name="D")
         for arguments in (dict(body_name="B", sources=[]), dict(body_name="B", sources=[{"obj_name": "Box"}], bind_mode="Linked"),
                           dict(body_name="B", sources=[{"obj_name": "Box"}], fuse="yes")):
-            reject("partdesign_shapebinder", arguments)
+            reject("partdesign_shapebinder", dict(arguments, doc_name="D"))
 
         async def listing():
             return ([prompt.name for prompt in await server.mcp.list_prompts()], [str(item.uri) for item in await server.mcp.list_resources()])
@@ -517,7 +517,7 @@ class ToolContractTests(unittest.TestCase):
         ]:
             with self.subTest(tool=tool), patch.object(server._conn, "call_function") as call:
                 with self.assertRaises(Exception):
-                    asyncio.run(server.mcp.call_tool(tool, arguments))
+                    asyncio.run(server.mcp.call_tool(tool, {"doc_name": "Doc", **arguments}))
                 call.assert_not_called()
         with patch.object(server._conn, "call_function", return_value={"name": "Extrusion"}) as call:
             result = json.loads(server.part_extrude("Face", 0, 0, 10, doc_name="Doc"))
@@ -535,7 +535,7 @@ class ToolContractTests(unittest.TestCase):
         ]:
             with self.subTest(tool=tool), patch.object(server._conn, "call_function") as call:
                 with self.assertRaises(Exception):
-                    asyncio.run(server.mcp.call_tool(tool, arguments))
+                    asyncio.run(server.mcp.call_tool(tool, {"doc_name": "Doc", **arguments}))
                 call.assert_not_called()
         with patch.object(server._conn, "call_function", return_value={"name": "Split", "num_parts": 2}) as call:
             result = json.loads(server.part_split("Box", plane_origin=[5, 0, 0],
@@ -568,7 +568,7 @@ class ToolContractTests(unittest.TestCase):
         ]:
             with self.subTest(tool=tool, arguments=arguments), patch.object(server._conn, "call_function") as call:
                 with self.assertRaises(Exception):
-                    asyncio.run(server.mcp.call_tool(tool, arguments))
+                    asyncio.run(server.mcp.call_tool(tool, {"doc_name": "Doc", **arguments}))
                 call.assert_not_called()
         with patch.object(server._conn, "call_function", return_value={"name": "Fillet"}) as call:
             server.part_fillet("Box", 2, [server.SubelementSelection(**selection)], doc_name="Doc")
@@ -603,7 +603,7 @@ class ToolContractTests(unittest.TestCase):
         ]:
             with self.subTest(tool=tool, arguments=arguments), patch.object(server._conn, "call_function") as call:
                 with self.assertRaises(Exception):
-                    asyncio.run(server.mcp.call_tool(tool, arguments))
+                    asyncio.run(server.mcp.call_tool(tool, {"doc_name": "Doc", **arguments}))
                 call.assert_not_called()
         with patch.object(server._conn, "call_function", return_value={"name": "Wedge"}) as call:
             server.part_wedge(**wedge, doc_name="Doc")
@@ -714,10 +714,10 @@ class ToolContractTests(unittest.TestCase):
                 call.assert_called_once()
 
     def test_stage12b_legacy_tool_schemas_bound_images_and_forward_protection_flags(self):
-        for tool, arguments in (("screenshot", {"width": 0}), ("screenshot", {"width": 4097}), ("screenshot", {"height": 4097}),
-                                ("screenshot", {"width": 1.5}), ("screenshot", {"view": "TOP"}), ("screenshot", {"doc_name": ""}),
-                                ("set_view", {"direction": "diagonal"}), ("set_view", {"direction": "TOP"}),
-                                ("fit_view", {"doc_name": " "}), ("save_document", {"overwrite": "yes"}),
+        for tool, arguments in (("screenshot", {"doc_name": "Doc", "width": 0}), ("screenshot", {"doc_name": "Doc", "width": 4097}), ("screenshot", {"doc_name": "Doc", "height": 4097}),
+                                ("screenshot", {"doc_name": "Doc", "width": 1.5}), ("screenshot", {"doc_name": "Doc", "view": "TOP"}), ("screenshot", {"doc_name": ""}),
+                                ("set_view", {"doc_name": "Doc", "direction": "diagonal"}), ("set_view", {"doc_name": "Doc", "direction": "TOP"}),
+                                ("fit_view", {"doc_name": " "}), ("save_document", {"name": "Doc", "overwrite": "yes"}),
                                 ("save_document", {"name": ""}), ("close_document", {"name": ""}),
                                 ("close_document", {"name": "Doc", "discard_changes": "yes"}), ("close_document", {})):
             with self.subTest(tool=tool, arguments=arguments), patch.object(server, "_call") as call:
@@ -755,8 +755,8 @@ class ToolContractTests(unittest.TestCase):
 
     def test_stage6a_schemas_and_forwarding(self):
         for arguments in [
-            {"feature_names": ["Pocket"], "transformations": [{"type": "linear", "length": 0, "occurrences": 2}]},
-            {"feature_names": ["Pocket"], "transformations": [{"type": "mirrored", "plane": "XY", "unknown": 1}]},
+            {"doc_name": "Doc", "feature_names": ["Pocket"], "transformations": [{"type": "linear", "length": 0, "occurrences": 2}]},
+            {"doc_name": "Doc", "feature_names": ["Pocket"], "transformations": [{"type": "mirrored", "plane": "XY", "unknown": 1}]},
         ]:
             with self.subTest(arguments=arguments), patch.object(server._conn, "call_function") as call:
                 with self.assertRaises(Exception):
@@ -792,7 +792,7 @@ class ToolContractTests(unittest.TestCase):
         ]:
             with self.subTest(tool=tool), patch.object(server._conn, "call_function") as call:
                 with self.assertRaises(Exception):
-                    asyncio.run(server.mcp.call_tool(tool, arguments))
+                    asyncio.run(server.mcp.call_tool(tool, {"doc_name": "Doc", **arguments}))
                 call.assert_not_called()
         selection = {"document": "Doc", "object": "Box", "revision": "session:1", "subelement": "Edge1"}
         with patch.object(server._conn, "call_function", return_value={"geometry_index": -3}) as call:
@@ -1070,7 +1070,7 @@ class ToolContractTests(unittest.TestCase):
 
     def test_screenshot_returns_native_mcp_image(self):
         with patch.object(server, "_call", return_value={"image_base64": "aW1hZ2U="}):
-            image = server.screenshot().to_image_content()
+            image = server.screenshot(doc_name="Doc").to_image_content()
             self.assertEqual(image.type, "image")
             self.assertEqual(image.mime_type, "image/png")
             self.assertEqual(image.data, "aW1hZ2U=")

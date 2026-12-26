@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 
+import gate_client  # noqa: E402
 import stage12c_operations as ops  # noqa: E402  (shared isolated-GUI and MCP client helpers)
 
 PORT = int(sys.argv[sys.argv.index("--port") + 1]) if "--port" in sys.argv else 9984
@@ -90,14 +91,14 @@ async def gate(base):
 
 
 async def check_m4a(mcp, results, base):
-    doc = json.loads(await mcp.text("create_document", name="BomTableGate"))["name"]
+    doc = (await mcp.read("create_document", name="BomTableGate"))["name"]
     reopened = None
     directory = Path(base) / "out"
     directory.mkdir()
     try:
         parts = {}
         for index, (name, number) in enumerate((("Plate", "PN-PLATE"), ("Bolt", SPECIAL), ("Washer", "PN-WASH"))):
-            parts[name] = json.loads(await mcp.text("part_box", length=10 + index, width=10, height=5, name=name, doc_name=doc))["name"]
+            parts[name] = (await mcp.read("part_box", length=10 + index, width=10, height=5, name=name, doc_name=doc))["name"]
             await mcp.data("add_properties", doc_name=doc, obj_name=parts[name],
                            properties=[{"name": "PartNumber", "type": "string", "group": "Procurement"}])
             await mcp.data("set_properties", doc_name=doc, obj_name=parts[name], values={"PartNumber": number})
@@ -168,7 +169,7 @@ async def check_m4a(mcp, results, base):
             assert error["code"] == code, (arguments, error)
         for arguments in (dict(cell_range="A1"), dict(row_height=40), dict(refresh="yes")):
             response = await mcp.call(TABLE_TOOL, doc_name=doc, page_name=page["name"], bom_name=bom["name"], x=200, y=150, **arguments)
-            assert response.is_error or response.structured_content["status"] == "error", arguments
+            assert gate_client.failed(response), arguments
         after = (await mcp.data("inspect_document", doc_name=doc))[0]["objects"]
         assert len(after) == len(before) + 1, (len(before), len(after))  # only the empty spreadsheet
 
@@ -179,7 +180,7 @@ async def check_m4a(mcp, results, base):
         await mcp.data("save_document_safe", doc_name=doc, path=path)
         await mcp.data("close_document_safe", doc_name=doc)
         doc = None
-        reopened = json.loads(await mcp.text("open_document", path=path))["name"]
+        reopened = (await mcp.read("open_document", path=path))["name"]
         updated, _ = await mcp.data("techdraw_update_page", doc_name=reopened, page_name=page["name"])
         names = sorted(item["name"] for item in updated["tables"])
         assert names == sorted([table["name"], stale["name"], ranged["name"]]), names
@@ -220,13 +221,13 @@ def svg_dots_and_bubbles(path):
 
 
 async def check_m4b(mcp, results, base):
-    doc = json.loads(await mcp.text("create_document", name="BalloonGate"))["name"]
+    doc = (await mcp.read("create_document", name="BalloonGate"))["name"]
     directory = Path(base) / "balloons"
     directory.mkdir()
     try:
         parts = {}
         for name, dims in (("Plate", (60, 10, 10)), ("Bolt", (10, 10, 20))):
-            parts[name] = json.loads(await mcp.text("part_box", length=dims[0], width=dims[1], height=dims[2], name=name, doc_name=doc))["name"]
+            parts[name] = (await mcp.read("part_box", length=dims[0], width=dims[1], height=dims[2], name=name, doc_name=doc))["name"]
         assembly, _ = await mcp.data("assembly_create", doc_name=doc, name="Vise")
         for label, source, x in (("P1", "Plate", 0), ("B1", "Bolt", 80), ("B2", "Bolt", 110)):
             await mcp.data("assembly_add_component", doc_name=doc, assembly_name=assembly["name"], source_document=doc,

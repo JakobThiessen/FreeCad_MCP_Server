@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 
+import gate_client  # noqa: E402
 import stage12c_operations as ops  # noqa: E402  (shared isolated-GUI and MCP client helpers)
 
 PORT = int(sys.argv[sys.argv.index("--port") + 1]) if "--port" in sys.argv else 9981
@@ -35,7 +36,7 @@ async def object_names(mcp, doc):
 
 
 async def check_operations(mcp, doc, results):
-    box = json.loads(await mcp.text("part_box", length=60, width=40, height=10, name="Slab", doc_name=doc))["name"]
+    box = (await mcp.read("part_box", length=60, width=40, height=10, name="Slab", doc_name=doc))["name"]
     job = (await mcp.data("cam_create_job", doc_name=doc, model_names=[box]))[0]["reference"]["object"]
     created, payload = await mcp.data("cam_create_operation", doc_name=doc, job_name=job, kind="profile",
                                       base=[{"object": box, "subelements": ["Face5"]}], side="Outside", step_down_mm=5)
@@ -51,12 +52,12 @@ async def check_operations(mcp, doc, results):
     assert (await mcp.failure("cam_create_operation", doc_name=doc, job_name=job, kind="drilling",
                               base=[{"object": box, "subelements": ["Face5"]}]))["code"] == "invalid_reference"
     assert (await mcp.failure("cam_edit_operation", doc_name=doc, operation_name=operation))["code"] == "invalid_arguments"
-    assert (await mcp.call("cam_create_operation", doc_name=doc, job_name=job, kind="mill", base=[])).is_error
+    assert gate_client.rejected_by_schema(await mcp.call("cam_create_operation", doc_name=doc, job_name=job, kind="mill", base=[]))
     tags, _ = await mcp.data("cam_add_dressup", doc_name=doc, operation_name=operation, kind="tags", width_mm=6)
     assert tags["dressup"]["tag_count"] >= 3 and tags["dressup"]["toolpath"]["commands"] > 0, tags
     assert (await mcp.failure("cam_add_dressup", doc_name=doc, operation_name=operation, kind="ramp_entry", width_mm=3))["code"] == "invalid_arguments"
     assert (await mcp.failure("cam_add_dressup", doc_name=doc, operation_name=operation, kind="ramp_entry"))["code"] == "precondition_failed"
-    assert (await mcp.call("cam_add_dressup", doc_name=doc, operation_name=operation, kind="drag_knife")).is_error
+    assert gate_client.rejected_by_schema(await mcp.call("cam_add_dressup", doc_name=doc, operation_name=operation, kind="drag_knife"))
     results["dressup_commands"] = tags["dressup"]["toolpath"]["commands"]
     checked, _ = await mcp.data("cam_check", doc_name=doc, job_name=job)
     assert checked["ok"] and {"feed_zero", "spindle_speed_zero", "operation_wrapped"} <= {item["code"] for item in checked["issues"]}, checked
@@ -86,7 +87,7 @@ async def check_operations(mcp, doc, results):
 
 
 async def check_job(mcp, doc, base, results):
-    box = json.loads(await mcp.text("part_box", length=60, width=40, height=10, name="Plate", doc_name=doc))["name"]
+    box = (await mcp.read("part_box", length=60, width=40, height=10, name="Plate", doc_name=doc))["name"]
     baseline = await object_names(mcp, doc)
     created, payload = await mcp.data("cam_create_job", doc_name=doc, model_names=[box], name="Mill")
     job = created["reference"]["object"]
@@ -130,7 +131,7 @@ async def check_job(mcp, doc, base, results):
                             ("cam_create_job", {"doc_name": doc, "model_names": []}),
                             ("cam_create_tool_controller", {"doc_name": doc, "job_name": job, "horizontal_feed_mm_min": 0}),
                             ("cam_create_tool_controller", {"doc_name": doc, "job_name": job, "tool_type": "vbit"})):
-        assert (await mcp.call(tool, **arguments)).is_error, (tool, arguments)
+        assert gate_client.rejected_by_schema(await mcp.call(tool, **arguments)), (tool, arguments)
     assert await object_names(mcp, doc) == names_before
 
     inspected, _ = await mcp.data("cam_inspect", doc_name=doc, job_name=job)
@@ -151,7 +152,7 @@ async def check_job(mcp, doc, base, results):
     path = str(Path(base) / "cam13b.FCStd")
     await mcp.data("save_document_safe", doc_name=doc, path=path)
     await mcp.data("close_document_safe", doc_name=doc)
-    doc = json.loads(await mcp.text("open_document", path=path))["name"]
+    doc = (await mcp.read("open_document", path=path))["name"]
     again, _ = await mcp.data("cam_inspect", doc_name=doc, job_name=job)
     assert (again["job"]["label"], again["job"]["postprocessor"], again["job"]["stock"]["kind"]) == ("Mill", "grbl", "from_base")
     reopened = {item["tool_number"]: item for item in again["job"]["tool_controllers"]}
@@ -194,12 +195,12 @@ async def gate(base):
             assert capabilities["features"]["raw_python_enabled"] is False
             cam = capabilities["cam_runtime"]
             assert cam["stage"] in ("13b", "13c", "13d") and cam["usable"] is True and cam_tools <= set(cam["operations"]), cam
-            doc = json.loads(await mcp.text("create_document", name="CamGate"))["name"]
+            doc = (await mcp.read("create_document", name="CamGate"))["name"]
             try:
                 doc = await check_job(mcp, doc, base, results)
             finally:
                 await mcp.call("close_document_safe", doc_name=doc, discard_changes=True)
-            doc = json.loads(await mcp.text("create_document", name="CamOps"))["name"]
+            doc = (await mcp.read("create_document", name="CamOps"))["name"]
             try:
                 await check_operations(mcp, doc, results)
             finally:

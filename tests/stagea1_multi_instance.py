@@ -18,8 +18,10 @@ import tempfile
 import time
 from pathlib import Path
 
-from mcp import ClientSession, StdioServerParameters
+from mcp import StdioServerParameters
 from mcp.client.stdio import stdio_client
+
+import gate_client
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCUMENT = "Shared"
@@ -53,18 +55,17 @@ async def agent(name, port, size, results):
     environment.pop("FREECAD_MCP_HOST", None)
     parameters = StdioServerParameters(command=sys.executable, args=["-m", "freecad_mcp.server"], env=environment)
     async with stdio_client(parameters) as (reader, writer):
-        async with ClientSession(reader, writer) as session:
+        async with gate_client.GateSession(reader, writer) as session:
             await session.initialize()
 
             async def call(tool, **arguments):
                 response = await session.call_tool(tool, arguments)
-                text = response.content[0].text if response.content else ""
-                assert not response.is_error, f"{name} {tool}: {text}"
-                return json.loads(text)
+                assert not gate_client.failed(response), f"{name} {tool}: {response.content}"
+                return gate_client.payload(response)
 
             connected = await session.call_tool("connect", {})  # no arguments: the address comes from FREECAD_MCP_PORT
-            text = connected.content[0].text
-            assert text.startswith("Connected") and f":{port}" in text, text
+            text = gate_client.text_of(connected)
+            assert gate_client.connected(connected) and str(port) in text, text
             await call("create_document", name=DOCUMENT)
             made = []
             for index in range(1, 6):  # interleaves with the other agent on purpose

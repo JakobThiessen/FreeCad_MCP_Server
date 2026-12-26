@@ -1,6 +1,6 @@
 # Version 2.0: Vertrag und Migration
 
-Stand: 2026-12-26, gezaehlt auf Commit `86a41e9` (Release 1.10.1, Bridge-API 0.12.0). **Status: Vertrag bestaetigt (V1-V10 am 2026-12-26 wie empfohlen). V2a umgesetzt und unter Windows geprueft, noch nicht veroeffentlicht; V2b-V2e offen.**
+Stand: 2026-12-26, gezaehlt auf Commit `86a41e9` (Release 1.10.1, Bridge-API 0.12.0). **Status: Vertrag bestaetigt (V1-V10 am 2026-12-26 wie empfohlen). V2a und V2b umgesetzt und unter Windows geprueft, noch nicht veroeffentlicht; V2c-V2e offen.**
 Grundlage: [CONTRACTS.md](CONTRACTS.md), [memory.md](../memory.md), Regeln in [AGENTS.md](../AGENTS.md).
 
 ## Ziel
@@ -324,7 +324,7 @@ Jede Teilstufe einzeln und nur auf Auftrag. V2a und V2b brechen nichts und koenn
 | Stufe | Inhalt | Messbare Abnahme |
 |---|---|---|
 | **V2a** Warnung (1.11.0), **umgesetzt 2026-12-26** | `deprecation_warning`, Ankuendigung in `get_capabilities` | 120 von 120 Tools warnen ohne Dokument (Hosttest ueber die Registrierung); mit Dokument Antwort zeichengleich; Zaehlung bleibt 275/127/119 |
-| **V2b** Testgates vorbereiten | Eine gemeinsame Hilfsfunktion fuer beide Formate; alle Gates nennen `doc_name` | Alle Gates gruen auf 1.x; 0 Warnungen in den Protokollen, ausser in Tests der Warnung selbst; keine Pruefung entfernt |
+| **V2b** Testgates vorbereiten, **umgesetzt 2026-12-26** | Eine gemeinsame Hilfsfunktion fuer beide Formate; alle Gates nennen `doc_name` | Alle Gates gruen auf 1.x; 0 Warnungen in den Protokollen, ausser in Tests der Warnung selbst; keine Pruefung entfernt |
 | **V2c** Umschlag (Host) | 127 Tools und Bilder auf den Umschlag, `isError`, `contract_version` 2.0, kompaktes Schema | Zaehlung 275/**0**/119; je Tool ein Erfolgs- und ein Fehlertest; `data` gleich dem heutigen JSON (Vergleich 1.x gegen 2.0); Toolliste nicht groesser als 708.925 Zeichen (Stand nach V2a) |
 | **V2d** Pflicht-`doc_name` | Host-Schema, Umbenennung V3, Pflicht im Addon, Bridge-API 1.0.0 | Zaehlung 275/0/**0**; fehlendes Dokument: Schemafehler ohne Bridge-Aufruf, per RPC `document_required` und Modell unveraendert; beide Mischpaare aus der Tabelle geprueft |
 | **V2e** Doku und Release 2.0.0 | Migrationsliste, README EN/DE, CONTRACTS, `RELEASE_2.0.0.md` | Vollstaendige Pruefung unten; Anleitung an einem Beispiel durchgespielt |
@@ -359,4 +359,13 @@ Erscheint 1.11.0 als eigenes Release, gelten dafuer zusaetzlich die ueblichen Re
 | **V9** | Doppelte Tools entfernen (`save_document`/`_safe`, `close_document`/`_safe`, `screenshot`/`capture_view`, `list_objects`/`_page`)? | **Nein, nicht in 2.0.** Hoechstens spaeter mit eigener Ankuendigung. |
 | **V10** | V2c und V2d auf einem eigenen Branch, `main` bis dahin nur 1.x? | **Ja**, damit Korrekturen fuer 1.x moeglich bleiben. |
 
-**Naechster Einstieg:** V2b (Testgates vorbereiten), nur auf Auftrag.
+### Stand V2b
+
+- Alle Gates lesen Ergebnisse ueber `tests/gate_client.py` (1.x und 2.0). `GateSession` bricht ab, wenn ein Aufruf das Dokument weglaesst; Tests des Rueckfalls selbst
+  nutzen `document_omitted(...)` (derzeit nur `undo` in `stagea2_locks`). So koennen keine Warnungen unbemerkt zurueckkommen.
+- `FREECAD_GATE_SIMULATE_V2=1` wandelt 1.x-Antworten vor dem Lesen in das geplante 2.0-Format. Das prueft die Gates, nicht den Server. Fehler der 127 Tools tragen dabei nur den
+  Platzhalter `legacy_error`; deshalb besteht `stagea2_locks` diesen Zusatzlauf nicht (es erwartet `document_locked`), das klaert V2c.
+- In V2c/V2d noch anzupassen: `contract_version == "1.0"` in `mcp_smoke.py` (zwei Stellen), Bridge-API-Nummern, `name` bei `save_document`/`close_document` (V3), der `undo`-Test in
+  `stagea2_locks`, `tests/test_deprecation_v2a.py` und die Fehlercodes der bisherigen Textfehler (`error="tool"`, `"toolerror"`, `"text:..."`).
+
+**Naechster Einstieg:** V2c (Umschlag, Host) auf eigenem Branch, nur auf Auftrag.

@@ -10,7 +10,6 @@ get_capabilities reports authentication.token_required. Stops only the processes
 
 import argparse
 import asyncio
-import json
 import os
 import secrets
 import subprocess
@@ -19,8 +18,10 @@ import tempfile
 import time
 from pathlib import Path
 
-from mcp import ClientSession, StdioServerParameters
+from mcp import StdioServerParameters
 from mcp.client.stdio import stdio_client
+
+import gate_client
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -61,25 +62,26 @@ def parameters(port, token):
 async def scenario(port, token, expect_connect, secrets_to_hide, label):
     texts = []
     async with stdio_client(parameters(port, token)) as (reader, writer):
-        async with ClientSession(reader, writer) as session:
+        async with gate_client.GateSession(reader, writer) as session:
             await session.initialize()
-            connected = (await session.call_tool("connect", {})).content[0].text
+            response = await session.call_tool("connect", {})
+            connected = gate_client.text_of(response)
             texts.append(connected)
             if not expect_connect:
-                assert connected.startswith("Failed") and "FREECAD_MCP_TOKEN" in connected, f"{label}: {connected}"
+                assert not gate_client.connected(response) and "Failed" in connected and "FREECAD_MCP_TOKEN" in connected, f"{label}: {connected}"
                 # other tools must refuse with the same reason and must not model anything
                 response = await session.call_tool("create_document", {"name": "Nope"})
                 texts.append(response.content[0].text if response.content else "")
                 assert response.is_error and "FREECAD_MCP_TOKEN" in texts[-1], f"{label}: {texts[-1]}"
             else:
-                assert connected.startswith("Connected"), f"{label}: {connected}"
+                assert gate_client.connected(response), f"{label}: {connected}"
                 response = await session.call_tool("create_document", {"name": "Tok"})
                 assert not response.is_error, response.content
                 box = await session.call_tool("part_box", {"length": 10, "width": 10, "height": 10, "name": "B", "doc_name": "Tok"})
                 assert not box.is_error, box.content
                 capabilities = await session.call_tool("get_capabilities", {})
                 texts.append(capabilities.content[0].text)
-                data = json.loads(texts[-1])["data"]
+                data = gate_client.payload(capabilities)
                 assert data["authentication"]["token_required"] is (port == PORTS[0]), data["authentication"]
                 status = await session.call_tool("get_status", {})
                 texts.append(status.content[0].text)

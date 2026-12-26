@@ -3,6 +3,19 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
+## Version 2.0, V2b: Testgates vorbereitet (2026-12-26, umgesetzt und unter Windows geprueft, nur Tests)
+
+- Neu `tests/gate_client.py` (Lesen beider Formate, `GateSession` verweigert Aufrufe ohne Dokument, `document_omitted`, `FREECAD_GATE_SIMULATE_V2=1`) und `tests/test_gate_client.py`;
+  umgestellt: `mcp_smoke.py`, `stage12c_operations.py` (gemeinsamer Client `Mcp`), Opt-in-Gates, `stagea1`-`a3`, `stagec7d_approval`, `test_tool_contracts.py`, eine Zeile in `freecad_integration.py`.
+- **Nachweis (eigene Instanzen, 1.1.4 und 26.3.0):** Host 182/182, Ruff sauber; Stage 12 `--workers 3 --passes 1` 33/33 (1573 s / 2269 s), danach wegen einer Testkorrektur
+  `draft` und `stage12b_draft` je Version wiederholt; native Suite 139/139 (auf 1.1.4 vor der letzten Zeilenaenderung, der geaenderte Test einzeln wiederholt);
+  elf Opt-in-Gates, `stagea1`-`a3`, `stagec7d_approval`, `stage12c_operations` gruen.
+- Nachgebildetes 2.0-Format auf 1.1.4: Stage 12 33/33 (29 im Gesamtlauf, die uebrigen nach der Korrektur), 14 von 15 weiteren Gates; `stagea2_locks` erwartet den echten Code `document_locked`.
+- **Nicht gelaufen:** `stagec7d_mouse` (braucht Bedienung), Linux, `freecad-smoke`, zweiter Durchgang.
+- `stage12c_operations` braucht `FREECAD_12C_OLD_PYTHON` (venv mit `mcp<2`, geprueft mit 1.30.0). Kein `FREECAD_MCP_PORT` in der Umgebung setzen: Es ueberschreibt den Port jeder Testinstanz.
+  Eigene MCP-Proben immer mit eigenem Port starten; ohne Angabe gilt 9875, also die Sitzung des Benutzers.
+- **Naechster Einstieg (nur auf Auftrag):** V2c auf eigenem Branch (Restliste in docs/V2_CONTRACT.md, "Stand V2b") oder Release 1.11.0.
+
 ## Version 2.0, V2a: Warnung bei fehlendem Dokument (2026-12-26, umgesetzt und unter Windows geprueft, keine Versionsaenderung)
 
 - Code nur im Host: `schema.py` (`DOCUMENT_FALLBACK_TOOLS`, `with_deprecation_warning`, `deprecations_report`, Aufruf in `_serialized`), `get_capabilities.deprecations` in `server.py`.

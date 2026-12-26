@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 
+import gate_client  # noqa: E402
 import stage12c_operations as ops  # noqa: E402  (shared isolated-GUI and MCP client helpers)
 
 PORT = int(sys.argv[sys.argv.index("--port") + 1]) if "--port" in sys.argv else 9983
@@ -75,9 +76,9 @@ async def gate(base):
 
 
 async def check_m1(mcp, results):
-    doc = json.loads(await mcp.text("create_document", name="PropGate"))["name"]
+    doc = (await mcp.read("create_document", name="PropGate"))["name"]
     try:
-        box = json.loads(await mcp.text("part_box", length=10, width=10, height=10, name="Cube", doc_name=doc))["name"]
+        box = (await mcp.read("part_box", length=10, width=10, height=10, name="Cube", doc_name=doc))["name"]
         definitions = [{"name": "PN", "type": "string", "group": "Procurement", "doc": "part number"},
                        {"name": "Qty", "type": "integer"}, {"name": "Cost", "type": "float"}, {"name": "Flag", "type": "bool"},
                        {"name": "State", "type": "enumeration", "choices": ["Draft", "Approved"]}]
@@ -98,7 +99,7 @@ async def check_m1(mcp, results):
         for properties in ([{"name": "1bad", "type": "string"}], [{"name": "Vec", "type": "vector"}],
                            [{"name": "En", "type": "enumeration"}], [{"name": "X", "type": "string", "code": "pass"}], []):
             response = await mcp.call("add_properties", doc_name=doc, obj_name=box, properties=properties)
-            assert response.is_error or response.structured_content["status"] == "error", properties
+            assert gate_client.failed(response), properties
         after = (await mcp.data("get_properties", doc_name=doc, obj_name=box))[0]
         assert [item["name"] for item in after["properties"]] == [item["name"] for item in before["properties"]]
         # undo/redo of add and remove
@@ -127,12 +128,12 @@ async def check_m1(mcp, results):
 
 
 async def check_m2(mcp, results, base):
-    doc = json.loads(await mcp.text("create_document", name="BomGate"))["name"]
+    doc = (await mcp.read("create_document", name="BomGate"))["name"]
     reopened = None
     try:
         parts = {}
         for index, (name, number) in enumerate((("Plate", "PN-PLATE"), ("Bolt", "PN-BOLT"), ("Nut", "PN-NUT"), ("Washer", "PN-WASH"))):
-            parts[name] = json.loads(await mcp.text("part_box", length=10 + index, width=10, height=5, name=name, doc_name=doc))["name"]
+            parts[name] = (await mcp.read("part_box", length=10 + index, width=10, height=5, name=name, doc_name=doc))["name"]
             await mcp.data("add_properties", doc_name=doc, obj_name=parts[name],
                            properties=[{"name": "PartNumber", "type": "string", "group": "Procurement"},
                                        {"name": "UnitCost", "type": "float", "group": "Procurement"}])
@@ -155,7 +156,7 @@ async def check_m2(mcp, results, base):
         objects_before = (await mcp.data("inspect_document", doc_name=doc))[0]["objects"]
         for arguments in (dict(columns=["A", "A"]), dict(assembly_name="Plate"), dict(name="")):
             response = await mcp.call("assembly_create_bom", doc_name=doc, **arguments)
-            assert response.is_error or response.structured_content["status"] == "error", arguments
+            assert gate_client.failed(response), arguments
         assert (await mcp.data("inspect_document", doc_name=doc))[0]["objects"] == objects_before
         error = await mcp.failure("assembly_get_bom", doc_name=doc, bom_name="Plate")
         assert error["code"] == "invalid_arguments", error
@@ -206,7 +207,7 @@ async def check_m2(mcp, results, base):
         for arguments in (dict(delimiter="pipe"), dict(encoding="latin-1"), dict(overwrite="yes")):
             response = await mcp.call("assembly_export_bom", doc_name=doc, bom_name=bom["name"],
                                       path=str(directory / "x.csv"), **arguments)
-            assert response.is_error, arguments
+            assert gate_client.rejected_by_schema(response), arguments
         assert sorted(item.name for item in directory.iterdir()) == ["bom.csv", "semi.csv"]
         # undo of create_bom; save, close, reopen keeps the BOM
         second, _ = await mcp.data("assembly_create_bom", doc_name=doc, name="Tmp", columns=["Index", "Name"])
@@ -216,7 +217,7 @@ async def check_m2(mcp, results, base):
         path = str(Path(base) / "bom_gate.FCStd")
         await mcp.data("save_document_safe", doc_name=doc, path=path)
         await mcp.data("close_document_safe", doc_name=doc)
-        reopened = json.loads(await mcp.text("open_document", path=path))["name"]
+        reopened = (await mcp.read("open_document", path=path))["name"]
         again, _ = await mcp.data("assembly_get_bom", doc_name=reopened, bom_name=bom["name"], refresh=False)
         assert (again["columns"], again["rows"]) == (fresh["columns"], fresh["rows"])
         await mcp.data("set_properties", doc_name=reopened, obj_name=parts["Nut"], values={"PartNumber": "PN-NUT-2"})
@@ -231,11 +232,11 @@ async def check_m2(mcp, results, base):
 
 
 async def check_m3(mcp, results, base):
-    doc = json.loads(await mcp.text("create_document", name="ProcGate"))["name"]
+    doc = (await mcp.read("create_document", name="ProcGate"))["name"]
     try:
         spec = {"PartA": ("PN-A", "EUR", 2.5, "Steel"), "PartB": ("PN-B", "EUR", 4.0, ""), "PartC": ("PN-A", "USD", 10.0, "Alu")}
         for index, name in enumerate(spec):
-            await mcp.text("part_box", length=10 + index, width=10, height=5, name=name, doc_name=doc)
+            await mcp.ok("part_box", length=10 + index, width=10, height=5, name=name, doc_name=doc)
             await mcp.data("add_properties", doc_name=doc, obj_name=name, preset="procurement")
         items = [{"obj_name": name, "values": {"PartNumber": number, "Currency": currency, "UnitCost": cost, "Material": material}}
                  for name, (number, currency, cost, material) in spec.items()]

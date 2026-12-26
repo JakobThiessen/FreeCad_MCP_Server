@@ -44,12 +44,12 @@ async def gate(base):
             await mcp.ok("connect", port=PORT)
             capabilities, _ = await mcp.data("get_capabilities")
             assert capabilities["features"]["raw_python_enabled"] is False
-            doc = json.loads(await mcp.text("create_document", name="SolveGate"))["name"]
+            doc = (await mcp.read("create_document", name="SolveGate"))["name"]
             try:
                 await check_solve(mcp, doc, base, results)
             finally:
                 await mcp.call("close_document_safe", doc_name=doc, discard_changes=True)
-            flange = json.loads(await mcp.text("create_document", name="FlangeGate"))["name"]
+            flange = (await mcp.read("create_document", name="FlangeGate"))["name"]
             try:
                 await check_flange(mcp, flange, results)
             finally:
@@ -82,7 +82,7 @@ async def solve(mcp, doc, analysis):
 
 
 async def check_solve(mcp, doc, base, results):
-    box = json.loads(await mcp.text("part_box", doc_name=doc, name="Beam", length=1000, width=100, height=100))["name"]
+    box = (await mcp.read("part_box", doc_name=doc, name="Beam", length=1000, width=100, height=100))["name"]
     name = (await mcp.data("fem_create_analysis", doc_name=doc, name="Cantilever"))[0]["reference"]["object"]
     dirs = set(glob.glob(SCRATCH))
 
@@ -167,7 +167,7 @@ async def check_solve(mcp, doc, base, results):
     path = str(base / "SolveGate.FCStd")
     await mcp.ok("save_document_safe", doc_name=doc, path=path)
     await mcp.ok("close_document_safe", doc_name=doc, discard_changes=True)
-    reopened = json.loads(await mcp.text("open_document", path=path))["name"]
+    reopened = (await mcp.read("open_document", path=path))["name"]
     try:
         again = (await mcp.data("fem_get_results", doc_name=reopened, analysis_name=name))[0]
         assert abs(again["max_displacement_mm"]["value"] - value) < 1e-9 and again["stale"] is False, again
@@ -183,13 +183,13 @@ async def check_flange(mcp, doc, results):
     Plausibility only (no strength claim): reactions balance the load along the axis, nothing sideways, the peak
     displacement sits at the loaded bore, and the solid is meshed from the Body.
     """
-    body = json.loads(await mcp.text("partdesign_body", doc_name=doc, name="Flange"))["name"]
-    disc = json.loads(await mcp.text("create_sketch", doc_name=doc, name="DiscProfile", body_name=body))["name"]
-    await mcp.text("sketch_add_circle", doc_name=doc, sketch_name=disc, cx=0, cy=0, radius=50)
-    await mcp.text("partdesign_pad", doc_name=doc, sketch_name=disc, length=10, name="DiscPad")
-    bore = json.loads(await mcp.text("create_sketch", doc_name=doc, name="BoreProfile", body_name=body, offset=10))["name"]
-    await mcp.text("sketch_add_circle", doc_name=doc, sketch_name=bore, cx=0, cy=0, radius=10)
-    await mcp.text("partdesign_hole", doc_name=doc, sketch_name=bore, diameter=20, depth=10, through_all=True, name="Bore")
+    body = (await mcp.read("partdesign_body", doc_name=doc, name="Flange"))["name"]
+    disc = (await mcp.read("create_sketch", doc_name=doc, name="DiscProfile", body_name=body))["name"]
+    await mcp.ok("sketch_add_circle", doc_name=doc, sketch_name=disc, cx=0, cy=0, radius=50)
+    await mcp.ok("partdesign_pad", doc_name=doc, sketch_name=disc, length=10, name="DiscPad")
+    bore = (await mcp.read("create_sketch", doc_name=doc, name="BoreProfile", body_name=body, offset=10))["name"]
+    await mcp.ok("sketch_add_circle", doc_name=doc, sketch_name=bore, cx=0, cy=0, radius=10)
+    await mcp.ok("partdesign_hole", doc_name=doc, sketch_name=bore, diameter=20, depth=10, through_all=True, name="Bore")
     name = (await mcp.data("fem_create_analysis", doc_name=doc, name="FlangeLoad"))[0]["reference"]["object"]
     await mcp.ok("fem_set_material", doc_name=doc, analysis_name=name, preset="steel")
     rim = await pick(mcp, doc, body, "face", geometry_type="cylinder", radius={"min": 49.9, "max": 50.1})

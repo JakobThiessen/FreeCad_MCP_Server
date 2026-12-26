@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 
+import gate_client  # noqa: E402
 import stage12c_operations as ops  # noqa: E402  (shared isolated-GUI and MCP client helpers)
 
 PORT = int(sys.argv[sys.argv.index("--port") + 1]) if "--port" in sys.argv else 9987
@@ -70,7 +71,7 @@ async def gate(base):
         async with ops.mcp_session(ROOT / "src") as host:
             await host.ok("connect", port=PORT)
             response = await host.call("bim_inspect", doc_name="Nothing")
-            assert response.is_error, response
+            assert gate_client.rejected_by_schema(response), response
         results["success"] = True
     finally:
         gui.kill()
@@ -78,9 +79,9 @@ async def gate(base):
 
 
 async def check_ba1(mcp, results, base):
-    created = json.loads(await mcp.text("create_document", name="BimGate"))
+    created = await mcp.read("create_document", name="BimGate")
     doc = created["name"]
-    other = json.loads(await mcp.text("create_document", name="BimForeign"))["name"]
+    other = (await mcp.read("create_document", name="BimForeign"))["name"]
     try:
         project, _ = await mcp.data("bim_create_structure", doc_name=doc, kind="project", name="Project")
         site, _ = await mcp.data("bim_create_structure", doc_name=doc, kind="site", name="Site", parent=project["name"])
@@ -126,12 +127,12 @@ async def check_ba1(mcp, results, base):
         for spec in [{"width": 200, "height": 2800}, {"base": {"kind": "points", "points": [[0, 0, 0], [1, 0, 0]]}, "width": 0, "height": 1},
                      {"base": {"kind": "points", "points": [[0, 0, 0], [1, 0, 0]]}, "width": 1, "height": 1, "align": "Top"}]:
             response = await mcp.call("bim_create_wall", doc_name=doc, spec=spec)
-            assert response.is_error, spec
+            assert gate_client.rejected_by_schema(response), spec
         # solid and edge-path object bases
-        box_solid = json.loads(await mcp.text("part_box", doc_name=doc, name="BaseBox", length=1000, width=300, height=2000))
+        box_solid = await mcp.read("part_box", doc_name=doc, name="BaseBox", length=1000, width=300, height=2000)
         solid, _ = await mcp.data("bim_create_wall", doc_name=doc, name="SolidWall", spec={"base": {"kind": "object", "name": box_solid["name"]}})
         close(solid["quantities"]["volume_mm3"], 6e8)
-        face = json.loads(await mcp.text("part_box", doc_name=doc, name="NotAWall", length=10, width=10, height=10))
+        face = await mcp.read("part_box", doc_name=doc, name="NotAWall", length=10, width=10, height=10)
         # inspect
         overview, _ = await mcp.data("bim_inspect", doc_name=doc)
         kinds = [item["kind"] for item in overview["objects"]]
@@ -333,7 +334,7 @@ async def check_ba1(mcp, results, base):
         bad_file = base / "bad.ifc"
         bad_file.write_text("not an ifc file")
         assert (await mcp.failure("bim_inspect_ifc", path=str(bad_file)))["code"] == "invalid_ifc"
-        json.loads(await mcp.text("create_document", name="IfcRoundtrip"))
+        await mcp.read("create_document", name="IfcRoundtrip")
         imported, _ = await mcp.data("bim_import_ifc", doc_name="IfcRoundtrip", path=ifc_path)
         assert imported["verified"] is True and imported["losses"], imported
         close(imported["volume_mm3"], inspected["total_volume_mm3"], 0.005 * inspected["total_volume_mm3"])
@@ -372,14 +373,14 @@ async def check_ba1(mcp, results, base):
         rolled = await mcp.call("execute_batch", steps=[
             {"id": "a", "operation": "bim_create_wall", "doc_name": doc, "arguments": fine},
             {"id": "b", "operation": "bim_create_wall", "doc_name": doc, "arguments": broken}])
-        payload = rolled.structured_content
+        payload = gate_client.envelope(rolled)
         assert payload["status"] == "error" and payload["data"]["status"] == "rolled_back", payload
         assert [step["status"] for step in payload["data"]["steps"]] == ["rolled_back", "failed"]
         assert await object_names(mcp, doc) == names_mid
         foreign_before = await object_names(mcp, other)
-        partial = (await mcp.call("execute_batch", atomic=False, steps=[
+        partial = gate_client.envelope(await mcp.call("execute_batch", atomic=False, steps=[
             {"id": "a", "operation": "bim_create_wall", "doc_name": doc, "arguments": fine},
-            {"id": "b", "operation": "bim_create_wall", "doc_name": other, "arguments": broken}])).structured_content
+            {"id": "b", "operation": "bim_create_wall", "doc_name": other, "arguments": broken}]))
         assert partial["data"]["status"] == "partial", partial
         assert await object_names(mcp, other) == foreign_before
         assert len(await object_names(mcp, doc)) > len(names_mid)
@@ -389,7 +390,7 @@ async def check_ba1(mcp, results, base):
         path = str(Path(base) / "bim_gate.FCStd")
         await mcp.data("save_document_safe", doc_name=doc, path=path)
         await mcp.data("close_document_safe", doc_name=doc)
-        reopened = json.loads(await mcp.text("open_document", path=path))
+        reopened = await mcp.read("open_document", path=path)
         doc = reopened["name"]
         again, _ = await mcp.data("bim_inspect", doc_name=doc, obj_name=walls[0]["name"])
         close(again["quantities"]["volume_mm3"], 6000 * 200 * 3000)

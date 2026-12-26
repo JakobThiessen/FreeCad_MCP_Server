@@ -19,8 +19,10 @@ import tempfile
 import time
 from pathlib import Path
 
-from mcp import ClientSession, StdioServerParameters
+from mcp import StdioServerParameters
 from mcp.client.stdio import stdio_client
+
+import gate_client
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCUMENT = "Shared"
@@ -54,13 +56,13 @@ class Agent:
     async def call(self, tool, expect_ok=True, **arguments):
         response = await self.session.call_tool(tool, arguments)
         text = response.content[0].text if response.content else ""
-        if response.is_error:  # legacy-shaped tools raise; the bridge message still carries the lock owner
+        if response.is_error and gate_client.envelope(response) is None:  # legacy-shaped tools raise; the bridge message still carries the lock owner
             assert not expect_ok, f"{self.name} {tool}: {text}"
             match = re.search(r"claimed by agent '([^']+)' until (\S+);", text)
             assert match, f"{self.name} {tool}: not a lock error: {text}"
             return {"status": "error", "error": {"code": "document_locked", "references": [{"document": DOCUMENT}],
                     "diagnostics": {"document": DOCUMENT, "owner": match.group(1), "since": "", "expires_at": match.group(2)}}}
-        data = json.loads(text)
+        data = gate_client.result_of(response)
         assert (not isinstance(data, dict) or data.get("status", "success") == "success") == expect_ok, f"{self.name} {tool} expect_ok={expect_ok}: {text}"
         return data
 
@@ -74,8 +76,7 @@ class Agent:
         return data
 
     async def names(self, document=DOCUMENT):
-        listing = await self.call("list_objects", doc_name=document)
-        return json.dumps(listing)
+        return json.dumps(gate_client.payload(await self.session.call_tool("list_objects", {"doc_name": document})))
 
 
 def server_parameters(port, agent_id):
@@ -87,13 +88,13 @@ def server_parameters(port, agent_id):
 
 async def scenario_locked(port):
     async with stdio_client(server_parameters(port, "agent-a")) as (ra, wa), stdio_client(server_parameters(port, "agent-b")) as (rb, wb):
-        async with ClientSession(ra, wa) as sa, ClientSession(rb, wb) as sb:
+        async with gate_client.GateSession(ra, wa) as sa, gate_client.GateSession(rb, wb) as sb:
             await sa.initialize()
             await sb.initialize()
             a, b = Agent(sa, "A"), Agent(sb, "B")
             for agent in (a, b):
-                text = (await agent.session.call_tool("connect", {})).content[0].text
-                assert text.startswith("Connected") and f":{port}" in text, text
+                response = await agent.session.call_tool("connect", {})
+                assert gate_client.connected(response) and str(port) in gate_client.text_of(response), response
             capabilities = await a.call("get_capabilities")
             assert capabilities["data"]["document_locks"]["enabled"] is True, capabilities
             await a.call("create_document", name=DOCUMENT)
@@ -109,7 +110,8 @@ async def scenario_locked(port):
             await b.locked("part_box", "agent-a", length=5, width=5, height=5, name="B1", doc_name=DOCUMENT)
             await b.locked("undo", "agent-a", doc_name=DOCUMENT)
             await b.locked("delete_object", "agent-a", obj_name="A1", doc_name=DOCUMENT)
-            raw = await sb.call_tool("undo", {})  # no doc_name while agent-a holds a claim: document_required
+            with gate_client.document_omitted("bridge refuses the 1.x fallback while a claim exists (document_required)"):
+                raw = await sb.call_tool("undo", {})
             assert raw.is_error and "pass doc_name explicitly" in raw.content[0].text, raw
             await b.locked("execute_batch", "agent-a", atomic=True, steps=[
                 {"id": "s1", "operation": "part_box", "doc_name": DOCUMENT, "arguments": {"length": 1, "width": 1, "height": 1}}])
@@ -165,12 +167,12 @@ async def scenario_locked(port):
 
 async def scenario_plain(port):
     async with stdio_client(server_parameters(port, "agent-a")) as (ra, wa), stdio_client(server_parameters(port, "agent-b")) as (rb, wb):
-        async with ClientSession(ra, wa) as sa, ClientSession(rb, wb) as sb:
+        async with gate_client.GateSession(ra, wa) as sa, gate_client.GateSession(rb, wb) as sb:
             await sa.initialize()
             await sb.initialize()
             a, b = Agent(sa, "A"), Agent(sb, "B")
             for agent in (a, b):
-                assert (await agent.session.call_tool("connect", {})).content[0].text.startswith("Connected")
+                assert gate_client.connected(await agent.session.call_tool("connect", {}))
             assert (await a.call("get_capabilities"))["data"]["document_locks"]["enabled"] is False
             await a.call("create_document", name=DOCUMENT)
             denied = await a.call("claim_document", expect_ok=False, doc_name=DOCUMENT)

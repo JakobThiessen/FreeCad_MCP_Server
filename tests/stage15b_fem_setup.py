@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 
+import gate_client  # noqa: E402
 import stage12c_operations as ops  # noqa: E402  (shared isolated-GUI and MCP client helpers)
 
 PORT = int(sys.argv[sys.argv.index("--port") + 1]) if "--port" in sys.argv else 9990
@@ -71,7 +72,7 @@ async def gate(base):
         # 2. without the opt-in the tools do not exist
         async with ops.mcp_session(ROOT / "src") as host:
             response = await host.call("fem_create_analysis", doc_name="X")
-            assert response.is_error
+            assert gate_client.rejected_by_schema(response)
         results["success"] = True
     finally:
         gui.kill()
@@ -79,10 +80,10 @@ async def gate(base):
 
 
 async def check_setup(mcp, results, base):
-    doc = json.loads(await mcp.text("create_document", name="FemGate"))["name"]
-    other = json.loads(await mcp.text("create_document", name="FemForeign"))["name"]
+    doc = (await mcp.read("create_document", name="FemGate"))["name"]
+    other = (await mcp.read("create_document", name="FemForeign"))["name"]
     try:
-        box = json.loads(await mcp.text("part_box", doc_name=doc, name="Beam", length=1000, width=100, height=100))["name"]
+        box = (await mcp.read("part_box", doc_name=doc, name="Beam", length=1000, width=100, height=100))["name"]
         analysis, _ = await mcp.data("fem_create_analysis", doc_name=doc, name="Cantilever")
         name = analysis["reference"]["object"]
         assert analysis["analysis_type"] == "static" and analysis["warnings"] == [NOTE], analysis
@@ -136,10 +137,10 @@ async def check_setup(mcp, results, base):
         # schema-level rejections are protocol errors
         for arguments in (dict(kind="force", force_n=0, references=[]), dict(kind="spring"),
                           dict(kind="force", force_n="1000 N")):
-            assert (await mcp.call("fem_add_constraint", doc_name=doc, analysis_name=name, **arguments)).is_error, arguments
+            assert gate_client.rejected_by_schema(await mcp.call("fem_add_constraint", doc_name=doc, analysis_name=name, **arguments)), arguments
         for arguments in (dict(youngs_modulus_mpa=0.0, poisson_ratio=0.3, density_kg_m3=1.0), dict(youngs_modulus_mpa=1.0, poisson_ratio=0.5, density_kg_m3=1.0),
                           dict(preset="copper")):
-            assert (await mcp.call("fem_set_material", doc_name=doc, analysis_name=name, **arguments)).is_error, arguments
+            assert gate_client.rejected_by_schema(await mcp.call("fem_set_material", doc_name=doc, analysis_name=name, **arguments)), arguments
         assert before == {item["reference"]["object"] for item in (await mcp.data("inspect_document", doc_name=doc))[0]["objects"]}
         # undo/redo of a constraint
         gravity, _ = await mcp.data("fem_add_constraint", doc_name=doc, analysis_name=name, kind="gravity")
@@ -161,7 +162,7 @@ async def check_setup(mcp, results, base):
         path = str(base / "FemGate.FCStd")
         await mcp.ok("save_document_safe", doc_name=doc, path=path)
         await mcp.ok("close_document_safe", doc_name=doc, discard_changes=True)
-        reopened = json.loads(await mcp.text("open_document", path=path))["name"]
+        reopened = (await mcp.read("open_document", path=path))["name"]
         again, _ = await mcp.data("fem_inspect", doc_name=reopened, analysis_name=name)
         assert again["material"]["density_kg_m3"] == 7850.0, again
         reloaded_force = [item for item in again["constraints"] if item["kind"] == "force"][0]

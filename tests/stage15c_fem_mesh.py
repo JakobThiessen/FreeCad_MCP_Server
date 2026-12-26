@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 
+import gate_client  # noqa: E402
 import stage12c_operations as ops  # noqa: E402  (shared isolated-GUI and MCP client helpers)
 
 PORT = int(sys.argv[sys.argv.index("--port") + 1]) if "--port" in sys.argv else 9991
@@ -36,7 +37,7 @@ async def gate(base):
             names = [tool.name for tool in (await mcp.session.list_tools()).tools]
             assert len(names) == 231 and {"fem_create_mesh", "fem_mesh_info"} <= set(names), len(names)
             await mcp.ok("connect", port=PORT)
-            doc = json.loads(await mcp.text("create_document", name="MeshGate"))["name"]
+            doc = (await mcp.read("create_document", name="MeshGate"))["name"]
             try:
                 await check_mesh(mcp, doc, base, results)
             finally:
@@ -48,7 +49,7 @@ async def gate(base):
 
 
 async def check_mesh(mcp, doc, base, results):
-    box = json.loads(await mcp.text("part_box", doc_name=doc, name="Beam", length=1000, width=100, height=100))["name"]
+    box = (await mcp.read("part_box", doc_name=doc, name="Beam", length=1000, width=100, height=100))["name"]
     name = (await mcp.data("fem_create_analysis", doc_name=doc, name="Cantilever"))[0]["reference"]["object"]
     error = await mcp.failure("fem_mesh_info", doc_name=doc, analysis_name=name)
     assert error["code"] == "mesh_missing", error
@@ -81,7 +82,7 @@ async def check_mesh(mcp, doc, base, results):
     assert error["code"] == "object_not_found", error
     for arguments in (dict(max_element_size_mm=0), dict(max_element_size_mm=-1), dict(max_element_size_mm="25 mm"),
                       dict(max_element_size_mm=True), dict(max_element_size_mm=25, element_order="3rd")):
-        assert (await mcp.call("fem_create_mesh", doc_name=doc, analysis_name=second, shape_name=box, **arguments)).is_error, arguments
+        assert gate_client.rejected_by_schema(await mcp.call("fem_create_mesh", doc_name=doc, analysis_name=second, shape_name=box, **arguments)), arguments
     assert before == {item["reference"]["object"] for item in (await mcp.data("inspect_document", doc_name=doc))[0]["objects"]}
     assert set(glob.glob(SCRATCH)) == dirs
     assert (await mcp.data("fem_mesh_info", doc_name=doc, analysis_name=name))[0]["nodes"] == finer["nodes"]   # untouched by failures
@@ -93,7 +94,7 @@ async def check_mesh(mcp, doc, base, results):
     path = str(base / "MeshGate.FCStd")
     await mcp.ok("save_document_safe", doc_name=doc, path=path)
     await mcp.ok("close_document_safe", doc_name=doc, discard_changes=True)
-    reopened = json.loads(await mcp.text("open_document", path=path))["name"]
+    reopened = (await mcp.read("open_document", path=path))["name"]
     try:
         again, _ = await mcp.data("fem_mesh_info", doc_name=reopened, analysis_name=name)
         assert (again["nodes"], again["volume_elements"]) == (finer["nodes"], finer["volume_elements"]), again

@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 
+import gate_client  # noqa: E402
 import stage12c_operations as ops  # noqa: E402  (shared isolated-GUI and MCP client helpers)
 
 PORT = int(sys.argv[sys.argv.index("--port") + 1]) if "--port" in sys.argv else 9987
@@ -42,8 +43,8 @@ async def phase(base, label, port, environment, check):
 
 
 async def objects(mcp, document):
-    listing = json.loads(await mcp.text("list_objects", doc_name=document))
-    return sorted(item["name"] for item in (listing["objects"] if isinstance(listing, dict) else listing))
+    listing = await mcp.read("list_objects", doc_name=document)
+    return sorted(item["name"] for item in listing)
 
 
 async def declined(mcp, tool, /, **arguments):
@@ -73,7 +74,7 @@ async def deny(mcp):
     response = await mcp.call("execute_batch", steps=[
         {"id": "extra", "operation": "part_box", "doc_name": document, "arguments": {"length": 1, "width": 1, "height": 1, "name": "Extra"}},
         {"id": "gone", "operation": "delete_object", "doc_name": document, "arguments": {"obj_name": "Keep"}}], atomic=True)
-    batch = response.structured_content["data"]
+    batch = gate_client.envelope(response)["data"]
     assert batch["status"] == "rolled_back" and batch["error"]["code"] == "approval_denied", batch
     assert [step["status"] for step in batch["steps"]] == ["rolled_back", "failed"], batch["steps"]
     assert await objects(mcp, document) == ["Keep"], "a declined batch step must roll the whole batch back"

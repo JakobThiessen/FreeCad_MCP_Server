@@ -17,8 +17,10 @@ import time
 import xml.etree.ElementTree as ET
 import xmlrpc.client
 
-from mcp import ClientSession, StdioServerParameters
+from mcp import StdioServerParameters
 from mcp.client.stdio import stdio_client
+
+from gate_client import GateSession, connected, data_of, envelope, payload, rejected_by_schema, result_of
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,23 +35,23 @@ async def check_contracts(session, call):
     assert capabilities["data"]["features"]["atomic_batch"] is True
     assert capabilities["data"]["features"]["explicit_reference_resolution"] is True
     assert json.loads(response.content[0].text) == capabilities
-    initial = json.loads((await call("get_status")).content[0].text)
+    initial = payload(await call("get_status"))
     assert not initial["documents"], "Contract live test requires an empty isolated FreeCAD instance"
     documents = []
     try:
         for name, length in [("MCP_Contract_First", 10), ("MCP_Contract_Second", 20)]:
-            created = json.loads((await call("create_document", name=name)).content[0].text)
+            created = payload(await call("create_document", name=name))
             documents.append(created["name"])
-            created_box = json.loads((await call("part_box", name="SameBox", length=length,
-                                                width=10, height=10, doc_name=documents[-1])).content[0].text)
+            created_box = payload(await call("part_box", name="SameBox", length=length,
+                                                width=10, height=10, doc_name=documents[-1]))
             assert created_box["name"] == "SameBox"
-        before = json.loads((await call("get_status")).content[0].text)
+        before = payload(await call("get_status"))
         measurements = []
         for document, volume in zip(documents, [1000, 2000]):
             resolved = (await call("resolve_reference", doc_name=document, obj_name="SameBox")).structured_content
             assert resolved["status"] == "success", resolved
             assert resolved["data"]["reference"] == {"document": document, "object": "SameBox"}
-            measurements.append(json.loads((await call("measure", obj_name="SameBox", doc_name=document)).content[0].text))
+            measurements.append(payload(await call("measure", obj_name="SameBox", doc_name=document)))
             assert abs(measurements[-1]["volume"] - volume) < 1e-6
         document_result = (await call("resolve_reference", doc_name=documents[0])).structured_content
         assert document_result["data"]["reference"] == {"document": documents[0]}
@@ -63,19 +65,19 @@ async def check_contracts(session, call):
         for arguments in [{}, {"doc_name": ""}, {"doc_name": " "}, {"doc_name": 42},
                           {"doc_name": documents[0], "obj_name": ""}]:
             response = await session.call_tool("resolve_reference", arguments)
-            assert response.is_error, response
-        after = json.loads((await call("get_status")).content[0].text)
+            assert rejected_by_schema(response), response
+        after = payload(await call("get_status"))
         assert before == after
         for document, expected in zip(documents, measurements):
-            actual = json.loads((await call("measure", obj_name="SameBox", doc_name=document)).content[0].text)
+            actual = payload(await call("measure", obj_name="SameBox", doc_name=document))
             assert actual == expected
         await check_batches(session, call, documents)
         await check_jobs(session, call, documents[0])
         return capabilities["data"]
     finally:
         for document in reversed(documents):
-            await call("close_document", name=document, discard_changes=True)
-        final = json.loads((await call("get_status")).content[0].text)
+            payload(await call("close_document", name=document, discard_changes=True))
+        final = payload(await call("get_status"))
         assert final["documents"] == initial["documents"]
 
 
@@ -86,7 +88,7 @@ async def check_jobs(session, call, document):
     assert started["status"] == "success" and started["data"]["status"] in {"queued", "running", "succeeded"}
     job_id = started["data"]["job_id"]
     reconnect = await call("connect", port=int(os.environ.get("FREECAD_TEST_PORT", "9876")))
-    assert reconnect.content[0].text.startswith("Connected"), reconnect
+    assert connected(reconnect), reconnect
     for _ in range(200):
         job = (await call("get_job", job_id=job_id)).structured_content["data"]
         if job["status"] not in {"queued", "running"}:
@@ -126,7 +128,7 @@ async def check_batches(session, call, documents):
         return response.structured_content
 
     async def snapshot():
-        return [sorted(json.loads((await call("list_objects", doc_name=document)).content[0].text),
+        return [sorted(payload(await call("list_objects", doc_name=document)),
                        key=lambda obj: obj["name"]) for document in documents]
 
     before = await snapshot()
@@ -139,13 +141,13 @@ async def check_batches(session, call, documents):
     assert result["status"] == "success", result
     assert [entry["status"] for entry in result["data"]["steps"]] == ["succeeded", "succeeded"]
     box_name = result["data"]["steps"][0]["data"]["name"]
-    measured = json.loads((await call("measure", obj_name=box_name, doc_name=first)).content[0].text)
+    measured = payload(await call("measure", obj_name=box_name, doc_name=first))
     assert abs(measured["volume"] - 120) < 1e-6 and abs(measured["bounding_box"]["min"]["x"] - 7) < 1e-6
     after = await snapshot()
     assert after[1] == before[1]
-    await call("undo", doc_name=first)
+    payload(await call("undo", doc_name=first))
     assert before == await snapshot(), "Atomic batch must have one Undo record"
-    await call("redo", doc_name=first)
+    payload(await call("redo", doc_name=first))
     assert after == await snapshot()
 
     failure_steps = [step("move", "move_object", obj_name="SameBox", dx=100),
@@ -170,7 +172,7 @@ async def check_batches(session, call, documents):
     for invalid in [[], steps * 51, [step("file", "export_step", path="must_not_exist.step")],
                     [step("code", "execute_python", code="result=42")]]:
         response = await session.call_tool("execute_batch", {"steps": invalid})
-        assert response.is_error, response
+        assert rejected_by_schema(response), response
         assert after == await snapshot()
 
     multi = [step("one", "part_box", length=2, width=2, height=2, name="MultiFirst"),
@@ -187,7 +189,7 @@ async def check_batches(session, call, documents):
     current = await snapshot()
     assert current[1] == before_partial[1]
     assert "KeepSuccess" in {entry["name"] for entry in current[0]}
-    await call("undo", doc_name=first)
+    payload(await call("undo", doc_name=first))
     assert before_partial == await snapshot()
 
     variants = [
@@ -209,16 +211,16 @@ async def check_batches(session, call, documents):
     assert all(entry["status"] == "succeeded" for entry in result["data"]["steps"])
     names = {entry["id"]: entry["data"].get("name") for entry in result["data"]["steps"]}
     for identifier in ["base", "cylinder", "sphere", "cone", "torus", "cut", "fillet", "chamfer"]:
-        info = json.loads((await call("inspect_object", obj_name=names[identifier], doc_name=first)).content[0].text)
+        info = payload(await call("inspect_object", obj_name=names[identifier], doc_name=first))
         assert info["shape"]["is_valid"] and info["shape"]["volume"] > 0, info
     import math
-    cut = json.loads((await call("measure", obj_name=names["cut"], doc_name=first)).content[0].text)
+    cut = payload(await call("measure", obj_name=names["cut"], doc_name=first))
     assert abs(cut["volume"] - (8000 - math.pi * 4 * 20)) < 1e-6
     variant_state = await snapshot()
     result = await batch([step("protected", "delete_object", obj_name=names["base"])])
     assert result["status"] == "error" and result["error"]["code"] == "dependency_conflict", result
     assert variant_state == await snapshot()
-    await call("undo", doc_name=first)
+    payload(await call("undo", doc_name=first))
     assert before_partial == await snapshot()
     result = await batch([step("delete", "delete_object", obj_name="SameBox"),
                           step("missing", "move_object", obj_name="DoesNotExist", dx=1)])
@@ -233,8 +235,7 @@ async def check_stage3(session, call, directory):
 
     async def invoke(tool, error=None, **arguments):
         response = await call(tool, **arguments)
-        result = (response.structured_content if response.structured_content and "contract_version" in response.structured_content
-              else json.loads(response.content[0].text))
+        result = result_of(response)
         transcript.append({"tool": tool, "arguments": arguments, "result": result})
         if "status" in result and "contract_version" in result:
             assert json.loads(response.content[0].text) == result
@@ -243,7 +244,7 @@ async def check_stage3(session, call, directory):
                 assert result["error"]["state"] in ({"unknown"} if error == "file_write_failed" else {"unchanged", "rolled_back"}), result
                 return result
             assert result["status"] == "success", result
-            return result["data"]
+            return data_of(result)
         assert error is None
         return result
 
@@ -274,7 +275,7 @@ async def check_stage3(session, call, directory):
             await invoke("set_properties", error=code, doc_name=main, obj_name="SameBox", values=arguments)
         await invoke("get_properties", error="object_not_found", doc_name=main, obj_name="Missing")
         for arguments in [{}, {"doc_name": ""}, {"doc_name": 42}]:
-            assert (await session.call_tool("inspect_document", arguments)).is_error
+            assert rejected_by_schema(await session.call_tool("inspect_document", arguments))
         group = (await invoke("create_container", doc_name=main, name="Group"))["name"]
         await invoke("set_container_members", doc_name=main, obj_name=group, members=["SameBox"])
         await invoke("set_container_members", error="dependency_cycle", doc_name=main, obj_name=group, members=[group])
@@ -421,8 +422,7 @@ async def check_stage4(session, call, directory, selection_only=False):
 
     async def invoke(tool, error=None, **arguments):
         response = await call(tool, **arguments)
-        result = (response.structured_content if response.structured_content and "contract_version" in response.structured_content
-                  else json.loads(response.content[0].text))
+        result = result_of(response)
         for content in response.content:
             if content.type == "image":
                 image = base64.b64decode(content.data)
@@ -441,7 +441,7 @@ async def check_stage4(session, call, directory, selection_only=False):
                 assert result["error"]["state"] in {"unchanged", "rolled_back"}, result
                 return result
             assert result["status"] == "success", result
-            return result["data"]
+            return data_of(result)
         assert error is None
         return result
 
@@ -575,15 +575,14 @@ async def check_stage5(session, call, directory):
 
     async def invoke(tool, **arguments):
         response = await call(tool, **arguments)
-        result = (response.structured_content if response.structured_content and "contract_version" in response.structured_content
-                  else json.loads(response.content[0].text))
+        result = result_of(response)
         transcript.append({"tool": tool, "arguments": arguments, "result": result})
         if "contract_version" in result:
             assert result["status"] == "success", result
-            return result["data"]
+            return data_of(result)
         return result
 
-    assert not json.loads((await call("get_status")).content[0].text)["documents"], "Stage 5 needs an empty isolated instance"
+    assert not payload(await call("get_status"))["documents"], "Stage 5 needs an empty isolated instance"
     try:
         main = (await invoke("create_document", name="MCP_Stage5"))["name"]
         documents.append(main)
@@ -666,7 +665,7 @@ async def check_stage5(session, call, directory):
         for document in reversed(documents):
             await invoke("close_document_safe", doc_name=document, discard_changes=True)
         (directory / "mcp-transcript.json").write_text(json.dumps(transcript, indent=2), encoding="utf-8")
-        assert not json.loads((await call("get_status")).content[0].text)["documents"]
+        assert not payload(await call("get_status"))["documents"]
 
 
 async def check_stage6(session, call, directory):
@@ -675,15 +674,14 @@ async def check_stage6(session, call, directory):
 
     async def invoke(tool, **arguments):
         response = await call(tool, **arguments)
-        result = (response.structured_content if response.structured_content and "contract_version" in response.structured_content
-                  else json.loads(response.content[0].text))
+        result = result_of(response)
         transcript.append({"tool": tool, "arguments": arguments, "result": result})
         if "contract_version" in result:
             assert result["status"] == "success", result
-            return result["data"]
+            return data_of(result)
         return result
 
-    assert not json.loads((await call("get_status")).content[0].text)["documents"], "Stage 6 needs an empty isolated instance"
+    assert not payload(await call("get_status"))["documents"], "Stage 6 needs an empty isolated instance"
     try:
         main = (await invoke("create_document", name="MCP_Stage6"))["name"]
         documents.append(main)
@@ -761,7 +759,7 @@ async def check_stage6(session, call, directory):
         for document in reversed(documents):
             await invoke("close_document_safe", doc_name=document, discard_changes=True)
         (directory / "mcp-transcript.json").write_text(json.dumps(transcript, indent=2), encoding="utf-8")
-        assert not json.loads((await call("get_status")).content[0].text)["documents"]
+        assert not payload(await call("get_status"))["documents"]
 
 
 async def check_stage7(session, call, directory):
@@ -770,15 +768,14 @@ async def check_stage7(session, call, directory):
 
     async def invoke(tool, **arguments):
         response = await call(tool, **arguments)
-        result = (response.structured_content if response.structured_content and "contract_version" in response.structured_content
-                  else json.loads(response.content[0].text))
+        result = result_of(response)
         transcript.append({"tool": tool, "arguments": arguments, "result": result})
         if "contract_version" in result:
             assert result["status"] == "success", result
-            return result["data"]
+            return data_of(result)
         return result
 
-    assert not json.loads((await call("get_status")).content[0].text)["documents"], "Stage 7 needs an empty isolated instance"
+    assert not payload(await call("get_status"))["documents"], "Stage 7 needs an empty isolated instance"
     try:
         main = (await invoke("create_document", name="MCP_Stage7"))["name"]
         documents.append(main)
@@ -861,7 +858,7 @@ async def check_stage7(session, call, directory):
         for document in reversed(documents):
             await invoke("close_document_safe", doc_name=document, discard_changes=True)
         (directory / "mcp-transcript.json").write_text(json.dumps(transcript, indent=2), encoding="utf-8")
-        assert not json.loads((await call("get_status")).content[0].text)["documents"]
+        assert not payload(await call("get_status"))["documents"]
 
 
 async def verify_stl_component(invoke, documents, label, path, volume, box_min, box_max):
@@ -934,8 +931,7 @@ async def check_stage8_a1(session, call, directory):
     async def invoke(tool, error=None, **arguments):
         response = await session.call_tool(tool, arguments)
         text = [getattr(content, "text", "") for content in response.content]
-        result = (response.structured_content if response.structured_content and "contract_version" in response.structured_content
-                  else (None if response.is_error else json.loads(response.content[0].text)))
+        result = result_of(response)
         transcript.append({"tool": tool, "arguments": arguments, "is_error": response.is_error,
                            "result": result or text})
         if error:
@@ -946,7 +942,7 @@ async def check_stage8_a1(session, call, directory):
         assert not response.is_error, (tool, text)
         if "contract_version" in result:
             assert result["status"] == "success", result
-            return result["data"]
+            return data_of(result)
         return result
 
     async def volume(document, obj_name, expected):
@@ -993,7 +989,7 @@ async def check_stage8_a1(session, call, directory):
                 abs(inner_floor["bbox"]["min"][1] - ys[1]) < 1e-6 and abs(inner_floor["bbox"]["max"][1] - ys[2]) < 1e-6), inner_floor["bbox"]
         assert abs(inner_floor["area"] - (xs[2] - xs[1]) * (ys[2] - ys[1])) < 1e-6, inner_floor  # inner length x width
 
-    assert not json.loads((await call("get_status")).content[0].text)["documents"], "A1 needs an empty isolated instance"
+    assert not payload(await call("get_status"))["documents"], "A1 needs an empty isolated instance"
     try:
         document = (await invoke("create_document", name="MCP_Stage8_A1"))["name"]
         documents.append(document)
@@ -1107,7 +1103,7 @@ async def check_stage8_a1(session, call, directory):
         for document in reversed(documents):
             await invoke("close_document_safe", doc_name=document, discard_changes=True)
         (directory / "mcp-transcript.json").write_text(json.dumps(transcript, indent=2), encoding="utf-8")
-        assert not json.loads((await call("get_status")).content[0].text)["documents"]
+        assert not payload(await call("get_status"))["documents"]
 
 
 async def check_stage8_a2(session, call, directory):
@@ -1117,8 +1113,7 @@ async def check_stage8_a2(session, call, directory):
     async def invoke(tool, error=None, **arguments):
         response = await session.call_tool(tool, arguments)
         text = [getattr(content, "text", "") for content in response.content]
-        result = (response.structured_content if response.structured_content and "contract_version" in response.structured_content
-                  else (None if response.is_error else json.loads(response.content[0].text)))
+        result = result_of(response)
         transcript.append({"tool": tool, "arguments": arguments, "is_error": response.is_error,
                            "result": result or text})
         if error:
@@ -1127,7 +1122,7 @@ async def check_stage8_a2(session, call, directory):
         assert not response.is_error, (tool, text)
         if "contract_version" in result:
             assert result["status"] == "success", result
-            return result["data"]
+            return data_of(result)
         return result
 
     async def volume(document, obj_name, expected):
@@ -1169,7 +1164,7 @@ async def check_stage8_a2(session, call, directory):
             for axis, value in zip("xyz", expected):
                 assert abs(measured["bounding_box"][key][axis] - value) <= 1e-3, (measured["bounding_box"], height)
 
-    assert not json.loads((await call("get_status")).content[0].text)["documents"], "A2 needs an empty isolated instance"
+    assert not payload(await call("get_status"))["documents"], "A2 needs an empty isolated instance"
     try:
         document = (await invoke("create_document", name="MCP_Stage8_A2"))["name"]
         documents.append(document)
@@ -1313,7 +1308,7 @@ async def check_stage8_a2(session, call, directory):
         for document in reversed(documents):
             await invoke("close_document_safe", doc_name=document, discard_changes=True)
         (directory / "mcp-transcript.json").write_text(json.dumps(transcript, indent=2), encoding="utf-8")
-        assert not json.loads((await call("get_status")).content[0].text)["documents"]
+        assert not payload(await call("get_status"))["documents"]
 
 
 async def check_stage8_a3(session, call, directory):
@@ -1323,8 +1318,7 @@ async def check_stage8_a3(session, call, directory):
     async def invoke(tool, error=None, **arguments):
         response = await session.call_tool(tool, arguments)
         text = [getattr(content, "text", "") for content in response.content]
-        result = (response.structured_content if response.structured_content and "contract_version" in response.structured_content
-                  else (None if response.is_error else json.loads(response.content[0].text)))
+        result = result_of(response)
         transcript.append({"tool": tool, "arguments": arguments, "is_error": response.is_error,
                            "result": result or text})
         if error:
@@ -1333,7 +1327,7 @@ async def check_stage8_a3(session, call, directory):
         assert not response.is_error, (tool, text)
         if "contract_version" in result:
             assert result["status"] == "success", result
-            return result["data"]
+            return data_of(result)
         return result
 
     async def measurement(document, obj_name, expected):
@@ -1349,7 +1343,7 @@ async def check_stage8_a3(session, call, directory):
         assert abs(result["intersection_volume"] - volume) < 1e-5, result
         return result
 
-    assert not json.loads((await call("get_status")).content[0].text)["documents"], "A3 needs an empty isolated instance"
+    assert not payload(await call("get_status"))["documents"], "A3 needs an empty isolated instance"
     try:
         document = (await invoke("create_document", name="MCP_Stage8_A3"))["name"]
         documents.append(document)
@@ -1475,7 +1469,7 @@ async def check_stage8_a3(session, call, directory):
                 "arguments": {"obj_name": spindle, "x": 0, "y": 30, "z": 22.5, "ry": 90}}
         job_id = (await invoke("start_batch_job", steps=[step]))["job_id"]
         reconnect = await call("connect", port=int(os.environ.get("FREECAD_TEST_PORT", "9876")))
-        assert reconnect.content[0].text.startswith("Connected"), reconnect
+        assert connected(reconnect), reconnect
         transcript.append({"tool": "connect", "arguments": {"same_process": True},
                    "result": reconnect.content[0].text})
         for _ in range(200):
@@ -1574,7 +1568,7 @@ async def check_stage8_a3(session, call, directory):
         for document in reversed(documents):
             await invoke("close_document_safe", doc_name=document, discard_changes=True)
         (directory / "mcp-transcript.json").write_text(json.dumps(transcript, indent=2), encoding="utf-8")
-        assert not json.loads((await call("get_status")).content[0].text)["documents"]
+        assert not payload(await call("get_status"))["documents"]
 
 
 async def check_stage9(session, call, directory):
@@ -1584,13 +1578,12 @@ async def check_stage9(session, call, directory):
 
     async def invoke(tool, error=None, **arguments):
         response = await call(tool, **arguments)
-        result = (response.structured_content if response.structured_content and "contract_version" in response.structured_content
-                  else json.loads(response.content[0].text))
+        result = result_of(response)
         transcript.append({"tool": tool, "arguments": arguments, "result": result})
         if "contract_version" in result:
             if error is None:
                 assert result["status"] == "success", result
-                return result["data"]
+                return data_of(result)
             assert result["status"] == "error" and result["error"]["code"] == error, result
             return result
         assert error is None, result
@@ -1626,7 +1619,7 @@ async def check_stage9(session, call, directory):
             placements[slider]["position"], slider_position)) <= 0.001
         return inspected
 
-    assert not json.loads((await call("get_status")).content[0].text)["documents"], "Stage 9 needs an empty isolated instance"
+    assert not payload(await call("get_status"))["documents"], "Stage 9 needs an empty isolated instance"
     paths = {"base": directory / "base.FCStd", "arm": arm_path,
              "slider": directory / "slider.FCStd", "assembly": directory / "assembly.FCStd"}
     missing_path = arm_path.with_suffix(".missing")
@@ -1889,14 +1882,14 @@ async def check_stage9(session, call, directory):
         if missing_path.exists() and not arm_path.exists():
             missing_path.replace(arm_path)
         (directory / "mcp-transcript.json").write_text(json.dumps(transcript, indent=2), encoding="utf-8")
-        remaining = json.loads((await call("get_status")).content[0].text)["documents"]
+        remaining = payload(await call("get_status"))["documents"]
         if remaining:
             # Opening the assembly auto-loads linked source files as extra documents; FreeCAD does not always close them
             # together with the assembly, so close them here (diagnosed 2026-12-21 on Linux/26.3.0).
             print(f"assembly gate clean-up: closing auto-loaded linked documents {sorted(remaining)}", flush=True)
             for leftover in list(remaining):
                 await session.call_tool("close_document_safe", {"doc_name": leftover, "discard_changes": True})
-            remaining = json.loads((await call("get_status")).content[0].text)["documents"]
+            remaining = payload(await call("get_status"))["documents"]
         if sys.exc_info()[0] is None:  # do not mask the error of the gate body
             assert not remaining, remaining
 
@@ -1944,11 +1937,11 @@ async def check_stage12_security(session, call, directory):
     rejected = await session.call_tool("execute_python", {"code": "raise RuntimeError('RAW_CODE_EXECUTED')"})
     assert rejected.is_error and "Raw Python is disabled" in str(rejected.content), rejected
     transcript.append({"mcp": "execute_python", "response": rejected.model_dump(mode="json")})
-    document = json.loads((await call("create_document", name="MCP_NormalMode")).content[0].text)["name"]
+    document = payload(await call("create_document", name="MCP_NormalMode"))["name"]
     try:
-        box = json.loads((await call("part_box", length=10, width=10, height=10, doc_name=document)).content[0].text)["name"]
+        box = payload(await call("part_box", length=10, width=10, height=10, doc_name=document))["name"]
         sheet = (await call("create_spreadsheet", doc_name=document)).structured_content["data"]["reference"]["object"]
-        before = json.loads((await call("list_objects", doc_name=document)).content[0].text)
+        before = payload(await call("list_objects", doc_name=document))
         for expression in ["eval(1)", "exec(1)", "__import__(1)", "1; result=42", "open(1)", "import os"]:
             for tool, arguments in [("set_expression", {"obj_name": box, "property_name": "Length", "expression": expression}),
                                     ("set_spreadsheet_cells", {"obj_name": sheet, "cells": {"A1": "=" + expression}})]:
@@ -1963,8 +1956,8 @@ async def check_stage12_security(session, call, directory):
                 response = await session.call_tool(tool, {"steps": steps})
                 assert response.is_error or response.structured_content["status"] == "error", response
                 transcript.append({"mcp": tool, "arguments": {"steps": steps}, "response": response.model_dump(mode="json")})
-        assert json.loads((await call("list_objects", doc_name=document)).content[0].text) == before
-        measured = json.loads((await call("measure", doc_name=document, obj_name=box)).content[0].text)
+        assert payload(await call("list_objects", doc_name=document)) == before
+        measured = payload(await call("measure", doc_name=document, obj_name=box))
         assert abs(measured["volume"] - 1000) < 1e-6, measured
         state = (await call("inspect_document", doc_name=document)).structured_content
         assert state["status"] == "success", state
@@ -1993,13 +1986,13 @@ async def check_audit(session, call, directory):
             assert blocked["error_details"]["code"] == "rpc_not_allowed", blocked
     rejected = await session.call_tool("execute_python", {"code": "result = 42"})
     assert rejected.is_error and "Raw Python is disabled" in str(rejected.content), rejected
-    assert not json.loads((await call("get_status")).content[0].text)["documents"]
-    document = json.loads((await call("create_document", name="MCP_Audit_Edges")).content[0].text)["name"]
+    assert not payload(await call("get_status"))["documents"]
+    document = payload(await call("create_document", name="MCP_Audit_Edges"))["name"]
     other_document = None
     checks = ["patch version", "direct RPC raw-code rejection", "indirect RPC rejection", "MCP raw-code rejection"]
     try:
         for name, height_offset in [("First", 0), ("Second", 5)]:
-            await call("part_box", length=10, width=10, height=10, z=height_offset, name=name, doc_name=document)
+            payload(await call("part_box", length=10, width=10, height=10, z=height_offset, name=name, doc_name=document))
 
         async def edge(name, center_z):
             response = await call("select_subelement", doc_name=document, obj_name=name, kind="edge",
@@ -2031,16 +2024,16 @@ async def check_audit(session, call, directory):
         assert result["status"] == "success" and result["data"]["output_edges"] == 1, result
         edges = (await call("list_subelements", doc_name=document, obj_name="Cleaned", kind="edge")).structured_content["data"]
         assert abs(sum(item["length"] for item in edges["items"]) - 5) < 1e-6, edges
-        await call("undo", doc_name=document)
+        payload(await call("undo", doc_name=document))
         missing = (await call("resolve_reference", doc_name=document, obj_name="Cleaned")).structured_content
         assert missing["error"]["code"] == "object_not_found", missing
-        await call("redo", doc_name=document)
+        payload(await call("redo", doc_name=document))
         assert (await call("resolve_reference", doc_name=document, obj_name="Cleaned")).structured_content["status"] == "success"
         selections = [await edge("First", 5)]
-        other_document = json.loads((await call("create_document", name="MCP_Audit_Other")).content[0].text)["name"]
+        other_document = payload(await call("create_document", name="MCP_Audit_Other"))["name"]
         foreign = await call("techdraw_scrub_edges", doc_name=other_document, edges=selections)
         assert foreign.structured_content["error"]["code"] == "invalid_reference", foreign
-        await call("close_document_safe", doc_name=other_document, discard_changes=True)
+        payload(await call("close_document_safe", doc_name=other_document, discard_changes=True))
         other_document = None
         path = str(directory / (document + ".FCStd"))
         saved = (await call("save_document_safe", doc_name=document, path=path)).structured_content
@@ -2048,7 +2041,7 @@ async def check_audit(session, call, directory):
         closed = (await call("close_document_safe", doc_name=document)).structured_content
         assert closed["status"] == "success", closed
         document = None
-        document = json.loads((await call("open_document", path=path)).content[0].text)["name"]
+        document = payload(await call("open_document", path=path))["name"]
         edges = (await call("list_subelements", doc_name=document, obj_name="Cleaned", kind="edge")).structured_content["data"]
         assert abs(sum(item["length"] for item in edges["items"]) - 5) < 1e-6, edges
         checks.extend(["native duplicate removal on closed boundary", "native open-end pruning: 5 mm / 1 edge",
@@ -2059,7 +2052,7 @@ async def check_audit(session, call, directory):
             if remaining:
                 closed = (await call("close_document_safe", doc_name=remaining, discard_changes=True)).structured_content
                 assert closed["status"] == "success", closed
-        assert not json.loads((await call("get_status")).content[0].text)["documents"]
+        assert not payload(await call("get_status"))["documents"]
 
 
 def verify_stage10b_exports(directory, drawing):
@@ -2114,12 +2107,11 @@ async def check_stage11bc(session, call, directory):
 
     async def invoke(tool, error=None, schema_error=False, **arguments):
         response = await session.call_tool(tool, arguments)
-        result = (response.structured_content if response.structured_content and "contract_version" in response.structured_content
-                  else (None if response.is_error else json.loads(response.content[0].text)))
+        result = result_of(response)
         transcript.append({"tool": tool, "arguments": arguments, "is_error": response.is_error,
                            "result": result or [getattr(content, "text", "") for content in response.content]})
         if schema_error:
-            assert response.is_error, response
+            assert rejected_by_schema(response), response
             return
         if error:
             assert result and result["status"] == "error" and result["error"]["code"] == error, result
@@ -2127,7 +2119,7 @@ async def check_stage11bc(session, call, directory):
         assert not response.is_error, response
         if "contract_version" in result:
             assert result["status"] == "success", result
-            return result["data"]
+            return data_of(result)
         return result
 
     async def inspect(name):
@@ -2154,7 +2146,7 @@ async def check_stage11bc(session, call, directory):
              [[40, 20, 0], [0, 20, 0], [0, 20, 10], [40, 20, 10]],
              [[0, 20, 0], [0, 0, 0], [0, 0, 10], [0, 20, 10]]]
     facets = [triangle for points in quads for triangle in ([points[0], points[1], points[2]], [points[0], points[2], points[3]])]
-    assert not json.loads((await call("get_status")).content[0].text)["documents"], "11b/c requires an empty isolated instance"
+    assert not payload(await call("get_status"))["documents"], "11b/c requires an empty isolated instance"
     try:
         document = await create_document("MCP_Stage11bc")
         other = await create_document("MCP_Stage11bc_Other")
@@ -2376,14 +2368,16 @@ async def check_stage11a(session, call, directory):
             return math.isclose(actual, expected, rel_tol=1e-6, abs_tol=1e-6)
         return actual == expected
 
-    async def invoke(tool, error=None, schema_error=False, **arguments):
+    async def invoke(tool, error=None, schema_error=False, tool_error=None, **arguments):
         response = await session.call_tool(tool, arguments)
-        result = (response.structured_content if response.structured_content and "contract_version" in response.structured_content
-                  else (None if response.is_error else json.loads(response.content[0].text)))
+        result = result_of(response)
         transcript.append({"tool": tool, "arguments": arguments, "is_error": response.is_error,
                            "result": result or [getattr(content, "text", "") for content in response.content]})
         if schema_error:
-            assert response.is_error, response
+            assert rejected_by_schema(response), response
+            return
+        if tool_error:  # plain tool error in 1.x, envelope error in 2.0
+            assert response.is_error and tool_error in " ".join(getattr(content, "text", "") for content in response.content), response
             return
         if error:
             assert result and result["status"] == "error" and result["error"]["code"] == error, result
@@ -2391,7 +2385,7 @@ async def check_stage11a(session, call, directory):
         assert not response.is_error, response
         if "contract_version" in result:
             assert result["status"] == "success", result
-            return result["data"]
+            return data_of(result)
         return result
 
     async def inspect(name):
@@ -2407,7 +2401,7 @@ async def check_stage11a(session, call, directory):
         assert same(await inspect(name), changed), name
         return changed
 
-    assert not json.loads((await call("get_status")).content[0].text)["documents"], "Draft requires an empty isolated instance"
+    assert not payload(await call("get_status"))["documents"], "Draft requires an empty isolated instance"
     try:
         document = (await invoke("create_document", name="MCP_Stage11a"))["name"]
         documents.append(document)
@@ -2510,8 +2504,7 @@ async def check_stage11a(session, call, directory):
         await invoke("undo", doc_name=document)
         assert same(await inspect(rotated["name"]), rotated)
         await invoke("redo", doc_name=document)
-        await invoke("delete_object", doc_name=document, obj_name=rectangle, schema_error=True)
-        assert "preview_delete/delete_objects" in transcript[-1]["result"][0], transcript[-1]
+        await invoke("delete_object", doc_name=document, obj_name=rectangle, tool_error="preview_delete/delete_objects")
         source_before = await inspect(rectangle)
         before_array = await inspect(ortho["name"])
         changed_specs[3]["length"] = 50
@@ -2571,8 +2564,7 @@ async def check_stage10b(session, call, directory):
 
     async def invoke(tool, error=None, **arguments):
         response = await session.call_tool(tool, arguments)
-        result = (response.structured_content if response.structured_content and "contract_version" in response.structured_content
-                  else (None if response.is_error else json.loads(response.content[0].text)))
+        result = result_of(response)
         transcript.append({"tool": tool, "arguments": arguments, "is_error": response.is_error,
                            "result": result or [getattr(content, "text", "") for content in response.content]})
         if error:
@@ -2581,7 +2573,7 @@ async def check_stage10b(session, call, directory):
         assert not response.is_error, response
         if "contract_version" in result:
             assert result["status"] == "success", result
-            return result["data"]
+            return data_of(result)
         return result
 
     async def geometry(view):
@@ -2617,7 +2609,7 @@ async def check_stage10b(session, call, directory):
         assert result["editable_texts"][title_key] == "A2 Flange - A5" and result["editable_texts"]["FC-SC"] == "1:1", result["editable_texts"]
         return result
 
-    assert not json.loads((await call("get_status")).content[0].text)["documents"], "A5 needs an empty isolated instance"
+    assert not payload(await call("get_status"))["documents"], "A5 needs an empty isolated instance"
     try:
         document = (await invoke("create_document", name="MCP_Stage10b"))["name"]
         documents.append(document)
@@ -2806,8 +2798,7 @@ async def check_stage10a(session, call, directory, verify_undo=True):
 
     async def invoke(tool, error=None, **arguments):
         response = await session.call_tool(tool, arguments)
-        result = (response.structured_content if response.structured_content and "contract_version" in response.structured_content
-                  else (None if response.is_error else json.loads(response.content[0].text)))
+        result = result_of(response)
         transcript.append({"tool": tool, "arguments": arguments, "is_error": response.is_error,
                            "result": result or [getattr(content, "text", "") for content in response.content]})
         if error:
@@ -2816,7 +2807,7 @@ async def check_stage10a(session, call, directory, verify_undo=True):
         assert not response.is_error, response
         if "contract_version" in result:
             assert result["status"] == "success", result
-            return result["data"]
+            return data_of(result)
         return result
 
     async def dimensions(document, page, expected):
@@ -2826,7 +2817,7 @@ async def check_stage10a(session, call, directory, verify_undo=True):
         assert all(abs(actual - value) <= 0.001 for actual, value in zip(top["projected_bbox_mm"], expected)), top
         return result
 
-    assert not json.loads((await call("get_status")).content[0].text)["documents"], "10a needs an empty isolated instance"
+    assert not payload(await call("get_status"))["documents"], "10a needs an empty isolated instance"
     try:
         document = (await invoke("create_document", name="MCP_Stage10a"))["name"]
         documents.append(document)
@@ -2981,17 +2972,12 @@ async def check_stage12b_sketcher(session, call, directory):
     documents = []
     state = {}
 
-    def decode(response):
-        if response.structured_content and "contract_version" in response.structured_content:
-            return response.structured_content
-        return json.loads(response.content[0].text)
-
     async def invoke(tool, **arguments):
-        result = decode(await call(tool, **arguments))
+        result = result_of(await call(tool, **arguments))
         transcript.append({"tool": tool, "arguments": arguments, "result": result})
         if isinstance(result, dict) and "contract_version" in result:
             assert result["status"] == "success", result
-            return result["data"]
+            return data_of(result)
         return result
 
     def same(actual, expected, path="$"):
@@ -3078,7 +3064,7 @@ async def check_stage12b_sketcher(session, call, directory):
                              filters=filters))["selection"]
 
     line = "sketch_add_line"
-    assert not json.loads((await call("get_status")).content[0].text)["documents"], "Stage 12b needs an empty instance"
+    assert not payload(await call("get_status"))["documents"], "Stage 12b needs an empty instance"
     try:
         state["doc"] = doc = (await invoke("create_document", name="MCP_Stage12b_Sketcher"))["name"]
         documents.append(doc)
@@ -3575,7 +3561,7 @@ async def check_stage12b_sketcher(session, call, directory):
         for document in reversed(documents):
             await invoke("close_document_safe", doc_name=document, discard_changes=True)
         (directory / "mcp-transcript.json").write_text(json.dumps(transcript, indent=2), encoding="utf-8")
-        assert not json.loads((await call("get_status")).content[0].text)["documents"]
+        assert not payload(await call("get_status"))["documents"]
 
 
 async def check_stage12b_partdesign_a(session, call, directory):
@@ -3585,17 +3571,12 @@ async def check_stage12b_partdesign_a(session, call, directory):
     state = {}
     pi = math.pi
 
-    def decode(response):
-        if response.structured_content and "contract_version" in response.structured_content:
-            return response.structured_content
-        return json.loads(response.content[0].text)
-
     async def invoke(tool, **arguments):
-        result = decode(await call(tool, **arguments))
+        result = result_of(await call(tool, **arguments))
         transcript.append({"tool": tool, "arguments": arguments, "result": result})
         if isinstance(result, dict) and "contract_version" in result:
             assert result["status"] == "success", result
-            return result["data"]
+            return data_of(result)
         return result
 
     def same(actual, expected, path="$"):
@@ -3716,7 +3697,7 @@ async def check_stage12b_partdesign_a(session, call, directory):
     def com(shape):
         return [shape["center_of_mass"][axis] for axis in "xyz"]
 
-    assert not json.loads((await call("get_status")).content[0].text)["documents"], "Stage 12b needs an empty instance"
+    assert not payload(await call("get_status"))["documents"], "Stage 12b needs an empty instance"
     try:
         state["doc"] = doc = (await invoke("create_document", name="MCP_Stage12b_PartDesignA"))["name"]
         documents.append(doc)
@@ -4205,7 +4186,7 @@ async def check_stage12b_partdesign_a(session, call, directory):
         for document in reversed(documents):
             await invoke("close_document_safe", doc_name=document, discard_changes=True)
         (directory / "mcp-transcript.json").write_text(json.dumps(transcript, indent=2), encoding="utf-8")
-        assert not json.loads((await call("get_status")).content[0].text)["documents"]
+        assert not payload(await call("get_status"))["documents"]
 
 
 async def _stage12b_partdesign_b_audit(session, call, directory, scope):
@@ -4218,17 +4199,12 @@ async def _stage12b_partdesign_b_audit(session, call, directory, scope):
     pi = math.pi
     tan59 = math.tan(math.radians(59))
 
-    def decode(response):
-        if response.structured_content and "contract_version" in response.structured_content:
-            return response.structured_content
-        return json.loads(response.content[0].text)
-
     async def invoke(tool, **arguments):
-        result = decode(await call(tool, **arguments))
+        result = result_of(await call(tool, **arguments))
         transcript.append({"tool": tool, "arguments": arguments, "result": result})
         if isinstance(result, dict) and "contract_version" in result:
             assert result["status"] == "success", result
-            return result["data"]
+            return data_of(result)
         return result
 
     def same(actual, expected, path="$"):
@@ -4390,7 +4366,7 @@ async def _stage12b_partdesign_b_audit(session, call, directory, scope):
             parts.append((pi * radius ** 2 * tip_height / 3, (x, y, top - length - tip_height / 4)))
         return parts
 
-    assert not json.loads((await call("get_status")).content[0].text)["documents"], "Stage 12b needs an empty instance"
+    assert not payload(await call("get_status"))["documents"], "Stage 12b needs an empty instance"
     try:
         state["doc"] = doc = (await invoke("create_document", name="MCP_Stage12b_PartDesignB"))["name"]
         documents.append(doc)
@@ -5561,7 +5537,7 @@ async def _stage12b_partdesign_b_audit(session, call, directory, scope):
         for document in reversed(documents):
             await invoke("close_document_safe", doc_name=document, discard_changes=True)
         (directory / "mcp-transcript.json").write_text(json.dumps(transcript, indent=2), encoding="utf-8")
-        assert not json.loads((await call("get_status")).content[0].text)["documents"]
+        assert not payload(await call("get_status"))["documents"]
 
 
 async def check_stage12b_partdesign_b(session, call, directory):
@@ -5583,17 +5559,12 @@ async def check_stage12b_part(session, call, directory):
     state = {}
     pi = math.pi
 
-    def decode(response):
-        if response.structured_content and "contract_version" in response.structured_content:
-            return response.structured_content
-        return json.loads(response.content[0].text)
-
     async def invoke(tool, **arguments):
-        result = decode(await call(tool, **arguments))
+        result = result_of(await call(tool, **arguments))
         transcript.append({"tool": tool, "arguments": arguments, "result": result})
         if isinstance(result, dict) and "contract_version" in result:
             assert result["status"] == "success", result
-            return result["data"]
+            return data_of(result)
         return result
 
     def same(actual, expected, path="$"):
@@ -5749,7 +5720,7 @@ async def check_stage12b_part(session, call, directory):
         return (height / 3 * (big ** 2 + big * small + small ** 2),
                 height * (big ** 2 + 2 * big * small + 3 * small ** 2) / (4 * (big ** 2 + big * small + small ** 2)))
 
-    assert not json.loads((await call("get_status")).content[0].text)["documents"], "Stage 12b needs an empty instance"
+    assert not payload(await call("get_status"))["documents"], "Stage 12b needs an empty instance"
     try:
         state["doc"] = doc = (await invoke("create_document", name="MCP_Stage12b_Part"))["name"]
         documents.append(doc)
@@ -6736,7 +6707,7 @@ async def check_stage12b_part(session, call, directory):
         for document in reversed(documents):
             await invoke("close_document_safe", doc_name=document, discard_changes=True)
         (directory / "mcp-transcript.json").write_text(json.dumps(transcript, indent=2), encoding="utf-8")
-        assert not json.loads((await call("get_status")).content[0].text)["documents"]
+        assert not payload(await call("get_status"))["documents"]
 
 
 async def check_stage12b_assembly(session, call, directory):
@@ -6746,19 +6717,14 @@ async def check_stage12b_assembly(session, call, directory):
     state = {}
     dof_by_type = {"fixed": 0, "revolute": 1, "slider": 1, "cylindrical": 2, "ball": 3}
 
-    def decode(response):
-        if response.structured_content and "contract_version" in response.structured_content:
-            return response.structured_content
-        return json.loads(response.content[0].text)
-
     async def invoke(tool, error=None, **arguments):
-        result = decode(await call(tool, **arguments))
+        result = result_of(await call(tool, **arguments))
         transcript.append({"tool": tool, "arguments": arguments, "result": result})
         if error is None:
             if not (isinstance(result, dict) and "contract_version" in result):
                 return result
             assert result["status"] == "success", (tool, arguments, result)
-            return result["data"]
+            return data_of(result)
         assert result["status"] == "error" and result["error"]["code"] == error, (tool, arguments, result)
         assert result["error"]["state"] in {"rolled_back", "unchanged"}, result
         return result
@@ -6863,7 +6829,7 @@ async def check_stage12b_assembly(session, call, directory):
     def limit_dict(length_min=None, length_max=None, angle_min=None, angle_max=None):
         return {"length_min": length_min, "length_max": length_max, "angle_min": angle_min, "angle_max": angle_max}
 
-    assert not json.loads((await call("get_status")).content[0].text)["documents"], "Stage 12b needs an empty instance"
+    assert not payload(await call("get_status"))["documents"], "Stage 12b needs an empty instance"
     paths = {}
     try:
         state["doc"] = doc = (await invoke("create_document", name="MCP_Stage12b_Asm"))["name"]
@@ -6991,7 +6957,7 @@ async def check_stage12b_assembly(session, call, directory):
                    clear_limits=["length_min", "length_min"])
         response = await session.call_tool("assembly_set_joint", {
             "doc_name": doc, "assembly_name": asm, "joint_name": joint_name, "clear_limits": ["bogus"]})
-        assert response.is_error, response
+        assert rejected_by_schema(response), response
         await mutate(asm, "assembly_set_joint", joint_name=joint_name, clear_limits=["length_min", "length_max"])
         await mutate(asm, "assembly_set_joint", joint_name=joint_name, clear_limits=["angle_max"])
         for _ in range(2):
@@ -7054,10 +7020,10 @@ async def check_stage12b_assembly(session, call, directory):
         response = await session.call_tool("assembly_create_joint", {
             "doc_name": doc, "assembly_name": spare_asm, "joint_type": "gear", "component1": spare_first,
             "component2": spare_second})
-        assert response.is_error, response
+        assert rejected_by_schema(response), response
         response = await session.call_tool("assembly_set_joint", {
             "doc_name": doc, "assembly_name": fixed_asm, "joint_name": fixed_joint, "offset1_position": [1, 2]})
-        assert response.is_error, response
+        assert rejected_by_schema(response), response
         assert (await inspect(spare_asm))["joints"] == []
 
         # Suppression and grounding change the bounded exact DoF report, never the stored joint data.
@@ -7116,7 +7082,7 @@ async def check_stage12b_assembly(session, call, directory):
             transcript.append({"tool": "close_document_safe", "arguments": {"doc_name": document},
                                "is_error": response.is_error})
         (directory / "mcp-transcript.json").write_text(json.dumps(transcript, indent=2), encoding="utf-8")
-        assert not json.loads((await call("get_status")).content[0].text)["documents"]
+        assert not payload(await call("get_status"))["documents"]
 
 
 async def _stage12b_draft_audit(session, call, directory, scope):
@@ -7129,19 +7095,16 @@ async def _stage12b_draft_audit(session, call, directory, scope):
     quaternions = {"identity": [0, 0, 0, 1], "z90": [0, 0, h, h], "x90": [h, 0, 0, h], "y90": [0, h, 0, h],
                    "z180": [0, 0, 1, 0], "tilted": [0.5, 0.5, 0.5, 0.5]}
 
-    def decode(response):
-        if response.structured_content and "contract_version" in response.structured_content:
-            return response.structured_content
-        return json.loads(response.content[0].text)
-
     async def invoke(tool, error=None, **arguments):
-        result = decode(await call(tool, **arguments)) if error is None else None
+        result = result_of(await call(tool, **arguments)) if error is None else None
         if error is not None:
             response = await session.call_tool(tool, arguments)
             text = " ".join(getattr(content, "text", "") for content in response.content)
-            result = response.structured_content if response.structured_content and "contract_version" in response.structured_content else None
+            result = envelope(response)
             transcript.append({"tool": tool, "arguments": arguments, "is_error": response.is_error, "result": result or text})
             if error == "schema":
+                assert rejected_by_schema(response), (tool, arguments, text)
+            elif error == "tool":  # plain tool error in 1.x, envelope error in 2.0
                 assert response.is_error, (tool, arguments, text)
             else:
                 assert result and result["status"] == "error" and result["error"]["code"] == error, (tool, arguments, result or text)
@@ -7150,7 +7113,7 @@ async def _stage12b_draft_audit(session, call, directory, scope):
         transcript.append({"tool": tool, "arguments": arguments, "result": result})
         if isinstance(result, dict) and "contract_version" in result:
             assert result["status"] == "success", (tool, arguments, result)
-            return result["data"]
+            return data_of(result)
         return result
 
     def same(actual, expected, path="$"):
@@ -7270,7 +7233,7 @@ async def _stage12b_draft_audit(session, call, directory, scope):
         same(await snap(*watch), after)
         return result
 
-    assert not json.loads((await call("get_status")).content[0].text)["documents"], "Stage 12b needs an empty instance"
+    assert not payload(await call("get_status"))["documents"], "Stage 12b needs an empty instance"
     paths = {}
     try:
         state["doc"] = doc = (await invoke("create_document", name="MCP_Stage12b_Draft"))["name"]
@@ -7544,7 +7507,7 @@ async def _stage12b_draft_audit(session, call, directory, scope):
             assert propagated["radius_mm"] == 2.0
             assert (await inspect(polar_name))["length_mm"] > before_array["length_mm"] * 1.5
             await edit("draft_edit_element", source_name, {"kind": "circle", "radius": 1, "position": [10, 0, 0]}, polar_name, ortho_name)
-            await reject("delete_object", "schema", obj_name=source_name)
+            await reject("delete_object", "tool", obj_name=source_name)
             await invoke("set_properties", doc_name=doc, obj_name=polar_name, values={"Base": None})
             await invoke("draft_inspect", error="draft_reference_lost", doc_name=doc, obj_name=polar_name)
             await invoke("draft_edit_array", error="draft_reference_lost", doc_name=doc, obj_name=polar_name, spec=polar_spec)
@@ -7597,7 +7560,7 @@ async def _stage12b_draft_audit(session, call, directory, scope):
             transcript.append({"tool": "close_document_safe", "arguments": {"doc_name": document},
                                "is_error": response.is_error})
         (directory / "mcp-transcript.json").write_text(json.dumps(transcript, indent=2), encoding="utf-8")
-        assert not json.loads((await call("get_status")).content[0].text)["documents"]
+        assert not payload(await call("get_status"))["documents"]
 
 
 async def check_stage12b_draft(session, call, directory):
@@ -7614,28 +7577,23 @@ async def check_stage12b_mesh(session, call, directory):
     documents = []
     state = {}
 
-    def decode(response):
-        if response.structured_content and "contract_version" in response.structured_content:
-            return response.structured_content
-        return json.loads(response.content[0].text)
-
     async def invoke(tool, error=None, **arguments):
         if error is not None:
             response = await session.call_tool(tool, arguments)
             text = " ".join(getattr(content, "text", "") for content in response.content)
-            result = response.structured_content if response.structured_content and "contract_version" in response.structured_content else None
+            result = envelope(response)
             transcript.append({"tool": tool, "arguments": arguments, "is_error": response.is_error, "result": result or text})
             if error == "schema":
-                assert response.is_error, (tool, arguments, text)
+                assert rejected_by_schema(response), (tool, arguments, text)
             else:
                 assert result and result["status"] == "error" and result["error"]["code"] == error, (tool, arguments, result or text)
                 assert result["error"]["state"] in {"rolled_back", "unchanged"}, result
             return result
-        result = decode(await call(tool, **arguments))
+        result = result_of(await call(tool, **arguments))
         transcript.append({"tool": tool, "arguments": arguments, "result": result})
         if isinstance(result, dict) and "contract_version" in result:
             assert result["status"] == "success", (tool, arguments, result)
-            return result["data"]
+            return data_of(result)
         return result
 
     def same(actual, expected, path="$"):
@@ -8117,7 +8075,7 @@ async def check_stage12b_mesh(session, call, directory):
             transcript.append({"tool": "close_document_safe", "arguments": {"doc_name": document},
                                "is_error": response.is_error})
         (directory / "mcp-transcript.json").write_text(json.dumps(transcript, indent=2), encoding="utf-8")
-        assert not json.loads((await call("get_status")).content[0].text)["documents"]
+        assert not payload(await call("get_status"))["documents"]
 
 
 def _decode_png(data):
@@ -8190,29 +8148,26 @@ async def check_stage12b_legacy(session, call, directory):
                    "bottom": [1, 0, 0, 0]}
     aspects = {"top": 2.93, "bottom": 2.93, "front": 5.67, "back": 5.67, "left": 1.93, "right": 1.93, "isometric": 1.38}
 
-    def decode(response):
-        if response.structured_content and "contract_version" in response.structured_content:
-            return response.structured_content
-        return json.loads(response.content[0].text)
-
     async def invoke(tool, error=None, **arguments):
         if error is not None:
             response = await session.call_tool(tool, arguments)
             text = " ".join(getattr(content, "text", "") for content in response.content)
-            result = response.structured_content if response.structured_content and "contract_version" in response.structured_content else None
+            result = envelope(response)
             transcript.append({"tool": tool, "arguments": arguments, "is_error": response.is_error, "result": result or text})
-            if error == "schema" or error == "tool":
-                assert response.is_error and not result, (tool, arguments, text)
+            if error == "schema":
+                assert rejected_by_schema(response), (tool, arguments, text)
+            elif error == "tool":  # plain tool error in 1.x, envelope error in 2.0
+                assert response.is_error, (tool, arguments, text)
             else:
                 assert result and result["status"] == "error" and result["error"]["code"] == error, (tool, arguments, result or text)
                 assert result["error"]["state"] in {"rolled_back", "unchanged"}, result
             return result or text
         response = await call(tool, **arguments)
-        result = decode(response)
+        result = result_of(response)
         transcript.append({"tool": tool, "arguments": arguments, "result": result})
         if isinstance(result, dict) and "contract_version" in result:
             assert result["status"] == "success", (tool, arguments, result)
-            return result["data"]
+            return data_of(result)
         return result
 
     def same(actual, expected, path="$"):
@@ -8236,7 +8191,7 @@ async def check_stage12b_legacy(session, call, directory):
         return sorted(await invoke("list_objects", doc_name=doc), key=lambda item: item["name"])
 
     async def status():
-        return json.loads((await call("get_status")).content[0].text)["documents"]
+        return payload(await call("get_status"))["documents"]
 
     async def shot(doc, **arguments):
         response = await session.call_tool("screenshot", dict(doc_name=doc, **arguments))
@@ -8270,13 +8225,13 @@ async def check_stage12b_legacy(session, call, directory):
         # --- Schema and argument negatives: nothing changes ------------------------------------------------------
         before = await objects(doc)
         for tool, arguments in (
-                ("screenshot", {"width": 0}), ("screenshot", {"width": 4097}), ("screenshot", {"width": -1}),
-                ("screenshot", {"width": 1.5}), ("screenshot", {"width": True}), ("screenshot", {"height": 0}),
-                ("screenshot", {"height": 4097}), ("screenshot", {"view": "oblique"}), ("screenshot", {"view": "TOP"}),
+                ("screenshot", {"doc_name": doc, "width": 0}), ("screenshot", {"doc_name": doc, "width": 4097}), ("screenshot", {"doc_name": doc, "width": -1}),
+                ("screenshot", {"doc_name": doc, "width": 1.5}), ("screenshot", {"doc_name": doc, "width": True}), ("screenshot", {"doc_name": doc, "height": 0}),
+                ("screenshot", {"doc_name": doc, "height": 4097}), ("screenshot", {"doc_name": doc, "view": "oblique"}), ("screenshot", {"doc_name": doc, "view": "TOP"}),
                 ("screenshot", {"doc_name": ""}), ("screenshot", {"doc_name": " "}),
-                ("set_view", {"direction": "diagonal"}), ("set_view", {"direction": "TOP"}), ("set_view", {}),
+                ("set_view", {"doc_name": doc, "direction": "diagonal"}), ("set_view", {"doc_name": doc, "direction": "TOP"}), ("set_view", {"doc_name": doc}),
                 ("set_view", {"direction": "top", "doc_name": ""}), ("fit_view", {"doc_name": ""}),
-                ("save_document", {"overwrite": "yes"}), ("save_document", {"name": ""}), ("save_document", {"path": 5}),
+                ("save_document", {"name": doc, "overwrite": "yes"}), ("save_document", {"name": ""}), ("save_document", {"name": doc, "path": 5}),
                 ("close_document", {"name": ""}), ("close_document", {"name": doc, "discard_changes": "yes"}),
                 ("close_document", {}), ("cancel_job", {"job_id": "not-a-job"}), ("cancel_job", {"job_id": "0" * 35}),
                 ("cancel_job", {"job_id": 5}),
@@ -8506,7 +8461,7 @@ async def check_stage12b_legacy(session, call, directory):
             transcript.append({"tool": "close_document_safe", "arguments": {"doc_name": document},
                                "is_error": response.is_error})
         (directory / "mcp-transcript.json").write_text(json.dumps(transcript, indent=2), encoding="utf-8")
-        assert not json.loads((await call("get_status")).content[0].text)["documents"]
+        assert not payload(await call("get_status"))["documents"]
 
 
 async def check_stage12b_techdraw(session, call, directory):
@@ -8518,29 +8473,24 @@ async def check_stage12b_techdraw(session, call, directory):
     skew = [1, 2, 3]
     norm14 = math.sqrt(14)
 
-    def decode(response):
-        if response.structured_content and "contract_version" in response.structured_content:
-            return response.structured_content
-        return json.loads(response.content[0].text)
-
     async def invoke(tool, error=None, **arguments):
         if error is not None:
             response = await session.call_tool(tool, arguments)
             text = " ".join(getattr(content, "text", "") for content in response.content)
-            result = response.structured_content if response.structured_content and "contract_version" in response.structured_content else None
+            result = envelope(response)
             transcript.append({"tool": tool, "arguments": arguments, "is_error": response.is_error, "result": result or text})
             if error == "schema":
-                assert response.is_error and not result, (tool, arguments, text)
+                assert rejected_by_schema(response), (tool, arguments, text)
             else:
                 assert result and result["status"] == "error" and result["error"]["code"] == error, (tool, arguments, result or text)
                 assert result["error"]["state"] in {"rolled_back", "unchanged"}, result
             return result or text
         response = await call(tool, **arguments)
-        result = decode(response)
+        result = result_of(response)
         transcript.append({"tool": tool, "arguments": arguments, "result": result})
         if isinstance(result, dict) and "contract_version" in result:
             assert result["status"] == "success", (tool, arguments, result)
-            return result["data"]
+            return data_of(result)
         return result
 
     def close(actual, expected, tolerance, label):
@@ -8609,7 +8559,7 @@ async def check_stage12b_techdraw(session, call, directory):
         paper = {0: (1189, 841), 1: (841, 594), 2: (594, 420), 3: (420, 297), 4: (297, 210)}
         for template in names:
             response = await session.call_tool("techdraw_create_page", dict(doc_name=scratch, template=template, name="T"))
-            result = decode(response)
+            result = result_of(response)
             transcript.append({"tool": "techdraw_create_page", "arguments": {"template": template}, "status": result["status"]})
             if result["status"] == "success":
                 accepted += 1
@@ -8983,17 +8933,17 @@ async def check_tool_additions(session, call, directory):
     async def invoke(tool, error=None, **arguments):
         response = await session.call_tool(tool, arguments)
         text = " ".join(getattr(content, "text", "") for content in response.content)
-        envelope = response.structured_content if response.structured_content and "contract_version" in response.structured_content else None
+        found = envelope(response)
         if error is not None:
             if error == "schema":
-                assert response.is_error and not envelope, (tool, arguments, text[:300])
+                assert rejected_by_schema(response), (tool, arguments, text[:300])
             else:
-                assert envelope and envelope["status"] == "error" and envelope["error"]["code"] == error, (tool, arguments, envelope or text[:300])
-            return envelope
+                assert found and found["status"] == "error" and found["error"]["code"] == error, (tool, arguments, found or text[:300])
+            return found
         assert not response.is_error, (tool, arguments, text[:300])
-        if envelope is not None:
-            assert envelope["status"] == "success", (tool, arguments, envelope)
-            return envelope["data"]
+        if found is not None:
+            assert found["status"] == "success", (tool, arguments, found)
+            return data_of(found)
         return json.loads(response.content[0].text)
 
     try:
@@ -9043,7 +8993,7 @@ async def check_tool_additions(session, call, directory):
         await invoke("save_document_safe", doc_name=doc, path=str(saved))
         await invoke("close_document_safe", doc_name=doc)
         documents.remove(doc)
-        reopened = json.loads((await call("open_document", path=str(saved))).content[0].text)
+        reopened = payload(await call("open_document", path=str(saved)))
         name = reopened["name"] if "name" in reopened else reopened["document"]["name"]
         documents.append(name)
         inspected = await invoke("inspect_varset", doc_name=name)
@@ -9096,21 +9046,21 @@ async def check_sketch_profiles(session, call, directory):
     async def invoke(tool, error=None, **arguments):
         response = await session.call_tool(tool, arguments)
         text = " ".join(getattr(content, "text", "") for content in response.content)
-        envelope = response.structured_content if response.structured_content and "contract_version" in response.structured_content else None
+        found = envelope(response)
         if error is not None:
             result["errors"] += 1
             if error == "schema":
-                assert response.is_error and not envelope, (tool, arguments, text[:300])
+                assert rejected_by_schema(response), (tool, arguments, text[:300])
             elif error.startswith("text:"):
                 assert response.is_error and error[5:] in text, (tool, arguments, text[:300])
             else:
-                assert envelope and envelope["status"] == "error" and envelope["error"]["code"] == error, (tool, arguments, envelope or text[:300])
-                assert envelope["error"]["state"] in ("unchanged", "rolled_back"), envelope
-            return envelope
+                assert found and found["status"] == "error" and found["error"]["code"] == error, (tool, arguments, found or text[:300])
+                assert found["error"]["state"] in ("unchanged", "rolled_back"), found
+            return found
         assert not response.is_error, (tool, arguments, text[:300])
-        if envelope is not None:
-            assert envelope["status"] == "success", (tool, arguments, envelope)
-            return envelope["data"]
+        if found is not None:
+            assert found["status"] == "success", (tool, arguments, found)
+            return data_of(found)
         return json.loads(response.content[0].text)
 
     def near(actual, expected, tolerance=1e-5):
@@ -9284,17 +9234,17 @@ async def check_batch_modeling(session, call, directory):
 
     async def data(tool, error=None, **arguments):
         response = await session.call_tool(tool, arguments)
-        envelope = response.structured_content if response.structured_content and "contract_version" in response.structured_content else None
+        found = envelope(response)
         if error is not None:
             if error == "schema":
-                assert response.is_error and not envelope, (tool, response.content)
+                assert rejected_by_schema(response), (tool, response.content)
             else:
-                assert envelope and envelope["status"] == "error" and envelope["error"]["code"] == error, (tool, envelope or response.content)
-            return envelope
+                assert found and found["status"] == "error" and found["error"]["code"] == error, (tool, found or response.content)
+            return found
         assert not response.is_error, (tool, arguments, response.content)
-        if envelope is not None:
-            assert envelope["status"] == "success", (tool, arguments, envelope)
-            return envelope["data"]
+        if found is not None:
+            assert found["status"] == "success", (tool, arguments, found)
+            return data_of(found)
         return json.loads(response.content[0].text)
 
     def ref(identifier):
@@ -9436,16 +9386,15 @@ async def check_edge_filter(session, call, directory):
 
     async def data(tool, error=None, **arguments):
         response = await session.call_tool(tool, arguments)
-        structured = response.structured_content or {}
-        envelope = structured if "contract_version" in structured else None
+        found = envelope(response)
         if error is not None:
-            text = json.dumps(envelope) if envelope else response.content[0].text
-            assert (response.is_error or envelope["status"] == "error") and error in text, (tool, error, text)
+            text = json.dumps(found) if found else response.content[0].text
+            assert (response.is_error or found["status"] == "error") and error in text, (tool, error, text)
             return None
         assert not response.is_error, (tool, arguments, response.content)
-        if envelope is not None:
-            assert envelope["status"] == "success", (tool, arguments, envelope)
-            return envelope["data"]
+        if found is not None:
+            assert found["status"] == "success", (tool, arguments, found)
+            return data_of(found)
         return json.loads(response.content[0].text)
 
     try:
@@ -9549,19 +9498,19 @@ async def check_part_additions(session, call, directory):
     async def invoke(tool, error=None, **arguments):
         response = await session.call_tool(tool, arguments)
         text = " ".join(getattr(content, "text", "") for content in response.content)
-        envelope = response.structured_content if response.structured_content and "contract_version" in response.structured_content else None
+        found = envelope(response)
         if error is not None:
             if error == "schema":
-                assert response.is_error and not envelope, (tool, arguments, text[:300])
+                assert rejected_by_schema(response), (tool, arguments, text[:300])
             elif error.startswith("text:"):  # legacy part_* tools report plain tool errors
                 assert response.is_error and error[5:] in text, (tool, arguments, error, text[:300])
             else:
-                assert envelope and envelope["status"] == "error" and envelope["error"]["code"] == error, (tool, arguments, envelope or text[:300])
-            return envelope
+                assert found and found["status"] == "error" and found["error"]["code"] == error, (tool, arguments, found or text[:300])
+            return found
         assert not response.is_error, (tool, arguments, text[:300])
-        if envelope is not None:
-            assert envelope["status"] == "success", (tool, arguments, envelope)
-            return envelope["data"]
+        if found is not None:
+            assert found["status"] == "success", (tool, arguments, found)
+            return data_of(found)
         return json.loads(response.content[0].text)
 
     def close(actual, expected, tolerance, label):
@@ -9695,7 +9644,7 @@ async def check_part_additions(session, call, directory):
         await invoke("save_document_safe", doc_name=doc, path=str(saved), overwrite=True)  # undo left the document modified
         await invoke("close_document_safe", doc_name=doc)
         documents.remove(doc)
-        reopened = json.loads((await call("open_document", path=str(saved))).content[0].text)
+        reopened = payload(await call("open_document", path=str(saved)))
         name = reopened["name"] if "name" in reopened else reopened["document"]["name"]
         documents.append(name)
         close(await volume(name, "Wedge"), wedge["volume"], 1e-6, "reopened wedge volume")
@@ -9715,19 +9664,14 @@ async def check_stage12b_core(session, call, directory):
     documents = []
     files = Path(directory)
 
-    def decode(response):
-        if response.structured_content and "contract_version" in response.structured_content:
-            return response.structured_content
-        return json.loads(response.content[0].text)
-
     async def invoke(tool, error=None, **arguments):
         response = await session.call_tool(tool, arguments)
         text = " ".join(getattr(content, "text", "") for content in response.content)
-        result = response.structured_content if response.structured_content and "contract_version" in response.structured_content else None
+        result = envelope(response)
         transcript.append({"tool": tool, "arguments": arguments, "is_error": response.is_error, "result": result or text[:2000]})
         if error is not None:
             if error == "schema":
-                assert response.is_error and not result, (tool, arguments, text[:300])
+                assert rejected_by_schema(response), (tool, arguments, text[:300])
             elif error == "toolerror":  # legacy tools without a contract envelope report plain tool errors
                 assert response.is_error, (tool, arguments, text[:300])
             else:
@@ -9737,7 +9681,7 @@ async def check_stage12b_core(session, call, directory):
         assert not response.is_error, (tool, arguments, text[:300])
         if result is not None:
             assert result["status"] == "success", (tool, arguments, result)
-            return result["data"]
+            return data_of(result)
         return json.loads(response.content[0].text)
 
     def close(actual, expected, tolerance, label):
@@ -9770,9 +9714,9 @@ async def check_stage12b_core(session, call, directory):
         assert "execute_python" not in {tool.name for tool in listed} or capabilities["features"]["raw_python_enabled"] is False
         for tool in listed:
             assert tool.description and tool.input_schema.get("type") == "object", tool.name
-        envelope = await invoke("resolve_reference", error="document_not_found", doc_name="MCP_NoSuchDocument")
-        assert set(envelope["error"]) == {"code", "message", "cause", "references", "retryable", "state", "rollback_error", "diagnostics"}, envelope
-        assert envelope["status"] == "error" and envelope["data"] is None and isinstance(envelope["warnings"], list), envelope
+        found = await invoke("resolve_reference", error="document_not_found", doc_name="MCP_NoSuchDocument")
+        assert set(found["error"]) == {"code", "message", "cause", "references", "retryable", "state", "rollback_error", "diagnostics"}, found
+        assert found["status"] == "error" and found["data"] is None and isinstance(found["warnings"], list), found
 
         doc = (await invoke("create_document", name="MCP_Core_A"))["name"]
         documents.append(doc)
@@ -9865,7 +9809,7 @@ async def check_stage12b_core(session, call, directory):
         doc = (await invoke("open_document", path=copy_path))["name"]
         documents.append(doc)
         assert (await invoke("open_document", path=copy_path))["name"] == doc  # reopening an open file returns the open document
-        assert [d for d in json.loads((await call("get_status")).content[0].text)["documents"]].count(doc) <= 1
+        assert [d for d in payload(await call("get_status"))["documents"]].count(doc) <= 1
 
         # --- N04: typed properties --------------------------------------------------------------------------------------
         extra = (("Bx", "Length"), ("Bx", "Width"), ("Bx", "Visibility"))
@@ -10069,7 +10013,7 @@ async def main():
     environment = dict(os.environ, PYTHONPATH=str(server_path), PYTHONDONTWRITEBYTECODE="1")
     parameters = StdioServerParameters(command=sys.executable, args=["-m", "freecad_mcp.server"], env=environment)
     async with stdio_client(parameters) as (reader, writer):
-        async with ClientSession(reader, writer) as session:
+        async with GateSession(reader, writer) as session:
             await session.initialize()
             tools = await session.list_tools()
 
@@ -10086,7 +10030,7 @@ async def main():
                 spent = progress.setdefault("timing", {}).setdefault(tool_identifier, [0, 0.0])  # S12-Laufzeit: seconds per tool
                 spent[0] += 1
                 spent[1] += time.monotonic() - call_started
-                if response.is_error:
+                if response.is_error and envelope(response) is None:  # envelope errors belong to the gate (2.0 sends them with isError)
                     raise AssertionError(f"{tool_identifier}: {response.content}")
                 if tool_identifier == "get_status":  # Diagnose: unlesbare Antworten mit Rohtext melden (siehe memory.md, Gesamtlauf C6)
                     text = response.content[0].text if response.content else None
@@ -10100,7 +10044,7 @@ async def main():
                 return response
 
             connection = await call("connect", port=int(os.environ.get("FREECAD_TEST_PORT", "9876")))
-            assert connection.content[0].text.startswith("Connected"), connection
+            assert connected(connection), connection
             if "--stage12-only" in sys.argv or "--stage12-security-only" in sys.argv:
                 directory = Path(tempfile.mkdtemp(prefix="freecad-stage12-mcp-"))
                 report = {"success": False, "registered_tools": len(tools.tools), "gates": [],
@@ -10157,12 +10101,12 @@ async def main():
                             progress["timing"] = {}
                             if option:  # gates start from an empty instance in any order (A4 asserts it); serial runs keep their order
                                 for _ in range(6):
-                                    open_documents = list(json.loads((await call("get_status")).content[0].text)["documents"])
+                                    open_documents = list(payload(await call("get_status"))["documents"])
                                     if not open_documents:
                                         break
                                     for document in reversed(open_documents):  # linked documents refuse while their dependants are open
                                         closed = await session.call_tool("close_document_safe", {"doc_name": document, "discard_changes": True})
-                                        if closed.isError:
+                                        if closed.is_error:
                                             print(f"cleanup before {name}: could not close '{document}': {closed.content[0].text[:300]}", flush=True)
                             print(f"{time.strftime('%H:%M:%S')} START {len(report['gates'])}/{len(plan)} "
                                   f"run={index + 1} gate={name} (elapsed {time.monotonic() - suite_started:.0f}s)", flush=True)
@@ -10465,20 +10409,20 @@ async def main():
                                               "paginated object overview", "cleanup"]}, indent=2))
                 return
             response = await call("create_document", name="MCP_EndToEnd_Test")
-            document = json.loads(response.content[0].text)["name"]
+            document = payload(response)["name"]
             try:
-                await call("part_box", length=20, width=20, height=20, name="TestBox", doc_name=document)
-                await call("part_fillet", obj_name="TestBox", edges=["Edge1"], radius=1, doc_name=document)
+                payload(await call("part_box", length=20, width=20, height=20, name="TestBox", doc_name=document))
+                payload(await call("part_fillet", obj_name="TestBox", edges=["Edge1"], radius=1, doc_name=document))
                 measured = await call("measure", obj_name="Fillet", doc_name=document)
-                assert 7900 < json.loads(measured.content[0].text)["volume"] < 8000
-                await call("undo", doc_name=document)
+                assert 7900 < payload(measured)["volume"] < 8000
+                payload(await call("undo", doc_name=document))
                 objects = await call("list_objects", doc_name=document)
-                assert "Fillet" not in {obj["name"] for obj in json.loads(objects.content[0].text)}
-                await call("redo", doc_name=document)
+                assert "Fillet" not in {obj["name"] for obj in payload(objects)}
+                payload(await call("redo", doc_name=document))
                 with tempfile.TemporaryDirectory() as directory:
                     for extension in ["step", "stl", "obj"]:
                         path = str(Path(directory) / ("smoke." + extension))
-                        await call("export_" + extension, path=path, obj_names=["Fillet"], doc_name=document)
+                        payload(await call("export_" + extension, path=path, obj_names=["Fillet"], doc_name=document))
                         assert Path(path).stat().st_size > 100
                 image = await call("screenshot", width=320, height=240, view="isometric", doc_name=document)
                 assert image.content[0].type == "image"
@@ -10486,7 +10430,7 @@ async def main():
                 capabilities = (await call("get_capabilities")).structured_content["data"]
                 if capabilities["features"]["raw_python_enabled"]:
                     scripted = await call("execute_python", code="import math\nradius = 3\ndef area():\n    return math.pi * radius ** 2\nresult = area()")
-                    assert abs(json.loads(scripted.content[0].text)["result"] - 28.2743338823) < 1e-8
+                    assert abs(payload(scripted)["result"] - 28.2743338823) < 1e-8
                     python_check = "developer Python namespace"
                 else:
                     scripted = await session.call_tool("execute_python", {"code": "result = 42"})
@@ -10497,7 +10441,7 @@ async def main():
                                   "checked": ["stdio", "RPC", "Part fillet", "measure", "undo", "redo",
                                               "STEP", "STL", "OBJ", "MCP image", python_check]}, indent=2))
             finally:
-                await call("close_document", name=document, discard_changes=True)
+                payload(await call("close_document", name=document, discard_changes=True))
 
 
 if __name__ == "__main__":

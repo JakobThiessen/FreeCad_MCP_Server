@@ -9,6 +9,15 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-26 - Testgates fuer Version 2.0 vorbereitet (V2b, nur Tests, keine Versionsaenderung)
+
+- **Tests, geaendert:** Alle Gates lesen Ergebnisse ueber die neue `tests/gate_client.py`, die 1.x- und 2.0-Format versteht. Ein Aufruf ohne Dokument laesst ein Gate scheitern.
+  Hosttests und native Suite nennen das Dokument ebenfalls. Keine Pruefung entfernt; Server und Addon unveraendert.
+- **Tests, behoben:** `delete_object` mit abhaengigen Objekten galt in zwei Draft-Gates als Schemafehler; geprueft wird jetzt der Werkzeugfehler.
+- **Tests:** Ruff sauber, Host 182/182; auf 1.1.4 und 26.3.0 (Windows) Stage 12 (ein Durchgang) 33/33, native Suite 139/139, elf Opt-in-Gates, `stagea1`-`a3`, `stagec7d_approval` und
+  `stage12c_operations` gruen. Zusatzlauf im nachgebildeten 2.0-Format (1.1.4): Stage 12 33/33, 14 von 15 weiteren Gates (`stagea2_locks` braucht die echten 2.0-Fehlercodes).
+  Nicht gelaufen: `stagec7d_mouse` (braucht Bedienung), Linux, `freecad-smoke`, zweiter Durchgang.
+
 ## 2026-12-26 - Warnung bei fehlendem Dokument, Ankuendigung Version 2.0 (V2a, nach 1.10.1, keine Versionsaenderung)
 
 - **Neu (additiv):** Laesst ein Aufruf das Dokument weg, enthaelt das Ergebnis `deprecation_warning` (120 Tools; `list_objects` und `screenshot` als zweiter Textblock).

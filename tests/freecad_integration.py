@@ -5149,7 +5149,7 @@ class FreeCADIntegrationTests(unittest.TestCase):
 
         executor = GuiExecutor()
         executor._execute_function("freecad_ai_bridge.part_ops", "make_box",
-                                   json.dumps({"length": 10, "width": 20, "height": 30, "name": "UndoBox"}))
+                                   json.dumps({"length": 10, "width": 20, "height": 30, "name": "UndoBox", "doc_name": self.doc.Name}))
         self.assertIsNotNone(self.doc.getObject("UndoBox"))
         view.undo()
         self.assertIsNone(self.doc.getObject("UndoBox"))

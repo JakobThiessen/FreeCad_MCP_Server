@@ -33,8 +33,10 @@ from pathlib import Path
 from socketserver import ThreadingMixIn
 from xmlrpc.server import SimpleXMLRPCRequestHandler, SimpleXMLRPCServer
 
-from mcp import ClientSession, StdioServerParameters
+from mcp import StdioServerParameters
 from mcp.client.stdio import stdio_client
+
+import gate_client
 
 ROOT = Path(__file__).resolve().parents[1]
 def _default_freecad():
@@ -251,19 +253,22 @@ class Mcp:
 
     async def data(self, tool, /, **arguments):
         response = await self.ok(tool, **arguments)
-        payload = response.structured_content
+        payload = gate_client.envelope(response)
         assert payload["status"] == "success", (tool, payload)
         return payload["data"], payload
 
-    async def text(self, tool, /, **arguments):
-        return (await self.ok(tool, **arguments)).content[0].text
+    async def connect(self, port):
+        response = await self.ok("connect", port=port)
+        assert gate_client.connected(response), response.content
+
+    async def read(self, tool, /, **arguments):
+        """Data of a tool that answers with JSON text in 1.x and with an envelope in 2.0."""
+        return gate_client.payload(await self.call(tool, **arguments))
 
     async def failure(self, tool, /, **arguments):
-        """Structured contract error (status=error) without a protocol-level isError."""
-        response = await self.call(tool, **arguments)
-        assert not response.is_error, f"{tool}: {response.content}"
-        payload = response.structured_content
-        assert payload["status"] == "error", (tool, payload)
+        """Structured contract error (status=error); envelope() checks the matching isError of either contract version."""
+        payload = gate_client.envelope(await self.call(tool, **arguments))
+        assert payload and payload["status"] == "error", (tool, payload)
         return payload["error"]
 
 
@@ -275,7 +280,7 @@ async def mcp_session(host_dir, python=None, **extra_environment):
     environment.update(extra_environment)
     parameters = StdioServerParameters(command=python or sys.executable, args=["-m", "freecad_mcp.server"], env=environment)
     async with stdio_client(parameters) as (reader, writer):
-        async with ClientSession(reader, writer) as session:
+        async with gate_client.GateSession(reader, writer) as session:
             await session.initialize()
             yield Mcp(session)
 
@@ -323,12 +328,12 @@ async def phase_install_update(context):
     gui.wait_ready()
     old_file = data_dir / "old_version.FCStd"
     async with mcp_session(old.host, python=OLD_PYTHON) as mcp:
-        assert "Connected" in await mcp.text("connect", port=port)
+        await mcp.connect(port)
         caps, _ = await mcp.data("get_capabilities")
         assert caps["bridge_api_version"] == OLD_BRIDGE, caps  # the old pair predates normal mode (raw Python on)
-        await mcp.text("create_document", name="OldDoc")
-        await mcp.text("part_box", length=20, width=10, height=5, name="OldBox", doc_name="OldDoc")
-        await mcp.text("save_document", name="OldDoc", path=str(old_file))
+        await mcp.ok("create_document", name="OldDoc")
+        await mcp.ok("part_box", length=20, width=10, height=5, name="OldBox", doc_name="OldDoc")
+        await mcp.ok("save_document", name="OldDoc", path=str(old_file))
     assert old_file.is_file()
     results["old_pair"] = {"bridge_api_version": caps["bridge_api_version"], "raw_python_enabled": caps["features"]["raw_python_enabled"], "tools_file": str(old_file), "addon_sha256": old_hash}
     gui.kill()
@@ -343,7 +348,7 @@ async def phase_install_update(context):
     gui.start()
     gui.wait_ready()
     async with mcp_session(update.host) as mcp:
-        assert "Connected" in await mcp.text("connect", port=port)
+        await mcp.connect(port)
         caps, payload = await mcp.data("get_capabilities")
         assert caps["bridge_api_version"] == NEW_BRIDGE and caps["compatibility"]["status"] == "match", caps
         assert payload["warnings"] == [], payload
@@ -354,12 +359,12 @@ async def phase_install_update(context):
         results["updated_pair"] = {"bridge_install": caps["bridge_install"], "compatibility": caps["compatibility"],
                                    "freecad_version": caps["freecad_version"]}
         # U3: document written by the old pair still opens, edits and recomputes in the updated pair.
-        opened = json.loads(await mcp.text("open_document", path=str(old_file)))
+        opened = await mcp.read("open_document", path=str(old_file))
         old_doc = opened["name"]
-        measured = json.loads(await mcp.text("measure", obj_name="OldBox", doc_name=old_doc))
+        measured = await mcp.read("measure", obj_name="OldBox", doc_name=old_doc)
         assert abs(measured["volume"] - 1000.0) < 1e-6, measured
         await mcp.data("set_properties", doc_name=old_doc, obj_name="OldBox", values={"Height": {"value": 10, "unit": "mm"}})
-        measured = json.loads(await mcp.text("measure", obj_name="OldBox", doc_name=old_doc))
+        measured = await mcp.read("measure", obj_name="OldBox", doc_name=old_doc)
         assert abs(measured["volume"] - 2000.0) < 1e-6, measured
         # a tool that only exists in the new pair works end to end
         await mcp.data("draft_create_element", doc_name=old_doc, spec={"kind": "rectangle", "length": 10, "width": 5}, name="UpdateRect")
@@ -375,12 +380,12 @@ async def phase_install_update(context):
     gui.start()
     gui.wait_ready()
     async with mcp_session(update.host) as mcp:
-        assert "Connected" in await mcp.text("connect", port=port)
+        await mcp.connect(port)
         caps, payload = await mcp.data("get_capabilities")
         assert caps["compatibility"]["status"] == "mismatch" and payload["warnings"], caps
         assert caps["bridge_api_version"] == OLD_BRIDGE
         start = time.monotonic()
-        await mcp.text("create_document", name="MixedDoc")
+        await mcp.ok("create_document", name="MixedDoc")
         error = await mcp.failure("draft_inspect", doc_name="MixedDoc", obj_name="Nothing")
         assert time.monotonic() - start < 30 and error["code"] and error["message"], error
         results["mixed_pair"] = {"compatibility": caps["compatibility"], "warnings": payload["warnings"],
@@ -392,7 +397,7 @@ async def phase_install_update(context):
     gui.start()
     gui.wait_ready()
     async with mcp_session(old.host) as mcp:  # old.host already holds the updated (new) host since U2
-        assert "Connected" in await mcp.text("connect", port=port)
+        await mcp.connect(port)
         caps, _ = await mcp.data("get_capabilities")
         assert caps["bridge_api_version"] == OLD_BRIDGE, caps
     gui.kill()
@@ -434,22 +439,23 @@ async def phase_loss(context):
     # P5: MCP started before any GUI exists -> clear connection failure, no hang; recovers after GUI start.
     async with mcp_session(pair.host) as mcp:
         start = time.monotonic()
-        message = await mcp.text("connect", port=port)
-        assert message.startswith("Failed to connect") and time.monotonic() - start < 20, message
+        response = await mcp.call("connect", port=port)
+        message = gate_client.text_of(response)
+        assert not gate_client.connected(response) and "Failed to connect" in message and time.monotonic() - start < 20, message
         error = await mcp.failure("get_job", job_id="00000000-0000-4000-8000-000000000000")
         assert error["code"] == "transport_error", error
-        status = await mcp.text("get_status")
-        assert status.startswith("Not connected"), status
+        status = await mcp.ok("get_status")
+        assert not gate_client.bridge_connected(status), status
         gui.start()
         gui.wait_ready()
-        assert "Connected" in await mcp.text("connect", port=port)
+        await mcp.connect(port)
         results["start_order"] = {"connect_before_gui": message[:60], "transport_error": error["code"]}
 
         # Prepare: saved document, unsaved document, finished job.
-        await mcp.text("create_document", name="Saved")
-        await mcp.text("part_box", length=10, width=10, height=10, name="SavedBox", doc_name="Saved")
-        await mcp.text("save_document", name="Saved", path=str(saved))
-        await mcp.text("create_document", name="Unsaved")
+        await mcp.ok("create_document", name="Saved")
+        await mcp.ok("part_box", length=10, width=10, height=10, name="SavedBox", doc_name="Saved")
+        await mcp.ok("save_document", name="Saved", path=str(saved))
+        await mcp.ok("create_document", name="Unsaved")
         job, _ = await mcp.data("start_batch_job", steps=batch_boxes("Unsaved", 5, "U"), atomic=True, preview=False)
         done = await wait_job(mcp, job["job_id"])
         assert done["status"] == "succeeded", done
@@ -467,8 +473,8 @@ async def phase_loss(context):
         assert error["code"] == "transport_error" and time.monotonic() - start < 20, error
         failed = await mcp.call("create_document", name="AfterLoss")
         assert failed.is_error, "legacy tool must report the lost connection as an MCP error"
-        status = await mcp.text("get_status")
-        assert status.startswith("Not connected"), status
+        status = await mcp.ok("get_status")
+        assert not gate_client.bridge_connected(status), status
         error_start = await mcp.failure("start_batch_job", steps=batch_boxes("Unsaved", 1, "X"), atomic=True, preview=False)
         assert error_start["code"] == "transport_error", error_start
         tools = await mcp.session.list_tools()
@@ -479,18 +485,18 @@ async def phase_loss(context):
         # P4: restart of the GUI on the same port; same MCP process reconnects; old IDs are explicitly unknown.
         gui.start()
         gui.wait_ready()
-        assert "Connected" in await mcp.text("connect", port=port)
+        await mcp.connect(port)
         for identifier in (finished_id, racing_id):
             lost, payload = await mcp.data("get_job", job_id=identifier)
             assert lost["status"] == "unknown" and lost["result"] is None and payload["warnings"], lost
-        state = json.loads(await mcp.text("get_status"))
+        state = await mcp.read("get_status")
         assert state.get("documents") in ({}, [], None) or "Unsaved" not in json.dumps(state), state
         error = await mcp.failure("inspect_document", doc_name="Unsaved")
         assert error["code"] == "document_not_found", error
         results["after_restart"] = {"finished_job": "unknown", "racing_job": "unknown", "unsaved_document": error["code"]}
         # saved file is intact and editable; no replayed objects appeared anywhere
-        opened = json.loads(await mcp.text("open_document", path=str(saved)))
-        measured = json.loads(await mcp.text("measure", obj_name="SavedBox", doc_name=opened["name"]))
+        opened = await mcp.read("open_document", path=str(saved))
+        measured = await mcp.read("measure", obj_name="SavedBox", doc_name=opened["name"])
         assert abs(measured["volume"] - 1000.0) < 1e-6, measured
         assert await object_names(mcp, opened["name"]) == ["SavedBox"]
         results["saved_file_after_loss"] = {"volume": measured["volume"]}
@@ -501,7 +507,7 @@ async def phase_loss(context):
         keep_id = fresh["job_id"]
         document = opened["name"]
     async with mcp_session(pair.host) as mcp:
-        assert "Connected" in await mcp.text("connect", port=port)
+        await mcp.connect(port)
         first, _ = await mcp.data("get_job", job_id=keep_id)
         second, _ = await mcp.data("get_job", job_id=keep_id)
         assert first["status"] == second["status"] == "succeeded" and first["result"] == second["result"], (first, second)
@@ -563,7 +569,7 @@ async def phase_timeout(context):
     bridge = FakeBridge(port, stall)
     try:
         async with mcp_session(pair.host, FREECAD_MCP_TIMEOUT_SECONDS=str(limit)) as mcp:
-            assert "Connected" in await mcp.text("connect", port=port)
+            await mcp.connect(port)
             start = time.monotonic()
             error = await mcp.failure("start_batch_job", steps=batch_boxes("Whatever", 1, "T"), atomic=True, preview=False)
             elapsed = time.monotonic() - start

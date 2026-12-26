@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 
+import gate_client  # noqa: E402
 import stage12c_operations as ops  # noqa: E402
 import stage13e_cam_reference as ref  # noqa: E402
 
@@ -31,7 +32,7 @@ async def run(base):
     try:
         async with ops.mcp_session(ROOT / "src", FREECAD_MCP_TOOLSETS="all,cam") as mcp:
             await mcp.ok("connect", port=PORT)
-            doc = json.loads(await mcp.text("create_document", name="CamPost"))["name"]
+            doc = (await mcp.read("create_document", name="CamPost"))["name"]
             part = await ref.build_plate(mcp, doc)
             bottom = await ref.faces(mcp, doc, part, geometry_type="plane", normal=[0, 0, -1], area={"min": 1000})
             floor = await ref.faces(mcp, doc, part, geometry_type="plane", normal=[0, 0, 1], position=[50, 30, 6])
@@ -51,8 +52,8 @@ async def run(base):
                            base=[{"object": part, "subelements": walls}])
             target = Path(base) / f"{POST}.nc"
             response = await mcp.call("cam_export_gcode", doc_name=doc, job_name=job, path=str(target), post=POST)
-            payload = response.structured_content
-            if response.is_error or payload["status"] != "success":
+            payload = gate_client.envelope(response)
+            if gate_client.failed(response):
                 outcome.update(ok=False, error=(payload or {}).get("error", {}).get("message", str(response.content))[:300])
                 return outcome
             analysis = payload["data"]["analysis"]

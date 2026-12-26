@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 
+import gate_client  # noqa: E402
 import stage12c_operations as ops  # noqa: E402  (shared isolated-GUI and MCP client helpers)
 
 PORT = int(sys.argv[sys.argv.index("--port") + 1]) if "--port" in sys.argv else 9982
@@ -54,19 +55,19 @@ async def faces(mcp, doc, obj, **filters):
 
 async def build_plate(mcp, doc):
     """100x60x10 plate, 40x20x4 pocket from the top, four 6 mm through holes; all by MCP modelling tools."""
-    plate = json.loads(await mcp.text("part_box", length=100, width=60, height=10, name="Plate", doc_name=doc))["name"]
-    pocket = json.loads(await mcp.text("part_box", length=40, width=20, height=4 + 1, x=30, y=20, z=6, name="PocketTool", doc_name=doc))["name"]
+    plate = (await mcp.read("part_box", length=100, width=60, height=10, name="Plate", doc_name=doc))["name"]
+    pocket = (await mcp.read("part_box", length=40, width=20, height=4 + 1, x=30, y=20, z=6, name="PocketTool", doc_name=doc))["name"]
     holes = []
     for index, (x, y) in enumerate(HOLES):
-        holes.append(json.loads(await mcp.text("part_cylinder", radius=3, height=20, x=x, y=y, z=-5, name=f"Hole{index}", doc_name=doc))["name"])
-    cut = json.loads(await mcp.text("boolean_cut", base_name=plate, tool_name=pocket, name="PlateP", doc_name=doc))["name"]
+        holes.append((await mcp.read("part_cylinder", radius=3, height=20, x=x, y=y, z=-5, name=f"Hole{index}", doc_name=doc))["name"])
+    cut = (await mcp.read("boolean_cut", base_name=plate, tool_name=pocket, name="PlateP", doc_name=doc))["name"]
     for index, hole in enumerate(holes):
-        cut = json.loads(await mcp.text("boolean_cut", base_name=cut, tool_name=hole, name=f"PlateH{index}", doc_name=doc))["name"]
+        cut = (await mcp.read("boolean_cut", base_name=cut, tool_name=hole, name=f"PlateH{index}", doc_name=doc))["name"]
     return cut
 
 
 async def ca1(mcp, base, results):
-    doc = json.loads(await mcp.text("create_document", name="CamCA1"))["name"]
+    doc = (await mcp.read("create_document", name="CamCA1"))["name"]
     part = await build_plate(mcp, doc)
 
     # faces by geometry, not by number
@@ -144,7 +145,7 @@ async def ca1(mcp, base, results):
         saved = Path(directory) / "ca1.FCStd"
         await mcp.data("save_document_safe", doc_name=doc, path=str(saved))
         await mcp.data("close_document_safe", doc_name=doc)
-        reopened = json.loads(await mcp.text("open_document", path=str(saved)))["name"]
+        reopened = (await mcp.read("open_document", path=str(saved)))["name"]
         job_again, _ = await mcp.data("cam_inspect", doc_name=reopened, job_name=job)
         kinds = [item["kind"] for item in job_again["job"]["operations"]]
         assert kinds == ["profile", "pocket", "drilling"], kinds
@@ -155,16 +156,16 @@ async def ca1(mcp, base, results):
 
 async def ca3(mcp, results):
     """CA3: flange from PartDesign (disc R50 x 10, four 6 mm bolt holes on R35); contour and drilling. Plausibility only."""
-    doc = json.loads(await mcp.text("create_document", name="CamCA3"))["name"]
-    body = json.loads(await mcp.text("partdesign_body", doc_name=doc, name="Flange"))["name"]
-    disc = json.loads(await mcp.text("create_sketch", doc_name=doc, name="DiscProfile", body_name=body))["name"]
-    await mcp.text("sketch_add_circle", doc_name=doc, sketch_name=disc, cx=0, cy=0, radius=50)
-    await mcp.text("partdesign_pad", doc_name=doc, sketch_name=disc, length=10, name="DiscPad")
-    bolts = json.loads(await mcp.text("create_sketch", doc_name=doc, name="BoltProfile", body_name=body, offset=10))["name"]
+    doc = (await mcp.read("create_document", name="CamCA3"))["name"]
+    body = (await mcp.read("partdesign_body", doc_name=doc, name="Flange"))["name"]
+    disc = (await mcp.read("create_sketch", doc_name=doc, name="DiscProfile", body_name=body))["name"]
+    await mcp.ok("sketch_add_circle", doc_name=doc, sketch_name=disc, cx=0, cy=0, radius=50)
+    await mcp.ok("partdesign_pad", doc_name=doc, sketch_name=disc, length=10, name="DiscPad")
+    bolts = (await mcp.read("create_sketch", doc_name=doc, name="BoltProfile", body_name=body, offset=10))["name"]
     centers = [(35, 0), (-35, 0), (0, 35), (0, -35)]
     for x, y in centers:
-        await mcp.text("sketch_add_circle", doc_name=doc, sketch_name=bolts, cx=x, cy=y, radius=3)
-    await mcp.text("partdesign_hole", doc_name=doc, sketch_name=bolts, diameter=6, depth=10, through_all=True, name="BoltHoles")
+        await mcp.ok("sketch_add_circle", doc_name=doc, sketch_name=bolts, cx=x, cy=y, radius=3)
+    await mcp.ok("partdesign_hole", doc_name=doc, sketch_name=bolts, diameter=6, depth=10, through_all=True, name="BoltHoles")
     bottom = await faces(mcp, doc, body, geometry_type="plane", normal=[0, 0, -1])
     walls = await faces(mcp, doc, body, geometry_type="cylinder", radius={"min": 2.9, "max": 3.1})
     assert len(bottom) == 1 and len(walls) == 4, (bottom, walls)
@@ -196,12 +197,12 @@ async def ca3(mcp, results):
 
 async def c3(mcp, results):
     """C3 operations over MCP: helical hole milling, adaptive pocket clearing and a slot on a plate; export and analysis."""
-    doc = json.loads(await mcp.text("create_document", name="CamC3"))["name"]
-    plate = json.loads(await mcp.text("part_box", length=60, width=40, height=10, name="Plate", doc_name=doc))["name"]
-    recess = json.loads(await mcp.text("part_box", length=20, width=15, height=5, x=30, y=12, z=6, name="Recess", doc_name=doc))["name"]
-    bore = json.loads(await mcp.text("part_cylinder", radius=5, height=20, x=15, y=20, z=-5, name="Bore", doc_name=doc))["name"]
-    cut = json.loads(await mcp.text("boolean_cut", base_name=plate, tool_name=recess, name="PlateR", doc_name=doc))["name"]
-    cut = json.loads(await mcp.text("boolean_cut", base_name=cut, tool_name=bore, name="PlateB", doc_name=doc))["name"]
+    doc = (await mcp.read("create_document", name="CamC3"))["name"]
+    plate = (await mcp.read("part_box", length=60, width=40, height=10, name="Plate", doc_name=doc))["name"]
+    recess = (await mcp.read("part_box", length=20, width=15, height=5, x=30, y=12, z=6, name="Recess", doc_name=doc))["name"]
+    bore = (await mcp.read("part_cylinder", radius=5, height=20, x=15, y=20, z=-5, name="Bore", doc_name=doc))["name"]
+    cut = (await mcp.read("boolean_cut", base_name=plate, tool_name=recess, name="PlateR", doc_name=doc))["name"]
+    cut = (await mcp.read("boolean_cut", base_name=cut, tool_name=bore, name="PlateB", doc_name=doc))["name"]
     floor = await faces(mcp, doc, cut, geometry_type="plane", normal=[0, 0, 1], position=[40, 19.5, 6])
     wall = await faces(mcp, doc, cut, geometry_type="cylinder", radius={"min": 4.9, "max": 5.1})
     assert len(floor) == 1 and len(wall) == 1, (floor, wall)
@@ -236,7 +237,7 @@ async def c3(mcp, results):
     await mcp.ok("undo", doc_name=doc)
     assert (await mcp.data("cam_inspect", doc_name=doc, job_name=job))[0]["job"]["tool_controllers"][0]["tool"]["diameter_mm"] == old_diameter
     await mcp.ok("redo", doc_name=doc)
-    assert (await mcp.call("cam_edit_tool_controller", doc_name=doc, controller_name=mill, diameter_mm=0.0)).is_error   # schema rejects it
+    assert gate_client.rejected_by_schema(await mcp.call("cam_edit_tool_controller", doc_name=doc, controller_name=mill, diameter_mm=0.0))   # schema rejects it
     # V-bit/chamfer tools with vcarve and deburr (chamfer width) over MCP
     top = await faces(mcp, doc, cut, geometry_type="plane", normal=[0, 0, 1], area={"min": 1500})
     assert len(top) == 1, top
@@ -280,8 +281,8 @@ async def c3(mcp, results):
     water, _ = await mcp.data("cam_create_operation", doc_name=doc, job_name=job, kind="waterline", controller_name=mill,
                               base=[{"object": cut, "subelements": top}], step_down_mm=2, sample_interval_mm=2)
     assert water["operation"]["kind"] == "waterline" and water["operation"]["step_down_mm"] == 2.0, water
-    assert (await mcp.call("cam_create_operation", doc_name=doc, job_name=job, kind="tapping", controller_name=mill,
-                           base=[{"object": cut, "subelements": top}])).is_error   # not offered: rejected by the schema
+    assert gate_client.rejected_by_schema(await mcp.call(  # not offered
+        "cam_create_operation", doc_name=doc, job_name=job, kind="tapping", controller_name=mill, base=[{"object": cut, "subelements": top}]))
     # fixtures (setups) over MCP: two work offsets output the whole program twice
     edited, _ = await mcp.data("cam_edit_job", doc_name=doc, job_name=job, fixtures=["G54", "G55"])
     assert edited["job"]["fixtures"] == ["G54", "G55"], edited
@@ -296,8 +297,8 @@ async def c3(mcp, results):
 
 
 async def ca2(mcp, results):
-    doc = json.loads(await mcp.text("create_document", name="CamCA2"))["name"]
-    plate = json.loads(await mcp.text("part_box", length=60, width=40, height=10, name="Slab", doc_name=doc))["name"]
+    doc = (await mcp.read("create_document", name="CamCA2"))["name"]
+    plate = (await mcp.read("part_box", length=60, width=40, height=10, name="Slab", doc_name=doc))["name"]
     created, _ = await mcp.data("cam_create_job", doc_name=doc, model_names=[plate])
     job = created["reference"]["object"]
     controller = created["job"]["tool_controllers"][0]["reference"]["object"]
@@ -319,7 +320,7 @@ async def ca2(mcp, results):
         codes["drilling_on_plane"] = (await mcp.failure("cam_create_operation", doc_name=doc, job_name=job, kind="drilling", base=face))["code"]
         codes["depth_order"] = (await mcp.failure("cam_create_operation", doc_name=doc, job_name=job, kind="profile", base=face,
                                                   start_depth_mm=1, final_depth_mm=2))["code"]
-        assert (await mcp.call("cam_create_operation", doc_name=doc, job_name=job, kind="thread", base=face)).is_error
+        assert gate_client.rejected_by_schema(await mcp.call("cam_create_operation", doc_name=doc, job_name=job, kind="thread", base=face))
         codes["unknown_post"] = (await mcp.failure("cam_export_gcode", doc_name=doc, job_name=job, path=target, post="no_such_post"))["code"]
         codes["unknown_job_post"] = (await mcp.failure("cam_create_job", doc_name=doc, model_names=[plate], post="no_such_post"))["code"]
 
@@ -348,7 +349,7 @@ async def ca2(mcp, results):
         assert sorted(entry.name for entry in Path(directory).iterdir()) == ["exists.nc"], list(Path(directory).iterdir())
 
     # a second document is untouched by operations on the first
-    other = json.loads(await mcp.text("create_document", name="CamOther"))["name"]
+    other = (await mcp.read("create_document", name="CamOther"))["name"]
     try:
         names = {item["reference"]["object"] for item in (await mcp.data("inspect_document", doc_name=other))[0]["objects"]}
         assert names == set(), names
