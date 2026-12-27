@@ -1145,7 +1145,9 @@ def redo(doc_name: InternalName) -> ContractResponse:
 
 @mcp.tool()
 def execute_python(code: str) -> ContractResponse:
-    """Execute arbitrary Python code in FreeCAD (for operations not covered by other tools).
+    """Developer mode only and disabled by default: do not call it, use the structured tools (execute_batch for several steps).
+
+    Executes Python in FreeCAD only if the user started FreeCAD with FREECAD_MCP_ALLOW_RAW_PYTHON=1.
 
     The code runs in FreeCAD's Python environment with access to all modules.
     Set a variable named 'result' to return data.

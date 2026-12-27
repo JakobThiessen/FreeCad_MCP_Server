@@ -8,7 +8,7 @@ import FreeCAD
 
 # Test instances report expected errors (negative tests) as pop-up notifications that steal the focus of the person using the PC.
 # Quiet them for this isolated test profile (the driver scripts also seed the profile before FreeCAD starts).
-for _group, _names in (("NotificationArea", ("NonIntrusiveNotificationsEnabled",)),
+for _group, _names in (("NotificationArea", ("NonIntrusiveNotificationsEnabled", "NotificationAreaEnabled")),
                        ("OutputWindow", ("checkShowReportViewOnError", "checkShowReportViewOnWarning",
                                          "checkShowReportViewOnCritical"))):
     _parameters = FreeCAD.ParamGet("User parameter:BaseApp/Preferences/" + _group)

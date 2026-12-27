@@ -3,6 +3,15 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
+## Schritt 2 Aufgabensammlung (2026-12-27)
+
+- Gebaut: `scripts/task_eval.py`, `task_defs.py` (14 Aufgaben), `task_check.py`, `docs/TASKS.md`. Selbsttest 14/14 auf 1.1.4 und 26.3.0.
+- KI-Lauf 2026-12-27: 14/14 (Details und Befunde in `docs/TASKS.md`), seit dem CLI-Login des Benutzers (Pro-Abo, keine Zusatznutzung) aus der App lauffaehig.
+- Behoben: Hinweis gegen `execute_python` (app.py `USAGE_NOTES`), Batch-Pocket ohne `length`. Offen: keine Mittellinien/verdeckten Kanten,
+  schwerere Aufgaben mit Wiederholungen. Naechstes: Schritt 3 Assembly-Gelenke.
+- Test-FreeCAD laeuft unsichtbar (`tests/freecad_process.py`, eigener Desktop); die `mcp__freecad__*`-Tools der Sitzung zeigen auf die FreeCAD-Instanz des
+  Benutzers und werden nicht fuer Tests benutzt.
+
 ## Release-Pruefung c06b9e7 (2026-12-27, Windows)
 
 - `release_check.py` mit 1.1.4 und 26.3.0: 39 PASS, 0 FAIL, 1 SKIP (Ruff nicht in der venv, separat ohne Befund). Stage 12 je 66/66, native je 140, Smoke je 9/9.

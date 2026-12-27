@@ -168,7 +168,7 @@ def pad(sketch_name: str, length: float, name: str = "Pad",
     return {**_feature_result(pad_obj), **({"redirected_support": redirect} if redirect else {})}
 
 
-def pocket(sketch_name: str, length: float, name: str = "Pocket",
+def pocket(sketch_name: str, length: float = None, name: str = "Pocket",
            through_all: bool = False, reversed: bool = False,
            symmetric: bool = False, end_condition: str = None,
            second_length: float = None, target_selection: dict = None,
@@ -177,7 +177,7 @@ def pocket(sketch_name: str, length: float, name: str = "Pocket",
 
     Args:
         sketch_name: Name of the sketch
-        length: Depth of pocket (ignored if through_all=True)
+        length: Depth of pocket; may be omitted for through_all, up_to_first and up_to_face
         through_all: If True, cut through entire part
         reversed: If True, cut in reverse direction
     """
@@ -187,6 +187,10 @@ def pocket(sketch_name: str, length: float, name: str = "Pocket",
     if through_all and end_condition is not None and str(end_condition).lower() != "through_all":
         raise ValueError(f"through_all=True conflicts with end_condition '{end_condition}'")
     condition = end_condition or ("through_all" if through_all else "dimension")
+    if length is None:
+        if str(condition).lower() not in {"through_all", "up_to_first", "up_to_face"}:
+            raise ValueError("length is required for this end condition")
+        length = 10.0  # unused by these end conditions
     condition = _validate_extrusion(condition, length, symmetric,
                                     second_length, target_selection, True)
     _require_base_solid(body, "Pocket")

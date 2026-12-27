@@ -44,6 +44,7 @@ QUIET_USER_CFG = """<?xml version="1.0" encoding="utf-8"?>
       <FCParamGroup Name="Preferences">
         <FCParamGroup Name="NotificationArea">
           <FCBool Name="NonIntrusiveNotificationsEnabled" Value="0"/>
+          <FCBool Name="NotificationAreaEnabled" Value="0"/>
         </FCParamGroup>
         <FCParamGroup Name="OutputWindow">
           <FCBool Name="checkShowReportViewOnError" Value="0"/>

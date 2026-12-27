@@ -1137,7 +1137,9 @@ class ToolsetTests(unittest.TestCase):
         self.assertNotIn("sketch", report["not_loaded"])
         self.assertNotIn("sketch (", instructions)
         names, instructions, report = results["all"]
-        self.assertEqual((len(names), instructions), (219, None))
+        self.assertEqual(len(names), 219)
+        self.assertIn("execute_python is disabled", instructions)
+        self.assertNotIn("Not loaded", instructions)
         self.assertNotIn("notice", report)
 
     def test_bim_tools_appear_only_with_opt_in_toolset(self):

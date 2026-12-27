@@ -9,6 +9,16 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-27 - Test-Instanzen unsichtbar, Aufgabensammlung
+
+- **Geaendert:** Der Server gibt jeder KI einen kurzen Hinweis mit (`execute_python` ist gesperrt; mehrere Schritte ueber `execute_batch`,
+  Profile ueber `sketch_add_profile`). Gegenprobe an drei Aufgaben: 5 statt 9-25 Aufrufe, keine Fehlversuche.
+- **Behoben:** `partdesign_pocket` in `execute_batch` verlangte `length` auch bei `through_all`/`up_to_first`/`up_to_face`.
+- **Tests:** FreeCAD-Testinstanzen laufen unter Windows auf einem eigenen, nicht angezeigten Desktop (kein Fenster, keine Meldung, kein Fokuswechsel;
+  `FREECAD_TEST_VISIBLE=1` zeigt sie wieder). Benachrichtigungsbereich in allen Testprofilen aus. Native Suite je 141 auf 1.1.4 und 26.3.0. Alle 16 Gates auf 1.1.4 unsichtbar bestanden.
+- **Neu:** `scripts/task_eval.py` mit 14 Aufgaben (`scripts/task_defs.py`, `docs/TASKS.md`); Referenzloesungen bestehen die Pruefungen auf beiden
+  Versionen. Erster KI-Lauf: 14/14, Befunde in `docs/TASKS.md`.
+
 ## 2026-12-27 - capture_view: Schnitt, freier Blickwinkel, Zeichnungsblatt (noch nicht veroeffentlicht)
 
 - **Neu:** `capture_view` mit `direction` (freie Blickrichtung), `section` (Schnitt an einer Achsebene, Schnittflaechen orange), `objects` (nur diese

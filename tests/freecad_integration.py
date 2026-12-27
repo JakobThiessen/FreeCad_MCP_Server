@@ -8119,6 +8119,18 @@ class FreeCADIntegrationTests(unittest.TestCase):
         self.assertEqual(sheet["height"], 566)
         self.assertGreater(count(picture(sheet), lambda c: c.lightness() < 100), 100)  # frame and title block
 
+    def test_pocket_without_length_for_open_end_conditions(self):
+        design.create_body("Body", self.doc.Name)
+        sketcher.create_sketch("Base", body_name="Body", doc_name=self.doc.Name)
+        sketcher.add_rectangle("Base", 0, 0, 40, 30, doc_name=self.doc.Name)
+        design.pad("Base", 10, doc_name=self.doc.Name)
+        sketcher.create_sketch("Cut", body_name="Body", doc_name=self.doc.Name)
+        sketcher.add_circle("Cut", 20, 15, 5, doc_name=self.doc.Name)
+        with self.assertRaisesRegex(ValueError, "length is required"):
+            design.pocket("Cut", doc_name=self.doc.Name)
+        design.pocket("Cut", through_all=True, reversed=True, doc_name=self.doc.Name)
+        self.assertAlmostEqual(self.doc.getObject("Body").Shape.Volume, 40 * 30 * 10 - math.pi * 25 * 10, places=3)
+
     def test_read_operations_on_every_object_kind(self):
         """Every generic read operation must cope with every kind of object (2.0.0: list_objects broke on a FEM mesh)."""
         import Arch

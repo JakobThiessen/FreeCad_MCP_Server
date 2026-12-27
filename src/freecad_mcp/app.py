@@ -30,9 +30,13 @@ def _package_version(package: str) -> str:
 # Bridge API version this host package was released with (must equal contracts.BRIDGE_API_VERSION)
 EXPECTED_BRIDGE_API_VERSION = "1.0.0"
 
+# Sent to every assistant; keep it short. Both points cost failed or needlessly long runs (docs/TASKS.md).
+USAGE_NOTES = ("Model with the structured tools: execute_python is disabled unless the user enabled developer mode, so do not try it. "
+               "For parts with several steps use execute_batch (one call, one undo step) and draw profiles with sketch_add_profile.")
+
 # Initialize MCP server
 mcp = SchemaMCP("FreeCAD AI Server", version=_package_version("freecad-mcp-server"),
-                instructions=reduced_toolsets_notice())
+                instructions=" ".join(part for part in (USAGE_NOTES, reduced_toolsets_notice()) if part))
 
 # Global connection instance
 _conn = FreeCADConnection()

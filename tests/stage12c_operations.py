@@ -39,6 +39,8 @@ from mcp.client.stdio import stdio_client
 import gate_client
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tests"))
+import freecad_process  # noqa: E402
 def _default_freecad():
     if os.name == "nt":
         return Path(r"C:\Program Files\FreeCAD 1.1\bin\FreeCAD.exe")
@@ -177,7 +179,9 @@ def user_cfg(port, autostart):
             '<FCParamGroup Name="BaseApp"><FCParamGroup Name="Preferences"><FCParamGroup Name="Mod">'
             '<FCParamGroup Name="FreecadAIBridge">'
             f'<FCInt Name="Port" Value="{port}"/><FCBool Name="AutoStart" Value="{1 if autostart else 0}"/>'
-            '</FCParamGroup></FCParamGroup></FCParamGroup></FCParamGroup></FCParamGroup></FCParameters>\n')
+            '</FCParamGroup></FCParamGroup><FCParamGroup Name="NotificationArea">'
+            '<FCBool Name="NonIntrusiveNotificationsEnabled" Value="0"/><FCBool Name="NotificationAreaEnabled" Value="0"/>'
+            '</FCParamGroup></FCParamGroup></FCParamGroup></FCParamGroup></FCParameters>\n')
 
 
 GUIS = []
@@ -205,10 +209,9 @@ class Gui:
         environment = dict(os.environ, FREECAD_MCP_ALLOW_RAW_PYTHON="0")
         environment.pop("FREECAD_TEST_PORT", None)
         self.log = (config / "freecad.log").open("wb")
-        self.process = subprocess.Popen(
+        self.process = freecad_process.start(  # own process group on POSIX, own hidden desktop on Windows
             [str(FREECAD), "-u", str(config / "user.cfg"), "-s", str(config / "system.cfg"), "-M", str(self.pair.addon)],
-            cwd=str(config), env=environment, stdout=self.log, stderr=subprocess.STDOUT,
-            start_new_session=os.name != "nt")  # POSIX: own process group, so a launcher script and FreeCAD die together
+            cwd=str(config), env=environment, stdout=self.log, stderr=subprocess.STDOUT)
         return self.process.pid
 
     def wait_ready(self, timeout=150):
