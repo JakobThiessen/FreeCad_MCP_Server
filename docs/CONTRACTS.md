@@ -1118,6 +1118,17 @@ automatisches outputSchema fuer die gemischte Inhaltsliste. Fehler liefern nur
 den JSON-Vertragstext. Alte screenshot/set_view/fit_view-Signaturen unveraendert;
 deren Recompute-/Aktivdokumentverhalten gilt nicht fuer capture_view.
 
+Weitere Optionen von `capture_view` (additiv):
+- `direction=[x,y,z]`: freie Blickrichtung der Kamera, ersetzt `view`; die Antwort nennt `view="custom"`.
+- `section={"axis": "x"|"y"|"z", "offset": mm|null, "keep": "below"|"above"|null}`: Schnitt an einer Achsebene, Schnittflaechen orange. `offset=null`
+  schneidet mittig, `keep=null` behaelt die Seite, bei der die Schnittflaeche zur Kamera zeigt. Antwort `section` mit `offset`, `keep`, `cut_faces`,
+  `cut_area_mm2`.
+- `objects=[Name, ...]`: nur diese Objekte zeichnen (auch ausgeblendete).
+- `section`/`objects` zeichnen Formkopien in einem temporaeren Dokument: Sichtbarkeit und Kamera des Benutzers bleiben unveraendert. Gezeichnet wird
+  nur BRep-Geometrie (keine Meshes, keine FEM-Farben, keine Markierung; `selections` ist damit nicht kombinierbar).
+- `page_name`: Bild einer TechDraw-Seite mit Rahmen und Schriftfeld aus dem nativen SVG-Export; `width` gilt, die Hoehe folgt dem Papier. Die
+  Seitenansicht wird dafuer kurz geoeffnet. Probleme der Seite stehen als Warnung in der Antwort. Keine Ersatzpruefung fuer die PDF-Ausgabe.
+
 ### Stufe 3: Dokumente und Parameter
 
 Bridge-API **0.4.0**, insgesamt **107 Tools**. Die 22 neuen Tools benutzen

@@ -110,6 +110,7 @@
     "Vertex",
     "Wire",
     "__sortEdges__",
+    "getShape",
     "makeBox",
     "makeCompound",
     "makeLoft",
@@ -150,10 +151,12 @@
    "importable": true,
    "missing": [
     "Radius",
+    "TypeId",
     "parameter"
    ],
    "used": [
     "Radius",
+    "TypeId",
     "__class__",
     "parameter"
    ]

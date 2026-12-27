@@ -850,6 +850,16 @@ class ToolContractTests(unittest.TestCase):
             self.assertEqual(json.loads(contents[0].text)["status"], "success")
             self.assertEqual(contents[1].type, "image")
             self.assertEqual(contents[1].mime_type, "image/png")
+        with patch.object(app._conn, "call_function", return_value=dict(result)) as call:
+            asyncio.run(server.mcp.call_tool("capture_view", {"doc_name": "Doc", "section": {"axis": "y"}, "direction": [1, 0, 0],
+                                                               "objects": ["Box"]}))
+            self.assertEqual(call.call_args.kwargs["section"], {"axis": "y", "offset": None, "keep": None})
+            self.assertEqual((call.call_args.kwargs["direction"], call.call_args.kwargs["objects"]), ([1.0, 0.0, 0.0], ["Box"]))
+            self.assertNotIn("page_name", call.call_args.kwargs)  # _call drops nulls
+        for arguments in ({"section": {"axis": "w"}}, {"direction": [1, 0]}, {"objects": []}):
+            with patch.object(app._conn, "call_function") as call, self.assertRaises(Exception):
+                asyncio.run(server.mcp.call_tool("capture_view", {"doc_name": "Doc", **arguments}))
+            call.assert_not_called()
 
     def test_stage3_schemas_and_null_forwarding(self):
         for tool, arguments in [("inspect_document", {}), ("get_properties", {"doc_name": "Doc", "obj_name": ""}),

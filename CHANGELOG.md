@@ -9,6 +9,12 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-27 - capture_view: Schnitt, freier Blickwinkel, Zeichnungsblatt (noch nicht veroeffentlicht)
+
+- **Neu:** `capture_view` mit `direction` (freie Blickrichtung), `section` (Schnitt an einer Achsebene, Schnittflaechen orange), `objects` (nur diese
+  Objekte) und `page_name` (Bild einer TechDraw-Seite mit Rahmen und Schriftfeld). Keine neuen Tools, bestehende Aufrufe unveraendert.
+- **Tests:** nativer Test auf FreeCAD 1.1.4 und 26.3.0, Schema-Test, Aufruf ueber den echten MCP-Transport auf 1.1.4.
+
 ## 2026-12-27 - Lesefehler bei FEM-Netzen, Release-Skript, Aufteilung von server.py (noch nicht veroeffentlicht)
 
 - **Doku:** Empfehlung fuer `FREECAD_MCP_TOOLSETS=basic` in README, README.de und Benutzerhandbuch; Standard unveraendert. `.gitattributes`: LF fuer `*.sh`.

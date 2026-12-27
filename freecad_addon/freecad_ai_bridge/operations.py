@@ -293,6 +293,7 @@ def get_capabilities() -> dict:
                             "interference": "whole closed-solid objects in one document; static discrete only",
                             "contact_tolerance_mm": 0.001, "volume_tolerance_mm3": 0.000001},
             "capture_view": {"views": ["isometric", "front", "back", "top", "bottom", "left", "right"],
+                             "options": ["direction", "objects", "section (capped, axis x/y/z)", "page_name (TechDraw page)"],
                              "min_dimension_px": 64, "max_dimension_px": 2048, "max_highlights": 100,
                              "recompute": False, "response": "ContractResponse JSON text plus native MCP PNG"},
             "document_editing": {"property_types": sorted(_SUPPORTED), "max_properties": 100,

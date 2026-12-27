@@ -126,6 +126,11 @@ Der Zyklus (Wheel + Addon-Kopie in einem TEMP-Mod-Ordner, nativer Autostart, Upd
 Timeout, GUI-Prozessverlust) ist mit `.venv\Scripts\python.exe -B tests\stage12c_operations.py` reproduzierbar (nur TEMP,
 eigene GUI-Prozesse). Keine automatische Installation. Update: FreeCAD schliessen, Addon-Ordner ersetzen
 (alte Kopie loeschen, neue kopieren), Host mit `pip install --upgrade` aktualisieren, FreeCAD und MCP-Client neu starten.
+### Die KI kontrolliert ihre Arbeit
+
+`capture_view` liefert Bilder, die die KI ansehen kann: beliebige Blickrichtung, Schnitt mit farbigen Schnittflaechen (`section`), einzelne Objekte
+(`objects`) und eine TechDraw-Seite mit Rahmen und Schriftfeld (`page_name`). Einfach verlangen, z. B. "zeig mir einen Schnitt durch die Mitte".
+
 ### Empfehlung: kleinere Toolliste mit `basic`
 
 Wer vor allem normale Teile baut, sollte **`FREECAD_MCP_TOOLSETS=basic`** setzen: Die KI bekommt 44 Tools (rund 0,14 MB Schema) statt 219 (rund

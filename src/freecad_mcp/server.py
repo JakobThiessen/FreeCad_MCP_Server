@@ -441,6 +441,15 @@ def get_view_state(doc_name: InternalName,
     return _geometry_call("get_view_state", doc_name=doc_name, obj_names=obj_names)
 
 
+class SectionPlane(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    axis: Annotated[Literal["x", "y", "z"], Field(description="Global axis the cut plane is perpendicular to.")]
+    offset: Annotated[float | None, Field(default=None, allow_inf_nan=False,
+                                          description="Plane position on that axis in mm; null cuts through the middle.")]
+    keep: Annotated[Literal["below", "above"] | None, Field(
+        default=None, description="Half that stays (coordinate below/above offset); null shows the cut face to the camera.")]
+
+
 @mcp.tool()
 def capture_view(doc_name: InternalName,
                   width: Annotated[int, Field(strict=True, ge=64, le=2048, description="PNG width in pixels.")] = 800,
@@ -448,11 +457,24 @@ def capture_view(doc_name: InternalName,
                   view: Annotated[Literal["isometric", "front", "back", "top", "bottom", "left", "right"],
                                   Field(description="Explicit target document camera preset; fit all visible objects.")] = "isometric",
                   selections: Annotated[list[SubelementSelection] | None, Field(max_length=100,
-                      description="Null preserves highlight; empty clears; otherwise validate and replace only this document's selection.")] = None) -> list[ContractResponse | Image]:
-    """Return the envelope with metadata plus a native MCP PNG image. No recompute; stale/dirty geometry fails. Camera/highlight are GUI-only changes."""
+                      description="Null preserves highlight; empty clears; otherwise validate and replace only this document's selection.")] = None,
+                  direction: Annotated[list[Annotated[float, Field(allow_inf_nan=False)]] | None, Field(min_length=3, max_length=3,
+                      description="Free viewing direction [x,y,z] the camera looks along; overrides view.")] = None,
+                  objects: Annotated[list[InternalName] | None, Field(min_length=1, max_length=100,
+                      description="Draw only these objects (hidden ones too); null draws the visible model.")] = None,
+                  section: Annotated[SectionPlane | None, Field(
+                      description="Cut the model at an axis plane and colour the cut faces orange, to see the inside.")] = None,
+                  page_name: Annotated[InternalName | None, Field(
+                      description="Picture of this TechDraw page with frame and title block; use width about 1600. Height follows the paper.")] = None
+                  ) -> list[ContractResponse | Image]:
+    """PNG of the 3D model or of a TechDraw page, plus the result envelope. Use it to check your work: section shows walls and holes
+    inside, direction any viewing angle, objects isolates parts, page_name the drawing. No recompute; stale geometry fails.
+    objects/section draw copies and leave the user's view alone; otherwise camera and highlight change."""
     try:
         result = _call("freecad_ai_bridge.geometry_ops", "capture_view", doc_name=doc_name, width=width, height=height,
-                       view=view, selections=[selection.model_dump() for selection in selections] if selections is not None else None)
+                       view=view, selections=[selection.model_dump() for selection in selections] if selections is not None else None,
+                       direction=direction, objects=objects, page_name=page_name,
+                       section=section.model_dump() if section else None)
         image = Image(data=base64.b64decode(result.pop("image_base64")), format="png")
         response = ContractResponse(status="success", data=result, references=[result["reference"]], warnings=result.get("warnings", []))
         return [response, image]

@@ -129,6 +129,11 @@ The cycle (wheel + addon copy in a TEMP mod folder, native autostart, update, ro
 timeout, GUI process loss) is reproducible with `.venv\Scripts\python.exe -B tests\stage12c_operations.py` (TEMP only,
 own GUI processes). No automatic installation. Update: close FreeCAD, replace the addon folder
 (delete the old copy, copy the new one), update the host with `pip install --upgrade`, restart FreeCAD and the MCP client.
+### Letting the assistant check its work
+
+`capture_view` returns pictures the assistant can look at: any viewing direction, a section with coloured cut faces (`section`), single objects
+(`objects`) and a TechDraw page with frame and title block (`page_name`). Ask for it, for example: "show me a section through the middle".
+
 ### Recommended: a smaller tool list with `basic`
 
 If you mainly build ordinary parts, set **`FREECAD_MCP_TOOLSETS=basic`**: the assistant gets 44 tools (about 0.14 MB of schema) instead of 219

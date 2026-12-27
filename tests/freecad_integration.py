@@ -8046,6 +8046,79 @@ class FreeCADIntegrationTests(unittest.TestCase):
         self.assertAlmostEqual(self.doc.getObject(body).Shape.Volume, 2 * math.pi * 10 * 24, 3)
         self.assertNotIn("Invalid", self.doc.getObject(turned["name"]).State)
 
+    def test_capture_section_objects_direction_and_drawing_page(self):
+        import base64
+        import FreeCADGui
+        from freecad_ai_bridge import geometry_ops
+        from freecad_ai_bridge.contracts import BridgeError
+        from PySide import QtGui
+
+        def picture(result):
+            image = QtGui.QImage()
+            self.assertTrue(image.loadFromData(base64.b64decode(result["image_base64"])))
+            self.assertEqual([image.width(), image.height()], [result["width"], result["height"]])
+            return image
+
+        def count(image, predicate):
+            return sum(predicate(image.pixelColor(x, y)) for x in range(0, image.width(), 4) for y in range(0, image.height(), 4))
+
+
+        def orange(c):
+            return c.red() > 140 and 60 < c.green() < 150 and c.blue() < 70
+
+        doc = self.doc
+        hollow = doc.addObject("Part::Feature", "Hollow")
+        hollow.Shape = Part.makeBox(60, 40, 30).cut(Part.makeBox(50, 30, 20, FreeCAD.Vector(5, 5, 5)))
+        far = doc.addObject("Part::Feature", "Far")
+        far.Shape = Part.makeBox(10, 10, 10, FreeCAD.Vector(200, 0, 0))
+        container = doc.addObject("App::Part", "Group")
+        container.Placement.Base = FreeCAD.Vector(0, 100, 0)
+        nested = doc.addObject("Part::Feature", "Nested")
+        nested.Shape = Part.makeBox(10, 10, 10)
+        container.addObject(nested)
+        doc.recompute()
+        camera = FreeCADGui.getDocument(doc.Name).activeView().getCameraOrientation().Q
+        documents = sorted(FreeCAD.listDocuments())
+
+        plain = picture(geometry_ops.capture_view(doc.Name, 400, 300, objects=["Hollow"]))
+        self.assertEqual(count(plain, orange), 0)
+        for axis in "xyz":
+            cut = geometry_ops.capture_view(doc.Name, 400, 300, objects=["Hollow"], section={"axis": axis})
+            self.assertEqual(cut["warnings"], [])
+            self.assertEqual(cut["section"]["cut_faces"], 1)
+            self.assertGreater(count(picture(cut), orange), 20, axis)
+        cut = geometry_ops.capture_view(doc.Name, 400, 300, objects=["Hollow"], section={"axis": "y", "offset": 20})
+        self.assertAlmostEqual(cut["section"]["cut_area_mm2"], 60 * 30 - 50 * 20)
+        self.assertEqual(cut["section"]["keep"], "above")
+        whole = geometry_ops.capture_view(doc.Name, 400, 300, section={"axis": "y", "offset": 105, "keep": "above"}, view="front")
+        self.assertAlmostEqual(whole["section"]["cut_area_mm2"], 100)  # only the nested box, moved by its App::Part
+        custom = geometry_ops.capture_view(doc.Name, 400, 300, direction=[1, 1, -1])
+        self.assertEqual(custom["view"], "custom")
+        picture(custom)
+
+        self.assertEqual(sorted(FreeCAD.listDocuments()), documents)
+        self.assertEqual(FreeCAD.ActiveDocument.Name, doc.Name)
+        self.assertNotEqual(camera, None)
+        for arguments, code in [({"objects": ["Missing"]}, "object_not_found"),
+                                ({"section": {"axis": "y", "offset": 9999, "keep": "above"}}, "invalid_arguments"),
+                                ({"direction": [0, 0, 0]}, "invalid_arguments"),
+                                ({"page_name": "Hollow"}, "invalid_arguments")]:
+            with self.subTest(arguments=arguments), self.assertRaises(BridgeError) as raised:
+                geometry_ops.capture_view(doc.Name, 400, 300, **arguments)
+            self.assertEqual(raised.exception.code, code)
+        self.assertEqual(sorted(FreeCAD.listDocuments()), documents)
+
+        templates = Path(FreeCAD.getResourceDir()) / "Mod" / "TechDraw" / "Templates"
+        template = next(templates.rglob("A4_Landscape_ISO5457_advanced.svg"))
+        page = doc.addObject("TechDraw::DrawPage", "Page")
+        page.Template = doc.addObject("TechDraw::DrawSVGTemplate", "Template")
+        page.Template.Template = str(template)
+        doc.recompute()
+        sheet = geometry_ops.capture_view(doc.Name, 800, page_name="Page")
+        self.assertEqual(sheet["paper_mm"], [297.0, 210.0])
+        self.assertEqual(sheet["height"], 566)
+        self.assertGreater(count(picture(sheet), lambda c: c.lightness() < 100), 100)  # frame and title block
+
     def test_read_operations_on_every_object_kind(self):
         """Every generic read operation must cope with every kind of object (2.0.0: list_objects broke on a FEM mesh)."""
         import Arch

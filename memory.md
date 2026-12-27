@@ -3,6 +3,20 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
+## Release-Pruefung c06b9e7 (2026-12-27, Windows)
+
+- `release_check.py` mit 1.1.4 und 26.3.0: 39 PASS, 0 FAIL, 1 SKIP (Ruff nicht in der venv, separat ohne Befund). Stage 12 je 66/66, native je 140, Smoke je 9/9.
+- WSL-Wrapper noch nie ausgefuehrt.
+
+## Nach 2.1.0, Schritt 1 "Sehen" (2026-12-27)
+
+- Reihenfolge 1 Sehen, 2 Aufgabensammlung, 3 Assembly-Gelenke, 4 Absichts-Tools, 5 Normteile (Benutzer bestaetigt). Immer gegen
+  `docs/Analyse_FreeCAD_MCP_2026-12-27.md` (nur lokal, nie committen) pruefen, was offen ist.
+- `capture_view`: `direction`, `section`, `objects`, `page_name` (Zeichnen in `freecad_ai_bridge/render.py`). Erkenntnisse: Flaechenfarben als 3-Tupel
+  (Alpha 0 ist in 1.1 durchsichtig); Zeichnungsrahmen nur bei geoeffneter Seitenansicht; Ursprungsebenen aus `App::Part` sind "sichtbar" und unendlich.
+- Geprueft (Windows): Hosttests, Ruff, native Suite je 141 auf 1.1.4 und 26.3.0. Stage 12 und Linux/WSL mit diesem Stand nicht gelaufen.
+- Naechstes: Schritt 2 Aufgabensammlung.
+
 ## Nach 2.1.0: Analyse, Release-Skript, Aufteilung (2026-12-27)
 
 - Analyse (Staerken/Schwaechen/Nutzung) an den Benutzer geliefert (ausserhalb des Repos). Auftrag: Punkte 1 (Release-Skript), 2 (Objektarten-Test), 5 (Entschlacken).

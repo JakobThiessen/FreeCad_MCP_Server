@@ -10,6 +10,7 @@ from contextlib import contextmanager
 import FreeCAD
 import FreeCADGui
 
+from freecad_ai_bridge import render
 from freecad_ai_bridge.contracts import BridgeError, has_shape
 
 
@@ -696,8 +697,11 @@ def get_view_state(doc_name: str, obj_names: list) -> dict:
 
 
 def capture_view(doc_name: str, width: int = 800, height: int = 600, view: str = "isometric",
-                 selections: list = None) -> dict:
-    """Capture an explicit document without recompute, preserving geometry revision; replace highlight only when supplied."""
+                 selections: list = None, direction: list = None, objects: list = None, section: dict = None,
+                 page_name: str = None) -> dict:
+    """Capture an explicit document without recompute, preserving geometry revision; replace highlight only when supplied.
+
+    objects/section draw shape copies (user view untouched); page_name draws a TechDraw page instead of the 3D model."""
     previous_document = FreeCAD.ActiveDocument
     doc, active_view = _gui_document(doc_name)
     if type(width) is not int or type(height) is not int or not 64 <= width <= 2048 or not 64 <= height <= 2048:
@@ -706,8 +710,32 @@ def capture_view(doc_name: str, width: int = 800, height: int = 600, view: str =
                "bottom": "viewBottom", "left": "viewLeft", "right": "viewRight"}
     if view not in methods:
         _fail("invalid_arguments", "Unknown view preset", doc_name)
+    if direction is not None:
+        if (not isinstance(direction, list) or len(direction) != 3
+                or any(type(value) not in (int, float) or not math.isfinite(value) for value in direction)
+                or not any(direction)):
+            _fail("invalid_arguments", "direction must be three finite numbers, not all zero", doc_name)
+    if section is not None and (not isinstance(section, dict) or section.get("axis") not in ("x", "y", "z")
+                                or section.get("keep") not in (None, "below", "above")):
+        _fail("invalid_arguments", "section needs axis x/y/z and optionally offset and keep below/above", doc_name)
+    if page_name is not None and any(value is not None for value in (direction, objects, section, selections)):
+        _fail("invalid_arguments", "page_name cannot be combined with direction, objects, section or selections", doc_name)
+    if selections is not None and (objects is not None or section is not None):
+        _fail("invalid_arguments", "selections cannot be highlighted in an objects/section image", doc_name)
     if any("Touched" in obj.State or "Invalid" in obj.State for obj in doc.Objects):
         _fail("geometry_not_ready", "Explicitly recompute before capturing a current image", doc_name)
+    look = direction if direction is not None else render.DIRECTIONS[view]
+    label = "custom" if direction is not None else view
+    if page_name is not None:
+        image, width, height, paper, warnings = render.render_page(doc.Name, page_name, width)
+        return {"reference": {"document": doc.Name, "object": page_name}, "revision": _revisions.token(doc),
+                "image_base64": image, "format": "png", "width": width, "height": height, "paper_mm": paper,
+                "warnings": warnings}
+    if objects is not None or section is not None:
+        image, quaternion, report, warnings = render.render_copy(doc, width, height, look, objects, section)
+        return {"reference": {"document": doc.Name}, "revision": _revisions.token(doc), "view": label,
+                "image_base64": image, "format": "png", "width": width, "height": height,
+                "camera_quaternion": quaternion, "objects": objects, "section": report, "warnings": warnings}
     if selections is not None:
         highlight_subelements(doc.Name, selections)
     selected = [(entry.DocumentName, entry.ObjectName, list(entry.SubElementNames))
@@ -727,7 +755,10 @@ def capture_view(doc_name: str, width: int = 800, height: int = 600, view: str =
         FreeCADGui.setActiveDocument(doc.Name)
         FreeCADGui.updateGui()
         active_view.setAnimationEnabled(False)
-        getattr(active_view, methods[view])()
+        if direction is None:
+            getattr(active_view, methods[view])()
+        else:
+            active_view.setViewDirection(tuple(float(value) for value in direction))
         active_view.redraw()
         FreeCADGui.updateGui()
         active_view.fitAll()
@@ -758,7 +789,7 @@ def capture_view(doc_name: str, width: int = 800, height: int = 600, view: str =
             FreeCAD.setActiveDocument(previous_document.Name)
             FreeCADGui.setActiveDocument(previous_document.Name)
     active_document = FreeCAD.ActiveDocument
-    return {"reference": {"document": doc.Name}, "revision": _revisions.token(doc), "view": view,
+    return {"reference": {"document": doc.Name}, "revision": _revisions.token(doc), "view": label,
             "image_base64": image, "format": "png", "width": width, "height": height,
             "camera_quaternion": list(active_view.getCameraOrientation().Q),
             "active_document_before": previous_document.Name if previous_document is not None else None,
