@@ -499,8 +499,16 @@ Komponenten verlangen gespeicherte Quell- und Assembly-Dokumente; `App::Link`
 erhaelt das Quellplacement mit `LinkTransform=true`. Die Quelldatei muss
 separat gespeichert und verfuegbar bleiben.
 
-Unterstuetzte native Gelenke sind Fixed, Revolute, Slider, Cylindrical und
-Ball mit relativen DoF 0/1/1/2/3. Referenzen sind komponentenverwurzelte native
+Unterstuetzte native Gelenke sind Fixed, Revolute, Slider, Cylindrical, Ball, Distance, Parallel und Angle mit
+relativen DoF 0/1/1/2/3/-/4/5; Distance hat zwischen zwei ebenen Flaechen 3, sonst ist die Zahl unbestimmt.
+
+`distance` (mm) und `angle` (Grad, 0 < angle < 180) sind Pflicht beim Anlegen des passenden Gelenks und bei
+`assembly_set_joint` aenderbar. Zwischen zwei ebenen Flaechen ist `distance` der Spalt entlang der Aussennormalen der
+Flaeche von `component1` (negativ = Ueberlappung; bei `set_joint`/`inspect` bezogen auf `reference1`) und `angle` der
+Winkel zwischen den Aussennormalen (180 = Flaeche auf Flaeche); ob die Flaechen sich ansehen oder buendig stehen,
+entscheidet die naehere Ausgangslage. Der Server richtet das bewegliche Teil vor dem Loesen aus, weil der native Solver
+einige Startlagen (parallel bei genau 90 Grad) nicht verlaesst und trotzdem Erfolg meldet, und misst ebene Flaechen
+nach (`assembly_unsolved`, falls nicht erfuellt). Fuer Kanten und Punkte gelten die nativen FreeCAD-Werte ohne Nachmessung. Referenzen sind komponentenverwurzelte native
 `PropertyXLinkSub`-Werte. Revolute/Cylindrical akzeptieren Winkelgrenzen in Grad,
 Slider/Cylindrical Laengengrenzen in mm. Nicht mitgesendete Felder einer
 partiellen Gelenkaenderung bleiben unveraendert. XYZ-Euler-Eingaben werden auf

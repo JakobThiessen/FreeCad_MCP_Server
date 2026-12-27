@@ -10,9 +10,13 @@ python scripts/task_eval.py --freecad "C:\Program Files\FreeCAD 1.1\bin\freecad.
 Voraussetzung: eine installierte und angemeldete Claude-Code-Kommandozeile (`claude`, dann `/login`). Die Anmeldung der Desktop-App gilt fuer
 gestartete Programme nicht: in einem normalen Terminal starten, nicht aus der App heraus. Ergebnis: `report.md`/`report.json` im Ausgabeordner, je Aufgabe Modell, Mitschrift und Pruefungen.
 
-Die 14 Aufgaben stehen mit Auftragstext, Referenzloesung und Pruefungen in `scripts/task_defs.py`: Lochplatte, Flansch, abgesetzte Welle, offenes
+Die 15 Aufgaben stehen mit Auftragstext, Referenzloesung und Pruefungen in `scripts/task_defs.py`: Lochplatte, Flansch, abgesetzte Welle, offenes
 Gehaeuse, parametrischer Quader, Winkel mit Verrundung, Modell aendern, Lochraster, Scharnier-Baugruppe, Zeichnung mit PDF, STEP/STL-Export,
-Masse bestimmen, Druckfeder, Zylinderschraube.
+Masse bestimmen, Druckfeder, Zylinderschraube, Abstand und Winkel (Gelenke).
+
+Die Aufgabe `joints` (2026-12-27, Sonnet 5.6, FreeCAD 1.1.4) bestand mit den neuen Gelenken in 21 Aufrufen ohne Fehler (0,20 USD). Ohne die
+ausdrueckliche Vorgabe "Abstandsgelenk und Winkelgelenk" nahm die KI zuvor feste Gelenke mit Versatz (Geometrie richtig). In `hinge` versuchte
+sie `set_color` auf einem `App::Link`, was abgelehnt wird.
 
 Grenzen der Pruefung: Geometrie (Volumen, Abmessungen, Bohrungen), Objektarten und Dateien. Nicht geprueft werden die Lesbarkeit der Zeichnung,
 ob das Gelenk wirklich an den Bohrungen sitzt und wie sauber der Modellbaum ist. Referenzloesungen selbst pruefen (ohne KI, ohne Kosten):

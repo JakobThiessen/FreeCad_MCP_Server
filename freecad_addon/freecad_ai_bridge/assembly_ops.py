@@ -14,8 +14,10 @@ import FreeCAD
 from freecad_ai_bridge.contracts import BridgeError
 
 
-JOINT_TYPES = {"fixed": 0, "revolute": 1, "cylindrical": 2, "slider": 3, "ball": 4}
-JOINT_DOF = {"Fixed": 0, "Revolute": 1, "Cylindrical": 2, "Slider": 1, "Ball": 3}
+JOINT_TYPES = {"fixed": 0, "revolute": 1, "cylindrical": 2, "slider": 3, "ball": 4,
+               "distance": 5, "parallel": 6, "angle": 8}  # indices into FreeCAD's JointObject.JointTypes
+JOINT_DOF = {"Fixed": 0, "Revolute": 1, "Cylindrical": 2, "Slider": 1, "Ball": 3, "Parallel": 4, "Angle": 5}
+MAX_DISTANCE = 1e6
 MAX_POSITION = 1e6
 LIMIT_KEYS = ("length_min", "length_max", "angle_min", "angle_max")
 _SUBELEMENT = re.compile(r"(Face|Edge|Vertex)[1-9][0-9]*\Z")
@@ -246,7 +248,8 @@ def create_joint(doc_name: str, assembly_name: str, joint_type: str, component1:
                  offset1_position: list = None, offset1_rotation: list = None,
                  offset2_position: list = None, offset2_rotation: list = None,
                  length_min: float = None, length_max: float = None,
-                 angle_min: float = None, angle_max: float = None, name: str = "Joint") -> dict:
+                 angle_min: float = None, angle_max: float = None, name: str = "Joint",
+                 distance: float = None, angle: float = None) -> dict:
     document = _document(doc_name)
     assembly = _assembly(document, assembly_name)
     if joint_type not in JOINT_TYPES:
@@ -269,6 +272,11 @@ def create_joint(doc_name: str, assembly_name: str, joint_type: str, component1:
             if value:
                 _require_subelement(component, value)
     _validate_limits(joint_type, length_min, length_max, angle_min, angle_max)
+    _validate_value(joint_type, distance, angle)
+    if joint_type == "distance" and distance is None:
+        raise BridgeError("invalid_arguments", "A distance joint requires distance (mm)")
+    if joint_type == "angle" and angle is None:
+        raise BridgeError("invalid_arguments", "An angle joint requires angle (degrees)")
     document.recompute()
     joint_module = _load_joint_module()
     joint = _joint_group(assembly).newObject("App::FeaturePython", name)
@@ -284,14 +292,19 @@ def create_joint(doc_name: str, assembly_name: str, joint_type: str, component1:
             [second, [subelement2, vertex2 or subelement2]]]
     try:
         joint.Proxy.setJointConnectors(joint, refs)
+        if joint_type in ("distance", "parallel", "angle"):
+            if joint_type != "distance" or distance is not None:
+                _orient(assembly, joint, angle)
+        _apply_value(assembly, joint, distance, angle, first)  # after the connectors: FreeCAD solves on change
         document.recompute()
         solver_code = _solve(assembly)
+        _require_satisfied(assembly, joint, angle)
     except BridgeError:
         raise
     except Exception as error:
         raise BridgeError("invalid_joint_reference", f"Joint connector resolution failed: {error}") from error
     return {"reference": {"document": document.Name, "object": joint.Name}, "name": joint.Name,
-            "joint_type": joint.JointType, "relative_dof": JOINT_DOF[joint.JointType],
+            "joint_type": joint.JointType, "relative_dof": _joint_dof(joint), **_joint_value(assembly, joint),
             "reference1": _reference_data(joint.Reference1), "reference2": _reference_data(joint.Reference2),
             "solver_code": solver_code}
 
@@ -304,6 +317,146 @@ def _require_subelement(component, subelement):
         found = None
     if found is None or (hasattr(found, "isNull") and found.isNull()):
         raise BridgeError("invalid_joint_reference", f"Component '{component.Name}' has no subelement '{subelement}'")
+
+
+def _validate_value(joint_type, distance, angle):
+    for value, label in ((distance, "distance"), (angle, "angle")):
+        _validate_limit(value, label)
+        if value is not None and joint_type != label:
+            raise BridgeError("invalid_arguments", f"{label} applies only to {label} joints")
+    if distance is not None and abs(distance) > MAX_DISTANCE:
+        raise BridgeError("invalid_arguments", f"distance must not exceed {MAX_DISTANCE:g} mm")
+    if angle is not None and not 0 < angle < 180:
+        raise BridgeError("invalid_arguments", "angle must be greater than 0 and less than 180; use a parallel joint instead")
+
+
+def _connector(assembly, joint, index):
+    """Global Z axis and origin of a joint connector, plus the outward normal and a point if it is a planar face."""
+    import UtilsAssembly
+
+    reference = joint.Reference1 if index == 1 else joint.Reference2
+    placement = joint.Placement1 if index == 1 else joint.Placement2
+    frame = UtilsAssembly.getJcsGlobalPlc(placement, reference)
+    data = {"z": frame.Rotation.multVec(FreeCAD.Vector(0, 0, 1)), "x": frame.Rotation.multVec(FreeCAD.Vector(1, 0, 0)),
+            "origin": frame.Base, "normal": None, "point": None}
+    element = reference[1][0] if reference[1] else ""
+    if element.split(".")[-1].startswith("Face"):
+        face = reference[0].getSubObject(element)
+        if type(getattr(face, "Surface", None)).__name__ == "Plane":
+            outer = assembly.getGlobalPlacement()
+            u, v = face.ParameterRange[0], face.ParameterRange[2]
+            data["normal"] = outer.Rotation.multVec(face.normalAt(u, v))
+            data["point"] = outer.multVec(face.CenterOfMass)
+    return data
+
+
+def _side(connector):
+    """+1 if the connector Z axis points out of its planar face, -1 if it points into it."""
+    return 1.0 if connector["z"].dot(connector["normal"]) >= 0 else -1.0
+
+
+def _orient(assembly, joint, angle):
+    """Turn the free part so the solver starts from the wanted orientation.
+
+    FreeCAD's solver cannot leave some start poses (parallel joint at exactly 90 degrees) and still reports success.
+    """
+    import UtilsAssembly
+
+    parts = [UtilsAssembly.getMovingPart(joint.Reference1), UtilsAssembly.getMovingPart(joint.Reference2)]
+    suppressed = joint.Suppressed
+    joint.Suppressed = True
+    connected = [bool(assembly.isPartConnected(part)) for part in parts]
+    joint.Suppressed = suppressed
+    if all(connected):
+        return
+    moving = 0 if connected[1] else 1
+    ends = [_connector(assembly, joint, 1), _connector(assembly, joint, 2)]
+    fixed, free = ends[1 - moving], ends[moving]
+    planar = fixed["normal"] is not None and free["normal"] is not None
+    if joint.JointType == "Angle":
+        native = angle if not planar or _side(fixed) * _side(free) > 0 else 180.0 - angle
+        axis = fixed["z"].cross(free["z"])
+        if axis.Length < 1e-7:
+            axis = fixed["x"]
+        target = FreeCAD.Rotation(axis, native).multVec(fixed["z"])
+    else:
+        alignment = fixed["z"].dot(free["z"])
+        if abs(alignment) > 1e-6:
+            target = fixed["z"] * (1.0 if alignment > 0 else -1.0)
+        elif planar:  # exactly crosswise: let the faces look at each other
+            target = fixed["normal"] * -_side(free)
+        else:
+            target = fixed["z"]
+    turn = FreeCAD.Rotation(free["z"], target)
+    if turn.Angle < 1e-9:
+        return
+    outer = assembly.getGlobalPlacement()
+    move = FreeCAD.Placement(free["origin"] - turn.multVec(free["origin"]), turn)
+    for part in [parts[moving]] + list(assembly.getDownstreamParts(parts[moving], joint)):
+        part.Placement = outer.inverse() * move * outer * part.Placement
+
+
+def _apply_value(assembly, joint, distance, angle, first=None):
+    """Set the joint value. For planar faces: distance along the outward normal, angle between outward normals."""
+    if distance is None and angle is None:
+        return
+    ends = [_connector(assembly, joint, 1), _connector(assembly, joint, 2)]
+    planar = all(end["normal"] is not None for end in ends)
+    if distance is not None:
+        if planar:
+            facing = ends[0]["normal"].dot(ends[1]["normal"]) < 0
+            swapped = first is not None and joint.Reference1[0] is not first
+            joint.Distance = _side(ends[0]) * (-distance if swapped and not facing else distance)
+        else:
+            joint.Distance = distance
+    else:
+        joint.Angle = angle if not planar or _side(ends[0]) * _side(ends[1]) > 0 else 180.0 - angle
+
+
+def _require_satisfied(assembly, joint, angle):
+    """The solver can report success without meeting the joint, so measure planar faces."""
+    if joint.Suppressed or joint.JointType not in ("Distance", "Parallel", "Angle"):
+        return
+    ends = [_connector(assembly, joint, 1), _connector(assembly, joint, 2)]
+    if any(end["normal"] is None for end in ends):
+        return
+    first, second = ends
+    between = math.degrees(first["normal"].getAngle(second["normal"]))
+    if joint.JointType == "Angle":
+        failed = angle is not None and abs(between - angle) > 0.05
+    else:
+        failed = min(between, 180.0 - between) > 0.05
+        if not failed and joint.JointType == "Distance":
+            gap = (second["point"] - first["point"]).dot(first["normal"])
+            failed = abs(gap - _side(first) * joint.Distance.Value) > 0.001
+    if failed:
+        raise BridgeError("assembly_unsolved",
+                          f"The solver did not satisfy the {joint.JointType} joint; other joints of the part may forbid it")
+
+
+def _joint_value(assembly, joint):
+    if joint.JointType not in ("Distance", "Angle"):
+        return {}
+    ends = [] if joint.Suppressed or joint.Reference1 is None or joint.Reference2 is None else [
+        _connector(assembly, joint, 1), _connector(assembly, joint, 2)]
+    planar = bool(ends) and all(end["normal"] is not None for end in ends)
+    if joint.JointType == "Distance":
+        return {"distance": joint.Distance.Value * (_side(ends[0]) if planar else 1.0)}
+    value = joint.Angle.Value
+    return {"angle": value if not planar or _side(ends[0]) * _side(ends[1]) > 0 else 180.0 - value}
+
+
+def _joint_dof(joint):
+    if joint.JointType != "Distance":
+        return JOINT_DOF.get(joint.JointType)
+    # Only the plane-to-plane case is known; other element pairs leave a different number of freedoms.
+    planes = 0
+    for reference in (joint.Reference1, joint.Reference2):
+        element = reference[1][0].split(".")[-1] if reference and reference[0] is not None and reference[1] else ""
+        if element.startswith("Face"):
+            shape = reference[0].getSubObject(reference[1][0])
+            planes += type(getattr(shape, "Surface", None)).__name__ == "Plane"
+    return 3 if planes == 2 else None
 
 
 def _validate_limit(value, label):
@@ -344,7 +497,8 @@ def set_joint(doc_name: str, assembly_name: str, joint_name: str, suppressed: bo
               offset1_position: list = None, offset1_rotation: list = None,
               offset2_position: list = None, offset2_rotation: list = None,
               length_min: float = None, length_max: float = None,
-              angle_min: float = None, angle_max: float = None, clear_limits: list = None) -> dict:
+              angle_min: float = None, angle_max: float = None, clear_limits: list = None,
+              distance: float = None, angle: float = None) -> dict:
     document = _document(doc_name)
     assembly = _assembly(document, assembly_name)
     joint = _joint(assembly, joint_name)
@@ -370,6 +524,7 @@ def set_joint(doc_name: str, assembly_name: str, joint_name: str, suppressed: bo
     limits = {key: None if key in (clear_limits or ()) else (updates[key] if updates[key] is not None else value)
               for key, value in current_limits.items()}
     _validate_limits(joint_type, **limits)
+    _validate_value(joint_type, distance, angle)
     if suppressed is not None:
         joint.Suppressed = suppressed
     if offset1_position is not None or offset1_rotation is not None:
@@ -381,10 +536,14 @@ def set_joint(doc_name: str, assembly_name: str, joint_name: str, suppressed: bo
         rotation = _rotation(offset2_rotation, "offset2_rotation") if offset2_rotation is not None else joint.Offset2.Rotation
         joint.Offset2 = FreeCAD.Placement(position, rotation)
     _apply_limits(joint, **limits)
+    if angle is not None:
+        _orient(assembly, joint, angle)
+    _apply_value(assembly, joint, distance, angle)
     document.recompute()
     solver_code = _solve(assembly)
+    _require_satisfied(assembly, joint, angle)
     return {"reference": {"document": document.Name, "object": joint.Name}, "joint_type": joint.JointType,
-            "suppressed": bool(joint.Suppressed), "solver_code": solver_code}
+            "suppressed": bool(joint.Suppressed), **_joint_value(assembly, joint), "solver_code": solver_code}
 
 
 def set_component_pose(doc_name: str, assembly_name: str, component_name: str,
@@ -418,14 +577,14 @@ def inspect_assembly(doc_name: str, assembly_name: str) -> dict:
         second = _reference_data(joint.Reference2)
         active = not bool(joint.Suppressed)
         joint_data.append({"name": joint.Name, "joint_type": joint.JointType,
-                           "relative_dof": JOINT_DOF.get(joint.JointType), "suppressed": not active,
+                           "relative_dof": _joint_dof(joint), **_joint_value(assembly, joint), "suppressed": not active,
                            "reference1": first, "reference2": second,
                            "limits": {"length_min": joint.LengthMin.Value if joint.EnableLengthMin else None,
                                       "length_max": joint.LengthMax.Value if joint.EnableLengthMax else None,
                                       "angle_min": joint.AngleMin.Value if joint.EnableAngleMin else None,
                                       "angle_max": joint.AngleMax.Value if joint.EnableAngleMax else None}})
         if active and first and second:
-            edges.append((first["component"], second["component"], JOINT_DOF.get(joint.JointType)))
+            edges.append((first["component"], second["component"], _joint_dof(joint)))
     dof, warning = _tree_dof([item.Name for item in components], grounded, edges)
     warnings = [warning] if warning else []
     return {"reference": {"document": document.Name, "object": assembly.Name},

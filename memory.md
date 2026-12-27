@@ -3,6 +3,13 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
+## Schritt 3 Assembly-Gelenke (2026-12-27)
+
+- `distance`, `parallel`, `angle` in `assembly_ops.py` (`_orient`, `_apply_value`, `_require_satisfied`) und `tools/assembly.py`;
+  Vertrag in docs/CONTRACTS.md. Gearbox-/Riemen-/Schraubgelenke und `perpendicular` (= angle 90) nicht umgesetzt.
+- Geprueft: nativ 1.1.4 und 26.3.0, Hosttests, Ruff, Aufgaben-Selbsttest 15/15, KI-Aufgabe `joints` auf 1.1.4. Stage 12 und Linux offen.
+- Offen: `set_color` auf `App::Link` geht nicht; naechstes waere Schritt 4 (Absichts-Tools), nur auf Auftrag.
+
 ## Schritt 2 Aufgabensammlung (2026-12-27)
 
 - Gebaut: `scripts/task_eval.py`, `task_defs.py` (14 Aufgaben), `task_check.py`, `docs/TASKS.md`. Selbsttest 14/14 auf 1.1.4 und 26.3.0.

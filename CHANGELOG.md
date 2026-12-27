@@ -9,6 +9,14 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-27 - Assembly-Gelenke: Abstand, parallel, Winkel
+
+- **Neu:** `assembly_create_joint` kennt `distance`, `parallel` und `angle`; `distance`/`angle` sind auch in `assembly_set_joint` aenderbar.
+  Zwischen ebenen Flaechen zaehlen die Aussennormalen (Spalt in mm, Winkel zwischen den Normalen). Neues Addon noetig.
+- **Behoben (im nativen Verhalten abgefangen):** Der FreeCAD-Solver richtet "parallel" bei genau 90 Grad Startlage nicht aus und meldet
+  trotzdem Erfolg; das Vorzeichen des Abstands haengt an der Flaechenachse. Der Server richtet vor dem Loesen aus und misst ebene Flaechen nach.
+- **Tests:** neuer nativer Test (vertauschte Reihenfolge, 90-Grad-Lage, Aendern, Fehleingaben); Aufgabe `joints` in der Aufgabensammlung (jetzt 15).
+
 ## 2026-12-27 - Test-Instanzen unsichtbar, Aufgabensammlung
 
 - **Geaendert:** Der Server gibt jeder KI einen kurzen Hinweis mit (`execute_python` ist gesperrt; mehrere Schritte ueber `execute_batch`,

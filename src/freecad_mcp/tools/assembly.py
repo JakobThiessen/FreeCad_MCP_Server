@@ -53,7 +53,8 @@ def assembly_set_grounded(
 def assembly_create_joint(
     doc_name: Annotated[str, Field(strict=True, min_length=1, pattern=r"\S", description="Assembly owner document Name.")],
     assembly_name: Annotated[str, Field(strict=True, min_length=1, pattern=r"\S", description="Native Assembly object Name.")],
-    joint_type: Annotated[Literal["fixed", "revolute", "slider", "cylindrical", "ball"], Field(description="Native joint type.")],
+    joint_type: Annotated[Literal["fixed", "revolute", "slider", "cylindrical", "ball", "distance", "parallel", "angle"], Field(
+        description="Native joint type. distance needs distance, angle needs angle; parallel only aligns the directions.")],
     component1: Annotated[str, Field(strict=True, min_length=1, description="First component link Name.")],
     component2: Annotated[str, Field(strict=True, min_length=1, description="Second component link Name.")],
     subelement1: Annotated[str, Field(strict=True, description="First FaceN, EdgeN, VertexN, or empty whole-component connector.")] = "",
@@ -69,6 +70,12 @@ def assembly_create_joint(
     angle_min: Annotated[float | None, Field(description="Optional Revolute/Cylindrical minimum angle in degrees.")] = None,
     angle_max: Annotated[float | None, Field(description="Optional Revolute/Cylindrical maximum angle in degrees.")] = None,
     name: Annotated[str, Field(strict=True, min_length=1, max_length=128, description="Requested joint Name.")] = "Joint",
+    distance: Annotated[float | None, Field(description=(
+        "Distance joint only, mm. Two planar faces: gap between them (negative overlaps) measured along the face normal of "
+        "component1; they end facing or flush, whichever is closer to the current pose."))] = None,
+    angle: Annotated[float | None, Field(description=(
+        "Angle joint only, degrees, 0 < angle < 180. Two planar faces: angle between their outward normals (180 would be "
+        "face to face)."))] = None,
 ) -> ContractResponse:
     """Create a native persistent joint, resolve both connectors, and solve."""
     return _assembly_call("create_joint", **locals())
@@ -90,8 +97,10 @@ def assembly_set_joint(
     angle_max: Annotated[float | None, Field(description="Optional Revolute/Cylindrical maximum angle in degrees; null leaves unchanged.")] = None,
     clear_limits: Annotated[list[Literal["length_min", "length_max", "angle_min", "angle_max"]] | None, Field(
         description="Limits to remove (unique entries); must not overlap a limit set in the same call; null removes none.")] = None,
+    distance: Annotated[float | None, Field(description="New value of a distance joint in mm (planar faces: along the face normal of reference1); null leaves unchanged.")] = None,
+    angle: Annotated[float | None, Field(description="New value of an angle joint in degrees (planar faces: between outward normals); null leaves unchanged.")] = None,
 ) -> ContractResponse:
-    """Edit joint suppression, connector offsets, and supported limits (set or clear), then solve."""
+    """Edit joint suppression, connector offsets, limits (set or clear) and distance/angle values, then solve."""
     return _assembly_call("set_joint", **locals())
 
 

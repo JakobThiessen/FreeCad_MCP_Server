@@ -2,6 +2,7 @@
 TASK_DIR (working folder), TASK_OUT (JSON result), TASK_ANSWER_FILE (final answer of the assistant)."""
 
 import json
+import math
 import os
 import re
 import sys
@@ -9,6 +10,7 @@ import traceback
 from pathlib import Path
 
 import FreeCAD
+import Part
 
 sys.path.insert(0, os.environ["TASK_SCRIPTS"])
 from task_defs import TASKS  # noqa: E402
@@ -68,6 +70,26 @@ def _check(check, doc, out, answer):
     if kind == "type":
         count = sum(obj.isDerivedFrom(check[1]) for obj in doc.Objects)
         return count >= check[2], f"{check[1]}: {count}"
+    if kind in ("link_gap", "link_angle"):
+        # plates in an assembly: the normal of each link's largest face, then distance or angle between pairs
+        plates = []
+        for obj in doc.Objects:
+            if obj.TypeId == "App::Link":
+                shape = Part.getShape(obj)
+                face = max(shape.Faces, key=lambda item: item.Area)
+                plates.append((face.normalAt(0, 0), shape.Vertexes))
+        values = []
+        for index, (first, points) in enumerate(plates):
+            for second, others in plates[index + 1:]:
+                angle = math.degrees(first.getAngle(second))
+                angle = min(angle, 180 - angle)
+                if kind == "link_angle":
+                    values.append(round(angle, 2))
+                elif angle < 0.05:
+                    a = [vertex.Point.dot(first) for vertex in points]
+                    b = [vertex.Point.dot(first) for vertex in others]
+                    values.append(round(max(min(b) - max(a), min(a) - max(b)), 3))
+        return any(abs(value - check[1]) <= 0.05 for value in values), f"{kind}: {values}, Soll {check[1]}"
     if kind == "joint":
         found = [obj.JointType for obj in doc.Objects if "JointType" in obj.PropertiesList]
         return check[1] in found, f"Gelenke: {found}"

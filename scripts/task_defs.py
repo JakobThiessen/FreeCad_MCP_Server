@@ -122,6 +122,22 @@ def ref_hinge(doc, out):
     joint.JointType = "Revolute"
 
 
+def ref_joints(doc, out):
+    import FreeCAD
+
+    assembly = doc.addObject("Assembly::AssemblyObject", "Assembly")
+    placements = [("Base", (100, 80, 10), (0, 0, 0), 0), ("Cover", (100, 80, 5), (0, 0, 25), 0), ("Flap", (60, 40, 5), (0, 0, 60), 40)]
+    for name, size, position, tilt in placements:
+        link = assembly.newObject("App::Link", name + "Link")
+        link.LinkedObject = _add(doc, _box(*size), name)
+        link.Placement = FreeCAD.Placement(FreeCAD.Vector(*position), FreeCAD.Rotation(FreeCAD.Vector(1, 0, 0), tilt))
+    joints = assembly.newObject("Assembly::JointGroup", "Joints")
+    for kind in ("Distance", "Angle"):
+        joint = joints.newObject("App::FeaturePython", kind)
+        joint.addProperty("App::PropertyString", "JointType", "Joint")
+        joint.JointType = kind
+
+
 def setup_part(doc, out):
     _add(doc, _cut(_box(80, 50, 12), [_cyl(8, 12, 25, 25), _cyl(8, 12, 55, 25)]), "Part")
 
@@ -212,6 +228,11 @@ TASKS = [
      "prompt": "Baue eine Baugruppe aus zwei Platten 60 x 40 x 5 mm, jede mit einer 6-mm-Bohrung nahe einer kurzen Seite. Eine Platte "
                "ist fest, die andere soll sich wie ein Scharnier um die Bohrung drehen koennen." + SAVE,
      "checks": [("type", "Assembly::AssemblyObject", 1), ("type", "App::Link", 2), ("joint", "Revolute")]},
+    {"id": "joints", "title": "Abstand und Winkel", "reference": ref_joints,
+     "prompt": "Baue eine Baugruppe: eine feste Grundplatte 100 x 80 x 10 mm, darueber parallel eine Deckplatte 100 x 80 x 5 mm mit 15 mm "
+               "Abstand zwischen den Platten, und eine Klappe 60 x 40 x 5 mm, die 40 Grad schraeg zur Grundplatte steht. Lege die Lage mit "
+               "einem Abstandsgelenk und einem Winkelgelenk fest (keine festen Gelenke)." + SAVE,
+     "checks": [("type", "App::Link", 3), ("joint", "Distance"), ("joint", "Angle"), ("link_gap", 15), ("link_angle", 40)]},
     {"id": "drawing", "title": "Zeichnung", "setup": setup_part, "reference": ref_drawing,
      "prompt": "Oeffne {out}/start.FCStd. Erstelle fuer das Teil eine technische Zeichnung auf A4 mit Vorder- und Draufsicht und "
                "mindestens zwei Massen und exportiere sie als {out}/drawing.pdf." + SAVE,

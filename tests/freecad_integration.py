@@ -3903,6 +3903,78 @@ class FreeCADIntegrationTests(unittest.TestCase):
         self.circle("HoleProfile", 2, offset=10, center=(10, 10))
         design.pocket("HoleProfile", 10)
 
+    def test_assembly_distance_parallel_angle_joints(self):
+        from freecad_ai_bridge.gui_executor import GuiExecutor
+
+        executor = GuiExecutor()
+
+        def call(function, **arguments):
+            return executor._execute_function(
+                "freecad_ai_bridge.assembly_ops", function,
+                json.dumps(dict(arguments, doc_name=self.doc.Name)))
+
+        source = self.doc.addObject("Part::Box", "JointBox")
+        source.Length, source.Width, source.Height = 20, 30, 10
+        self.doc.recompute()
+        if self.doc.HasPendingTransaction:
+            self.doc.commitTransaction()
+
+        def pair(tag, position, rotation):
+            assembly = call("create_assembly", name=f"Asm{tag}")["name"]
+            parts = [call("add_component", assembly_name=assembly, source_document=self.doc.Name,
+                          source_object=source.Name, name=f"{side}{tag}", position=place, rotation=turn)["name"]
+                     for side, place, turn in (("A", [0, 0, 0], [0, 0, 0]), ("B", position, rotation))]
+            call("set_grounded", assembly_name=assembly, component_name=parts[0])
+            return assembly, parts
+
+        def measured(parts):
+            # Face6 is the top face (axis outward), Face5 the bottom face (axis inward)
+            first = self.doc.getObject(parts[0]).Shape.Faces[5]
+            second = self.doc.getObject(parts[1]).Shape.Faces[4]
+            normal = first.normalAt(0, 0)
+            return (math.degrees(normal.getAngle(second.normalAt(0, 0))),
+                    (second.CenterOfMass - first.CenterOfMass).dot(normal))
+
+        def joint(tag, joint_type, assembly, parts, order=(0, 1), **values):
+            faces = ("Face6", "Face5")
+            return call("create_joint", assembly_name=assembly, joint_type=joint_type, name=f"Joint{tag}",
+                        component1=parts[order[0]], component2=parts[order[1]],
+                        subelement1=faces[order[0]], subelement2=faces[order[1]], **values)
+
+        # crosswise start: the solver alone reports success here without aligning anything
+        for tag, order in (("Par", (0, 1)), ("ParSwapped", (1, 0))):
+            assembly, parts = pair(tag, [0, 0, 40], [90, 0, 0])
+            self.assertEqual(joint(tag, "parallel", assembly, parts, order)["relative_dof"], 4)
+            self.assertAlmostEqual(measured(parts)[0], 180, places=3)
+
+        for tag, order in (("Dist", (0, 1)), ("DistSwapped", (1, 0))):
+            assembly, parts = pair(tag, [30, 40, 50], [20, 30, 40])
+            created = joint(tag, "distance", assembly, parts, order, distance=5)
+            self.assertEqual((created["relative_dof"], round(created["distance"], 6)), (3, 5))
+            self.assertAlmostEqual(measured(parts)[0], 180, places=3)
+            self.assertAlmostEqual(measured(parts)[1], 5, places=3)
+            call("set_joint", assembly_name=assembly, joint_name=created["name"], distance=12)
+            self.assertAlmostEqual(measured(parts)[1], 12, places=3)
+            inspected = call("inspect_assembly", assembly_name=assembly)
+            self.assertEqual((inspected["independent_dof"], round(inspected["joints"][0]["distance"], 6)), (3, 12))
+
+        assembly, parts = pair("Ang", [30, 40, 50], [20, 30, 40])
+        created = joint("Ang", "angle", assembly, parts, angle=30)
+        self.assertEqual((created["relative_dof"], round(created["angle"], 6)), (5, 30))
+        self.assertAlmostEqual(measured(parts)[0], 30, places=2)
+        call("set_joint", assembly_name=assembly, joint_name=created["name"], angle=120)
+        self.assertAlmostEqual(measured(parts)[0], 120, places=2)
+        self.assertEqual(round(call("inspect_assembly", assembly_name=assembly)["joints"][0]["angle"], 6), 120)
+
+        assembly, parts = pair("Bad", [30, 0, 0], [0, 0, 0])
+        before = {obj.Name for obj in self.doc.Objects}
+        for values in ({"joint_type": "distance"}, {"joint_type": "angle"}, {"joint_type": "angle", "angle": 180},
+                       {"joint_type": "parallel", "distance": 1}, {"joint_type": "fixed", "angle": 10}):
+            with self.assertRaises(ValueError) as caught:
+                joint("Bad", values.pop("joint_type"), assembly, parts, **values)
+            self.assertEqual(caught.exception.code, "invalid_arguments")
+        self.assertEqual(before, {obj.Name for obj in self.doc.Objects})
+
     def test_stage9_native_joints_and_diagnostics(self):
         from freecad_ai_bridge.gui_executor import GuiExecutor
 
