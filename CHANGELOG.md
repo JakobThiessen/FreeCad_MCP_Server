@@ -9,7 +9,9 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
-## 2026-12-27 - FEM-Ergebnisansicht und Fehler in list_objects (noch nicht veroeffentlicht)
+## 2026-12-27 - Release 2.1.0 (Tag `v2.1.0`): FEM-Ergebnisansicht, BIM-Fachbauteile, Fehler in list_objects
+
+- **Tests (Release):** Windows und Linux/WSL2, 1.1.4 und 26.3.0: Stage 12 66/66, native Suite 139/139, 16 Gates gruen; Smoke 9/9 (Windows).
 
 - **Tests:** Windows, 1.1.4 und 26.3.0: native Suite 139/139, Stage 12 parallel 33/33 (1 Durchlauf), 16 Gates gruen (stage15b nach Korrektur der erwarteten Toolzahl im Gate), Smoke 9/9, Hosttests 193, Ruff. Linux nicht gelaufen.
 - **Neu:** `bim_create_specialist` (Toolset `bim`, 25 Tools; `all,bim` = 244, alle Sets 277): Zaun, Fachwerkbinder, Rohr und Verbinder, Bewehrung, Tragwerk, Zuschnitt und Plattenbelegung.
