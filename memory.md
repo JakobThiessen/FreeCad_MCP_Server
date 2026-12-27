@@ -3,6 +3,15 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
+## Nach 2.0.0: FEM-Ergebnisansicht (2026-12-27, Branch `v2`, nicht committet)
+
+- `fem_show_results` (M41) umgesetzt; `stage15b/c/d` auf 1.1.4 und 26.3.0 (Windows) gruen. Offen: Linux, Stage 12, Release (vermutlich 2.1.0, nur auf Auftrag).
+- Gefunden und behoben: `list_objects`/`list_objects_page` scheiterten bei Dokumenten mit FEM-Netz (auch 2.0.0). Kandidat fuer ein Patch-Release.
+- Regressionslauf 2026-12-27: Windows, 1.1.4 und 26.3.0: native Suite 139/139, Stage 12 parallel 33/33 (1 Durchlauf), 16 Gates gruen (stage15b nach Korrektur der erwarteten Toolzahl im Gate), Smoke 9/9, Hosttests 193, Ruff. Linux nicht gelaufen.
+- Lokale Installation am 2026-12-27 auf 2.0.0 (d9f8554, Addon 1.0.0 in v1-1 und v26-3; altes Addon in `%USERPROFILE%\FreecadAIBridge-0.12.0-Backup`).
+- BIM B16-Zaun und B19 als `bim_create_specialist` umgesetzt, `stage14a` 1.1.4/26.3.0 gruen.
+- Auftrag 2026-12-27: erst FEM, dann BIM (Zaun, B19), danach alles noch auf 1.x Stehende auf 2.0 umstellen.
+
 ## Version 2.0, V2e: Release 2.0.0 (2026-12-27)
 
 - **Veroeffentlicht:** `main` auf 0200d4f, Tag `v2.0.0`, GitHub-Release mit Wheel, sdist, SHA256SUMS; GitHub `test`, `codeql`, `freecad-smoke` auf 0200d4f gruen.

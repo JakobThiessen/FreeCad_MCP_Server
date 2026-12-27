@@ -1268,7 +1268,7 @@ ein geometrisches IFC-Projektobjekt ohne editierbare Arch-Objekte, Materialien o
 Nur IFC4 zugesagt. Matrix und Abnahme: [BIM.md](BIM.md).
 
 FEM (Stufe 15b-15e, opt-in): Die `fem_*`-Tools (`fem_create_analysis`, `fem_set_material`, `fem_add_constraint`, `fem_edit_constraint`,
-`fem_inspect`, `fem_create_mesh`, `fem_mesh_info`, `fem_check`, `fem_solve`, `fem_solve_status`, `fem_cancel_solve`, `fem_get_results`) erscheinen nur mit `FREECAD_MCP_TOOLSETS=all,fem` (Default damals 194 Tools; `all,fem` 206, `all,bim,fem` 229; seit BOM 200/212/235).
+`fem_inspect`, `fem_create_mesh`, `fem_mesh_info`, `fem_check`, `fem_solve`, `fem_solve_status`, `fem_cancel_solve`, `fem_get_results`, `fem_show_results`) erscheinen nur mit `FREECAD_MCP_TOOLSETS=all,fem` (Default damals 194 Tools; `all,fem` 206, `all,bim,fem` 229; seit BOM 200/212/235).
 Einheiten: mm, N, MPa, kg/m^3, m/s^2; Groessen tragen immer eine Einheit (eine nackte FreeCAD-`Force`-Zahl waere mN). Flaechen und
 Kraftrichtungen sind revisionsgepruefte Auswahlen (`stale_selection` nach jeder Dokumentaenderung); ohne Richtung wirkt eine Kraft
 entlang der Flaechennormalen (Warnung). Eine Analyse hat einen Solver (CalculiX, statisch), ein Material und beliebig viele
@@ -1282,6 +1282,10 @@ Fehler vor dem Start: `precondition_failed` (gleiche Ursachen wie `fem_check`), 
 `job_capacity` (hoechstens 2 gleichzeitig). `fem_solve_status` wertet das Ende einmalig aus (ccx-`*ERROR`, Exit-Code, fehlendes `.frd` -> `solver_failed` mit Hinweis auf Singularitaet,
 Watchdog 600 s -> `timeout`) und laedt bei Erfolg das Ergebnisobjekt in die Analyse (eigene Transaktion, Undo entfernt es; vorherige Ergebnisse werden erst dann ersetzt;
 ein fehlgeschlagener Lauf laesst sie unveraendert). `fem_cancel_solve` beendet ccx und entfernt das Temp-Verzeichnis; bei beendeten oder unbekannten Jobs nur Meldung.
+`fem_show_results` (15f, 2026-12-27): PNG des letzten Ergebnisses (`field` = `von_mises` oder `displacement`, `deformation_scale` null = groesste Verschiebung als 5 % der Diagonale, 0 = unverformt,
+Kameravorgaben wie `capture_view`). Farben blau (Minimum), gruen (Mitte), rot (Maximum); `data.legend` nennt die drei Werte. Nur GUI: kein Recompute, kein Undo-Eintrag. Ohne `keep_visible` werden Sichtbarkeit
+und Verformung zurueckgesetzt; das ausgeblendete Ergebnisnetz behaelt die Knotenfarben (FreeCAD 1.1.4 stuerzt beim Entfernen ueber eine leere Liste ab).
+
 `fem_get_results`: groesste Verschiebung (mm) und von-Mises-Spannung (MPa) mit Knoten und Ort, Reaktionskraefte je fester Menge, Summe und angesetzte Kraft; `stale=true`, wenn
 Material, Constraints oder Netz seit dem Lauf geaendert wurden; ohne Ergebnis `results_missing`. Jede Antwort traegt den Hinweis "Solver observation, not a strength approval".
 `bridge_api_version` bleibt 0.11.0: rein additiv, opt-in, Default-Vertrag unveraendert. Matrix: [FEM.md](FEM.md).
@@ -1513,3 +1517,10 @@ Additiv, Standard unveraendert (alle 219 Tools, keine Instructions).
 - Alle Tools liefern den Umschlag oben; `list_objects` in `data.objects`, `screenshot` mit `width`, `height`, `format` und dem Bild als zweitem Block.
 - Bridge-API 1.0.0. Ein 1.x-Host mit neuem Addon kann weiter arbeiten, wenn er `doc_name` mitgibt; `get_capabilities` meldet `mismatch`.
 - Die Warnung `deprecation_warning` und `get_capabilities.deprecations` aus 1.x gibt es nicht mehr.
+
+## BIM: Zaun und Fachbauteile (2026-12-27, B16/B19)
+
+`bim_create_specialist` (Toolset `bim`, auch als Batch-Operation): `kind` = `fence` (`section_name`, `post_name`, `path_name`), `truss` (`points` mit 2 Punkten), `pipe` (`points`, `diameter`, optional `wall_thickness`),
+`pipe_connector` (`pipe_names` 2-3, verkuerzt die Rohre, Warnung), `rebar` (`host_name`, `sketch_name`, `diameter`, `amount`, `offset`), `structural_system` (`base_name`, `axis_names`), `panel_cut` (`panel_name`),
+`panel_sheet` (`panel_cut_names`, `sheet_width`, `sheet_height`). Jede Art nimmt nur ihre Parameter; alle Eingaben werden vor dem ersten Objekt geprueft, bei Fehlschlag bleiben keine Objekte zurueck.
+Zuschnitt und Platte sind flache Umrisse ohne Volumen. Keine statische Bemessung und keine Normpruefung.

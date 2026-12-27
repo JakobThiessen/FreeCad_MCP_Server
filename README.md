@@ -137,16 +137,16 @@ empty/`all` = all 219 tools). The full tool list is about 0.5 MB of schema; `cor
 instructions and in `get_capabilities` (`host_toolsets.not_loaded`) what is missing and how to add it; changing the set needs a restart of the MCP server.
 `execute_batch` still accepts its Part operations.
 Opt-in toolsets are never part of the default or of `all`; name them explicitly: `FREECAD_MCP_TOOLSETS=all,bim` adds the
-24 BIM/Arch tools on top of the 219 (243 in total; `bim` alone = 104 tools; `bim_` prefix: structure, walls, openings, roof, stairs, axes/grid, spaces,
+25 BIM/Arch tools on top of the 219 (244 in total; `bim` alone = 105 tools; `bim_` prefix: structure, walls, openings, roof, stairs, axes/grid, spaces,
 quantities, schedule, section plane/view, IFC type/properties, materials, IFC4 export/inspect/import; most creators also available as `execute_batch` steps;
 IFC import is geometry only, B16-B19 railings/curtain walls/equipment/specialist parts are not implemented). The same
 mechanism carries further optional domains as separate sets. Details and acceptance: [docs/BIM.md](docs/BIM.md).
-`FREECAD_MCP_TOOLSETS=all,fem` adds 12 FEM tools (231 in total; `all,bim,fem` = 255): analysis setup, Gmsh meshing, CalculiX solve job and result reading for linear static analyses (stages 15b-15e, FreeCAD FEM, units mm/N/MPa).
+`FREECAD_MCP_TOOLSETS=all,fem` adds 13 FEM tools (232 in total; `all,bim,fem` = 257): analysis setup, Gmsh meshing, CalculiX solve job and result reading for linear static analyses (stages 15b-15e, FreeCAD FEM, units mm/N/MPa).
 Results are solver observations, not a strength approval. Details and acceptance: [docs/FEM.md](docs/FEM.md).
-`FREECAD_MCP_TOOLSETS=all,procurement` adds 3 procurement tools on top of the 219 (222 in total; `procurement` alone = 83 tools: `core` plus 3; all opt-in sets together `all,bim,fem,procurement` = 258):
+`FREECAD_MCP_TOOLSETS=all,procurement` adds 3 procurement tools on top of the 219 (222 in total; `procurement` alone = 83 tools: `core` plus 3; all opt-in sets together `all,bim,fem,procurement` = 260):
 BOM check, totals and copy into a Spreadsheet (see "Custom properties and bill of materials" below, [docs/BOM.md](docs/BOM.md)).
-`FREECAD_MCP_TOOLSETS=all,coordination` adds 4 coordination tools: document locks and the activity log (223 in total; see "Several agents on one FreeCAD instance"). All five opt-in sets together (`all,bim,fem,procurement,cam,coordination`) give 275 tools.
-`FREECAD_MCP_TOOLSETS=all,cam` adds 13 CAM tools (232 in total; `cam` alone = 93 tools; all opt-in sets together `all,bim,fem,procurement,cam` = 271): milling jobs with fixtures (G54-G59), tool controllers, 2.5D operations (profile, pocket, face, drilling, helix, adaptive, slot, V-carve, deburr, thread milling, engrave) plus 3D surface finishing with a ball-end mill, dressups (tags, ramp, lead in/out, dogbone, boundary, ...), check and GRBL-targeted G-code export. Postprocessors verified per FreeCAD version are listed in `get_capabilities` (`cam_runtime.verified_postprocessors`); other posts export with a warning. Waterline (constant-Z contours, `kind: waterline`, OpenCAMLib bundled with FreeCAD) since 2026-12-21. Not implemented: tapping (the GRBL target has no canned cycles), simulation, multi-axis, machine connection. Generated G-code is **not machine-checked**. Details and acceptance: [docs/CAM.md](docs/CAM.md).
+`FREECAD_MCP_TOOLSETS=all,coordination` adds 4 coordination tools: document locks and the activity log (223 in total; see "Several agents on one FreeCAD instance"). All five opt-in sets together (`all,bim,fem,procurement,cam,coordination`) give 277 tools.
+`FREECAD_MCP_TOOLSETS=all,cam` adds 13 CAM tools (232 in total; `cam` alone = 93 tools; all opt-in sets together `all,bim,fem,procurement,cam` = 273): milling jobs with fixtures (G54-G59), tool controllers, 2.5D operations (profile, pocket, face, drilling, helix, adaptive, slot, V-carve, deburr, thread milling, engrave) plus 3D surface finishing with a ball-end mill, dressups (tags, ramp, lead in/out, dogbone, boundary, ...), check and GRBL-targeted G-code export. Postprocessors verified per FreeCAD version are listed in `get_capabilities` (`cam_runtime.verified_postprocessors`); other posts export with a warning. Waterline (constant-Z contours, `kind: waterline`, OpenCAMLib bundled with FreeCAD) since 2026-12-21. Not implemented: tapping (the GRBL target has no canned cycles), simulation, multi-axis, machine connection. Generated G-code is **not machine-checked**. Details and acceptance: [docs/CAM.md](docs/CAM.md).
 `FREECAD_MCP_TIMEOUT_SECONDS` (0.1..3600, default 30) sets the transport timeout of the MCP process; after a timeout the
 outcome is unknown (no automatic retry); after GUI loss old job IDs are `unknown`.
 `FREECAD_MCP_GUI_TIMEOUT_SECONDS` (1..3600, default 30; set in the FreeCAD GUI process) raises the addon's wait limit for a synchronous GUI call, e.g. large `execute_batch` calls on slow machines; invalid values fall back to 30.
@@ -199,7 +199,7 @@ freecad-mcp print-config             # prints the claude_desktop_config.json ent
 > `pipx install .` (repository root) or `pipx install <path to freecad_mcp_server-2.0.0-py3-none-any.whl>`.
 
 - `install-addon` writes to `%APPDATA%\FreeCAD\v1-1\Mod\FreecadAIBridge` (Windows, FreeCAD 1.1); on Linux it uses `~/.local/share/FreeCAD/v1-1/Mod/FreecadAIBridge` if exactly one existing FreeCAD `v1-1` folder is found (verified with the AppImage, see [Linux](#linux); macOS paths are unverified), otherwise pass `--target`. Use `--target <Mod folder>` for another location, `--dry-run` to preview, `--force` to reinstall an identical copy or replace a foreign folder. An existing copy is replaced; the SHA-256 of the old and new addon is reported and the copy is verified. It warns if FreeCAD is running; restart FreeCAD afterwards.
-- `doctor` compares the packaged addon, the installed copy and (if FreeCAD is running) the loaded bridge (`get_capabilities.bridge_install`), and reports Bridge API 0.11.0, the `mcp` SDK and the FreeCAD version. Options: `--target`, `--host`, `--port`, `--json`. Exit code 1 on mismatch or missing addon; a missing bridge connection is only a warning.
+- `doctor` compares the packaged addon, the installed copy and (if FreeCAD is running) the loaded bridge (`get_capabilities.bridge_install`), and reports Bridge API 1.0.0, the `mcp` SDK and the FreeCAD version. Options: `--target`, `--host`, `--port`, `--json`. Exit code 1 on mismatch or missing addon; a missing bridge connection is only a warning.
 - `print-config` prints the MCP client entry using the installed launcher; `print-config --uvx` prints a `uvx --from freecad-mcp-server freecad-mcp` entry instead (the addon is then installed with `uvx --from freecad-mcp-server freecad-mcp install-addon`).
 - `freecad-mcp` without arguments (or `freecad-mcp serve`) starts the stdio server exactly as before.
 - Update: `pipx upgrade freecad-mcp-server`, then `freecad-mcp install-addon`, then restart FreeCAD and the MCP client. Host and addon must be updated together.
@@ -327,7 +327,7 @@ no raw Python.
 > as a new file, leave the original unchanged, and tell me about anything that cannot be milled flat.
 > Show me the build live in FreeCAD.
 
-## Available tools (219 by default; +24 BIM tools with `FREECAD_MCP_TOOLSETS=all,bim`; +12 FEM tools with `all,fem`; +3 procurement tools with `all,procurement`; +13 CAM tools with `all,cam`; +4 coordination tools with `all,coordination`)
+## Available tools (219 by default; +25 BIM tools with `FREECAD_MCP_TOOLSETS=all,bim`; +13 FEM tools with `all,fem`; +3 procurement tools with `all,procurement`; +13 CAM tools with `all,cam`; +4 coordination tools with `all,coordination`)
 
 ### Custom properties and bill of materials (6 + 3 opt-in)
 
@@ -367,18 +367,18 @@ no raw Python.
 - Exchange (2): `exchange_export`, `exchange_import` (STEP AP214/AP242, IGES, STL ASCII/binary,
   OBJ, 3MF, planar DXF/SVG; information losses are reported)
 
-### FEM (12, opt-in toolset `fem`, not part of the 219; linear static, CalculiX + Gmsh)
+### FEM (13, opt-in toolset `fem`, not part of the 219; linear static, CalculiX + Gmsh)
 
 - `fem_create_analysis`, `fem_set_material`, `fem_add_constraint` (fixed, force, pressure, gravity), `fem_edit_constraint`, `fem_inspect`
 - Mesh: `fem_create_mesh` (Gmsh tetrahedra, 1st/2nd order, refused above about 500000 elements, stopped after 600 s; may need a larger `FREECAD_MCP_GUI_TIMEOUT_SECONDS`), `fem_mesh_info`
 - Solve: `fem_check` (read-only precondition list), `fem_solve` (background job, returns a job_id; ccx stopped after 600 s), `fem_solve_status` (poll; loads the result when ccx has ended), `fem_cancel_solve`
-- Results: `fem_get_results` (peak displacement and von Mises stress with node location, reaction forces, `stale` flag)
+- Results: `fem_get_results` (peak displacement and von Mises stress with node location, reaction forces, `stale` flag), `fem_show_results` (picture of the deformed mesh coloured by stress or displacement, with legend values)
 - Faces and directions are revision-checked selections; quantities carry units (N, MPa, m/s^2). Results are never a strength approval.
 
-### BIM/Arch (24, opt-in toolset `bim`, not part of the 219)
+### BIM/Arch (25, opt-in toolset `bim`, not part of the 219)
 
 - Structure and elements: `bim_create_structure`, `bim_create_wall`, `bim_create_structure_element`, `bim_create_opening`,
-  `bim_create_roof`, `bim_create_stairs`, `bim_create_element` (panel, curtain wall, frame, equipment, stair railing), `bim_create_axes`, `bim_create_axis_system`, `bim_create_grid`, `bim_create_space`,
+  `bim_create_roof`, `bim_create_stairs`, `bim_create_element` (panel, curtain wall, frame, equipment, stair railing), `bim_create_specialist` (fence, truss, pipe and connector, rebar, structural system, panel cut and sheet), `bim_create_axes`, `bim_create_axis_system`, `bim_create_grid`, `bim_create_space`,
   `bim_edit_element`, `bim_set_containment`, `bim_set_hosting`, `bim_set_material`, `bim_set_ifc`
 - Evaluation: `bim_inspect`, `bim_quantities`, `bim_create_schedule`, `bim_create_section_plane`, `bim_create_section_view`
 - IFC4: `bim_export_ifc`, `bim_inspect_ifc`, `bim_import_ifc` (import geometry only)

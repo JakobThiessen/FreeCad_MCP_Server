@@ -9,6 +9,16 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-27 - FEM-Ergebnisansicht und Fehler in list_objects (noch nicht veroeffentlicht)
+
+- **Tests:** Windows, 1.1.4 und 26.3.0: native Suite 139/139, Stage 12 parallel 33/33 (1 Durchlauf), 16 Gates gruen (stage15b nach Korrektur der erwarteten Toolzahl im Gate), Smoke 9/9, Hosttests 193, Ruff. Linux nicht gelaufen.
+- **Neu:** `bim_create_specialist` (Toolset `bim`, 25 Tools; `all,bim` = 244, alle Sets 277): Zaun, Fachwerkbinder, Rohr und Verbinder, Bewehrung, Tragwerk, Zuschnitt und Plattenbelegung.
+  `stage14a` auf 1.1.4 und 26.3.0 (Windows) gruen.
+- **Neu:** `fem_show_results` (Toolset `fem`, 13 Tools; `all,fem` = 232, alle Sets 276): Bild des verformten Netzes, gefaerbt nach Spannung oder Verschiebung, mit Legendenwerten.
+- **Behoben:** `list_objects` und `list_objects_page` brachen mit `'PrimitivePy' object has no attribute 'isNull'` ab, sobald das Dokument ein FEM-Netz enthielt (auch in 2.0.0):
+  die Eigenschaft `Shape` des Gmsh-Netzobjekts ist eine Verknuepfung, keine Geometrie.
+- **Tests:** Hosttests und Ruff sauber; `stage15b`, `stage15c`, `stage15d` (erweitert um Bild- und `list_objects_page`-Pruefung) auf 1.1.4 und 26.3.0 (Windows) gruen. Linux und Gesamtlauf fuer diese Aenderung offen.
+
 ## 2026-12-27 - Testaufbau: unter Linux bleibt keine FreeCAD-Instanz mehr zurueck (nur Tests)
 
 - **Behoben:** `stagea1/a2/a3`, der parallele Stage-12-Laeufer und `scripts/ci_freecad_smoke.py` beendeten unter Linux mit dem 1.1.4-AppImage nur `AppRun`

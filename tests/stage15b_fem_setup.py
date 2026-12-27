@@ -1,7 +1,7 @@
 """Stage 15b MCP gate: FEM analysis setup (analysis, material, constraints, inspect, edit) over real MCP stdio.
 
 Starts its own isolated FreeCAD GUI (private config, working-tree addon via -M, raw Python disabled) and MCP host
-processes with different toolsets: default (209 tools, no fem), all,fem (221 with all FEM tools) and all,bim,fem (245). The user's FreeCAD
+processes with different toolsets: default (219 tools, no fem), all,fem (232 with all FEM tools) and all,bim,fem (257). The user's FreeCAD
 session is never touched; only the GUI started here is terminated, by its own PID. No mesh and no solver run (15c/15d).
 
 Usage (host venv):  .venv\\Scripts\\python.exe -B tests\\stage15b_fem_setup.py [--port 9990]
@@ -25,7 +25,7 @@ import stage12c_operations as ops  # noqa: E402  (shared isolated-GUI and MCP cl
 PORT = int(sys.argv[sys.argv.index("--port") + 1]) if "--port" in sys.argv else 9990
 FEM_TOOLS = {"fem_create_analysis", "fem_set_material", "fem_add_constraint", "fem_edit_constraint", "fem_inspect",
              "fem_create_mesh", "fem_mesh_info", "fem_check", "fem_solve", "fem_solve_status", "fem_cancel_solve",
-             "fem_get_results"}
+             "fem_get_results", "fem_show_results"}
 NOTE = "Setup only: no mesh or solver result; no strength statement."
 
 
@@ -54,13 +54,13 @@ async def gate(base):
             assert len(names) == 219 and not FEM_TOOLS & set(names), len(names)
             results["default_tools"] = len(names)
         async with ops.mcp_session(ROOT / "src", FREECAD_MCP_TOOLSETS="all,bim") as host:
-            assert len(await tool_names(host)) == 243
+            assert len(await tool_names(host)) == 244
         async with ops.mcp_session(ROOT / "src", FREECAD_MCP_TOOLSETS="all,bim,fem") as host:
-            assert len(await tool_names(host)) == 255
-            results["all_bim_fem_tools"] = 245
+            assert len(await tool_names(host)) == 257
+            results["all_bim_fem_tools"] = 257
         async with ops.mcp_session(ROOT / "src", FREECAD_MCP_TOOLSETS="all,fem") as mcp:
             names = await tool_names(mcp)
-            assert len(names) == 231 and FEM_TOOLS <= set(names), len(names)
+            assert len(names) == 232 and FEM_TOOLS <= set(names), len(names)
             results["fem_tools"] = len(names)
             await mcp.ok("connect", port=PORT)
             capabilities, _ = await mcp.data("get_capabilities")

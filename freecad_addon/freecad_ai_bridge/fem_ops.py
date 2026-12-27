@@ -33,7 +33,7 @@ from freecad_ai_bridge.document_ops import _document, _object, _reference
 
 OPERATIONS = ("fem_create_analysis", "fem_set_material", "fem_add_constraint", "fem_edit_constraint", "fem_inspect",
               "fem_create_mesh", "fem_mesh_info", "fem_check", "fem_solve", "fem_solve_status", "fem_cancel_solve",
-              "fem_get_results")
+              "fem_get_results", "fem_show_results")
 CONSTRAINT_KINDS = ("fixed", "force", "pressure", "gravity")
 MAX_ANALYSES = 16
 MAX_CONSTRAINTS = 64
@@ -827,3 +827,70 @@ def get_results(doc_name: str, analysis_name: str) -> dict:
             "max_von_mises_mpa": _peak(list(result.vonMises), numbers, nodes) if result.vonMises else None,
             "reaction_forces": reactions, "reaction_sum_n": total, "applied_force_constraints_n": applied,
             "solve_seconds": info.get("solve_seconds"), "ccx_version": info.get("ccx_version"), "warnings": warnings}
+
+
+_FIELDS = {"von_mises": "MPa", "displacement": "mm"}
+_AUTO_DEFORMATION = 0.05   # largest drawn displacement as a fraction of the mesh bounding box diagonal
+
+
+def show_results(doc_name: str, analysis_name: str, field: str = "von_mises", deformation_scale: float = None,
+                 view: str = "isometric", width: int = 800, height: int = 600, keep_visible: bool = False) -> dict:
+    """Picture of the latest result: mesh coloured by the field (blue = minimum, green = middle, red = maximum), deformed.
+
+    GUI only: no recompute and no Undo entry. Unless keep_visible, object visibility and the deformation are restored; the
+    hidden result mesh keeps the node colours (FreeCAD 1.1.4 offers no safe way to remove them).
+    """
+    from freecad_ai_bridge import geometry_ops
+
+    if field not in _FIELDS:
+        raise BridgeError("invalid_arguments", "field must be von_mises or displacement")
+    if not FreeCAD.GuiUp:
+        raise BridgeError("gui_unavailable", "A result picture needs the FreeCAD GUI")
+    analysis = _analysis(doc_name, analysis_name)
+    results = [m for m in analysis.Group if m.isDerivedFrom("Fem::FemResultObject")]
+    result = results[-1] if results else None
+    if result is None or not result.NodeNumbers or result.Mesh is None:
+        raise BridgeError("results_missing", "The analysis has no result; run fem_solve and poll fem_solve_status", [_reference(analysis)])
+    values = list(result.vonMises if field == "von_mises" else result.DisplacementLengths)
+    if not values:
+        raise BridgeError("results_missing", f"The result has no {field} values", [_reference(result)])
+    low, high = min(values), max(values)
+    largest = max(result.DisplacementLengths)
+    if deformation_scale is None:
+        diagonal = result.Mesh.FemMesh.BoundBox.DiagonalLength
+        scale = float(f"{_AUTO_DEFORMATION * diagonal / largest:.2g}") if largest > 0 else 0.0
+    else:
+        scale = _number(deformation_scale, "deformation_scale", 0.0, 1e9)
+    info = json.loads(result.McpSolveInfo) if "McpSolveInfo" in result.PropertiesList and result.McpSolveInfo else {}
+    stale = info.get("signature") != _signature(analysis)
+    document = analysis.Document
+    mesh = result.Mesh
+    provider = mesh.ViewObject
+    visibility = [(obj, obj.ViewObject.Visibility) for obj in document.Objects if getattr(obj, "ViewObject", None)]
+    captured = False
+    try:
+        for obj, _ in visibility:
+            obj.ViewObject.Visibility = obj == mesh
+        middle = (low + high) / 2.0
+        # FreeCAD colours scalars around zero (blue below, green at zero, red above): centre the values on the mid range.
+        provider.setNodeColorByScalars(result.NodeNumbers, [float(value - middle) for value in values])
+        provider.setNodeDisplacementByVectors(result.NodeNumbers, result.DisplacementVectors)
+        provider.applyDisplacement(scale)
+        shot = geometry_ops.capture_view(doc_name, width, height, view)
+        captured = True
+    finally:
+        if not (keep_visible and captured):
+            provider.applyDisplacement(0.0)
+            for obj, visible in visibility:
+                obj.ViewObject.Visibility = visible
+    warnings = [_SOLVE_NOTE, _RESULT_NOTE]
+    if scale not in (0.0, 1.0):
+        warnings.append(f"The deformation is drawn {scale:g} times enlarged.")
+    if stale:
+        warnings.append("The analysis changed after this result was computed; solve again before relying on it.")
+    return {"reference": _reference(result), "analysis": _reference(analysis), "field": field, "unit": _FIELDS[field],
+            "minimum": float(low), "maximum": float(high),
+            "legend": [{"color": "blue", "value": float(low)}, {"color": "green", "value": float(middle)},
+                       {"color": "red", "value": float(high)}],
+            "deformation_scale": scale, "stale": stale, "kept_visible": bool(keep_visible), "view": view,
+            "image_base64": shot["image_base64"], "format": "png", "width": width, "height": height, "warnings": warnings}

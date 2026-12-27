@@ -28,7 +28,7 @@ _BATCH_OPERATIONS = ("part_box", "part_cylinder", "part_sphere", "part_cone", "p
 if "bim" in enabled_toolsets():  # opt-in toolset: BIM steps appear in the batch schema only when enabled
     _BATCH_OPERATIONS += ("bim_create_structure", "bim_create_wall", "bim_set_containment", "bim_create_structure_element",
                           "bim_create_opening", "bim_set_hosting", "bim_create_roof", "bim_create_stairs", "bim_create_axes", "bim_edit_element", "bim_set_ifc", "bim_set_material",
-                          "bim_create_axis_system", "bim_create_grid", "bim_create_element",
+                          "bim_create_axis_system", "bim_create_grid", "bim_create_element", "bim_create_specialist",
                           "bim_create_space", "bim_create_schedule", "bim_create_section_plane", "bim_create_section_view")
 
 
@@ -2691,12 +2691,61 @@ def bim_create_element(
 ) -> ContractResponse:
     """Create a native Arch panel, curtain wall, frame, equipment or stair railing (B16-B18); each kind takes only its own parameters.
 
-    Fence, truss, pipe, rebar and other specialist parts are not covered. A failed creation removes helper objects again.
+    Fence, truss, pipe, rebar and other specialist parts: bim_create_specialist. A failed creation removes helper objects again.
     Errors: invalid_arguments (missing/foreign parameters, not a Stairs object), invalid_geometry, operation_failed.
     """
     return _bim_call("create_element", doc_name=doc_name, kind=kind, position=position, rotation=rotation, length=length, width=width,
                      height=height, thickness=thickness, points=points, profile_width=profile_width, profile_height=profile_height,
                      vertical_sections=vertical_sections, horizontal_sections=horizontal_sections, stairs_name=stairs_name,
+                     name=name, level=level)
+
+
+@mcp.tool()
+def bim_create_specialist(
+        doc_name: DrawingName,
+        kind: Annotated[Literal["fence", "truss", "pipe", "pipe_connector", "rebar", "structural_system", "panel_cut", "panel_sheet"], Field(description=(
+            "fence: a section and a post solid repeated along a path; truss: between 2 points; pipe: along points; pipe_connector: "
+            "joins 2-3 Arch pipes; rebar: bars from a sketch inside a solid host; structural_system: copies of a solid on an axis "
+            "grid; panel_cut: flat outline of an Arch panel; panel_sheet: cuts laid out on a sheet."))],
+        section_name: Annotated[DrawingName | None, Field(description="fence: solid used as one section; its length along X sets the section spacing.")] = None,
+        post_name: Annotated[DrawingName | None, Field(description="fence: solid used as post.")] = None,
+        path_name: Annotated[DrawingName | None, Field(description="fence: wire or line the fence follows.")] = None,
+        points: Annotated[list[BimPoint] | None, Field(min_length=2, max_length=256, description="truss (exactly 2) / pipe (>=2): global XYZ points in mm.")] = None,
+        height_start: Annotated[BimLength | None, Field(description="truss: height at the start in mm.")] = None,
+        height_end: Annotated[BimLength | None, Field(description="truss: height at the end in mm.")] = None,
+        rod_diameter: Annotated[BimLength | None, Field(description="truss: diameter of the web rods in mm.")] = None,
+        strut_width: Annotated[BimLength | None, Field(description="truss: width of top and bottom strut in mm.")] = None,
+        strut_height: Annotated[BimLength | None, Field(description="truss: height of top and bottom strut in mm.")] = None,
+        rod_sections: Annotated[int | None, Field(strict=True, ge=1, le=200, description="truss: number of web sections.")] = None,
+        diameter: Annotated[BimLength | None, Field(description="pipe: outer diameter; rebar: bar diameter; mm.")] = None,
+        wall_thickness: Annotated[BimLength | None, Field(description="pipe: wall thickness in mm (below half the diameter); null = solid.")] = None,
+        pipe_names: Annotated[list[DrawingName] | None, Field(min_length=2, max_length=3, description="pipe_connector: 2 or 3 pipes whose ends meet.")] = None,
+        radius: Annotated[BimLength | None, Field(description="pipe_connector: bend radius in mm; null = automatic.")] = None,
+        host_name: Annotated[DrawingName | None, Field(description="rebar: solid that is reinforced.")] = None,
+        sketch_name: Annotated[DrawingName | None, Field(description="rebar: sketch with the bar line.")] = None,
+        amount: Annotated[int | None, Field(strict=True, ge=1, le=1000, description="rebar: number of bars, default 1.")] = None,
+        offset: Annotated[float | None, Field(strict=True, allow_inf_nan=False, ge=0, le=1e6, description="rebar: concrete cover in mm, default 30.")] = None,
+        base_name: Annotated[DrawingName | None, Field(description="structural_system: solid that is repeated, e.g. a column.")] = None,
+        axis_names: Annotated[list[DrawingName] | None, Field(min_length=1, max_length=3, description="structural_system: 1-3 axis objects (bim_create_axes).")] = None,
+        panel_name: Annotated[DrawingName | None, Field(description="panel_cut: Arch panel (bim_create_element kind=panel).")] = None,
+        panel_cut_names: Annotated[list[DrawingName] | None, Field(min_length=1, max_length=64, description="panel_sheet: panel cuts to place.")] = None,
+        sheet_width: Annotated[BimLength | None, Field(description="panel_sheet: sheet width in mm, default 1000.")] = None,
+        sheet_height: Annotated[BimLength | None, Field(description="panel_sheet: sheet height in mm, default 1000.")] = None,
+        name: DrawingName = "Part",
+        level: Annotated[DrawingName | None, Field(description="Optional internal Name of a Level that will contain the part.")] = None,
+) -> ContractResponse:
+    """Create a native Arch fence or specialist part (truss, pipe, pipe connector, rebar, structural system, panel cut/sheet).
+
+    Each kind takes only its own parameters. Geometry comes from points or existing objects, so there is no position or rotation.
+    A failed creation removes helper objects again. Panel cuts and sheets are flat outlines without volume. Not a structural
+    design or code check. Errors: invalid_arguments, invalid_geometry, operation_failed.
+    """
+    return _bim_call("create_specialist", doc_name=doc_name, kind=kind, section_name=section_name, post_name=post_name,
+                     path_name=path_name, points=points, height_start=height_start, height_end=height_end,
+                     rod_diameter=rod_diameter, strut_width=strut_width, strut_height=strut_height, rod_sections=rod_sections,
+                     diameter=diameter, wall_thickness=wall_thickness, pipe_names=pipe_names, radius=radius, host_name=host_name,
+                     sketch_name=sketch_name, amount=amount, offset=offset, base_name=base_name, axis_names=axis_names,
+                     panel_name=panel_name, panel_cut_names=panel_cut_names, sheet_width=sheet_width, sheet_height=sheet_height,
                      name=name, level=level)
 
 
@@ -4021,6 +4070,29 @@ def fem_get_results(doc_name: DrawingName, analysis_name: FemAnalysisName) -> Co
     mesh-dependent singularity. Solver observation, not a strength approval.
     """
     return _fem_call("get_results", doc_name=doc_name, analysis_name=analysis_name)
+
+
+@mcp.tool()
+def fem_show_results(doc_name: DrawingName, analysis_name: FemAnalysisName,
+        field: Annotated[Literal["von_mises", "displacement"], Field(description="Quantity used to colour the mesh: von Mises stress (MPa) or displacement length (mm).")] = "von_mises",
+        deformation_scale: Annotated[float | None, Field(strict=True, allow_inf_nan=False, ge=0, le=1e9, description="Enlargement of the drawn deformation; 0 = undeformed, 1 = true size. Null: the largest displacement is drawn as 5% of the model diagonal.")] = None,
+        view: Annotated[Literal["isometric", "front", "back", "top", "bottom", "left", "right"], Field(description="Camera preset.")] = "isometric",
+        width: Annotated[int, Field(strict=True, ge=64, le=2048, description="PNG width in pixels.")] = 800,
+        height: Annotated[int, Field(strict=True, ge=64, le=2048, description="PNG height in pixels.")] = 600,
+        keep_visible: Annotated[bool, Field(strict=True, description="True leaves the coloured, deformed result mesh as the only visible object in FreeCAD.")] = False) -> list[ContractResponse | Image]:
+    """Return a PNG of the latest solve result, mesh coloured by stress or displacement and drawn deformed, plus its legend.
+
+    Colours run blue (minimum) over green (middle) to red (maximum); data.legend gives the three values, data.deformation_scale
+    the enlargement. GUI only, no recompute and no Undo entry; unless keep_visible, visibility is restored. Errors:
+    results_missing, gui_unavailable, geometry_not_ready. Solver observation, not a strength approval.
+    """
+    try:
+        result = _call("freecad_ai_bridge.fem_ops", "show_results", doc_name=doc_name, analysis_name=analysis_name, field=field,
+                       deformation_scale=deformation_scale, view=view, width=width, height=height, keep_visible=keep_visible)
+        image = Image(data=base64.b64decode(result.pop("image_base64")), format="png")
+        return [ContractResponse(status="success", data=result, references=[result["reference"]], warnings=result.get("warnings", [])), image]
+    except (FreeCADRemoteError, OSError, xmlrpc.client.Error) as error:
+        return [contract_failure(error)]
 
 
 # --- CAM (stage 13b; opt-in toolset "cam", see schema.OPT_IN_TOOLSETS): job, stock and tool controllers only ---

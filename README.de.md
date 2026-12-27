@@ -134,16 +134,16 @@ ganze Sets lassen sich ergaenzen (`basic,sketch`, `basic,assembly`). Ist nur ein
 `get_capabilities` (`host_toolsets.not_loaded`), was fehlt und wie man es dazuschaltet; dafuer muss der MCP-Server neu starten. `execute_batch` nimmt weiterhin seine
 Part-Operationen an.
 Opt-in-Toolsets gehoeren nie zum Standard oder zu `all`; sie werden ausdruecklich genannt: `FREECAD_MCP_TOOLSETS=all,bim` fuegt die
-24 BIM/Arch-Tools zu den 219 hinzu (243 insgesamt; Praefix `bim_`: Struktur, Waende, Oeffnungen, Dach, Treppen, Achsen/Raster, Raeume, Mengen, Liste,
+25 BIM/Arch-Tools zu den 219 hinzu (244 insgesamt; Praefix `bim_`: Struktur, Waende, Oeffnungen, Dach, Treppen, Achsen/Raster, Raeume, Mengen, Liste,
 Schnittebene/-ansicht, IFC-Typ/Eigenschaften, Materialien, IFC4-Export/-Inspektion/-Import; IFC-Import nur Geometrie, B16-B19 Gelaender/Vorhangfassaden/
 Ausstattung/Spezialteile sind nicht umgesetzt). Details und Abnahme: [docs/BIM.md](docs/BIM.md).
-`FREECAD_MCP_TOOLSETS=all,fem` fuegt 12 FEM-Tools hinzu (231 insgesamt; `all,bim,fem` = 255): Analyseaufbau, Gmsh-Vernetzung, CalculiX-Solver-Job und
+`FREECAD_MCP_TOOLSETS=all,fem` fuegt 13 FEM-Tools hinzu (232 insgesamt; `all,bim,fem` = 257): Analyseaufbau, Gmsh-Vernetzung, CalculiX-Solver-Job und
 Ergebnisauswertung fuer linear-statische Analysen (FreeCAD FEM, Einheiten mm/N/MPa). Ergebnisse sind Solver-Beobachtungen, keine Festigkeitsfreigabe.
 Details und Abnahme: [docs/FEM.md](docs/FEM.md).
-`FREECAD_MCP_TOOLSETS=all,procurement` fuegt 3 Beschaffungs-Tools zu den 219 hinzu (222 insgesamt; `procurement` allein = 83 Tools: `core` plus 3; alle Opt-in-Sets zusammen `all,bim,fem,procurement` = 258):
+`FREECAD_MCP_TOOLSETS=all,procurement` fuegt 3 Beschaffungs-Tools zu den 219 hinzu (222 insgesamt; `procurement` allein = 83 Tools: `core` plus 3; alle Opt-in-Sets zusammen `all,bim,fem,procurement` = 260):
 Stuecklistenpruefung, Summen und Kopie in ein Spreadsheet (siehe "Eigenschaften und Stueckliste" unten, [docs/BOM.md](docs/BOM.md)).
-`FREECAD_MCP_TOOLSETS=all,coordination` fuegt 4 Koordinations-Tools hinzu: Dokumentsperren und Aktivitaetsprotokoll (223 insgesamt; siehe "Mehrere Agenten auf einer FreeCAD-Instanz"). Alle fuenf Opt-in-Sets zusammen (`all,bim,fem,procurement,cam,coordination`) ergeben 275 Tools.
-`FREECAD_MCP_TOOLSETS=all,cam` fuegt 13 CAM-Tools hinzu (232 insgesamt; `cam` allein = 93 Tools; alle Opt-in-Sets zusammen `all,bim,fem,procurement,cam` = 271): Fraes-Jobs mit Aufspannungen (G54-G59), Werkzeugcontroller, 2.5D-Operationen (Profil, Tasche, Planen, Bohren, Helix, Adaptiv, Nut, V-Carve, Entgraten, Gewindefraesen, Gravur) plus 3D-Oberflaeche mit Kugelfraeser, Dressups (Haltestege, Rampe, An-/Abfahren, Dogbone, Boundary, ...), Pruefung und G-Code-Export fuer GRBL. Je FreeCAD-Version verifizierte Postprozessoren stehen in `get_capabilities` (`cam_runtime.verified_postprocessors`); andere Posts exportieren mit Warnung. Waterline (Konturen konstanter Z-Hoehe, `kind: waterline`, OpenCAMLib liegt FreeCAD bei) seit 2026-12-21. Nicht umgesetzt: Gewindebohren (Tapping; das Ziel GRBL hat keine Festzyklen), Simulation, mehrachsig, Maschinenanbindung. Erzeugter G-Code ist **nicht maschinengeprueft**. Details und Abnahme: [docs/CAM.md](docs/CAM.md).
+`FREECAD_MCP_TOOLSETS=all,coordination` fuegt 4 Koordinations-Tools hinzu: Dokumentsperren und Aktivitaetsprotokoll (223 insgesamt; siehe "Mehrere Agenten auf einer FreeCAD-Instanz"). Alle fuenf Opt-in-Sets zusammen (`all,bim,fem,procurement,cam,coordination`) ergeben 277 Tools.
+`FREECAD_MCP_TOOLSETS=all,cam` fuegt 13 CAM-Tools hinzu (232 insgesamt; `cam` allein = 93 Tools; alle Opt-in-Sets zusammen `all,bim,fem,procurement,cam` = 273): Fraes-Jobs mit Aufspannungen (G54-G59), Werkzeugcontroller, 2.5D-Operationen (Profil, Tasche, Planen, Bohren, Helix, Adaptiv, Nut, V-Carve, Entgraten, Gewindefraesen, Gravur) plus 3D-Oberflaeche mit Kugelfraeser, Dressups (Haltestege, Rampe, An-/Abfahren, Dogbone, Boundary, ...), Pruefung und G-Code-Export fuer GRBL. Je FreeCAD-Version verifizierte Postprozessoren stehen in `get_capabilities` (`cam_runtime.verified_postprocessors`); andere Posts exportieren mit Warnung. Waterline (Konturen konstanter Z-Hoehe, `kind: waterline`, OpenCAMLib liegt FreeCAD bei) seit 2026-12-21. Nicht umgesetzt: Gewindebohren (Tapping; das Ziel GRBL hat keine Festzyklen), Simulation, mehrachsig, Maschinenanbindung. Erzeugter G-Code ist **nicht maschinengeprueft**. Details und Abnahme: [docs/CAM.md](docs/CAM.md).
 `FREECAD_MCP_TIMEOUT_SECONDS` (0,1..3600, Standard 30) setzt das Transport-Timeout des MCP-Prozesses; nach einem Timeout ist der
 Ausgang unbekannt (kein automatischer Retry), nach GUI-Verlust sind alte Job-IDs `unknown`.
 
@@ -195,7 +195,7 @@ freecad-mcp print-config             # gibt den Eintrag für claude_desktop_conf
 > `pipx install .` (Repo-Root) oder `pipx install <Pfad zu freecad_mcp_server-2.0.0-py3-none-any.whl>`.
 
 - `install-addon` schreibt nach `%APPDATA%\FreeCAD\v1-1\Mod\FreecadAIBridge` (Windows, FreeCAD 1.1); unter Linux nach `~/.local/share/FreeCAD/v1-1/Mod/FreecadAIBridge`, wenn genau ein Ordner `FreeCAD/v1-1` existiert (mit dem AppImage geprüft, siehe [Linux](#linux); macOS-Pfade ungeprüft), sonst `--target` angeben. Mit `--target <Mod-Ordner>` anderer Ort, `--dry-run` zeigt nur an, `--force` installiert eine identische Kopie neu oder ersetzt einen fremden Ordner. Eine vorhandene Kopie wird ersetzt; SHA-256 von alter und neuer Kopie werden gemeldet und die Kopie geprüft. Läuft FreeCAD, erscheint eine Warnung; danach FreeCAD neu starten.
-- `doctor` vergleicht das mitgelieferte Addon, die installierte Kopie und (bei laufendem FreeCAD) die geladene Bridge (`get_capabilities.bridge_install`) und meldet Bridge-API 0.11.0, `mcp`-SDK und FreeCAD-Version. Optionen: `--target`, `--host`, `--port`, `--json`. Exit-Code 1 bei Abweichung oder fehlendem Addon; fehlende Bridge-Verbindung ist nur eine Warnung.
+- `doctor` vergleicht das mitgelieferte Addon, die installierte Kopie und (bei laufendem FreeCAD) die geladene Bridge (`get_capabilities.bridge_install`) und meldet Bridge-API 1.0.0, `mcp`-SDK und FreeCAD-Version. Optionen: `--target`, `--host`, `--port`, `--json`. Exit-Code 1 bei Abweichung oder fehlendem Addon; fehlende Bridge-Verbindung ist nur eine Warnung.
 - `print-config` gibt den MCP-Client-Eintrag mit dem installierten Starter aus; `print-config --uvx` liefert stattdessen einen Eintrag mit `uvx --from freecad-mcp-server freecad-mcp` (Addon dann mit `uvx --from freecad-mcp-server freecad-mcp install-addon`).
 - `freecad-mcp` ohne Argumente (oder `freecad-mcp serve`) startet den stdio-Server unverändert.
 - Update: `pipx upgrade freecad-mcp-server`, dann `freecad-mcp install-addon`, dann FreeCAD und MCP-Client neu starten. Host und Addon immer zusammen aktualisieren.
@@ -292,7 +292,7 @@ Claude ruft auf:
 8. screenshot("MyPart", view="isometric")
 ```
 
-## Verfügbare Tools (219; +24 BIM mit `FREECAD_MCP_TOOLSETS=all,bim`; +12 FEM mit `all,fem`; +3 Beschaffung mit `all,procurement`; +13 CAM mit `all,cam`; +4 Koordination mit `all,coordination`)
+## Verfügbare Tools (219; +25 BIM mit `FREECAD_MCP_TOOLSETS=all,bim`; +13 FEM mit `all,fem`; +3 Beschaffung mit `all,procurement`; +13 CAM mit `all,cam`; +4 Koordination mit `all,coordination`)
 
 ### Eigenschaften und Stueckliste (6 + 3 opt-in)
 

@@ -83,6 +83,9 @@ def _name(value, label="name"):
 
 def _kind(obj):
     """Semantic kind of an Arch object, or None for non-BIM objects."""
+    mark = getattr(obj, "MCPBimKind", "")
+    if mark in SPECIALIST_KINDS:
+        return mark
     proxy = getattr(getattr(obj, "Proxy", None), "Type", None)
     if proxy in ("Axis", "AxisSystem", "Grid", "SectionPlane", "Schedule"):  # carry no IfcType property
         return {"Axis": "axis", "AxisSystem": "axis_system", "Grid": "grid", "SectionPlane": "section_plane",
@@ -201,6 +204,19 @@ def _inspect_object(obj):
         result["width_mm"], result["height_mm"], result["length_mm"] = _mm(obj.Width), _mm(obj.Height), _mm(obj.Length)
         result["align"] = obj.Align
         result["side_area_mm2"] = _mm(obj.Area)
+    if kind == "fence":
+        result["sections"], result["posts"] = int(obj.NumberOfSections), int(obj.NumberOfPosts)
+    if kind == "pipe":
+        result["diameter_mm"], result["wall_thickness_mm"] = _mm(obj.Diameter), _mm(obj.WallThickness)
+        result["length_mm"] = _mm(obj.Length)
+    if kind == "rebar":
+        result["amount"], result["diameter_mm"] = int(obj.Amount), _mm(obj.Diameter)
+        result["bar_length_mm"], result["total_length_mm"] = _mm(obj.Length), _mm(obj.TotalLength)
+    if kind in _FLAT_KINDS and not obj.Shape.isNull():
+        bounds = obj.Shape.BoundBox
+        result["size_mm"] = [bounds.XLength, bounds.YLength]
+        if kind == "panel_sheet":
+            result["fill_ratio_percent"] = float(obj.FillRatio)
     quantities = _quantities(obj) if "Group" not in obj.PropertiesList else None
     if quantities:
         result["quantities"] = quantities
@@ -1641,6 +1657,18 @@ def import_ifc(doc_name: str, path: str) -> dict:
 
 
 ELEMENT_KINDS = ("panel", "curtain_wall", "frame", "equipment", "railing")
+# B19 and the B16 fence: built from existing objects or points; marked so that inspect also knows parts without an IfcType.
+SPECIALIST_KINDS = {"fence": {"section_name", "post_name", "path_name"},
+                    "truss": {"points", "height_start", "height_end", "rod_diameter", "strut_width", "strut_height", "rod_sections"},
+                    "pipe": {"points", "diameter", "wall_thickness"},
+                    "pipe_connector": {"pipe_names", "radius"},
+                    "rebar": {"host_name", "sketch_name", "diameter", "amount", "offset"},
+                    "structural_system": {"base_name", "axis_names"},
+                    "panel_cut": {"panel_name"},
+                    "panel_sheet": {"panel_cut_names", "sheet_width", "sheet_height"}}
+_SPECIALIST_OPTIONAL = {"height_start", "height_end", "rod_diameter", "strut_width", "strut_height", "rod_sections",
+                        "wall_thickness", "radius", "amount", "offset", "sheet_width", "sheet_height"}
+_FLAT_KINDS = ("panel_cut", "panel_sheet")
 
 
 def _element_points(points, minimum, label="points"):
@@ -1763,6 +1791,149 @@ def create_element(doc_name: str, kind: str, position: list = None, rotation: fl
         _discard(document, before)
         raise BridgeError("operation_failed", f"Native Arch could not create the {kind}: {error}") from error
     return inspect(doc_name, obj.Name)
+
+
+def _specialist_names(value, label, minimum, maximum):
+    if not isinstance(value, list) or not minimum <= len(value) <= maximum or len(set(value)) != len(value):
+        raise BridgeError("invalid_arguments", f"{label} needs {minimum}..{maximum} different object Names")
+    return value
+
+
+def _require_type(doc_name, name, label, types, what):
+    obj = _object(doc_name, _name(name, label))
+    if getattr(getattr(obj, "Proxy", None), "Type", None) not in types:
+        raise BridgeError("invalid_arguments", f"{label} '{obj.Name}' is not {what}", [_reference(obj)])
+    return obj
+
+
+def _require_shape(doc_name, name, label, need_solid=True):
+    obj = _object(doc_name, _name(name, label))
+    shape = getattr(obj, "Shape", None)
+    if shape is None or not hasattr(shape, "isNull") or shape.isNull() or (need_solid and not shape.Solids) \
+            or (not need_solid and not shape.Edges):
+        raise BridgeError("invalid_arguments", f"{label} '{obj.Name}' has no {'solid' if need_solid else 'edge'} geometry",
+                          [_reference(obj)])
+    return obj
+
+
+def _count(value, label, high):
+    if type(value) is not int or not 1 <= value <= high:
+        raise BridgeError("invalid_arguments", f"{label} must be an integer within 1..{high}")
+    return value
+
+
+def create_specialist(doc_name: str, kind: str, section_name: str = None, post_name: str = None, path_name: str = None,
+                      points: list = None, height_start: float = None, height_end: float = None, rod_diameter: float = None,
+                      strut_width: float = None, strut_height: float = None, rod_sections: int = None, diameter: float = None,
+                      wall_thickness: float = None, pipe_names: list = None, radius: float = None, host_name: str = None,
+                      sketch_name: str = None, amount: int = None, offset: float = None, base_name: str = None,
+                      axis_names: list = None, panel_name: str = None, panel_cut_names: list = None, sheet_width: float = None,
+                      sheet_height: float = None, name: str = "Part", level: str = None) -> dict:
+    """Fence (B16) and specialist parts (B19): truss, pipe, pipe connector, rebar, structural system, panel cut and sheet."""
+    given = {key: value for key, value in locals().items() if key not in ("doc_name", "kind", "name", "level") and value is not None}
+    document = _document(doc_name)
+    if kind not in SPECIALIST_KINDS:
+        raise BridgeError("invalid_arguments", f"kind must be one of {', '.join(SPECIALIST_KINDS)}")
+    _name(name)
+    allowed = SPECIALIST_KINDS[kind]
+    stray = sorted(set(given) - allowed)
+    missing = sorted(allowed - _SPECIALIST_OPTIONAL - set(given))
+    if stray or missing:
+        raise BridgeError("invalid_arguments", f"kind '{kind}' accepts {sorted(allowed)}; missing {missing}, not allowed {stray}")
+    container = _optional_level(doc_name, level)
+    arch = _arch()
+    import Draft
+
+    # Resolve and check everything before the first object is created.
+    if kind == "fence":
+        section = _require_shape(doc_name, section_name, "section_name")
+        post = _require_shape(doc_name, post_name, "post_name")
+        path = _require_shape(doc_name, path_name, "path_name", need_solid=False)
+    elif kind in ("truss", "pipe"):
+        vectors = _element_points(points, 2)
+        if kind == "truss" and len(vectors) != 2:
+            raise BridgeError("invalid_arguments", "A truss needs exactly 2 points (start and end)")
+    elif kind == "pipe_connector":
+        pipes = [_require_type(doc_name, item, "pipe_names entry", ("Pipe",), "an Arch pipe")
+                 for item in _specialist_names(pipe_names, "pipe_names", 2, 3)]
+    elif kind == "rebar":
+        host = _require_shape(doc_name, host_name, "host_name")
+        sketch = _object(doc_name, _name(sketch_name, "sketch_name"))
+        if sketch.TypeId != "Sketcher::SketchObject" or sketch.Shape.isNull():
+            raise BridgeError("invalid_arguments", f"sketch_name '{sketch.Name}' is not a sketch with geometry", [_reference(sketch)])
+    elif kind == "structural_system":
+        base = _require_shape(doc_name, base_name, "base_name")
+        axes = [_require_type(doc_name, item, "axis_names entry", ("Axis",), "an Arch axis object")
+                for item in _specialist_names(axis_names, "axis_names", 1, 3)]
+    elif kind == "panel_cut":
+        panel = _require_type(doc_name, panel_name, "panel_name", ("Panel",), "an Arch panel")
+    else:
+        cuts = [_require_type(doc_name, item, "panel_cut_names entry", ("PanelCut",), "a panel cut")
+                for item in _specialist_names(panel_cut_names, "panel_cut_names", 1, 64)]
+
+    before = {item.Name for item in document.Objects}
+    warnings = []
+    try:
+        if kind == "fence":
+            obj = arch.makeFence(section, post, path)
+        elif kind == "truss":
+            line = Draft.make_line(*vectors)
+            obj = arch.makeTruss(line)
+            _hide(line)
+            for value, attribute, label in ((height_start, "HeightStart", "height_start"), (height_end, "HeightEnd", "height_end"),
+                                            (rod_diameter, "RodSize", "rod_diameter"), (strut_width, "StrutWidth", "strut_width"),
+                                            (strut_height, "StrutHeight", "strut_height")):
+                if value is not None:
+                    setattr(obj, attribute, _length(value, label))
+            if rod_sections is not None:
+                obj.RodSections = _count(rod_sections, "rod_sections", 200)
+        elif kind == "pipe":
+            wire = Draft.make_wire(vectors, closed=False)
+            size = _length(diameter, "diameter")
+            obj = arch.makePipe(wire, size)
+            _hide(wire)
+            if wall_thickness is not None:
+                thickness = _length(wall_thickness, "wall_thickness")
+                if thickness >= size / 2:
+                    raise BridgeError("invalid_arguments", "wall_thickness must be smaller than half the diameter")
+                obj.WallThickness = thickness
+        elif kind == "pipe_connector":
+            obj = arch.makePipeConnector(pipes, radius=_length(radius, "radius") if radius is not None else 0)
+            warnings.append("The connector shortens the connected pipes.")
+        elif kind == "rebar":
+            obj = arch.makeRebar(host, sketch, diameter=_length(diameter, "diameter"),
+                                 amount=_count(amount if amount is not None else 1, "amount", 1000),
+                                 offset=_number(offset, "offset") if offset is not None else 30.0)
+        elif kind == "structural_system":
+            obj = arch.makeStructuralSystem([base], axes)
+            obj = obj[0] if isinstance(obj, list) and obj else obj
+        elif kind == "panel_cut":
+            obj = arch.makePanelCut(panel)
+        else:
+            obj = arch.makePanelSheet(cuts)
+            for value, attribute, label in ((sheet_width, "Width", "sheet_width"), (sheet_height, "Height", "sheet_height")):
+                if value is not None:
+                    setattr(obj, attribute, _length(value, label))
+        if not obj or obj.Document is not document:
+            raise BridgeError("operation_failed", "Native Arch did not create the part in the requested document")
+        obj.Label = name
+        _place_in_level(container, obj)
+        _mark(obj, kind)
+        document.recompute()
+        shape = obj.Shape
+        content = shape.Edges if kind in _FLAT_KINDS else shape.Solids
+        if "Invalid" in obj.State or shape.isNull() or not shape.isValid() or not content \
+                or (kind not in _FLAT_KINDS and shape.Volume <= 0):
+            raise BridgeError("invalid_geometry", f"Native Arch produced an invalid or empty {kind}", [_reference(obj)])
+    except BridgeError:
+        _discard(document, before)
+        raise
+    except Exception as error:
+        _discard(document, before)
+        raise BridgeError("operation_failed", f"Native Arch could not create the {kind}: {error}") from error
+    result = inspect(doc_name, obj.Name)
+    result["warnings"] = warnings
+    return result
 
 
 def _discard(document, before):

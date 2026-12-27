@@ -8,6 +8,7 @@ Usage (host venv):  .venv\\Scripts\\python.exe -B tests\\stage15d_fem_solve.py [
 """
 
 import asyncio
+import base64
 import glob
 import json
 import math
@@ -23,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 
 import stage12c_operations as ops  # noqa: E402  (shared isolated-GUI and MCP client helpers)
+from mcp_smoke import _png_rows  # noqa: E402
 
 PORT = int(sys.argv[sys.argv.index("--port") + 1]) if "--port" in sys.argv else 9993
 SCRATCH = str(Path(tempfile.gettempdir()) / "fcfem1[5]*")
@@ -39,7 +41,7 @@ async def gate(base):
     try:
         async with ops.mcp_session(ROOT / "src", FREECAD_MCP_TOOLSETS="all,fem") as mcp:
             names = [tool.name for tool in (await mcp.session.list_tools()).tools]
-            assert len(names) == 231, len(names)
+            assert len(names) == 232, len(names)
             assert {"fem_check", "fem_solve", "fem_solve_status", "fem_cancel_solve", "fem_get_results"} <= set(names)
             await mcp.ok("connect", port=PORT)
             capabilities, _ = await mcp.data("get_capabilities")
@@ -75,6 +77,48 @@ async def wait(mcp, doc, job):
     raise AssertionError("solve did not finish")
 
 
+async def picture(mcp, **arguments):
+    """fem_show_results: (data, PNG bytes, number of blue, green and red pixels)."""
+    response = await mcp.ok("fem_show_results", **arguments)
+    data = response.structured_content["data"]
+    image = base64.b64decode(next(item.data for item in response.content if item.type == "image"))
+    width, height, channels, rows = _png_rows(image)
+    assert (width, height) == (arguments.get("width", 800), arguments.get("height", 600))
+    pixels = [bytes(row[x:x + 3]) for row in rows for x in range(0, width * channels, channels)]
+    counts = {"blue": sum(p[2] > 150 and p[0] < 90 and p[1] < 90 for p in pixels),
+              "green": sum(p[1] > 150 and p[0] < 90 and p[2] < 90 for p in pixels),
+              "red": sum(p[0] > 150 and p[1] < 90 and p[2] < 90 for p in pixels)}
+    return data, image, counts
+
+
+async def show_results(mcp, doc, name, results):
+    """M41: coloured, deformed picture of the result; GUI only and visibility restored unless keep_visible."""
+    listing = (await mcp.read("list_objects", doc_name=doc))
+    names = [entry["name"] for entry in listing]
+    assert len((await mcp.read("list_objects_page", doc_name=doc))["objects"]) == len(names)
+    before = (await mcp.data("get_view_state", doc_name=doc, obj_names=names))[0]["objects"]
+    history = (await mcp.data("inspect_document", doc_name=doc))[0]
+    common = dict(doc_name=doc, analysis_name=name, view="front", width=640, height=320)
+    moved, deformed, colours = await picture(mcp, field="displacement", **common)
+    assert moved["unit"] == "mm" and moved["stale"] is False and moved["deformation_scale"] > 0, moved
+    assert abs(moved["maximum"] - results["max_displacement_mm"]["value"]) < 1e-9, moved
+    assert [entry["color"] for entry in moved["legend"]] == ["blue", "green", "red"], moved
+    assert min(colours.values()) > 50, colours  # the whole scale is visible along the beam
+    flat, undeformed, _ = await picture(mcp, field="displacement", deformation_scale=0, **common)
+    assert flat["deformation_scale"] == 0 and undeformed != deformed, flat
+    stress, _, colours = await picture(mcp, **common)
+    assert stress["field"] == "von_mises" and stress["unit"] == "MPa", stress
+    assert abs(stress["maximum"] - results["max_von_mises_mpa"]["value"]) < 1e-9 and colours["blue"] > 50, (stress, colours)
+    after = (await mcp.data("get_view_state", doc_name=doc, obj_names=names))[0]["objects"]
+    assert after == before, "visibility and appearance must be restored"
+    assert (await mcp.data("inspect_document", doc_name=doc))[0] == history, "a picture must not change the document"
+    kept, _, _ = await picture(mcp, keep_visible=True, **common)
+    shown = (await mcp.data("get_view_state", doc_name=doc, obj_names=names))[0]["objects"]
+    assert kept["kept_visible"] is True and sum(entry["visible"] for entry in shown) == 1, shown
+    for entry in before:
+        await mcp.ok("set_visibility", doc_name=doc, obj_name=entry["name" if "name" in entry else "obj_name"], visible=entry["visible"])
+
+
 async def solve(mcp, doc, analysis):
     started, _ = await mcp.data("fem_solve", doc_name=doc, analysis_name=analysis)
     assert started["status"] == "running" and started["job_id"], started
@@ -92,6 +136,7 @@ async def check_solve(mcp, doc, base, results):
         "mesh_missing", "material_missing", "no_fixed_constraint", "no_load"}, check
     assert (await mcp.failure("fem_solve", doc_name=doc, analysis_name=name))["code"] == "precondition_failed"
     assert (await mcp.failure("fem_get_results", doc_name=doc, analysis_name=name))["code"] == "results_missing"
+    assert (await mcp.failure("fem_show_results", doc_name=doc, analysis_name=name))["code"] == "results_missing"
     assert (await mcp.data("fem_solve_status", doc_name=doc, job_id=UNKNOWN_JOB))[0]["status"] == "unknown"
     assert set(glob.glob(SCRATCH)) == dirs
     await mcp.ok("fem_set_material", doc_name=doc, analysis_name=name, preset="steel")
@@ -136,6 +181,8 @@ async def check_solve(mcp, doc, base, results):
     job, status = await solve(mcp, doc, name)
     alu = (await mcp.data("fem_get_results", doc_name=doc, analysis_name=name))[0]
     assert abs(alu["max_displacement_mm"]["value"] / base_value - 3.0) < 0.03, alu
+
+    await show_results(mcp, doc, name, alu)
 
     # FA2: running job blocks a second start; cancel stops ccx and cleans up; unknown cancel is reported
     await mcp.ok("fem_create_mesh", doc_name=doc, analysis_name=name, shape_name=box, max_element_size_mm=10)

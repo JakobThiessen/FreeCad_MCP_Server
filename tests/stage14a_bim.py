@@ -27,7 +27,7 @@ PORT = int(sys.argv[sys.argv.index("--port") + 1]) if "--port" in sys.argv else 
 BIM_TOOLS = {"bim_create_structure", "bim_create_wall", "bim_inspect", "bim_set_containment", "bim_create_structure_element",
              "bim_create_opening", "bim_set_hosting", "bim_create_roof", "bim_create_stairs", "bim_create_axes",
              "bim_edit_element", "bim_set_ifc", "bim_set_material", "bim_quantities",
-             "bim_create_axis_system", "bim_create_grid", "bim_create_element",
+             "bim_create_axis_system", "bim_create_grid", "bim_create_element", "bim_create_specialist",
              "bim_create_space", "bim_create_schedule", "bim_create_section_plane", "bim_create_section_view",
              "bim_export_ifc", "bim_inspect_ifc", "bim_import_ifc"}
 TOL = 1.0  # mm^3
@@ -35,6 +35,75 @@ TOL = 1.0  # mm^3
 
 def close(actual, expected, tolerance=TOL):
     assert abs(actual - expected) <= tolerance, (actual, expected)
+
+
+async def specialist_parts(mcp):
+    """B16 fence and B19 parts over MCP: analytic volumes, rollback on bad input, Undo/Redo."""
+    doc = (await mcp.data("create_document", name="BimSpecialist"))[0]["name"]
+
+    async def box(name, length, width, height, **position):
+        await mcp.ok("part_box", doc_name=doc, name=name, length=length, width=width, height=height, **position)
+        return name
+
+    async def part(kind, **arguments):
+        return (await mcp.data("bim_create_specialist", doc_name=doc, kind=kind, **arguments))[0]
+
+    async def refused(code, kind, **arguments):
+        before = await mcp.read("list_objects", doc_name=doc)
+        error = await mcp.failure("bim_create_specialist", doc_name=doc, kind=kind, **arguments)
+        assert error["code"] == code, error
+        assert await mcp.read("list_objects", doc_name=doc) == before, "a refused part must leave nothing behind"
+
+    section = await box("FenceSection", 2000, 50, 1000, y=5000)
+    post = await box("FencePost", 100, 100, 1200, y=6000)
+    path, _ = await mcp.data("draft_create_element", doc_name=doc, spec={"kind": "line", "points": [[0, 0, 0], [6000, 0, 0]]}, name="FencePath")
+    fence = await part("fence", section_name=section, post_name=post, path_name=path["name"], name="Fence")
+    assert (fence["kind"], fence["sections"], fence["posts"]) == ("fence", 3, 4), fence
+    close(fence["quantities"]["volume_mm3"], 3 * 1900 * 50 * 1000 + 4 * 100 * 100 * 1200)
+
+    pipe = await part("pipe", points=[[0, 1000, 0], [3000, 1000, 0]], diameter=100, name="Pipe")
+    close(pipe["quantities"]["volume_mm3"], math.pi * 50 ** 2 * 3000, 100)
+    hollow = await part("pipe", points=[[0, 1500, 0], [3000, 1500, 0]], diameter=100, wall_thickness=5, name="Tube")
+    close(hollow["quantities"]["volume_mm3"], math.pi * (50 ** 2 - 45 ** 2) * 3000, 100)
+    await refused("invalid_arguments", "pipe", points=[[0, 0, 0], [1000, 0, 0]], diameter=100, wall_thickness=50)
+    await refused("invalid_arguments", "pipe", points=[[0, 0, 0], [1000, 0, 0]], diameter=100, amount=2)
+
+    first = await part("pipe", points=[[0, 2000, 0], [1000, 2000, 0]], diameter=60, name="RunA")
+    second = await part("pipe", points=[[1000, 2000, 0], [1000, 3000, 0]], diameter=60, name="RunB")
+    fitting = await part("pipe_connector", pipe_names=[first["name"], second["name"]], name="Elbow")
+    assert fitting["kind"] == "pipe_connector" and fitting["quantities"]["volume_mm3"] > 0 and fitting["warnings"], fitting
+    shortened, _ = await mcp.data("bim_inspect", doc_name=doc, obj_name=first["name"])
+    assert shortened["quantities"]["volume_mm3"] < first["quantities"]["volume_mm3"], shortened
+    await refused("invalid_arguments", "pipe_connector", pipe_names=[first["name"], section])
+
+    truss = await part("truss", points=[[0, 4000, 0], [6000, 4000, 0]], height_start=300, height_end=300, name="Truss")
+    bounds = truss["quantities"]["bbox_mm"]
+    assert truss["kind"] == "truss" and abs(bounds["max"][2] - bounds["min"][2] - 300) < 1 and truss["quantities"]["volume_mm3"] > 0, truss
+
+    host = await box("Beam", 2000, 300, 300, y=7000)
+    await mcp.ok("create_sketch", doc_name=doc, name="BarLine")
+    await mcp.ok("sketch_add_line", doc_name=doc, sketch_name="BarLine", x1=0, y1=7000, x2=2000, y2=7000)
+    bars = await part("rebar", host_name=host, sketch_name="BarLine", diameter=12, amount=4, offset=30, name="Bars")
+    assert (bars["kind"], bars["amount"], bars["total_length_mm"]) == ("rebar", 4, 8000.0), bars
+    close(bars["quantities"]["volume_mm3"], 4 * math.pi * 6 ** 2 * 2000, 100)
+
+    column = await box("Column", 200, 200, 3000, y=8000)
+    axes, _ = await mcp.data("bim_create_axes", doc_name=doc, positions=[0, 3000, 6000], length=2000)
+    system = await part("structural_system", base_name=column, axis_names=[axes["reference"]["object"]], name="Columns")
+    assert system["quantities"]["solids"] == 3, system
+    close(system["quantities"]["volume_mm3"], 3 * 200 * 200 * 3000)
+
+    panel, _ = await mcp.data("bim_create_element", doc_name=doc, kind="panel", length=1000, width=500, thickness=18)
+    cut = await part("panel_cut", panel_name=panel["name"], name="Cut")
+    assert cut["kind"] == "panel_cut" and cut["size_mm"] == [1000.0, 500.0], cut
+    sheet = await part("panel_sheet", panel_cut_names=[cut["name"]], sheet_width=2000, sheet_height=1000, name="Sheet")
+    assert sheet["kind"] == "panel_sheet" and 24 <= sheet["fill_ratio_percent"] <= 25, sheet
+
+    await mcp.ok("undo", doc_name=doc)
+    assert sheet["name"] not in str(await mcp.read("list_objects", doc_name=doc))
+    await mcp.ok("redo", doc_name=doc)
+    assert sheet["name"] in str(await mcp.read("list_objects", doc_name=doc))
+    await mcp.call("close_document_safe", doc_name=doc, discard_changes=True)
 
 
 async def tool_names(host):
@@ -57,7 +126,7 @@ async def gate(base):
             assert not BIM_TOOLS & set(await tool_names(host))
         async with ops.mcp_session(ROOT / "src", FREECAD_MCP_TOOLSETS="all,bim") as mcp:
             names = await tool_names(mcp)
-            assert len(names) == 243 and BIM_TOOLS <= set(names), len(names)
+            assert len(names) == 244 and BIM_TOOLS <= set(names), len(names)
             results["bim_tools"] = len(names)
             await mcp.ok("connect", port=PORT)
             capabilities, _ = await mcp.data("get_capabilities")
@@ -67,6 +136,8 @@ async def gate(base):
             assert capabilities["features"]["raw_python_enabled"] is False
             results["arch"] = {key: bim[key] for key in ("arch_available", "ifcopenshell_version", "make_functions")}
             await check_ba1(mcp, results, base)
+            await specialist_parts(mcp)
+            results["specialist_parts"] = "fence, pipe, connector, truss, rebar, structural system, panel cut/sheet"
         # 2. bim tools without the opt-in cannot be called (not registered)
         async with ops.mcp_session(ROOT / "src") as host:
             await host.ok("connect", port=PORT)

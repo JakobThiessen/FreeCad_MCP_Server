@@ -59,6 +59,7 @@ BATCH_OPERATIONS = {
     "bim_create_grid": ("bim_ops", "create_grid"),
     "bim_create_space": ("bim_ops", "create_space"),
     "bim_create_element": ("bim_ops", "create_element"),
+    "bim_create_specialist": ("bim_ops", "create_specialist"),
     "bim_create_schedule": ("bim_ops", "create_schedule"),
     "bim_create_section_plane": ("bim_ops", "create_section_plane"),
     "bim_create_section_view": ("bim_ops", "create_section_view"),

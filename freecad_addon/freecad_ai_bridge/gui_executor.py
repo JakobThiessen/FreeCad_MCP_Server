@@ -219,7 +219,8 @@ class GuiExecutor:
             if doc and function == "export_ifc" and (doc.HasPendingTransaction or FreeCAD.getActiveTransaction()):
                 raise BridgeError("transaction_conflict", "Cannot export during another caller's transaction", [{"document": doc.Name}])
         if module == "freecad_ai_bridge.fem_ops":
-            mutates = function not in {"inspect_analysis", "check_analysis", "start_solve", "solve_status", "cancel_solve", "get_results"}
+            mutates = function not in {"inspect_analysis", "check_analysis", "start_solve", "solve_status", "cancel_solve", "get_results",
+                                       "show_results"}
         if module == "freecad_ai_bridge.cam_ops":
             mutates = function not in {"inspect_job", "preview_delete", "check_job", "export_gcode", "analyze_gcode"}
             if doc and function == "export_gcode" and (doc.HasPendingTransaction or FreeCAD.getActiveTransaction()):

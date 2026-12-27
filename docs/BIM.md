@@ -1,7 +1,7 @@
 # BIM/Arch: Abdeckungsmatrix und Abnahmevertrag (Stufe 14)
 
 Stand: 2026-12-03. **Status: Kern 14a-14e geprueft (Gesamtabnahme 2026-12-03, siehe CHANGELOG/memory.md).
-B16-B18 sind seit 2026-12-16 als `bim_create_element` umgesetzt (siehe Zeilen), B19 und Zaun (makeFence) bleiben `fehlt`. Die Zeilenstatus unten gelten je Teilstufe.**
+B16-B18 sind seit 2026-12-16 als `bim_create_element` umgesetzt (siehe Zeilen), B19 und Zaun (makeFence) sind seit 2026-12-27 als `bim_create_specialist` umgesetzt. Die Zeilenstatus unten gelten je Teilstufe.**
 Entwurf: Umfang und die offenen Entscheidungen (Abschnitt "Zur Bestaetigung") muss der
 Benutzer bestaetigen, bevor 14a beginnt (analog Stufe 1).
 Grundlage: [AGENTS.md](../AGENTS.md), [COVERAGE.md](COVERAGE.md), [ACCEPTANCE.md](ACCEPTANCE.md)
@@ -82,10 +82,10 @@ Werkzeugnamen sind Vorschlaege; Gruppierung folgt `draft_create_element` (eine F
 | B13 | Stuetze/Balken/Platte als Structure mit IfcType-Preset | makeStructure/makeProfile | `bim_create_structure_element` | W | getestet (14b-1) | 14b | Stuetze 300x300x3000 -> V=2.7e8; Platte 6000x4000x300 -> V=7.2e9 |
 | B14 | Dach (aus Profil/Wire, Neigung) | makeRoof | `bim_create_roof` | W | getestet (14b-2/14b-3; Steigung ueber Rise run*tan(angle), je Kante inkl. Giebel 90 Grad) | 14b | Neigung 30 Grad: Flaechennormale gegen Soll; ungueltiges Profil -> Fehler |
 | B15 | Treppe (Laenge, Breite, Stufenzahl) | makeStairs | `bim_create_stairs` | W | getestet (14b-2/14b-3; gerade und U-Treppe mit Zwischenpodest; Eck-/Wendeltreppen bietet Arch nativ nicht an = Grenze) | 14b | Stufenzahl/Hoehe gegen Level-Differenz; Steigung/Auftritt gemeldet |
-| B16 | Gelaender (an Treppe), Zaun | makeRailing/makeFence | `bim_create_element` (`kind=railing`, `stairs_name`) | W | Gelaender getestet (1.1.4, 26.3.0), Zaun fehlt (makeFence braucht eine Hilfsgeometrie ohne headless-pruefbaren Sollwert) | 14x | Pipe-Teile je Treppenseite, Volumen > 0, Fehlerfaelle ohne Reste |
+| B16 | Gelaender (an Treppe), Zaun | makeRailing/makeFence | `bim_create_element` (`kind=railing`), `bim_create_specialist` (`kind=fence`) | W | getestet (1.1.4, 26.3.0) | 14x | Zaunvolumen exakt (Abschnitte um die Pfostenbreite gekuerzt), 3 Abschnitte / 4 Pfosten |
 | B17 | Fassade/Vorhangwand, Panel, Frame | makeCurtainWall/makePanel/makeFrame | `bim_create_element` (`kind=curtain_wall|panel|frame`) | W | getestet (1.1.4, 26.3.0) | 14x | Panelvolumen exakt, Vorhangwand/Frame Ausdehnung und Volumen > 0 |
 | B18 | Ausstattung, Equipment | makeEquipment | `bim_create_element` (`kind=equipment`) | W | getestet (1.1.4, 26.3.0) | 14x | Quadervolumen und Ausdehnung exakt |
-| B19 | Fachbauteile: Truss, Pipe/PipeConnector, Rebar, StructuralSystem, PanelCut/PanelSheet | je make* | -- | W | fehlt | 14x | optional/spaeter; vor Aufnahme eigener Abnahmeauftrag |
+| B19 | Fachbauteile: Truss, Pipe/PipeConnector, Rebar, StructuralSystem, PanelCut/PanelSheet | je make* | `bim_create_specialist` | W | getestet (MCP, 1.1.4, 26.3.0) | 14x | Rohr, Hohlrohr, Bewehrung, Tragwerk Sollvolumen exakt; Verbinder kuerzt Rohre; Binder Hoehe; Zuschnitt/Platte Masse und Fuellgrad; Fehlerfall ohne Reste; Undo/Redo |
 
 ### Raeume, Material, Bearbeitung
 

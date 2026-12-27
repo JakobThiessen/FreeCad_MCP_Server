@@ -84,7 +84,7 @@ class EnvelopeTests(unittest.TestCase):
         tools = self.every["tools"]
         optional = [t["name"] for t in tools if "doc_name" in t["inputSchema"].get("properties", {})
                     and "doc_name" not in t["inputSchema"].get("required", [])]
-        self.assertEqual((len(tools), optional), (275, []))
+        self.assertEqual((len(tools), optional), (277, []))
         self.assertEqual({t["name"] for t in tools if t.get("outputSchema") != contracts.OUTPUT_SCHEMA}, set())
 
     def test_default_tool_list_is_smaller_than_before(self):
@@ -113,7 +113,7 @@ class EnvelopeTests(unittest.TestCase):
                        "release_document", "get_document_locks", "get_activity_log"):
             getattr(bridge, method).side_effect = failure
         names = [t["name"] for t in self.every["tools"] if t["name"] != "connect"]
-        self.assertEqual(len(names), 274)
+        self.assertEqual(len(names), 276)
         for name in names:
             function = getattr(server, name)
             with self.subTest(tool=name), patch.object(server, "_conn", bridge):

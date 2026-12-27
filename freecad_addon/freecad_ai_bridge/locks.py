@@ -42,7 +42,7 @@ READ_OPERATIONS = frozenset({
     ("cam_ops", "analyze_gcode"),
     ("draft_ops", "inspect_element"),
     ("fem_ops", "inspect_analysis"), ("fem_ops", "mesh_info"), ("fem_ops", "check_analysis"), ("fem_ops", "solve_status"),
-    ("fem_ops", "get_results"),
+    ("fem_ops", "get_results"), ("fem_ops", "show_results"),
     ("mesh_ops", "inspect_mesh"),
     ("exchange_ops", "export_model"),
     ("view_ops", "get_screenshot"), ("view_ops", "export_step"), ("view_ops", "export_stl"), ("view_ops", "export_obj"),

@@ -293,7 +293,7 @@ D = `freecad_ai_bridge.partdesign_ops`, P = `freecad_ai_bridge.part_ops`,
 V = `freecad_ai_bridge.view_ops`. Ein Zielname ohne neuen Modulbuchstaben
 uebernimmt den Modulbuchstaben derselben Zelle.
 
-Gemeinsame Parameter: `doc_name=None` meint meist das aktive Dokument;
+Gemeinsame Parameter: `doc_name` ist seit 2.0 Pflicht (bis 1.x meinte `None` meist das aktive Dokument);
 `obj_name`/`base_name`/`sketch_name` sind interne Namen, keine stabilen
 Topologiereferenzen. Erzeuger haben meist `name`; Default und Pflichtfelder
 sind in der verlinkten Serversignatur nachpruefbar. `None` wird vor `_call`
