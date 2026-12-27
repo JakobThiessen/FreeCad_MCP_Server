@@ -188,7 +188,7 @@ def doctor(target: str | None, host: str, port: int) -> tuple[dict, int]:
         add("mcp_sdk", "error", "mcp SDK not installed")
     expected = None
     try:
-        text = (Path(__file__).resolve().parent / "server.py").read_text(encoding="utf-8")
+        text = (Path(__file__).resolve().parent / "app.py").read_text(encoding="utf-8")
         found = re.search(r'^EXPECTED_BRIDGE_API_VERSION\s*=\s*"([^"]+)"', text, re.MULTILINE)
         expected = found.group(1) if found else None
     except OSError:

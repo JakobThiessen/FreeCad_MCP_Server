@@ -90,7 +90,8 @@ jobs:
           python - <<'EOF'
           import glob, zipfile
           names = zipfile.ZipFile(glob.glob("dist/*.whl")[0]).namelist()
-          for needed in ("freecad_mcp/_addon/Init.py", "freecad_mcp/_addon/InitGui.py", "freecad_mcp/server.py"):
+          for needed in ("freecad_mcp/_addon/Init.py", "freecad_mcp/_addon/InitGui.py", "freecad_mcp/server.py", "freecad_mcp/app.py",
+                         "freecad_mcp/tools/__init__.py", "freecad_mcp/tools/sketcher.py"):
               assert needed in names, f"missing in wheel: {needed}"
           print("wheel contents ok:", len(names), "files")
           EOF

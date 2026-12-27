@@ -1,0 +1,213 @@
+"""MCP tools: fem."""
+
+import base64
+import xmlrpc.client
+from typing import Annotated, Literal
+from mcp.server.mcpserver import Image
+from pydantic import Field
+from freecad_mcp.connection import FreeCADRemoteError
+from freecad_mcp.contracts import ContractResponse, contract_failure
+from freecad_mcp import app
+from freecad_mcp.app import (
+    DrawingName,
+    JobId,
+    SubelementSelection,
+    _call,
+    mcp,
+)
+
+
+# --- FEM (stage 15b; opt-in toolset "fem", see schema.OPT_IN_TOOLSETS): analysis setup only, no mesh or solver yet ---
+FemAnalysisName = Annotated[DrawingName, Field(description="Internal Name of a FEM analysis created by fem_create_analysis.")]
+FemFaces = Annotated[list[SubelementSelection] | None, Field(
+    description="Revision-checked face selections of ONE solid object from select_subelement/list_subelements (1..256, no duplicates); requery after any document change.")]
+FemDirection = Annotated[SubelementSelection | None, Field(
+    description="Revision-checked straight edge or planar face of a solid that defines the force direction; omit for the face normal (tension/compression).")]
+FemForce = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1e12, description="Force magnitude in N (>0, <=1e12).")]
+FemPressure = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1e6, description="Pressure in MPa (>0, <=1e6); acts into the face unless reverse is true.")]
+FemAcceleration = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1e6, description="Self-weight acceleration in m/s^2 (>0), acting along -Z; default 9.80665.")]
+FemReverse = Annotated[bool | None, Field(strict=True, description="Reverse the load direction; force and pressure only.")]
+
+
+def _fem_call(function: str, **arguments) -> ContractResponse:
+    try:
+        result = app._conn.call_function("freecad_ai_bridge.fem_ops", function, **arguments)
+        references = [result["reference"]] if "reference" in result else []
+        return ContractResponse(status="success", data=result, references=references, warnings=result.get("warnings", []))
+    except (FreeCADRemoteError, OSError, xmlrpc.client.Error) as error:
+        return contract_failure(error)
+
+
+@mcp.tool()
+def fem_create_analysis(doc_name: DrawingName, name: DrawingName = "Analysis") -> ContractResponse:
+    """Create a FEM analysis with a CalculiX solver for linear static analysis (FreeCAD FEM, units mm/N/MPa).
+
+    Setup only: no mesh and no solver run yet. Name sets the Label; use the returned internal names for follow-up calls.
+    Results of a later solve are solver observations, not a strength approval.
+    """
+    return _fem_call("create_analysis", doc_name=doc_name, name=name)
+
+
+@mcp.tool()
+def fem_set_material(
+        doc_name: DrawingName, analysis_name: FemAnalysisName,
+        preset: Annotated[Literal["steel", "aluminium"] | None, Field(description="Preset: steel (E 210000 MPa, nu 0.3, 7850 kg/m^3) or aluminium (70000, 0.33, 2700); exclusive with explicit values.")] = None,
+        youngs_modulus_mpa: Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1e8, description="Young's modulus E in MPa; with poisson_ratio and density_kg_m3 when no preset.")] = None,
+        poisson_ratio: Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, lt=0.5, description="Poisson's ratio, strictly between 0 and 0.5.")] = None,
+        density_kg_m3: Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1e5, description="Density in kg/m^3.")] = None,
+        name: Annotated[DrawingName | None, Field(description="Optional Label for the material object.")] = None,
+) -> ContractResponse:
+    """Set the single isotropic solid material of an analysis from a preset or explicit E, nu and density.
+
+    The material applies to the whole model; calling again updates the existing material (data.updated true).
+    Invalid values (E <= 0, nu <= 0 or >= 0.5, density <= 0) are rejected before any change.
+    """
+    return _fem_call("set_material", doc_name=doc_name, analysis_name=analysis_name, preset=preset,
+                     youngs_modulus_mpa=youngs_modulus_mpa, poisson_ratio=poisson_ratio, density_kg_m3=density_kg_m3, name=name)
+
+
+@mcp.tool()
+def fem_add_constraint(
+        doc_name: DrawingName, analysis_name: FemAnalysisName,
+        kind: Annotated[Literal["fixed", "force", "pressure", "gravity"], Field(description="fixed: all displacements locked on the faces; force: total force in N on the faces; pressure: MPa on the faces; gravity: self-weight (needs density).")],
+        references: FemFaces = None, force_n: FemForce = None, pressure_mpa: FemPressure = None,
+        acceleration_m_s2: FemAcceleration = None, direction: FemDirection = None, reverse: FemReverse = None,
+        name: Annotated[DrawingName | None, Field(description="Optional Label for the constraint.")] = None,
+) -> ContractResponse:
+    """Add a fixed, force, pressure or self-weight constraint to an analysis.
+
+    fixed/force/pressure require references (faces); force requires force_n, pressure requires pressure_mpa. Without a
+    direction a force acts along the face normal (tension/compression, not bending) - a warning says so. Gravity takes
+    no references and allows one per analysis. Quantities are carried with units (N, MPa, m/s^2), never as bare numbers.
+    Stale or foreign face selections are rejected without leaving objects behind.
+    """
+    return _fem_call("add_constraint", doc_name=doc_name, analysis_name=analysis_name, kind=kind,
+                     references=[item.model_dump() for item in references] if references is not None else None,
+                     force_n=force_n, pressure_mpa=pressure_mpa, acceleration_m_s2=acceleration_m_s2,
+                     direction=direction.model_dump() if direction is not None else None, reverse=reverse, name=name)
+
+
+@mcp.tool()
+def fem_edit_constraint(
+        doc_name: DrawingName, obj_name: Annotated[DrawingName, Field(description="Internal Name of a FEM constraint returned by fem_add_constraint.")],
+        references: FemFaces = None, force_n: FemForce = None, pressure_mpa: FemPressure = None,
+        acceleration_m_s2: FemAcceleration = None, direction: FemDirection = None, reverse: FemReverse = None,
+) -> ContractResponse:
+    """Change value, faces, direction or orientation of an existing constraint; its kind cannot change.
+
+    Only fields that apply to the constraint kind are accepted; at least one must be given. The change takes effect
+    in the next mesh/solve. To delete a constraint use preview_delete/delete_objects (analysis membership is not a dependency).
+    """
+    return _fem_call("edit_constraint", doc_name=doc_name, obj_name=obj_name, force_n=force_n, pressure_mpa=pressure_mpa,
+                     acceleration_m_s2=acceleration_m_s2,
+                     references=[item.model_dump() for item in references] if references is not None else None,
+                     direction=direction.model_dump() if direction is not None else None, reverse=reverse)
+
+
+@mcp.tool()
+def fem_inspect(doc_name: DrawingName, analysis_name: FemAnalysisName) -> ContractResponse:
+    """Read an analysis: solver type, material values, constraints with faces/values/direction, and setup warnings.
+
+    Warnings name a missing material, a missing fixed constraint (a static solve would be singular) and a missing
+    load. Read-only, no recompute; the answer is bounded.
+    """
+    return _fem_call("inspect_analysis", doc_name=doc_name, analysis_name=analysis_name)
+
+
+@mcp.tool()
+def fem_create_mesh(
+        doc_name: DrawingName, analysis_name: FemAnalysisName,
+        shape_name: Annotated[DrawingName, Field(description="Internal Name of the Part/PartDesign solid to mesh (not a FEM object); constraints should reference the same object.")],
+        max_element_size_mm: Annotated[float, Field(strict=True, allow_inf_nan=False, gt=0, le=1e6, description="Maximum element edge length in mm; refused when about 500000 elements or more would result.")],
+        min_element_size_mm: Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1e6, description="Optional minimum element size in mm, not above the maximum.")] = None,
+        element_order: Annotated[Literal["1st", "2nd"], Field(description="1st: linear tetrahedra (Tet4); 2nd: quadratic (Tet10, default, recommended for bending).")] = "2nd",
+) -> ContractResponse:
+    """Create or regenerate the Gmsh tetrahedral volume mesh of an analysis (one mesh per analysis).
+
+    Gmsh runs as an external process in a private temp directory that is removed afterwards; it is stopped after 600 s
+    (code timeout). The call blocks the FreeCAD GUI thread and the default 30 s GUI wait (FREECAD_MCP_GUI_TIMEOUT_SECONDS) may
+    be too short for fine meshes: raise it instead of repeating the call. Errors leave no mesh object behind.
+    Calling again updates the existing mesh (data.updated true).
+    """
+    return _fem_call("create_mesh", doc_name=doc_name, analysis_name=analysis_name, shape_name=shape_name,
+                     max_element_size_mm=max_element_size_mm, min_element_size_mm=min_element_size_mm, element_order=element_order)
+
+
+@mcp.tool()
+def fem_mesh_info(doc_name: DrawingName, analysis_name: FemAnalysisName) -> ContractResponse:
+    """Read the analysis mesh: node/element counts, element sizes, mesh volume against shape volume and element aspect ratio.
+
+    A missing or empty mesh fails with mesh_missing. Read-only, no recompute; the quality statistic is sampled for very large meshes.
+    """
+    return _fem_call("mesh_info", doc_name=doc_name, analysis_name=analysis_name)
+
+
+@mcp.tool()
+def fem_check(doc_name: DrawingName, analysis_name: FemAnalysisName) -> ContractResponse:
+    """Check whether an analysis can be solved: structured problem list (mesh_missing, material_missing, no_fixed_constraint, no_load, ...).
+
+    Read-only: writes no files and changes nothing. ready=true means fem_solve will start; it does not predict success.
+    """
+    return _fem_call("check_analysis", doc_name=doc_name, analysis_name=analysis_name)
+
+
+@mcp.tool()
+def fem_solve(doc_name: DrawingName, analysis_name: FemAnalysisName) -> ContractResponse:
+    """Start the CalculiX linear static solve as a background job and return its job_id (does not wait).
+
+    Poll with fem_solve_status; the result is loaded into the analysis when a poll sees the job finished. Files live only in a
+    private temp directory that is removed afterwards. Errors: precondition_failed (same causes as fem_check), job_running (an
+    unfinished job for this analysis exists: poll it, do not start another), job_capacity. The job is stopped after 600 s.
+    Results are solver observations, not a strength approval.
+    """
+    return _fem_call("start_solve", doc_name=doc_name, analysis_name=analysis_name)
+
+
+@mcp.tool()
+def fem_solve_status(doc_name: DrawingName, job_id: JobId) -> ContractResponse:
+    """Poll a fem_solve job: running, succeeded (result reference), failed (error code) or cancelled; unknown after a FreeCAD restart.
+
+    Failures: solver_failed (ccx *ERROR or no result, with a hint for singular models), timeout, object_not_found. A failed job
+    leaves previous results untouched. A succeeded poll creates the result object (Undo removes it); repeated polls are harmless.
+    """
+    return _fem_call("solve_status", doc_name=doc_name, job_id=job_id)
+
+
+@mcp.tool()
+def fem_cancel_solve(doc_name: DrawingName, job_id: JobId) -> ContractResponse:
+    """Stop a running fem_solve job (kills ccx, removes its temp directory); finished or unknown jobs are reported unchanged."""
+    return _fem_call("cancel_solve", doc_name=doc_name, job_id=job_id)
+
+
+@mcp.tool()
+def fem_get_results(doc_name: DrawingName, analysis_name: FemAnalysisName) -> ContractResponse:
+    """Read the latest solve result: peak displacement (mm) and von Mises stress (MPa) with node location, reaction forces (N).
+
+    Reaction forces are summed per fixed set; compare reaction_sum_n with the applied loads. stale=true means material,
+    constraints or mesh changed since the solve. Without a result: results_missing. Peak stress near a constraint is a
+    mesh-dependent singularity. Solver observation, not a strength approval.
+    """
+    return _fem_call("get_results", doc_name=doc_name, analysis_name=analysis_name)
+
+
+@mcp.tool()
+def fem_show_results(doc_name: DrawingName, analysis_name: FemAnalysisName,
+        field: Annotated[Literal["von_mises", "displacement"], Field(description="Quantity used to colour the mesh: von Mises stress (MPa) or displacement length (mm).")] = "von_mises",
+        deformation_scale: Annotated[float | None, Field(strict=True, allow_inf_nan=False, ge=0, le=1e9, description="Enlargement of the drawn deformation; 0 = undeformed, 1 = true size. Null: the largest displacement is drawn as 5% of the model diagonal.")] = None,
+        view: Annotated[Literal["isometric", "front", "back", "top", "bottom", "left", "right"], Field(description="Camera preset.")] = "isometric",
+        width: Annotated[int, Field(strict=True, ge=64, le=2048, description="PNG width in pixels.")] = 800,
+        height: Annotated[int, Field(strict=True, ge=64, le=2048, description="PNG height in pixels.")] = 600,
+        keep_visible: Annotated[bool, Field(strict=True, description="True leaves the coloured, deformed result mesh as the only visible object in FreeCAD.")] = False) -> list[ContractResponse | Image]:
+    """Return a PNG of the latest solve result, mesh coloured by stress or displacement and drawn deformed, plus its legend.
+
+    Colours run blue (minimum) over green (middle) to red (maximum); data.legend gives the three values, data.deformation_scale
+    the enlargement. GUI only, no recompute and no Undo entry; unless keep_visible, visibility is restored. Errors:
+    results_missing, gui_unavailable, geometry_not_ready. Solver observation, not a strength approval.
+    """
+    try:
+        result = _call("freecad_ai_bridge.fem_ops", "show_results", doc_name=doc_name, analysis_name=analysis_name, field=field,
+                       deformation_scale=deformation_scale, view=view, width=width, height=height, keep_visible=keep_visible)
+        image = Image(data=base64.b64decode(result.pop("image_base64")), format="png")
+        return [ContractResponse(status="success", data=result, references=[result["reference"]], warnings=result.get("warnings", [])), image]
+    except (FreeCADRemoteError, OSError, xmlrpc.client.Error) as error:
+        return [contract_failure(error)]

@@ -1,0 +1,460 @@
+"""MCP tools: partdesign."""
+
+from typing import Annotated, Literal
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+from freecad_mcp.contracts import ContractResponse
+from freecad_mcp.app import (
+    EdgeFilterArgument,
+    EdgeSelections,
+    InternalName,
+    SubelementSelection,
+    _call,
+    _created,
+    mcp,
+)
+
+
+class PartDesignTransformStep(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    type: Literal["linear", "polar", "mirrored"] = Field(description="Transformation type.")
+    direction: Literal["X", "Y", "Z"] | None = Field(default=None, description="Body-origin axis for linear.")
+    direction_name: str | None = Field(default=None, description="Optional datum-axis Name for linear.")
+    length: float | None = Field(default=None, gt=0, description="Linear distance between first and last copy in mm.")
+    axis: Literal["X", "Y", "Z"] | None = Field(default=None, description="Body-origin axis for polar.")
+    axis_name: str | None = Field(default=None, description="Optional datum-axis Name for polar.")
+    angle: float | None = Field(default=None, gt=0, le=360, description="Polar total angle in degrees.")
+    plane: Literal["XY", "XZ", "YZ"] | None = Field(default=None, description="Body-origin plane for mirrored.")
+    plane_name: str | None = Field(default=None, description="Optional datum-plane Name for mirrored.")
+    occurrences: int | None = Field(default=None, ge=2, le=100, description="Linear/polar count including original, 2..100.")
+
+    @model_validator(mode="after")
+    def _fields_match_type(self):
+        fields = {"linear": ({"length", "occurrences"}, {"direction", "direction_name"}),
+                  "polar": ({"angle", "occurrences"}, {"axis", "axis_name"}),
+                  "mirrored": (set(), {"plane", "plane_name"})}
+        required, optional = fields[self.type]
+        given = {name for name in ("direction", "direction_name", "length", "axis", "axis_name", "angle",
+                                   "plane", "plane_name", "occurrences") if getattr(self, name) is not None}
+        missing = sorted(required - given)
+        foreign = sorted(given - required - optional)
+        if missing:
+            raise ValueError(f"{self.type} transformation requires {', '.join(missing)}")
+        if foreign:
+            raise ValueError(f"{self.type} transformation does not accept {', '.join(foreign)}")
+        pair = sorted(optional)
+        if len(optional) == 2 and all(name in given for name in pair):
+            raise ValueError(f"{self.type} transformation takes either {pair[0]} or {pair[1]}, not both")
+        return self
+
+
+# =============================================================================
+# PartDesign Tools
+# =============================================================================
+
+
+@mcp.tool()
+def partdesign_body(doc_name: InternalName, name: str = "Body") -> ContractResponse:
+    """Create a new PartDesign Body (container for features)."""
+    result = _call("freecad_ai_bridge.partdesign_ops", "create_body", name=name, doc_name=doc_name)
+    return _created(result, doc_name)
+
+
+@mcp.tool()
+def partdesign_shapebinder(
+    doc_name: InternalName, body_name: str,
+    sources: Annotated[list[dict], Field(min_length=1, max_length=32, description=(
+        "Entries {obj_name, subelements?}: objects outside the Body; subelements are 'Face3', 'Edge1', 'Vertex2' "
+        "(omitted/empty = whole object)."))],
+    bind_mode: Annotated[Literal["Synchronized", "Frozen", "Detached"], Field(description="Synchronized follows the source, Frozen keeps the current shape, Detached drops the link.")] = "Synchronized",
+    fuse: Annotated[bool, Field(strict=True, description="Fuse the bound shapes into one.")] = False,
+    make_face: Annotated[bool, Field(strict=True, description="Turn bound closed wires into faces.")] = True,
+    refine: Annotated[bool, Field(strict=True, description="Refine the bound shape (merge coplanar faces).")] = True,
+    name: str = "ShapeBinder") -> ContractResponse:
+    """Add a PartDesign SubShapeBinder to a Body to reference geometry from other objects (e.g. as sketch support).
+
+    The binder is a reference shape, not a solid, and is not the Body Tip. A failed recompute removes it again.
+    """
+    return _created(_call("freecad_ai_bridge.partdesign_ops", "create_shapebinder", body_name=body_name, sources=sources,
+                         bind_mode=bind_mode, fuse=fuse, make_face=make_face, refine=refine, name=name, doc_name=doc_name), doc_name)
+
+
+@mcp.tool()
+def partdesign_datum(doc_name: InternalName, body_name: str, kind: str, name: str = None,
+                     support_selection: SubelementSelection = None,
+                     x: float = 0, y: float = 0, z: float = 0,
+                     rotation_x: float = 0, rotation_y: float = 0,
+                     rotation_z: float = 0) -> ContractResponse:
+    """Create a datum plane, axis, or point with an optional revision-checked support and attachment offset.
+
+    Without support the datum is placed at x/y/z (mm, Body-local) with rotation_x/y/z in degrees applied
+    as FreeCAD yaw-pitch-roll (Rz*Ry*Rx). Supports (same document): plane -> planar face (FlatFace);
+    axis -> straight edge (TwoPointLine) or cylindrical face (AxisOfCurvature of a circular boundary edge,
+    direction parallel to the cylinder axis, sign not guaranteed); point -> vertex (Vertex). With a
+    support the offset is applied in the attached frame. A datum whose attachment FreeCAD cannot
+    compute is rejected and rolled back. Result `attachment` reports map_mode and attached subelements.
+    """
+    result = _call("freecad_ai_bridge.partdesign_ops", "create_datum",
+                   body_name=body_name, kind=kind, name=name,
+                   support_selection=support_selection.model_dump() if support_selection else None,
+                   x=x, y=y, z=z, rotation_x=rotation_x,
+                   rotation_y=rotation_y, rotation_z=rotation_z,
+                   doc_name=doc_name)
+    return _created(result, doc_name)
+
+
+@mcp.tool()
+def partdesign_pad(doc_name: InternalName, sketch_name: str, length: float, name: str = "Pad",
+                   symmetric: bool = False, reversed: bool = False,
+                   end_condition: str = "dimension", second_length: float = None,
+                   target_selection: SubelementSelection = None) -> ContractResponse:
+    """Pad (extrude) a sketch to create a solid.
+
+    Args:
+        sketch_name: Sketcher sketch inside a PartDesign Body (profile)
+        length: Extrusion length in mm (>0; required but unused for up_to_*)
+        symmetric: Pad equally in both directions (only dimension)
+        reversed: Pad in reverse direction
+        end_condition: dimension | two_lengths | up_to_first | up_to_face
+        second_length: mm, only and required for two_lengths
+        target_selection: revision-checked face (incl. datum plane), only for up_to_face
+    """
+    result = _call("freecad_ai_bridge.partdesign_ops", "pad",
+                   sketch_name=sketch_name, length=length, name=name,
+                   symmetric=symmetric, reversed=reversed,
+                   end_condition=end_condition, second_length=second_length,
+                   target_selection=target_selection.model_dump() if target_selection else None,
+                   doc_name=doc_name)
+    return _created(result, doc_name)
+
+
+@mcp.tool()
+def partdesign_pocket(doc_name: InternalName, sketch_name: str, length: float = 10.0, name: str = "Pocket",
+                      through_all: bool = False, reversed: bool = False,
+                      symmetric: bool = False, end_condition: str = None,
+                      second_length: float = None,
+                      target_selection: SubelementSelection = None) -> ContractResponse:
+    """Create a pocket (subtractive extrusion) from a sketch.
+
+    Requires an existing solid in the sketch's Body. Options as partdesign_pad plus through_all.
+
+    Args:
+        length: Pocket depth in mm (>0; unused for through_all/up_to_*)
+        through_all: Cut through entire part; conflicts with any other end_condition
+        end_condition: dimension | two_lengths | through_all | up_to_first | up_to_face
+    """
+    result = _call("freecad_ai_bridge.partdesign_ops", "pocket",
+                   sketch_name=sketch_name, length=length, name=name,
+                   through_all=through_all, reversed=reversed, symmetric=symmetric,
+                   end_condition=end_condition, second_length=second_length,
+                   target_selection=target_selection.model_dump() if target_selection else None,
+                   doc_name=doc_name)
+    return _created(result, doc_name)
+
+
+@mcp.tool()
+def partdesign_revolution(doc_name: InternalName, sketch_name: str, angle: float = 360.0,
+                          name: str = "Revolution", axis: str = "V",
+                          reversed: bool = False, symmetric: bool = False,
+                          second_angle: float = None, axis_name: str = None) -> ContractResponse:
+    """Revolve a sketch around an axis to create a solid of revolution.
+
+    Args:
+        angle: Revolution angle in degrees, (0, 360]
+        axis: 'V' (sketch Y), 'H' (sketch X), 'N' (sketch normal; degenerate for sketch profiles and
+            rejected by the zero-volume check)
+        second_angle: degrees in the opposite direction; angle + second_angle <= 360; not with symmetric
+        axis_name: datum axis (PartDesign::Line) in the same Body, overrides axis
+    """
+    result = _call("freecad_ai_bridge.partdesign_ops", "revolution",
+                   sketch_name=sketch_name, angle=angle, name=name,
+                   axis=axis, reversed=reversed, symmetric=symmetric,
+                   second_angle=second_angle, axis_name=axis_name,
+                   doc_name=doc_name)
+    return _created(result, doc_name)
+
+
+@mcp.tool()
+def partdesign_groove(doc_name: InternalName, sketch_name: str, angle: float = 360.0,
+                      name: str = "Groove", axis: str = "V",
+                      reversed: bool = False, symmetric: bool = False,
+                      second_angle: float = None, axis_name: str = None) -> ContractResponse:
+    """Create a groove (subtractive revolution); options as partdesign_revolution, requires a base solid."""
+    result = _call("freecad_ai_bridge.partdesign_ops", "groove",
+                   sketch_name=sketch_name, angle=angle, name=name,
+                   axis=axis, reversed=reversed, symmetric=symmetric,
+                   second_angle=second_angle, axis_name=axis_name,
+                   doc_name=doc_name)
+    return _created(result, doc_name)
+
+
+@mcp.tool()
+def partdesign_loft(doc_name: InternalName, sketch_names: list, name: str = "Loft",
+                    solid: bool = True, ruled: bool = False,
+                    closed: bool = False) -> ContractResponse:
+    """Create a loft (blend) between multiple sketch profiles.
+
+    Args:
+        sketch_names: Distinct sketches inside PartDesign Bodies, in order (at least 2)
+        solid: Must be True (shells: use Part)
+        ruled: Use ruled surfaces (straight edges between profiles)
+        closed: Connect last profile back to first; needs >= 3 profiles, not with ruled
+    """
+    result = _call("freecad_ai_bridge.partdesign_ops", "loft",
+                   sketch_names=sketch_names, name=name, solid=solid,
+                   ruled=ruled, closed=closed, doc_name=doc_name)
+    return _created(result, doc_name)
+
+
+@mcp.tool()
+def partdesign_sweep(doc_name: InternalName, sketch_name: str, spine_name: str, name: str = "Sweep",
+                     solid: bool = True, path_edges: list = None,
+                     orientation: str = "standard", transition: str = "transformed") -> ContractResponse:
+    """Sweep a profile sketch along a spine/path.
+
+    Args:
+        sketch_name: Profile sketch inside a PartDesign Body
+        spine_name: Path object (sketch or edge-bearing object), different from the profile
+        path_edges: Optional distinct EdgeN names or revision-checked edge selections of the spine
+        orientation: standard | frenet
+        transition: transformed (tangent-continuous paths only) | right | round
+    """
+    result = _call("freecad_ai_bridge.partdesign_ops", "sweep",
+                   sketch_name=sketch_name, spine_name=spine_name,
+                   name=name, solid=solid, path_edges=path_edges,
+                   orientation=orientation, transition=transition,
+                   doc_name=doc_name)
+    return _created(result, doc_name)
+
+
+@mcp.tool()
+def partdesign_hole(doc_name: InternalName, sketch_name: str, diameter: Annotated[float, Field(gt=0)], depth: Annotated[float, Field(gt=0)],
+                    name: str = "Hole", threaded: bool = False,
+                    thread_type: Literal["ISO", "UTS"] = "ISO", thread_size: str = "M6",
+                    thread_pitch: Annotated[float, Field(gt=0)] = None, through_all: bool = False,
+                    cut_type: str = "simple", cut_diameter: Annotated[float, Field(gt=0)] = None,
+                    cut_depth: Annotated[float, Field(gt=0)] = None,
+                    countersink_angle: Annotated[float, Field(gt=0, lt=180)] = 90) -> ContractResponse:
+    """Create a hole feature: one hole per circle or point of the profile sketch in a PartDesign Body that already has a solid.
+
+    Args:
+        sketch_name: Sketch with center point(s) or circles for hole positions
+        diameter: Drilled hole diameter in mm; also honoured for threaded holes (replaces FreeCAD's tap-drill default)
+        depth: Hole depth in mm (ignored for the length when through_all)
+        threaded: Create threaded hole metadata (no modelled helix)
+        thread_type: 'ISO' (metric; coarse, fine when thread_pitch selects a fine pitch) or 'UTS' (UNC; the size defines the pitch)
+        thread_size: Thread size (e.g., 'M6', 'M8', '1/4'); thread_pitch in mm is ISO only (e.g. 0.75 for M6 fine)
+        cut_type: 'simple', 'counterbore' (cut_diameter + cut_depth) or 'countersink' (cut_diameter + countersink_angle in degrees)
+    """
+    result = _call("freecad_ai_bridge.partdesign_ops", "hole",
+                   sketch_name=sketch_name, diameter=diameter, depth=depth,
+                   name=name, threaded=threaded, thread_type=thread_type,
+                   thread_size=thread_size, thread_pitch=thread_pitch,
+                   through_all=through_all, cut_type=cut_type,
+                   cut_diameter=cut_diameter, cut_depth=cut_depth,
+                   countersink_angle=countersink_angle, doc_name=doc_name)
+    return _created(result, doc_name)
+FaceSelections = Annotated[list[SubelementSelection], Field(
+    min_length=1, max_length=256,
+    description="Revision-checked face selections from select_subelement/list_subelements of the base feature; no duplicates, requery after any change.")]
+
+
+@mcp.tool()
+def partdesign_fillet(doc_name: InternalName, base_name: str, radius: Annotated[float, Field(gt=0)], edges: EdgeSelections = None,
+                     name: str = "Fillet", edge_filter: EdgeFilterArgument = None) -> ContractResponse:
+    """Add a constant-radius fillet to edges of the Body Tip (the base must be the Tip).
+
+    Args:
+        base_name: Name of the feature to fillet; must be the Tip of its Body
+        edges: Revision-checked edge selections of the base feature; exactly one of edges and edge_filter
+        edge_filter: Describe the edges instead, e.g. {'filters': {'geometry_type': 'line', 'axis': [0,0,1], 'convexity': 'convex'}, 'expected_count': 4}
+        radius: Fillet radius in mm; too large a radius is rejected with a rollback
+    """
+    result = _call("freecad_ai_bridge.partdesign_ops", "fillet",
+                   base_name=base_name, radius=radius, name=name, doc_name=doc_name,
+                   edges=None if edges is None else [edge.model_dump() for edge in edges],
+                   edge_filter=None if edge_filter is None else edge_filter.model_dump(exclude_none=True))
+    return _created(result, doc_name)
+
+
+@mcp.tool()
+def partdesign_chamfer(doc_name: InternalName, base_name: str, size: Annotated[float, Field(gt=0)], edges: EdgeSelections = None,
+                       name: str = "Chamfer", second_size: Annotated[float, Field(gt=0)] = None, edge_filter: EdgeFilterArgument = None) -> ContractResponse:
+    """Add a chamfer to edges of the Body Tip (the base must be the Tip).
+
+    Args:
+        base_name: Name of the feature to chamfer; must be the Tip of its Body
+        edges: Revision-checked edge selections of the base feature; exactly one of edges and edge_filter
+        edge_filter: Describe the edges instead, as in partdesign_fillet
+        size: Chamfer distance in mm (equal distances unless second_size is given)
+        second_size: Second distance in mm for a two-distances chamfer
+    """
+    result = _call("freecad_ai_bridge.partdesign_ops", "chamfer",
+                   base_name=base_name, size=size, name=name, second_size=second_size, doc_name=doc_name,
+                   edges=None if edges is None else [edge.model_dump() for edge in edges],
+                   edge_filter=None if edge_filter is None else edge_filter.model_dump(exclude_none=True))
+    return _created(result, doc_name)
+
+
+@mcp.tool()
+def partdesign_thickness(doc_name: InternalName, base_name: str, faces: FaceSelections, value: Annotated[float, Field(gt=0)],
+                         name: str = "Thickness", direction: Literal["inside", "outside"] = "inside",
+                         join: Literal["arc", "intersection"] = "arc") -> ContractResponse:
+    """Shell the Body Tip: the selected faces are removed and the walls get the given thickness.
+
+    Args:
+        base_name: Feature name; must be the Tip of its Body
+        faces: Revision-checked face selections to remove (open faces)
+        value: Wall thickness in mm
+        direction: 'inside' grows the wall into the solid (outer size unchanged), 'outside' away from it
+        join: Corner join 'arc' (rounded) or 'intersection' (sharp)
+    """
+    result = _call("freecad_ai_bridge.partdesign_ops", "thickness",
+                   base_name=base_name, faces=[face.model_dump() for face in faces], value=value,
+                   name=name, direction=direction, join=join, doc_name=doc_name)
+    return _created(result, doc_name)
+
+
+@mcp.tool()
+def partdesign_draft(doc_name: InternalName, base_name: str, faces: FaceSelections, angle: float,
+                     name: str = "Draft",
+                     plane_name: str = None,
+                     pull_selection: SubelementSelection = None,
+                     plane_selection: SubelementSelection = None) -> ContractResponse:
+    """Add a draft angle to faces of the Body Tip (for mold release).
+
+    Args:
+        faces: Revision-checked face selections to draft
+        angle: Draft angle in degrees, nonzero with |angle| < 90; the sign flips the taper
+        plane_name: Neutral plane: datum plane Name or 'Object.FaceN' of a planar face (not a drafted face)
+        plane_selection: Alternative to plane_name: revision-checked planar face selection
+        pull_selection: Optional revision-checked straight-edge selection giving the pull direction
+    """
+    result = _call("freecad_ai_bridge.partdesign_ops", "draft",
+                   base_name=base_name, faces=[face.model_dump() for face in faces], angle=angle,
+                   name=name, doc_name=doc_name, plane_name=plane_name,
+                   plane_selection=plane_selection.model_dump() if plane_selection else None,
+                   pull_selection=pull_selection.model_dump() if pull_selection else None)
+    return _created(result, doc_name)
+
+
+@mcp.tool()
+def partdesign_linear_pattern(doc_name: InternalName, feature_name: str, direction: str = "X",
+                              length: Annotated[float, Field(gt=0)] = 100.0,
+                              occurrences: Annotated[int, Field(ge=2, le=100)] = 3,
+                              name: str = "LinearPattern", feature_names: list = None,
+                              direction_name: str = None) -> ContractResponse:
+    """Create a linear pattern (array) of a feature.
+
+    Args:
+        feature_name: Feature to pattern
+        direction: Body origin axis 'X', 'Y', or 'Z'; direction_name (datum axis of the Body) takes precedence
+        length: Distance between the first and the last copy in mm
+        occurrences: Number of copies including original, 2..100
+        feature_names: Additional originals of the same Body
+    """
+    result = _call("freecad_ai_bridge.partdesign_ops", "linear_pattern",
+                   feature_name=feature_name, direction=direction,
+                   length=length, occurrences=occurrences,
+                   name=name, feature_names=feature_names,
+                   direction_name=direction_name, doc_name=doc_name)
+    return _created(result, doc_name)
+
+
+@mcp.tool()
+def partdesign_polar_pattern(doc_name: InternalName, feature_name: str, axis: str = "Z",
+                             angle: Annotated[float, Field(gt=0, le=360)] = 360.0,
+                             occurrences: Annotated[int, Field(ge=2, le=100)] = 6,
+                             name: str = "PolarPattern", feature_names: list = None,
+                             axis_name: str = None) -> ContractResponse:
+    """Create a polar (circular) pattern of a feature.
+
+    Args:
+        axis: Body origin axis 'X', 'Y', or 'Z'; axis_name (datum axis of the Body) takes precedence
+        angle: Total angle in degrees; 360 spreads the copies evenly, less puts the last copy angle degrees from the first
+        occurrences: Number of copies including original, 2..100
+        feature_names: Additional originals of the same Body
+    """
+    result = _call("freecad_ai_bridge.partdesign_ops", "polar_pattern",
+                   feature_name=feature_name, axis=axis,
+                   angle=angle, occurrences=occurrences,
+                   name=name, feature_names=feature_names,
+                   axis_name=axis_name, doc_name=doc_name)
+    return _created(result, doc_name)
+
+
+@mcp.tool()
+def partdesign_mirrored(doc_name: InternalName, feature_name: str, plane: str = "XY",
+                        name: str = "Mirrored", feature_names: list = None,
+                        plane_name: str = None) -> ContractResponse:
+    """Mirror a feature about a plane (XY, XZ, or YZ)."""
+    result = _call("freecad_ai_bridge.partdesign_ops", "mirrored",
+                   feature_name=feature_name, plane=plane,
+                   name=name, feature_names=feature_names,
+                   plane_name=plane_name, doc_name=doc_name)
+    return _created(result, doc_name)
+
+
+@mcp.tool()
+def partdesign_multi_transform(
+    doc_name: InternalName, feature_names: Annotated[list[str], Field(min_length=1, max_length=32,
+                                              description="Ordered original PartDesign feature Names in one Body.")],
+    transformations: Annotated[list[PartDesignTransformStep], Field(min_length=1, max_length=16,
+                                                                    description="Ordered linear, polar, and mirrored transformation chain.")],
+    name: str = "MultiTransform",
+) -> ContractResponse:
+    """Apply an ordered native MultiTransform chain to one or more feature originals.
+
+    Each step needs its type's fields (linear: length, occurrences + direction|direction_name; polar: angle,
+    occurrences + axis|axis_name; mirrored: plane|plane_name) and rejects foreign fields. occurrences is 2..100 and
+    the total number of instances (product of occurrences, mirrored counts 2) must not exceed 100.
+    """
+    result = _call("freecad_ai_bridge.partdesign_ops", "multi_transform",
+                   feature_names=feature_names,
+                   transformations=[step.model_dump(exclude_none=True) for step in transformations],
+                   name=name, doc_name=doc_name)
+    return _created(result, doc_name)
+
+
+@mcp.tool()
+def partdesign_edit_feature(doc_name: InternalName, feature_name: str, profile_names: list = None,
+                            parameters: dict = None) -> ContractResponse:
+    """Replace profiles or edit allowlisted dimensions of an existing PartDesign feature while preserving the Body Tip.
+
+    parameters (positive numbers; angles in degrees; only keys the feature type exposes): length, second_length,
+    angle, second_angle, diameter, depth, occurrences (integer 2..100), radius, size, second_size, value (Thickness wall),
+    reversed (bool).
+    Parameters ignored by the feature's current mode (e.g. second_length without two lengths, depth of a
+    through-all hole) are rejected; a Draft angle is nonzero with |angle| < 90. The edit is rolled back when it
+    invalidates the feature, a later feature or the Tip. profile_names: one sketch (two or more for lofts) of the same Body.
+    """
+    result = _call("freecad_ai_bridge.partdesign_ops", "edit_feature",
+                   feature_name=feature_name, profile_names=profile_names,
+                   parameters=parameters, doc_name=doc_name)
+    return _created(result, doc_name)
+
+
+# =============================================================================
+# Entry point
+# =============================================================================
+
+
+@mcp.tool()
+def partdesign_subtractive_loft(doc_name: InternalName, sketch_names: list, name: str = "SubtractiveLoft",
+                                solid: bool = True, ruled: bool = False) -> ContractResponse:
+    """Cut a solid using a loft between at least two distinct sketch profiles; requires a base solid."""
+    return _created(_call("freecad_ai_bridge.partdesign_ops", "subtractive_loft",
+                         sketch_names=sketch_names, name=name, solid=solid,
+                         ruled=ruled, doc_name=doc_name), doc_name)
+
+
+@mcp.tool()
+def partdesign_subtractive_pipe(doc_name: InternalName, sketch_name: str, spine_name: str,
+                                name: str = "SubtractivePipe", path_edges: list = None,
+                                orientation: str = "standard", transition: str = "transformed") -> ContractResponse:
+    """Cut a solid by sweeping a sketch profile along a path; options as partdesign_sweep, requires a base solid."""
+    return _created(_call("freecad_ai_bridge.partdesign_ops", "subtractive_pipe",
+                         sketch_name=sketch_name, spine_name=spine_name,
+                         name=name, path_edges=path_edges,
+                         orientation=orientation, transition=transition,
+                         doc_name=doc_name), doc_name)

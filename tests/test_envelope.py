@@ -14,7 +14,7 @@ from unittest.mock import MagicMock, patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from freecad_mcp import contracts, schema, server  # noqa: E402 - sys.path must be set before this import
+from freecad_mcp import app, contracts, schema, server  # noqa: E402 - sys.path must be set before this import
 from freecad_mcp.connection import FreeCADRemoteError  # noqa: E402 - sys.path must be set before this import
 
 PNG = "iVBORw0KGgo="
@@ -99,7 +99,7 @@ class EnvelopeTests(unittest.TestCase):
                    "obj_name": {"document": "Doc", "object": "Object"}, "sketch_name": {"document": "Doc", "object": "Sketch"}}
         for name, reference in self.references.items():
             function = getattr(server, name)
-            with self.subTest(tool=name), patch.object(server._conn, "call_function", side_effect=bridge_result):
+            with self.subTest(tool=name), patch.object(app._conn, "call_function", side_effect=bridge_result):
                 found = self.check(schema._serialized(function)(**arguments_of(function, doc_name="Doc")))
                 self.assertEqual(found["data"], bridge_result("", ""))  # exactly the JSON 1.x returned as text
                 self.assertEqual((found["references"], found["warnings"]), ([targets[reference]], []))
@@ -116,7 +116,7 @@ class EnvelopeTests(unittest.TestCase):
         self.assertEqual(len(names), 276)
         for name in names:
             function = getattr(server, name)
-            with self.subTest(tool=name), patch.object(server, "_conn", bridge):
+            with self.subTest(tool=name), patch.object(app, "_conn", bridge):
                 result = schema._serialized(function)(**arguments_of(function))
                 found = self.check(result)
                 self.assertTrue(result.is_error)
@@ -124,7 +124,7 @@ class EnvelopeTests(unittest.TestCase):
                 self.assertEqual((found["references"], found["data"]), (details["references"], None))
 
     def test_special_tools(self):
-        with patch.object(server._conn, "call_function", side_effect=bridge_result):
+        with patch.object(app._conn, "call_function", side_effect=bridge_result):
             self.assertEqual(self.check(call("list_objects", doc_name="Doc"))["data"], {"objects": [{"name": "Box"}]})
             for name in IMAGE_TOOLS:
                 result = call(name, doc_name="Doc")
@@ -138,18 +138,18 @@ class EnvelopeTests(unittest.TestCase):
                 found = self.check(call(name, **arguments))
                 self.assertEqual([item["document"] for item in found["references"]], references)
                 self.assertEqual(found["data"], bridge_result("", ""))
-        with patch.object(server._conn, "execute", return_value=42):
+        with patch.object(app._conn, "execute", return_value=42):
             self.assertEqual(self.check(call("execute_python", code="result = 42"))["data"], {"result": 42})
 
     def test_connection_tools(self):
-        with patch.object(server, "_conn", MagicMock(is_connected=False)):
+        with patch.object(app, "_conn", MagicMock(is_connected=False)):
             found = self.check(call("get_status"))
             self.assertEqual(found["data"], {"connected": False, "documents": {}, "active_document": None})
             self.assertIn("Not connected", found["warnings"][0])
         state = {"documents": {"Doc": {}}, "active_document": "Doc"}
-        with patch.object(server, "_conn", MagicMock(is_connected=True, get_document_state=lambda: state)):
+        with patch.object(app, "_conn", MagicMock(is_connected=True, get_document_state=lambda: state)):
             self.assertEqual(self.check(call("get_status"))["data"], {"connected": True, **state})
-        before = server._conn
+        before = app._conn
         try:
             for connected, rejected, expected in [(True, False, None), (False, False, "Is FreeCAD running"), (False, True, "FREECAD_MCP_TOKEN")]:
                 bridge = MagicMock(auth_failed=rejected, connect=lambda: connected, get_version=lambda: "1.1.4")
@@ -161,26 +161,26 @@ class EnvelopeTests(unittest.TestCase):
                     else:
                         self.assertEqual(found["data"], {"freecad_version": "1.1.4", "host": "127.0.0.1", "port": 1})
         finally:
-            server._conn = before
+            app._conn = before
 
     def test_failures_without_bridge_details_get_a_code(self):
         for error, code in [(ConnectionError("gone"), "transport_error"), (TimeoutError("slow"), "transport_error"),
                             (ValueError("bad number"), "invalid_arguments"), (json.JSONDecodeError("bad answer", "", 0), "operation_failed"),
                             (KeyError("name"), "operation_failed"), (FreeCADRemoteError("old bridge"), "legacy_error")]:
-            with self.subTest(error=error), patch.object(server._conn, "call_function", side_effect=error):
+            with self.subTest(error=error), patch.object(app._conn, "call_function", side_effect=error):
                 found = self.check(call("part_box", length=1, width=1, height=1, doc_name="Doc"))
                 self.assertEqual((found["error"]["code"], found["error"]["state"]), (code, "unknown"))
                 self.assertTrue(found["error"]["message"])
 
     def test_numbers_that_are_not_finite_become_null_with_a_warning(self):
-        with patch.object(server._conn, "call_function", return_value={"name": "Box", "volume": float("nan"), "list": [float("inf"), 1.5]}):
+        with patch.object(app._conn, "call_function", return_value={"name": "Box", "volume": float("nan"), "list": [float("inf"), 1.5]}):
             result = call("part_box", length=1, width=1, height=1, doc_name="Doc")
         found = self.check(result)
         self.assertEqual(found["data"], {"name": "Box", "volume": None, "list": [None, 1.5]})
         self.assertEqual(found["warnings"], [contracts.NON_FINITE_WARNING])
 
     def test_schema_errors_stay_without_envelope_and_do_not_reach_the_bridge(self):
-        with patch.object(server._conn, "call_function") as bridge:
+        with patch.object(app._conn, "call_function") as bridge:
             with self.assertRaises(Exception) as caught:
                 call("part_box", length=0, width=1, height=1, doc_name="Doc")
         self.assertIn("validation error", str(caught.exception))
@@ -192,7 +192,7 @@ class RequiredDocumentTests(unittest.TestCase):
         tools = {tool.name: tool.input_schema for tool in asyncio.run(server.mcp.list_tools())}
         with_document = sorted(name for name, schema_ in tools.items() if "doc_name" in schema_.get("properties", {}))
         self.assertGreaterEqual(len(with_document), 121)
-        with patch.object(server, "_conn", MagicMock()) as bridge:
+        with patch.object(app, "_conn", MagicMock()) as bridge:
             for name in with_document:
                 for arguments in ({}, {"doc_name": None}, {"doc_name": ""}, {"doc_name": "  "}, {"name": "Doc"}):
                     with self.subTest(tool=name, arguments=arguments), self.assertRaises(Exception) as caught:
@@ -210,13 +210,13 @@ class RequiredDocumentTests(unittest.TestCase):
             "get_capabilities", "get_console_log", "get_document_locks", "get_activity_log"})
 
     def test_rpc_keeps_the_parameter_name_of_save_and_close(self):
-        with patch.object(server._conn, "call_function", side_effect=bridge_result) as bridge:
+        with patch.object(app._conn, "call_function", side_effect=bridge_result) as bridge:
             call("save_document", doc_name="Doc")
             call("close_document", doc_name="Doc")
         self.assertEqual([entry.kwargs["name"] for entry in bridge.call_args_list], ["Doc", "Doc"])
 
     def test_capabilities_report_the_contract_of_the_host(self):
-        with patch.object(server._conn, "call_function", return_value={"bridge_api_version": "0.12.0", "contract_version": "1.0"}):
+        with patch.object(app._conn, "call_function", return_value={"bridge_api_version": "0.12.0", "contract_version": "1.0"}):
             response = server.get_capabilities()
         self.assertEqual(response.data["contract_version"], "2.0")
         self.assertEqual(response.data["compatibility"]["status"], "mismatch")

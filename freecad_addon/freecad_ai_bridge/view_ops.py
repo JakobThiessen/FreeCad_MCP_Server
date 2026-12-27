@@ -10,7 +10,7 @@ from contextlib import contextmanager
 import FreeCAD
 import FreeCADGui
 
-from freecad_ai_bridge.contracts import BridgeError
+from freecad_ai_bridge.contracts import BridgeError, has_shape
 from freecad_ai_bridge.transactions import (draft_wire_restore_guard, draft_wire_snapshot, object_identities, rebind_restored_expressions,
                                             repair_draft_wire_endpoints)
 
@@ -215,7 +215,7 @@ def _export_objects(doc_name, obj_names):
                     break
                 parent = parent.getParentGeoFeatureGroup()
             if not skip and (
-                (hasattr(obj, "Shape") and not obj.Shape.isNull())
+                has_shape(obj)
                 or (hasattr(obj, "Mesh") and obj.Mesh.CountFacets > 0)
             ):
                 objects.append(obj)
@@ -232,7 +232,7 @@ def _export_mesh(path, objects):
     for obj in objects:
         if hasattr(obj, "Mesh"):
             mesh = obj.Mesh.copy()
-        elif hasattr(obj, "Shape") and not obj.Shape.isNull():
+        elif has_shape(obj):
             mesh = MeshPart.meshFromShape(
                 Shape=obj.Shape, LinearDeflection=0.1, AngularDeflection=0.5, Relative=False
             )
@@ -255,7 +255,7 @@ def export_step(path: str, obj_names: list = None, doc_name: str = None) -> dict
     import Import
     objects = _export_objects(doc_name, obj_names)
     for obj in objects:
-        if not hasattr(obj, "Shape") or obj.Shape.isNull():
+        if not has_shape(obj):
             raise ValueError(f"Object '{obj.Name}' has no STEP-exportable shape")
 
     Import.export(objects, path)
@@ -300,7 +300,7 @@ def import_stl(path: str, doc_name: str = None) -> dict:
 def measure_object(obj_name: str, doc_name: str = None) -> dict:
     """Get measurements of an object (volume, area, bounding box, center of mass)."""
     obj = _get_object(obj_name, doc_name)
-    if not hasattr(obj, "Shape") or obj.Shape.isNull():
+    if not has_shape(obj):
         raise ValueError(f"Object '{obj_name}' has no shape")
 
     shape = obj.Shape

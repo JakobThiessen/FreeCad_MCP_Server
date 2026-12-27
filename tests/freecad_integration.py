@@ -8046,6 +8046,80 @@ class FreeCADIntegrationTests(unittest.TestCase):
         self.assertAlmostEqual(self.doc.getObject(body).Shape.Volume, 2 * math.pi * 10 * 24, 3)
         self.assertNotIn("Invalid", self.doc.getObject(turned["name"]).State)
 
+    def test_read_operations_on_every_object_kind(self):
+        """Every generic read operation must cope with every kind of object (2.0.0: list_objects broke on a FEM mesh)."""
+        import Arch
+        import Draft
+        import ObjectsFem
+        import Path.Main.Job as PathJob
+        from freecad_ai_bridge import document_ops, geometry_ops, lint_ops, operations
+        work = Path(tempfile.mkdtemp(prefix="read-kinds-"))
+        self.addCleanup(shutil.rmtree, work, True)
+
+        doc = FreeCAD.newDocument("ReadKinds")
+        self.addCleanup(FreeCAD.closeDocument, doc.Name)
+        box = doc.addObject("Part::Box", "Box")
+        sketch = doc.addObject("Sketcher::SketchObject", "Sketch")
+        sketch.addGeometry(Part.Circle(FreeCAD.Vector(0, 0, 0), FreeCAD.Vector(0, 0, 1), 5))
+        body = doc.addObject("PartDesign::Body", "Body")
+        profile = body.newObject("Sketcher::SketchObject", "Profile")
+        profile.addGeometry(Part.Circle(FreeCAD.Vector(0, 0, 0), FreeCAD.Vector(0, 0, 1), 5))
+        pad = body.newObject("PartDesign::Pad", "Pad")
+        pad.Profile = profile
+        body.newObject("PartDesign::Plane", "Datum")
+        for type_id in ("Spreadsheet::Sheet", "App::VarSet", "App::DocumentObjectGroup", "App::Part", "App::FeaturePython",
+                        "Part::Feature", "Mesh::Feature", "Assembly::AssemblyObject", "TechDraw::DrawPage"):
+            doc.addObject(type_id, type_id.split("::")[1])
+        doc.addObject("App::Link", "Link").setLink(box)
+        view_part = doc.addObject("TechDraw::DrawViewPart", "View")
+        view_part.Source = [box]
+        Draft.make_wire([FreeCAD.Vector(0, 0, 0), FreeCAD.Vector(10, 0, 0)])
+        analysis = ObjectsFem.makeAnalysis(doc, "Analysis")
+        for member in (ObjectsFem.makeMaterialSolid(doc), ObjectsFem.makeConstraintFixed(doc),
+                       ObjectsFem.makeSolverCalculiXCcxTools(doc)):
+            analysis.addObject(member)
+        mesh = ObjectsFem.makeMeshGmsh(doc)
+        mesh.Shape = box
+        analysis.addObject(mesh)
+        Arch.makeWall(length=1000, width=100, height=1000)
+        Arch.makeBuildingPart()
+        PathJob.Create("Job", [box])
+        doc.recompute()
+        names = [obj.Name for obj in doc.Objects]
+        problems = []
+
+        def call(label, function, *args, may_refuse=True):
+            try:
+                json.dumps(function(*args))
+            except ValueError as error:  # a refusal (BridgeError is a ValueError) is a valid answer for a single object
+                if not may_refuse:
+                    problems.append(f"{label}: {error}")
+            except Exception as error:
+                problems.append(f"{label}: {type(error).__name__}: {error}")
+
+        call("list_objects", operations.list_objects, doc.Name, may_refuse=False)
+        call("list_objects_page", operations.list_objects_page, doc.Name, 0, 256, may_refuse=False)
+        call("inspect_document", document_ops.inspect_document, doc.Name, may_refuse=False)
+        call("lint_document", lint_ops.lint_document, doc.Name, may_refuse=False)
+        for name in names:
+            kind = f"{name} ({doc.getObject(name).TypeId})"
+            call(f"inspect_object {kind}", operations.inspect_object, name, doc.Name)
+            call(f"get_properties {kind}", document_ops.get_properties, doc.Name, name)
+            call(f"get_dependencies {kind}", document_ops.get_dependencies, doc.Name, name)
+            call(f"get_expressions {kind}", document_ops.get_expressions, doc.Name, name)
+            call(f"list_subelements {kind}", geometry_ops.list_subelements, doc.Name, name, "face")
+            call(f"get_mass_properties {kind}", geometry_ops.get_mass_properties, doc.Name, [name])
+            call(f"get_view_state {kind}", geometry_ops.get_view_state, doc.Name, [name])
+            call(f"measure_object {kind}", view.measure_object, name, doc.Name)
+            call(f"export_step {kind}", view.export_step, str(work / "one.step"), [name], doc.Name)
+            call(f"export_stl {kind}", view.export_stl, str(work / "one.stl"), [name], doc.Name)
+        # without obj_names the exports and the screenshot walk over every visible object
+        call("export_step (all visible)", view.export_step, str(work / "all.step"), None, doc.Name, may_refuse=False)
+        call("export_stl (all visible)", view.export_stl, str(work / "all.stl"), None, doc.Name, may_refuse=False)
+        call("fit_all", view.fit_all, doc.Name, may_refuse=False)
+        self.assertGreaterEqual(len(names), 25)
+        self.assertEqual(problems, [], "\n".join(problems))
+
 
 def _cell_name(column, row):
     return "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[column] + str(row)

@@ -9,6 +9,16 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-27 - Lesefehler bei FEM-Netzen, Release-Skript, Aufteilung von server.py (noch nicht veroeffentlicht)
+
+- **Doku:** Empfehlung fuer `FREECAD_MCP_TOOLSETS=basic` in README, README.de und Benutzerhandbuch; Standard unveraendert. `.gitattributes`: LF fuer `*.sh`.
+- **Behoben:** `list_subelements`, `get_mass_properties`, `measure_object`, `capture_view` und die Exporte aller sichtbaren Objekte brachen mit
+  `'PrimitivePy' object has no attribute 'isNull'` ab, wenn ein FEM-Gmsh-Netz im Dokument lag (auch in 2.1.0). Gemeinsame Pruefung `contracts.has_shape`.
+- **Neu:** `scripts/release_check.py` und `scripts/release_check_wsl.sh` (Release-Pruefung aus dem Repository). Neuer nativer Test ruft die lesenden
+  Operationen auf allen Objektarten auf; er fand die obigen Fehler.
+- **Geaendert (intern):** Tools liegen in `src/freecad_mcp/tools/*.py`, gemeinsames in `app.py`; `server.py` 4518 -> 1267 Zeilen. Alle 277 Toolschemas,
+  Prompts und Ressourcen sind unveraendert. `memory.md` bis 2026-12-25 nach `docs/archive/` ausgelagert; veraltete Angaben in README und COVERAGE korrigiert.
+
 ## 2026-12-27 - Release 2.1.0 (Tag `v2.1.0`): FEM-Ergebnisansicht, BIM-Fachbauteile, Fehler in list_objects
 
 - **Tests (Release):** Windows und Linux/WSL2, 1.1.4 und 26.3.0: Stage 12 66/66, native Suite 139/139, 16 Gates gruen; Smoke 9/9 (Windows).

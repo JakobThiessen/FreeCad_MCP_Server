@@ -1,5 +1,9 @@
 # Plan: Test-CI und Testqualitaet (Vorschlag)
 
+> **Release-Pruefung (seit 2026-12-27):** `python scripts/release_check.py --freecad <exe> [--freecad <exe2>] --old-python <mcp-1.30-venv>/python`
+> fuehrt Hosttests, Ruff, native Suite, Stage 12 (beide Durchlaeufe), 16 Opt-in-/Agenten-Gates und den Smoke-Test aus; unter WSL ueber
+> `bash scripts/release_check_wsl.sh ...`. Der Maus-Gate `stagec7d_mouse` ist nicht enthalten.
+
 Stand: 2026-12-18. Status: **Vorschlag, nichts umgesetzt.** Anlass: Vergleich mit neka-nat/freecad-mcp,
 spkane/freecad-addon-robust-mcp-server und blwfish/freecad-mcp (Repo-Struktur, README und CI-Workflows
 gelesen; deren Tests nicht ausgefuehrt, Zahlen sind Eigenangaben der READMEs).

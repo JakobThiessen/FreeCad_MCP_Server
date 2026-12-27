@@ -129,6 +129,20 @@ The cycle (wheel + addon copy in a TEMP mod folder, native autostart, update, ro
 timeout, GUI process loss) is reproducible with `.venv\Scripts\python.exe -B tests\stage12c_operations.py` (TEMP only,
 own GUI processes). No automatic installation. Update: close FreeCAD, replace the addon folder
 (delete the old copy, copy the new one), update the host with `pip install --upgrade`, restart FreeCAD and the MCP client.
+### Recommended: a smaller tool list with `basic`
+
+If you mainly build ordinary parts, set **`FREECAD_MCP_TOOLSETS=basic`**: the assistant gets 44 tools (about 0.14 MB of schema) instead of 219
+(about 0.56 MB). Clients that load every tool up front (for example Claude Desktop) then spend much less context and pick the right tool more easily.
+Clients that load tool schemas on demand gain little. Add it to the server entry and restart the MCP client:
+
+```json
+"env": { "FREECAD_MCP_TOOLSETS": "basic" }
+```
+
+The default stays "all tools". Keep it, or add sets (`basic,sketch`, `basic,assembly`, `basic,techdraw`), if you need what `basic` leaves out: Part
+modelling, assemblies, drawings, Draft, mesh, spreadsheets and variables, expressions, measuring. The set is chosen when the MCP server starts, not
+during a conversation; the server tells the assistant which tools are not loaded.
+
 `FREECAD_MCP_TOOLSETS` (optional, environment of the MCP process) limits the offered tool list, e.g. `core,sketch,partdesign`
 (toolsets: `core` always, `sketch`, `part`, `partdesign`, `assembly`, `techdraw`, `draft`, `mesh`; unknown name -> startup error; default
 empty/`all` = all 219 tools). The full tool list is about 0.5 MB of schema; `core` alone is 80 tools.
@@ -139,7 +153,7 @@ instructions and in `get_capabilities` (`host_toolsets.not_loaded`) what is miss
 Opt-in toolsets are never part of the default or of `all`; name them explicitly: `FREECAD_MCP_TOOLSETS=all,bim` adds the
 25 BIM/Arch tools on top of the 219 (244 in total; `bim` alone = 105 tools; `bim_` prefix: structure, walls, openings, roof, stairs, axes/grid, spaces,
 quantities, schedule, section plane/view, IFC type/properties, materials, IFC4 export/inspect/import; most creators also available as `execute_batch` steps;
-IFC import is geometry only, B16-B19 railings/curtain walls/equipment/specialist parts are not implemented). The same
+IFC import is geometry only; `bim_create_element` adds curtain walls, railings, panels, frames and equipment, `bim_create_specialist` fences, trusses, pipes, rebar and sheet parts). The same
 mechanism carries further optional domains as separate sets. Details and acceptance: [docs/BIM.md](docs/BIM.md).
 `FREECAD_MCP_TOOLSETS=all,fem` adds 13 FEM tools (232 in total; `all,bim,fem` = 257): analysis setup, Gmsh meshing, CalculiX solve job and result reading for linear static analyses (stages 15b-15e, FreeCAD FEM, units mm/N/MPa).
 Results are solver observations, not a strength approval. Details and acceptance: [docs/FEM.md](docs/FEM.md).

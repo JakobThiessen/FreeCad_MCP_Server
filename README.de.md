@@ -126,6 +126,20 @@ Der Zyklus (Wheel + Addon-Kopie in einem TEMP-Mod-Ordner, nativer Autostart, Upd
 Timeout, GUI-Prozessverlust) ist mit `.venv\Scripts\python.exe -B tests\stage12c_operations.py` reproduzierbar (nur TEMP,
 eigene GUI-Prozesse). Keine automatische Installation. Update: FreeCAD schliessen, Addon-Ordner ersetzen
 (alte Kopie loeschen, neue kopieren), Host mit `pip install --upgrade` aktualisieren, FreeCAD und MCP-Client neu starten.
+### Empfehlung: kleinere Toolliste mit `basic`
+
+Wer vor allem normale Teile baut, sollte **`FREECAD_MCP_TOOLSETS=basic`** setzen: Die KI bekommt 44 Tools (rund 0,14 MB Schema) statt 219 (rund
+0,56 MB). Clients, die alle Tools vorab laden (z. B. Claude Desktop), verbrauchen dann deutlich weniger Kontext und finden leichter das passende Tool.
+Clients, die Schemas erst bei Bedarf laden, gewinnen wenig. In den Server-Eintrag aufnehmen und den MCP-Client neu starten:
+
+```json
+"env": { "FREECAD_MCP_TOOLSETS": "basic" }
+```
+
+Standard bleibt "alle Tools". Dabei bleiben oder Sets ergaenzen (`basic,sketch`, `basic,assembly`, `basic,techdraw`), wenn gebraucht wird, was in
+`basic` fehlt: Part-Modellierung, Baugruppen, Zeichnungen, Draft, Mesh, Spreadsheet und Variablen, Expressions, Messen. Die Auswahl gilt ab dem Start
+des MCP-Servers, nicht mitten im Gespraech; der Server sagt der KI, welche Tools nicht geladen sind.
+
 `FREECAD_MCP_TOOLSETS` (optional, Umgebung des MCP-Prozesses) begrenzt die angebotene Toolliste, z.B. `core,sketch,partdesign`
 (Toolsets: `core` immer, `sketch`, `part`, `partdesign`, `assembly`, `techdraw`, `draft`, `mesh`; unbekannter Name -> Startfehler; Standard
 leer/`all` = alle 219 Tools). Die vollstaendige Toolliste ist ca. 0,5 MB Schema; `core` allein sind 80 Tools.
@@ -135,8 +149,8 @@ ganze Sets lassen sich ergaenzen (`basic,sketch`, `basic,assembly`). Ist nur ein
 Part-Operationen an.
 Opt-in-Toolsets gehoeren nie zum Standard oder zu `all`; sie werden ausdruecklich genannt: `FREECAD_MCP_TOOLSETS=all,bim` fuegt die
 25 BIM/Arch-Tools zu den 219 hinzu (244 insgesamt; Praefix `bim_`: Struktur, Waende, Oeffnungen, Dach, Treppen, Achsen/Raster, Raeume, Mengen, Liste,
-Schnittebene/-ansicht, IFC-Typ/Eigenschaften, Materialien, IFC4-Export/-Inspektion/-Import; IFC-Import nur Geometrie, B16-B19 Gelaender/Vorhangfassaden/
-Ausstattung/Spezialteile sind nicht umgesetzt). Details und Abnahme: [docs/BIM.md](docs/BIM.md).
+Schnittebene/-ansicht, IFC-Typ/Eigenschaften, Materialien, IFC4-Export/-Inspektion/-Import; IFC-Import nur Geometrie; `bim_create_element` liefert Vorhangfassaden, Gelaender, Paneele, Rahmen und Ausstattung,
+`bim_create_specialist` Zaun, Binder, Rohre, Bewehrung und Plattenteile). Details und Abnahme: [docs/BIM.md](docs/BIM.md).
 `FREECAD_MCP_TOOLSETS=all,fem` fuegt 13 FEM-Tools hinzu (232 insgesamt; `all,bim,fem` = 257): Analyseaufbau, Gmsh-Vernetzung, CalculiX-Solver-Job und
 Ergebnisauswertung fuer linear-statische Analysen (FreeCAD FEM, Einheiten mm/N/MPa). Ergebnisse sind Solver-Beobachtungen, keine Festigkeitsfreigabe.
 Details und Abnahme: [docs/FEM.md](docs/FEM.md).

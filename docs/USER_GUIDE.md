@@ -121,6 +121,10 @@ Das Token steht im Klartext in der Konfigurationsdatei: Datei nur fuer den eigen
 | `FREECAD_MCP_TIMEOUT_SECONDS`, `FREECAD_MCP_GUI_TIMEOUT_SECONDS` | MCP-Server / FreeCAD | Zeitgrenzen fuer Aufrufe bzw. die GUI-Ausfuehrung (lange Berechnungen als Auftrag starten). | siehe README |
 | `FREECAD_MCP_ALLOW_RAW_PYTHON` | FreeCAD | Entwicklermodus fuer `execute_python`; im Normalbetrieb **aus** lassen. | aus |
 
+**Empfehlung:** Fuer normale Teile `FREECAD_MCP_TOOLSETS=basic` setzen (44 statt 219 Werkzeuge). Das spart Kontext bei Clients, die alle Werkzeuge
+vorab laden. Es fehlen dann unter anderem Part, Baugruppen, Zeichnungen, Variablen und Messen; bei Bedarf Sets ergaenzen (`basic,assembly`) oder die
+Variable weglassen. Der Standard bleibt "alle Werkzeuge".
+
 Genaue Regeln und Grenzen: [CONTRACTS.md](CONTRACTS.md) und der Abschnitt "Security" der README.
 
 ## 4. Beispiel-Workflows

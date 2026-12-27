@@ -7,7 +7,7 @@ These functions run on the GUI thread and have full access to FreeCAD/FreeCADGui
 import FreeCAD
 import FreeCADGui
 
-from freecad_ai_bridge.contracts import BRIDGE_API_VERSION, CONTRACT_VERSION, BridgeError
+from freecad_ai_bridge.contracts import BRIDGE_API_VERSION, CONTRACT_VERSION, BridgeError, has_shape
 
 # Patch versions whose Draft/Mesh/exchange/TechDraw drawing gates passed (1.1.4 since W2).
 TESTED_PATCH_VERSIONS = ("1.1.1", "1.1.4", "26.3.0")
@@ -418,12 +418,6 @@ def close_document(name: str, discard_changes: bool = False) -> dict:
     return close_document_safe(name, discard_changes)
 
 
-def _has_shape(obj):
-    """True for a non-empty CAD shape; some objects (FEM post-processing in 26.3) have a Shape property of another type."""
-    shape = getattr(obj, "Shape", None)
-    return bool(shape) and hasattr(shape, "isNull") and not shape.isNull()
-
-
 def list_objects(doc_name: str = None) -> list:
     """List all objects in a document."""
     doc = FreeCAD.getDocument(doc_name) if doc_name else FreeCAD.ActiveDocument
@@ -438,7 +432,7 @@ def list_objects(doc_name: str = None) -> list:
             "type": obj.TypeId,
             "visibility": obj.ViewObject.Visibility if hasattr(obj, "ViewObject") and obj.ViewObject else None,
         }
-        if _has_shape(obj):
+        if has_shape(obj):
             info["shape_type"] = obj.Shape.ShapeType
             bb = obj.Shape.BoundBox
             info["bounding_box"] = {
@@ -464,7 +458,7 @@ def list_objects_page(doc_name: str, offset: int = 0, limit: int = 100) -> dict:
     page = []
     for obj in objects[offset:offset + limit]:
         info = {"name": obj.Name, "label": obj.Label, "type": obj.TypeId}
-        if _has_shape(obj):
+        if has_shape(obj):
             info["shape_type"] = obj.Shape.ShapeType
             info["is_valid"] = obj.Shape.isValid()
         page.append(info)
@@ -508,7 +502,7 @@ def inspect_object(obj_name: str, doc_name: str = None) -> dict:
         except Exception:
             pass
 
-    if _has_shape(obj):
+    if has_shape(obj):
         shape = obj.Shape
         info["shape"] = {
             "type": shape.ShapeType,

@@ -10,7 +10,7 @@ from contextlib import contextmanager
 import FreeCAD
 import FreeCADGui
 
-from freecad_ai_bridge.contracts import BridgeError
+from freecad_ai_bridge.contracts import BridgeError, has_shape
 
 
 class _Revisions:
@@ -113,7 +113,7 @@ def _shape(doc_name, obj_name):
         _fail("object_not_found", "Object does not exist", doc_name, obj_name)
     if "Touched" in obj.State or "Invalid" in obj.State:
         _fail("geometry_not_ready", "Recompute the document before querying geometry", doc_name, obj_name)
-    if not hasattr(obj, "Shape") or obj.Shape.isNull() or not obj.Shape.isValid():
+    if not has_shape(obj) or not obj.Shape.isValid():
         _fail("invalid_geometry", "Object must have a nonempty valid BRep shape", doc_name, obj_name)
     shape = obj.Shape.copy()
     if hasattr(obj, "getGlobalPlacement"):
@@ -548,8 +548,8 @@ def _mass_item(document, name, density):
     obj = document.getObject(name)
     if obj is None:
         _fail("object_not_found", f"Object '{name}' is not in '{document.Name}'", document.Name, name)
-    shape = getattr(obj, "Shape", None)
-    if shape is None or shape.isNull():
+    shape = obj.Shape if has_shape(obj) else None
+    if shape is None:
         _fail("unsupported_geometry", "The object has no shape", document.Name, name)
     if not shape.Solids or any(not solid.isClosed() for solid in shape.Solids) \
             or len(shape.Faces) != sum(len(solid.Faces) for solid in shape.Solids):

@@ -15,12 +15,20 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from freecad_mcp import server  # noqa: E402 - sys.path must be set before this import
+from freecad_mcp import app  # noqa: E402 - sys.path must be set before this import
 from freecad_mcp.connection import FreeCADRemoteError  # noqa: E402 - sys.path must be set before this import
+
+
+def _host_tree():
+    """One syntax tree over every host module that registers or forwards tools."""
+    package = ROOT / "src/freecad_mcp"
+    paths = [package / "app.py", package / "server.py", *sorted((package / "tools").glob("*.py"))]
+    return ast.Module(body=[node for path in paths for node in ast.parse(path.read_text(encoding="utf-8")).body], type_ignores=[])
 
 
 class ToolContractTests(unittest.TestCase):
     def test_stage11c_exchange_schemas_and_forwarding(self):
-        with patch.object(server._conn, "call_function", return_value={"references": []}) as call:
+        with patch.object(app._conn, "call_function", return_value={"references": []}) as call:
             response = server.exchange_export("Doc", ["Assembly"], "C:/Temp/assembly.step",
                 server.StepExchange(format="step", step_schema="AP242"))
             self.assertEqual(response.status, "success")
@@ -29,13 +37,13 @@ class ToolContractTests(unittest.TestCase):
         for options in [{"format": "step"}, {"format": "step", "step_schema": "AP203"},
                         {"format": "stl", "encoding": "binary", "linear_deflection": True},
                         {"format": "obj", "angular_deflection": 4}, {"format": "svg", "code": "pass"}]:
-            with self.subTest(options=options), patch.object(server._conn, "call_function") as call:
+            with self.subTest(options=options), patch.object(app._conn, "call_function") as call:
                 with self.assertRaises(Exception):
                     asyncio.run(server.mcp.call_tool("exchange_export", dict(doc_name="Doc", obj_names=["Box"], path="C:/Temp/test.step", options=options)))
                 call.assert_not_called()
 
     def test_stage11b_mesh_schemas_and_forwarding(self):
-        with patch.object(server._conn, "call_function", return_value={"reference": {"document": "Doc", "object": "Mesh"}}) as call:
+        with patch.object(app._conn, "call_function", return_value={"reference": {"document": "Doc", "object": "Mesh"}}) as call:
             self.assertEqual(server.mesh_from_shape("Doc", "Box", 0.05, 0.2).status, "success")
             call.assert_called_once_with("freecad_ai_bridge.mesh_ops", "from_shape", doc_name="Doc", obj_name="Box",
                 linear_deflection=0.05, angular_deflection=0.2, name="Mesh")
@@ -45,14 +53,14 @@ class ToolContractTests(unittest.TestCase):
                                 ("mesh_repair", dict(doc_name="Doc", obj_name="Mesh", max_hole_edges=-1)),
                                 ("mesh_repair", dict(doc_name="Doc", obj_name="Mesh", orient_normals="yes")),
                                 ("mesh_to_shape", dict(doc_name="Doc", obj_name="Mesh", target="anything"))]:
-            with self.subTest(tool=tool), patch.object(server._conn, "call_function") as call:
+            with self.subTest(tool=tool), patch.object(app._conn, "call_function") as call:
                 with self.assertRaises(Exception):
                     asyncio.run(server.mcp.call_tool(tool, arguments))
                 call.assert_not_called()
 
     def test_stage11a_draft_schemas_forwarding_and_errors(self):
         spec = server.DraftRectangle(kind="rectangle", length=40, width=20)
-        with patch.object(server._conn, "call_function", return_value={"reference": {"document": "Doc", "object": "Rectangle"}}) as call:
+        with patch.object(app._conn, "call_function", return_value={"reference": {"document": "Doc", "object": "Rectangle"}}) as call:
             response = server.draft_create_element("Doc", spec)
             self.assertEqual(response.status, "success")
             call.assert_called_once_with("freecad_ai_bridge.draft_ops", "create_element",
@@ -61,23 +69,23 @@ class ToolContractTests(unittest.TestCase):
                      dict(kind="line", points=[[0, 0, 0]]), dict(kind="text", text=[]),
                      dict(kind="label", text=["Label"]), dict(kind="circle", radius=5, code="print(1)"),
                      dict(kind="circle", radius=True), dict(kind="circle", radius=float("nan"))]:
-            with self.subTest(spec=spec), patch.object(server._conn, "call_function") as call:
+            with self.subTest(spec=spec), patch.object(app._conn, "call_function") as call:
                 with self.assertRaises(Exception):
                     asyncio.run(server.mcp.call_tool("draft_create_element", dict(doc_name="Doc", spec=spec)))
                 call.assert_not_called()
         for spec in [dict(kind="ortho_array", counts=[0, 3, 1], spacing=[1, 1, 0]),
                      dict(kind="polar_array", count=True, axis=[0, 0, 1], center=[0, 0, 0])]:
-            with self.subTest(spec=spec), patch.object(server._conn, "call_function") as call:
+            with self.subTest(spec=spec), patch.object(app._conn, "call_function") as call:
                 with self.assertRaises(Exception):
                     asyncio.run(server.mcp.call_tool("draft_create_array", dict(doc_name="Doc", base_name="Box", spec=spec)))
                 call.assert_not_called()
-        with patch.object(server._conn, "call_function", side_effect=FreeCADRemoteError(
+        with patch.object(app._conn, "call_function", side_effect=FreeCADRemoteError(
                 "Source removed", "draft_reference_lost", {"state": "unchanged"})):
             self.assertEqual(server.draft_inspect("Doc", "Array").error.code, "draft_reference_lost")
 
     def test_stage10b_schemas_forwarding(self):
         selection = server.DrawingSelection(document="Doc", object="View", revision="session:1", subelement="Edge0")
-        with patch.object(server._conn, "call_function", return_value={}) as call:
+        with patch.object(app._conn, "call_function", return_value={}) as call:
             server.techdraw_create_dimension("Doc", "Page", "diameter", [selection], 80, 100)
             call.assert_called_once_with("freecad_ai_bridge.techdraw_ops", "create_dimension", doc_name="Doc",
                 page_name="Page", kind="diameter", selections=[selection.model_dump()], x=80, y=100, name="Dimension")
@@ -86,20 +94,20 @@ class ToolContractTests(unittest.TestCase):
             ("techdraw_create_detail", dict(doc_name="Doc", page_name="Page", base_view="View", anchor=[0], radius=1, x=1, y=1)),
             ("techdraw_create_annotation", dict(doc_name="Doc", page_name="Page", text=[], x=1, y=1)),
             ("techdraw_create_leader", dict(doc_name="Doc", page_name="Page", view_name="View", points=[[0, 0]]))]:
-            with self.subTest(tool=tool), patch.object(server._conn, "call_function") as call:
+            with self.subTest(tool=tool), patch.object(app._conn, "call_function") as call:
                 with self.assertRaises(Exception):
                     asyncio.run(server.mcp.call_tool(tool, arguments))
                 call.assert_not_called()
 
     def test_m4a_bom_table_schema_and_forwarding(self):
-        with patch.object(server._conn, "call_function", return_value={
+        with patch.object(app._conn, "call_function", return_value={
                 "reference": {"document": "Doc", "object": "BOMTable"}, "warnings": ["w"]}) as call:
             response = server.techdraw_create_bom_table("Doc", "Page", "BOM", 300, 60)
             self.assertEqual((response.status, response.warnings), ("success", ["w"]))
             call.assert_called_once_with("freecad_ai_bridge.techdraw_ops", "create_bom_table", doc_name="Doc", page_name="Page",
                                          bom_name="BOM", x=300, y=60, row_height=7.0, line_width=0.35, refresh=True,
                                          name="BOMTable")
-        with patch.object(server._conn, "call_function", return_value={}) as call:
+        with patch.object(app._conn, "call_function", return_value={}) as call:
             asyncio.run(server.mcp.call_tool("techdraw_create_bom_table", dict(
                 doc_name="Doc", page_name="Page", bom_name="Sheet", x=1, y=2, cell_range="A1:AB12", row_height=5,
                 text_size=2.5, line_width=0.18, refresh=False, name="T")))
@@ -111,19 +119,19 @@ class ToolContractTests(unittest.TestCase):
                           dict(base, cell_range="AAA1:B2"), dict(base, row_height=1.9), dict(base, row_height=30.1),
                           dict(base, text_size=0.09), dict(base, line_width=0.04), dict(base, line_width=5.1),
                           dict(base, refresh="yes"), dict(base, bom_name=" "), {k: v for k, v in base.items() if k != "x"}):
-            with self.subTest(arguments=arguments), patch.object(server._conn, "call_function") as call:
+            with self.subTest(arguments=arguments), patch.object(app._conn, "call_function") as call:
                 with self.assertRaises(Exception):
                     asyncio.run(server.mcp.call_tool("techdraw_create_bom_table", arguments))
                 call.assert_not_called()
 
     def test_mass_exploded_and_study_schemas_and_forwarding(self):
         def forward(tool, arguments, module, function, **expected):
-            with patch.object(server._conn, "call_function", return_value={}) as call:
+            with patch.object(app._conn, "call_function", return_value={}) as call:
                 asyncio.run(server.mcp.call_tool(tool, arguments))
                 call.assert_called_once_with(f"freecad_ai_bridge.{module}", function, **expected)
 
         def reject(tool, arguments):
-            with self.subTest(tool=tool, arguments=arguments), patch.object(server._conn, "call_function") as call:
+            with self.subTest(tool=tool, arguments=arguments), patch.object(app._conn, "call_function") as call:
                 with self.assertRaises(Exception):
                     asyncio.run(server.mcp.call_tool(tool, arguments))
                 call.assert_not_called()
@@ -169,12 +177,12 @@ class ToolContractTests(unittest.TestCase):
 
     def test_surface_shapebinder_prompts_and_resources(self):
         def forward(tool, arguments, module, function, **expected):
-            with patch.object(server._conn, "call_function", return_value={}) as call:
+            with patch.object(app._conn, "call_function", return_value={}) as call:
                 asyncio.run(server.mcp.call_tool(tool, arguments))
                 call.assert_called_once_with(f"freecad_ai_bridge.{module}", function, **expected)
 
         def reject(tool, arguments):
-            with self.subTest(tool=tool, arguments=arguments), patch.object(server._conn, "call_function") as call:
+            with self.subTest(tool=tool, arguments=arguments), patch.object(app._conn, "call_function") as call:
                 with self.assertRaises(Exception):
                     asyncio.run(server.mcp.call_tool(tool, arguments))
                 call.assert_not_called()
@@ -207,14 +215,14 @@ class ToolContractTests(unittest.TestCase):
         self.assertIn("transaction", asyncio.run(server.mcp.read_resource("freecad://guide/errors"))[0].content)
 
     def test_m4b_balloon_schemas_and_forwarding(self):
-        with patch.object(server._conn, "call_function", return_value={
+        with patch.object(app._conn, "call_function", return_value={
                 "reference": {"document": "Doc", "object": "View"}, "warnings": ["w"]}) as call:
             response = server.techdraw_create_balloons("Doc", "Page", "View", "BOM")
             self.assertEqual((response.status, response.warnings), ("success", ["w"]))
             call.assert_called_once_with("freecad_ai_bridge.techdraw_ops", "create_balloons", doc_name="Doc", page_name="Page",
                                          view_name="View", bom_name="BOM", level="top", shape="Circular", end_type="Dot", shape_scale=1.0,
                                          refresh=True, name="Balloon")
-        with patch.object(server._conn, "call_function", return_value={}) as call:
+        with patch.object(app._conn, "call_function", return_value={}) as call:
             asyncio.run(server.mcp.call_tool("techdraw_create_balloons", dict(
                 doc_name="Doc", page_name="Page", view_name="V", bom_name="B", items=["1", "2"], assembly_name="Asm", level="detail",
                 positions={"1": [10, 20]}, anchors={"2": [1, 2, 3]}, shape="Hexagon", end_type="Tick", shape_scale=2,
@@ -223,7 +231,7 @@ class ToolContractTests(unittest.TestCase):
                                          view_name="V", bom_name="B", items=["1", "2"], assembly_name="Asm", level="detail",
                                          positions={"1": [10, 20]}, anchors={"2": [1, 2, 3]}, shape="Hexagon", end_type="Tick",
                                          shape_scale=2, refresh=False, name="N")
-        with patch.object(server._conn, "call_function", return_value={}) as call:
+        with patch.object(app._conn, "call_function", return_value={}) as call:
             server.techdraw_update_bom_annotations("Doc", "Page", "BOM", relayout=True)
             call.assert_called_once_with("freecad_ai_bridge.techdraw_ops", "update_bom_annotations", doc_name="Doc",
                                          page_name="Page", bom_name="BOM", refresh=True, relayout=True)
@@ -232,25 +240,25 @@ class ToolContractTests(unittest.TestCase):
                           dict(base, end_type="Arrow"), dict(base, shape_scale=0.19), dict(base, shape_scale=5.1),
                           dict(base, refresh="yes"), dict(base, positions={"1": [1]}), dict(base, anchors={"1": [1, 2]}),
                           dict(base, positions={"1": [float("inf"), 1]}), {k: v for k, v in base.items() if k != "view_name"}):
-            with self.subTest(arguments=arguments), patch.object(server._conn, "call_function") as call:
+            with self.subTest(arguments=arguments), patch.object(app._conn, "call_function") as call:
                 with self.assertRaises(Exception):
                     asyncio.run(server.mcp.call_tool("techdraw_create_balloons", arguments))
                 call.assert_not_called()
         for arguments in (dict(doc_name="Doc", page_name="Page", bom_name="B", relayout="yes"),
                           dict(doc_name="Doc", page_name="Page", bom_name=" "), dict(doc_name="Doc", page_name="Page")):
-            with self.subTest(arguments=arguments), patch.object(server._conn, "call_function") as call:
+            with self.subTest(arguments=arguments), patch.object(app._conn, "call_function") as call:
                 with self.assertRaises(Exception):
                     asyncio.run(server.mcp.call_tool("techdraw_update_bom_annotations", arguments))
                 call.assert_not_called()
 
     def test_stage10a_schemas_forwarding_and_errors(self):
-        with patch.object(server._conn, "call_function", return_value={
+        with patch.object(app._conn, "call_function", return_value={
                 "reference": {"document": "Doc", "object": "Page"}, "paper_mm": [297, 212]}) as call:
             response = server.techdraw_create_page("Doc", "ISO/A4_Landscape_TD.svg")
             self.assertEqual(response.status, "success")
             call.assert_called_once_with("freecad_ai_bridge.techdraw_ops", "create_page",
                                          doc_name="Doc", template="ISO/A4_Landscape_TD.svg", name="Page")
-        with patch.object(server._conn, "call_function", return_value={}) as call:
+        with patch.object(app._conn, "call_function", return_value={}) as call:
             server.techdraw_set_layout("Doc", "Page", texts={"TITLE": "Drawing"})
             call.assert_called_once_with("freecad_ai_bridge.techdraw_ops", "set_layout",
                                          doc_name="Doc", page_name="Page", texts={"TITLE": "Drawing"})
@@ -266,11 +274,11 @@ class ToolContractTests(unittest.TestCase):
             ("techdraw_export_page", {"doc_name": "Doc", "page_name": "Page", "path": "test.pdf",
                                      "format": "pdf", "overwrite": "yes"}),
         ]:
-            with self.subTest(tool=tool), patch.object(server._conn, "call_function") as call:
+            with self.subTest(tool=tool), patch.object(app._conn, "call_function") as call:
                 with self.assertRaises(Exception):
                     asyncio.run(server.mcp.call_tool(tool, arguments))
                 call.assert_not_called()
-        with patch.object(server._conn, "call_function", side_effect=FreeCADRemoteError(
+        with patch.object(app._conn, "call_function", side_effect=FreeCADRemoteError(
                 "Source removed", "drawing_reference_lost", {"state": "unchanged"})):
             response = server.techdraw_inspect_page("Doc", "Page")
             self.assertEqual(response.error.code, "drawing_reference_lost")
@@ -291,7 +299,7 @@ class ToolContractTests(unittest.TestCase):
                 ("techdraw_create_leader", dict(base, view_name="V", points=[[0, 0], [1000.1, 0]])),
                 ("techdraw_create_leader", dict(base, view_name="V", points=[[0, -1000.1], [0, 0]])),
                 ("techdraw_create_dimension", dict(base, kind="length", selections=[selection, selection, selection], x=1, y=1))]:
-            with self.subTest(tool=tool, arguments=arguments), patch.object(server._conn, "call_function") as call:
+            with self.subTest(tool=tool, arguments=arguments), patch.object(app._conn, "call_function") as call:
                 with self.assertRaises(Exception):
                     asyncio.run(server.mcp.call_tool(tool, arguments))
                 call.assert_not_called()
@@ -300,7 +308,7 @@ class ToolContractTests(unittest.TestCase):
                 ("techdraw_create_annotation", dict(base, text=["a"], x=1, y=1, size=0.1)),
                 ("techdraw_create_annotation", dict(base, text=["a"], x=1, y=1, size=100)),
                 ("techdraw_create_leader", dict(base, view_name="V", points=[[-1000, -1000], [1000, 1000]]))]:
-            with self.subTest(tool=tool, arguments=arguments), patch.object(server._conn, "call_function", return_value={}) as call:
+            with self.subTest(tool=tool, arguments=arguments), patch.object(app._conn, "call_function", return_value={}) as call:
                 asyncio.run(server.mcp.call_tool(tool, arguments))
                 call.assert_called_once()
 
@@ -308,11 +316,11 @@ class ToolContractTests(unittest.TestCase):
         """12b-5: filter coordinates and directions are limited to |value| <= 1e9 before any RPC."""
         for filters in ({"position": [1e9 + 1, 0, 0]}, {"position": [1e300, 0, 0]}, {"normal": [0, 0, 1e10]},
                         {"axis": [-1e9 - 1, 0, 0]}, {"bbox": {"min": [0, 0, 0], "max": [0, 0, 1e12]}}):
-            with self.subTest(filters=filters), patch.object(server._conn, "call_function") as call:
+            with self.subTest(filters=filters), patch.object(app._conn, "call_function") as call:
                 with self.assertRaises(Exception):
                     asyncio.run(server.mcp.call_tool("list_subelements", dict(doc_name="Doc", obj_name="Box", kind="edge", filters=filters)))
                 call.assert_not_called()
-        with patch.object(server._conn, "call_function", return_value={"items": [], "total": 0, "reference": {"document": "Doc", "object": "Box"}}) as call:
+        with patch.object(app._conn, "call_function", return_value={"items": [], "total": 0, "reference": {"document": "Doc", "object": "Box"}}) as call:
             asyncio.run(server.mcp.call_tool("list_subelements", dict(doc_name="Doc", obj_name="Box", kind="edge",
                                                                        filters={"position": [1e9, -1e9, 0]})))
             call.assert_called_once()
@@ -321,7 +329,7 @@ class ToolContractTests(unittest.TestCase):
         selection = {"document": "Doc", "object": "Box", "revision": "session:1", "subelement": "Edge1"}
         result = {"name": "ScrubbedEdges", "reference": {"document": "Doc", "object": "ScrubbedEdges"},
                   "input_edges": 2, "output_edges": 1, "parametric": False}
-        with patch.object(server._conn, "call_function", return_value=result) as call:
+        with patch.object(app._conn, "call_function", return_value=result) as call:
             response = server.techdraw_scrub_edges("Doc", [server.SubelementSelection(**selection)] * 2)
             self.assertEqual(response.status, "success")
             self.assertEqual(response.data["output_edges"], 1)
@@ -335,19 +343,19 @@ class ToolContractTests(unittest.TestCase):
                 with self.assertRaises(Exception):
                     asyncio.run(server.mcp.call_tool("techdraw_scrub_edges", arguments))
                 call.assert_not_called()
-        with patch.object(server._conn, "call_function", side_effect=FreeCADRemoteError(
+        with patch.object(app._conn, "call_function", side_effect=FreeCADRemoteError(
                 "Not available", "unsupported_feature", {"state": "unchanged"})):
             response = server.techdraw_scrub_edges("Doc", [server.SubelementSelection(**selection)])
             self.assertEqual(response.error.code, "unsupported_feature")
 
     def test_stage9_assembly_schemas_and_forwarding(self):
-        with patch.object(server._conn, "call_function", return_value={
+        with patch.object(app._conn, "call_function", return_value={
                 "reference": {"document": "AsmDoc", "object": "Assembly"}, "name": "Assembly"}) as call:
             response = server.assembly_create("AsmDoc")
             self.assertEqual(response.status, "success")
             call.assert_called_once_with("freecad_ai_bridge.assembly_ops", "create_assembly",
                                          doc_name="AsmDoc", name="Assembly")
-        with patch.object(server._conn, "call_function", return_value={
+        with patch.object(app._conn, "call_function", return_value={
                 "reference": {"document": "AsmDoc", "object": "Joint"}, "joint_type": "Revolute"}) as call:
             response = server.assembly_create_joint(
                 "AsmDoc", "Assembly", "revolute", "Base", "Arm", angle_min=-90, angle_max=90)
@@ -374,24 +382,24 @@ class ToolContractTests(unittest.TestCase):
 
     def test_properties_and_bom_schemas_and_forwarding(self):
         reply = {"reference": {"document": "Doc", "object": "Box"}}
-        with patch.object(server._conn, "call_function", return_value=reply) as call:
+        with patch.object(app._conn, "call_function", return_value=reply) as call:
             self.assertEqual(server.add_properties("Doc", "Box", [server.PropertyDefinition(
                 name="PartNumber", type="string", group="Procurement")], preset="procurement").status, "success")
             call.assert_called_once_with("freecad_ai_bridge.document_ops", "add_properties", doc_name="Doc", obj_name="Box",
                 properties=[{"name": "PartNumber", "type": "string", "group": "Procurement", "doc": ""}], preset="procurement")
-        with patch.object(server._conn, "call_function", return_value=reply) as call:
+        with patch.object(app._conn, "call_function", return_value=reply) as call:
             self.assertEqual(server.remove_properties("Doc", "Box", ["PartNumber"]).status, "success")
             call.assert_called_once_with("freecad_ai_bridge.document_ops", "remove_properties",
                 doc_name="Doc", obj_name="Box", names=["PartNumber"])
-        with patch.object(server._conn, "call_function", return_value=reply) as call:
+        with patch.object(app._conn, "call_function", return_value=reply) as call:
             server.assembly_export_bom("Doc", "BOM", "C:/Temp/bom.csv", delimiter="semicolon", encoding="utf-8-sig", refresh=False)
             call.assert_called_once_with("freecad_ai_bridge.assembly_ops", "export_bom", doc_name="Doc", bom_name="BOM",
                 path="C:/Temp/bom.csv", overwrite=False, refresh=False, delimiter="semicolon", encoding="utf-8-sig", format="csv")
-        with patch.object(server._conn, "call_function", return_value=reply) as call:
+        with patch.object(app._conn, "call_function", return_value=reply) as call:
             server.assembly_get_bom("Doc", "BOM")
             call.assert_called_once_with("freecad_ai_bridge.assembly_ops", "get_bom", doc_name="Doc", bom_name="BOM",
                 refresh=True, offset=0, limit=200)
-        with patch.object(server._conn, "call_function", return_value=reply) as call:
+        with patch.object(app._conn, "call_function", return_value=reply) as call:
             server.assembly_create_bom("Doc", assembly_name="Assembly", columns=["Index", ".PartNumber"])
             call.assert_called_once_with("freecad_ai_bridge.assembly_ops", "create_bom", doc_name="Doc", name="BillOfMaterials",
                 columns=["Index", ".PartNumber"], assembly_name="Assembly", detail_parts=True,
@@ -410,23 +418,23 @@ class ToolContractTests(unittest.TestCase):
             ("assembly_export_bom", dict(doc_name="Doc", bom_name="BOM", path="C:/Temp/bom.csv", overwrite="yes")),
             ("assembly_create_bom", dict(doc_name="Doc", columns=[])),
         ]:
-            with self.subTest(tool=tool, arguments=arguments), patch.object(server._conn, "call_function") as call:
+            with self.subTest(tool=tool, arguments=arguments), patch.object(app._conn, "call_function") as call:
                 with self.assertRaises(Exception):
                     asyncio.run(server.mcp.call_tool(tool, arguments))
                 call.assert_not_called()
 
     def test_bulk_json_and_procurement_schemas_and_forwarding(self):
         reply = {"reference": {"document": "Doc", "object": "BOM"}}
-        with patch.object(server._conn, "call_function", return_value=reply) as call:
+        with patch.object(app._conn, "call_function", return_value=reply) as call:
             server.set_properties_bulk("Doc", [server.PropertyAssignment(obj_name="A", values={"PartNumber": "1"}),
                                                server.PropertyAssignment(obj_name="B", values={"Length": {"value": 5, "unit": "mm"}})])
             call.assert_called_once_with("freecad_ai_bridge.document_ops", "set_properties_bulk", doc_name="Doc",
                 items=[{"obj_name": "A", "values": {"PartNumber": "1"}}, {"obj_name": "B", "values": {"Length": {"value": 5, "unit": "mm"}}}])
-        with patch.object(server._conn, "call_function", return_value=reply) as call:
+        with patch.object(app._conn, "call_function", return_value=reply) as call:
             server.assembly_export_bom("Doc", "BOM", "C:/Temp/bom.json", format="json")
             call.assert_called_once_with("freecad_ai_bridge.assembly_ops", "export_bom", doc_name="Doc", bom_name="BOM",
                 path="C:/Temp/bom.json", overwrite=False, refresh=True, delimiter="comma", encoding="utf-8", format="json")
-        with patch.object(server._conn, "call_function", return_value=reply) as call:
+        with patch.object(app._conn, "call_function", return_value=reply) as call:
             server.assembly_export_bom("Doc", "BOM", "C:/Temp/bom.xlsx", format="xlsx")
             call.assert_called_once_with("freecad_ai_bridge.assembly_ops", "export_bom", doc_name="Doc", bom_name="BOM",
                 path="C:/Temp/bom.xlsx", overwrite=False, refresh=True, delimiter="comma", encoding="utf-8", format="xlsx")
@@ -436,7 +444,7 @@ class ToolContractTests(unittest.TestCase):
                  ("summarize_bom", dict(value_columns=[".UnitCost"], group_by=".Currency", refresh=True))),
                 (server.procurement_bom_to_spreadsheet, ("Doc", "BOM"),
                  ("bom_to_spreadsheet", dict(sheet_name="BOMSheet", overwrite=False, refresh=True)))):
-            with self.subTest(function=function.__name__), patch.object(server._conn, "call_function", return_value=reply) as call:
+            with self.subTest(function=function.__name__), patch.object(app._conn, "call_function", return_value=reply) as call:
                 self.assertEqual(function(*arguments).status, "success")
                 name, keywords = expected
                 call.assert_called_once_with("freecad_ai_bridge.assembly_ops", name, doc_name="Doc", bom_name="BOM",
@@ -451,7 +459,7 @@ class ToolContractTests(unittest.TestCase):
             ("procurement_summarize_bom", dict(doc_name="Doc", bom_name="BOM", refresh="yes")),
             ("procurement_bom_to_spreadsheet", dict(doc_name="Doc", bom_name="BOM", overwrite="yes")),
         ]:
-            with self.subTest(tool=tool, arguments=arguments), patch.object(server._conn, "call_function") as call:
+            with self.subTest(tool=tool, arguments=arguments), patch.object(app._conn, "call_function") as call:
                 with self.assertRaises(Exception):
                     asyncio.run(server.mcp.call_tool(tool, arguments))
                 call.assert_not_called()
@@ -470,14 +478,14 @@ class ToolContractTests(unittest.TestCase):
     def test_stage8_job_schemas_and_forwarding(self):
         step = server.BatchStep(id="box", operation="part_box", doc_name="Doc",
                                 arguments={"length": 1, "width": 1, "height": 1})
-        with patch.object(server._conn, "start_job", return_value={
+        with patch.object(app._conn, "start_job", return_value={
                 "job_id": "00000000-0000-4000-8000-000000000001", "status": "queued"}) as start:
             response = server.start_batch_job([step])
             self.assertEqual(response.data["status"], "queued")
             start.assert_called_once_with(
                 "freecad_ai_bridge.operations", "execute_batch",
                 steps=[step.model_dump()], atomic=True, preview=False)
-        with patch.object(server._conn, "get_job", return_value={"status": "succeeded", "warnings": []}) as get:
+        with patch.object(app._conn, "get_job", return_value={"status": "succeeded", "warnings": []}) as get:
             response = server.get_job("00000000-0000-4000-8000-000000000001")
             self.assertEqual(response.data["status"], "succeeded")
             get.assert_called_once()
@@ -487,7 +495,7 @@ class ToolContractTests(unittest.TestCase):
             ("get_job", {"job_id": "not-a-job"}),
             ("cancel_job", {"job_id": "00000000-0000-0000-0000-000000000000"}),
         ]:
-            with self.subTest(tool=tool), patch.object(server._conn, "call_function") as call:
+            with self.subTest(tool=tool), patch.object(app._conn, "call_function") as call:
                 with self.assertRaises(Exception):
                     asyncio.run(server.mcp.call_tool(tool, arguments))
                 call.assert_not_called()
@@ -515,11 +523,11 @@ class ToolContractTests(unittest.TestCase):
             ("part_loft", {"section_names": ["OnlyOne"]}),
             ("part_sweep", {"profile_name": "Profile", "path_name": "Path", "transition": "unknown"}),
         ]:
-            with self.subTest(tool=tool), patch.object(server._conn, "call_function") as call:
+            with self.subTest(tool=tool), patch.object(app._conn, "call_function") as call:
                 with self.assertRaises(Exception):
                     asyncio.run(server.mcp.call_tool(tool, {"doc_name": "Doc", **arguments}))
                 call.assert_not_called()
-        with patch.object(server._conn, "call_function", return_value={"name": "Extrusion"}) as call:
+        with patch.object(app._conn, "call_function", return_value={"name": "Extrusion"}) as call:
             result = server.part_extrude("Doc", "Face", 0, 0, 10).data
             self.assertEqual(result["name"], "Extrusion")
             call.assert_called_once_with(
@@ -533,11 +541,11 @@ class ToolContractTests(unittest.TestCase):
             ("part_offset_shape", {"obj_name": "Solid", "distance": 1, "join": "unknown"}),
             ("part_sew", {"face_names": []}),
         ]:
-            with self.subTest(tool=tool), patch.object(server._conn, "call_function") as call:
+            with self.subTest(tool=tool), patch.object(app._conn, "call_function") as call:
                 with self.assertRaises(Exception):
                     asyncio.run(server.mcp.call_tool(tool, {"doc_name": "Doc", **arguments}))
                 call.assert_not_called()
-        with patch.object(server._conn, "call_function", return_value={"name": "Split", "num_parts": 2}) as call:
+        with patch.object(app._conn, "call_function", return_value={"name": "Split", "num_parts": 2}) as call:
             result = server.part_split("Doc", "Box", plane_origin=[5, 0, 0], plane_normal=[1, 0, 0]).data
             self.assertEqual(result["num_parts"], 2)
             call.assert_called_once_with(
@@ -565,11 +573,11 @@ class ToolContractTests(unittest.TestCase):
             ("scale_object", {"obj_name": "Box", "factor": 1e6 + 1}),
             ("part_sweep", {"profile_name": "P", "path_name": "Q", "transition": "round_corner"}),
         ]:
-            with self.subTest(tool=tool, arguments=arguments), patch.object(server._conn, "call_function") as call:
+            with self.subTest(tool=tool, arguments=arguments), patch.object(app._conn, "call_function") as call:
                 with self.assertRaises(Exception):
                     asyncio.run(server.mcp.call_tool(tool, {"doc_name": "Doc", **arguments}))
                 call.assert_not_called()
-        with patch.object(server._conn, "call_function", return_value={"name": "Fillet"}) as call:
+        with patch.object(app._conn, "call_function", return_value={"name": "Fillet"}) as call:
             server.part_fillet("Doc", "Box", 2, [server.SubelementSelection(**selection)])
             call.assert_called_once_with("freecad_ai_bridge.part_ops", "part_fillet", obj_name="Box",
                                          edges=[selection], radius=2, name="Fillet", doc_name="Doc")
@@ -600,19 +608,19 @@ class ToolContractTests(unittest.TestCase):
             ("compare_document_state", {"doc_name": "Doc", "path": "a.FCStd", "limit": 0}),
             ("compare_document_state", {"doc_name": "Doc", "path": "a.FCStd", "object_names": []}),
         ]:
-            with self.subTest(tool=tool, arguments=arguments), patch.object(server._conn, "call_function") as call:
+            with self.subTest(tool=tool, arguments=arguments), patch.object(app._conn, "call_function") as call:
                 with self.assertRaises(Exception):
                     asyncio.run(server.mcp.call_tool(tool, {"doc_name": "Doc", **arguments}))
                 call.assert_not_called()
-        with patch.object(server._conn, "call_function", return_value={"name": "Wedge"}) as call:
+        with patch.object(app._conn, "call_function", return_value={"name": "Wedge"}) as call:
             server.part_wedge(**wedge, doc_name="Doc")
             call.assert_called_once_with("freecad_ai_bridge.part_ops", "make_wedge", **wedge, x=0, y=0, z=0,
                                          name="Wedge", doc_name="Doc")
-        with patch.object(server._conn, "call_function", return_value={"name": "Helix"}) as call:
+        with patch.object(app._conn, "call_function", return_value={"name": "Helix"}) as call:
             server.part_helix("Doc", 5, 20, 3, left_handed=True)
             call.assert_called_once_with("freecad_ai_bridge.part_ops", "make_helix", pitch=5, height=20, radius=3, angle=0.0,
                                          left_handed=True, x=0, y=0, z=0, name="Helix", doc_name="Doc")
-        with patch.object(server._conn, "call_function", return_value={"reference": {"document": "Doc"}, "matches": True}) as call:
+        with patch.object(app._conn, "call_function", return_value={"reference": {"document": "Doc"}, "matches": True}) as call:
             response = server.compare_document_state("Doc", "C:/x/a.FCStd")
             self.assertEqual(response.status, "success")
             call.assert_called_once_with("freecad_ai_bridge.lint_ops", "compare_document_state", doc_name="Doc",
@@ -639,7 +647,7 @@ class ToolContractTests(unittest.TestCase):
                            {"kind": "hole_grid", "count_x": 2.0, "count_y": 1, "pitch_x": 9, "hole_diameter": 3},
                            {"kind": "bolt_circle", "count": 1, "pitch_diameter": 9, "hole_diameter": 3},
                            {"kind": "polygon", "sides": 2, "across_flats": 9}, {"kind": "polygon", "sides": 65, "across_flats": 9}))):
-            with self.subTest(change=change), patch.object(server._conn, "call_function") as call:
+            with self.subTest(change=change), patch.object(app._conn, "call_function") as call:
                 with self.assertRaises(Exception):
                     asyncio.run(server.mcp.call_tool("sketch_add_profile", {**base, **change}))
                 call.assert_not_called()
@@ -649,12 +657,12 @@ class ToolContractTests(unittest.TestCase):
                     asyncio.run(server.mcp.call_tool("sketch_add_profile", arguments))
         profile = {"kind": "rectangle", "width": {"expression": "Params.PlateWidth"}, "height": 20, "position": [0, {"expression": "Params.Y"}]}
         answer = {"name": "Sketch", "references": [{"document": "Doc", "object": "Sketch"}], "warnings": ["free"]}
-        with patch.object(server._conn, "call_function", return_value=answer) as call:
+        with patch.object(app._conn, "call_function", return_value=answer) as call:
             response = asyncio.run(server.mcp.call_tool("sketch_add_profile", {**base, "profile": profile}))
             self.assertEqual(response.structured_content["warnings"], ["free"])
             call.assert_called_once_with("freecad_ai_bridge.sketcher_ops", "add_profile", doc_name="Doc", sketch_name="Sketch", name="Base",
                                          profile={**profile, "anchor": "center"}, construction=False)
-        with patch.object(server._conn, "call_function", side_effect=server.FreeCADRemoteError(
+        with patch.object(app._conn, "call_function", side_effect=server.FreeCADRemoteError(
                 "bad", code="invalid_expression", details={"message": "bad", "state": "rolled_back"})):
             response = server.sketch_add_profile("Doc", "Sketch", "Base", server.CircleProfile(kind="circle", diameter=5))
             self.assertEqual((response.status, response.error.code, response.error.state), ("error", "invalid_expression", "rolled_back"))
@@ -667,18 +675,18 @@ class ToolContractTests(unittest.TestCase):
                      {"kind": "label", "text": ["x"], "target_point": [1e300, 0, 0]},
                      {"kind": "arc", "radius": 1, "start_angle": 0, "end_angle": 361},
                      {"kind": "wire", "points": [[i, 0, 0] for i in range(257)]}):
-            with self.subTest(spec=spec), patch.object(server._conn, "call_function") as call:
+            with self.subTest(spec=spec), patch.object(app._conn, "call_function") as call:
                 with self.assertRaises(Exception):
                     asyncio.run(server.mcp.call_tool("draft_create_element", {"doc_name": "Doc", "spec": spec}))
                 call.assert_not_called()
         for spec in ({"kind": "ortho_array", "counts": [2, 1, 1], "spacing": [2e9, 0, 0]},
                      {"kind": "polar_array", "count": 3, "angle": 90, "center": [5e9, 0, 0], "axis": [0, 0, 1]}):
-            with self.subTest(spec=spec), patch.object(server._conn, "call_function") as call:
+            with self.subTest(spec=spec), patch.object(app._conn, "call_function") as call:
                 with self.assertRaises(Exception):
                     asyncio.run(server.mcp.call_tool("draft_create_array",
                                                      {"doc_name": "Doc", "base_name": "B", "spec": spec}))
                 call.assert_not_called()
-        with patch.object(server._conn, "call_function",
+        with patch.object(app._conn, "call_function",
                           return_value={"reference": {"document": "Doc", "object": "C"}}) as call:
             asyncio.run(server.mcp.call_tool("draft_create_element", {"doc_name": "Doc", "spec": dict(circle, radius=1e-6, position=[1e9, -1e9, 0])}))
             call.assert_called_once()
@@ -698,7 +706,7 @@ class ToolContractTests(unittest.TestCase):
                  ("exchange_export", {"obj_names": ["A"], "path": "C:/x.obj", "overwrite": False,
                                       "options": {"format": "obj", "angular_deflection": 0.001}}))
         for tool, arguments in cases:
-            with self.subTest(tool=tool, arguments=arguments), patch.object(server._conn, "call_function") as call:
+            with self.subTest(tool=tool, arguments=arguments), patch.object(app._conn, "call_function") as call:
                 with self.assertRaises(Exception):
                     asyncio.run(server.mcp.call_tool(tool, {"doc_name": "Doc", **arguments}))
                 call.assert_not_called()
@@ -707,7 +715,7 @@ class ToolContractTests(unittest.TestCase):
                     ("mesh_to_shape", {"obj_name": "M", "tolerance": 100}),
                     ("mesh_inspect", {"obj_name": "M", "area_tolerance": 1e12}))
         for tool, arguments in accepted:
-            with self.subTest(tool=tool), patch.object(server._conn, "call_function",
+            with self.subTest(tool=tool), patch.object(app._conn, "call_function",
                                                        return_value={"reference": {"document": "Doc", "object": "M"}}) as call:
                 asyncio.run(server.mcp.call_tool(tool, {"doc_name": "Doc", **arguments}))
                 call.assert_called_once()
@@ -741,14 +749,14 @@ class ToolContractTests(unittest.TestCase):
     def test_stage12b_assembly_clear_limits_schema_and_forwarding(self):
         base = {"doc_name": "Doc", "assembly_name": "Asm", "joint_name": "J"}
         for bad in (["bogus"], "length_min", [1]):
-            with self.subTest(bad=bad), patch.object(server._conn, "call_function") as call:
+            with self.subTest(bad=bad), patch.object(app._conn, "call_function") as call:
                 with self.assertRaises(Exception):
                     asyncio.run(server.mcp.call_tool("assembly_set_joint", {**base, "clear_limits": bad}))
                 call.assert_not_called()
         schemas = {tool.name: tool.input_schema for tool in asyncio.run(server.mcp.list_tools())}
         items = schemas["assembly_set_joint"]["properties"]["clear_limits"]["anyOf"][0]["items"]
         self.assertEqual(items["enum"], ["length_min", "length_max", "angle_min", "angle_max"])
-        with patch.object(server._conn, "call_function", return_value={"reference": {"document": "Doc", "object": "J"}}) as call:
+        with patch.object(app._conn, "call_function", return_value={"reference": {"document": "Doc", "object": "J"}}) as call:
             asyncio.run(server.mcp.call_tool("assembly_set_joint", {**base, "clear_limits": ["length_min"]}))
             self.assertEqual(call.call_args.kwargs["clear_limits"], ["length_min"])
 
@@ -757,25 +765,25 @@ class ToolContractTests(unittest.TestCase):
             {"doc_name": "Doc", "feature_names": ["Pocket"], "transformations": [{"type": "linear", "length": 0, "occurrences": 2}]},
             {"doc_name": "Doc", "feature_names": ["Pocket"], "transformations": [{"type": "mirrored", "plane": "XY", "unknown": 1}]},
         ]:
-            with self.subTest(arguments=arguments), patch.object(server._conn, "call_function") as call:
+            with self.subTest(arguments=arguments), patch.object(app._conn, "call_function") as call:
                 with self.assertRaises(Exception):
                     asyncio.run(server.mcp.call_tool("partdesign_multi_transform", arguments))
                 call.assert_not_called()
         selection = {"document": "Doc", "object": "Pad", "revision": "session:1", "subelement": "Face1"}
-        with patch.object(server._conn, "call_function", return_value={"name": "Pad2"}) as call:
+        with patch.object(app._conn, "call_function", return_value={"name": "Pad2"}) as call:
             server.partdesign_pad("Doc", "Sketch", 10, end_condition="up_to_face",
                                   target_selection=server.SubelementSelection(**selection))
             call.assert_called_once_with(
                 "freecad_ai_bridge.partdesign_ops", "pad", sketch_name="Sketch", length=10,
                 name="Pad", symmetric=False, reversed=False, end_condition="up_to_face",
                 target_selection=selection, doc_name="Doc")
-        with patch.object(server._conn, "call_function", return_value={"name": "DatumPlane"}) as call:
+        with patch.object(app._conn, "call_function", return_value={"name": "DatumPlane"}) as call:
             server.partdesign_datum("Doc", "Body", "plane", x=2)
             call.assert_called_once_with(
                 "freecad_ai_bridge.partdesign_ops", "create_datum", body_name="Body", kind="plane",
                 x=2, y=0, z=0, rotation_x=0,
                 rotation_y=0, rotation_z=0, doc_name="Doc")
-        with patch.object(server._conn, "call_function", return_value={"name": "Pipe"}) as call:
+        with patch.object(app._conn, "call_function", return_value={"name": "Pipe"}) as call:
             server.partdesign_sweep("Doc", "Profile", "Path", path_edges=["Edge1"],
                                     orientation="frenet", transition="round")
             call.assert_called_once_with(
@@ -789,18 +797,18 @@ class ToolContractTests(unittest.TestCase):
             ("sketch_copy", {"sketch_name": "Sketch", "geometry_indices": list(range(101)), "offset_x": 1, "offset_y": 2}),
             ("sketch_add_external", {"sketch_name": "Sketch", "selection": {"document": "Doc", "object": "Box", "subelement": "Edge1"}}),
         ]:
-            with self.subTest(tool=tool), patch.object(server._conn, "call_function") as call:
+            with self.subTest(tool=tool), patch.object(app._conn, "call_function") as call:
                 with self.assertRaises(Exception):
                     asyncio.run(server.mcp.call_tool(tool, {"doc_name": "Doc", **arguments}))
                 call.assert_not_called()
         selection = {"document": "Doc", "object": "Box", "revision": "session:1", "subelement": "Edge1"}
-        with patch.object(server._conn, "call_function", return_value={"geometry_index": -3}) as call:
+        with patch.object(app._conn, "call_function", return_value={"geometry_index": -3}) as call:
             result = server.sketch_add_external("Doc", "Sketch", server.SubelementSelection(**selection)).data
             self.assertEqual(result["geometry_index"], -3)
             call.assert_called_once_with("freecad_ai_bridge.sketcher_ops", "add_external_geometry",
                                          sketch_name="Sketch", selection=selection,
                                          defining=False, intersection=False, doc_name="Doc")
-        with patch.object(server._conn, "call_function", return_value={"constraint_index": 0}) as call:
+        with patch.object(app._conn, "call_function", return_value={"constraint_index": 0}) as call:
             server.sketch_set_constraint_mode("Doc", "Sketch", 0, active=False)
             call.assert_called_once_with("freecad_ai_bridge.sketcher_ops", "set_constraint_mode",
                                          sketch_name="Sketch", constraint_idx=0, active=False, doc_name="Doc")
@@ -811,16 +819,16 @@ class ToolContractTests(unittest.TestCase):
                                  ("select_subelement", {"doc_name": "Doc", "obj_name": "Box", "kind": "face", "filters": {"unknown": 1}}),
                                  ("select_subelement", {"doc_name": "Doc", "obj_name": "Box", "kind": "face", "filters": {"position": [1, 2]}}),
                                  ("resolve_subelement", {"selection": {"document": "Doc", "object": "Box", "subelement": "Face1"}})]:
-            with self.subTest(tool=tool, arguments=arguments), patch.object(server._conn, "call_function") as call:
+            with self.subTest(tool=tool, arguments=arguments), patch.object(app._conn, "call_function") as call:
                 with self.assertRaises(Exception):
                     asyncio.run(server.mcp.call_tool(tool, arguments))
                 call.assert_not_called()
         selection = {"document": "Doc", "object": "Box", "revision": "session:1", "subelement": "Face1"}
-        with patch.object(server._conn, "call_function", return_value={"selection": selection}) as call:
+        with patch.object(app._conn, "call_function", return_value={"selection": selection}) as call:
             response = server.resolve_subelement(server.SubelementSelection(**selection))
             self.assertEqual(response.status, "success")
             call.assert_called_once_with("freecad_ai_bridge.geometry_ops", "resolve_subelement", selection=selection)
-        with patch.object(server._conn, "call_function", side_effect=FreeCADRemoteError("Changed", "stale_selection", {"state": "unchanged"})):
+        with patch.object(app._conn, "call_function", side_effect=FreeCADRemoteError("Changed", "stale_selection", {"state": "unchanged"})):
             response = server.resolve_subelement(server.SubelementSelection(**selection))
             self.assertEqual(response.error.code, "stale_selection")
 
@@ -831,12 +839,12 @@ class ToolContractTests(unittest.TestCase):
                                  ("capture_view", {"doc_name": "Doc", "width": 4096}),
                                  ("capture_view", {"doc_name": "Doc", "view": "unknown"}),
                                  ("highlight_subelements", {"doc_name": "Doc", "selections": [target]})]:
-            with self.subTest(tool=tool), patch.object(server._conn, "call_function") as call:
+            with self.subTest(tool=tool), patch.object(app._conn, "call_function") as call:
                 with self.assertRaises(Exception):
                     asyncio.run(server.mcp.call_tool(tool, arguments))
                 call.assert_not_called()
         result = {"reference": {"document": "Doc"}, "width": 320, "height": 240, "image_base64": "aW1hZ2U="}
-        with patch.object(server._conn, "call_function", return_value=result):
+        with patch.object(app._conn, "call_function", return_value=result):
             contents = asyncio.run(server.mcp.call_tool("capture_view", {"doc_name": "Doc"})).content
             self.assertEqual(contents[0].type, "text")
             self.assertEqual(json.loads(contents[0].text)["status"], "success")
@@ -850,16 +858,16 @@ class ToolContractTests(unittest.TestCase):
                                  ("create_container", {"doc_name": "Doc", "name": "Body", "kind": "arbitrary"}),
                                  ("set_properties", {"doc_name": "Doc", "obj_name": "Box", "values": {}}),
                                  ("set_spreadsheet_cells", {"doc_name": "Doc", "obj_name": "Sheet", "cells": {"A1": 42}})]:
-            with self.subTest(tool=tool), patch.object(server._conn, "call_function") as call:
+            with self.subTest(tool=tool), patch.object(app._conn, "call_function") as call:
                 with self.assertRaises(Exception):
                     asyncio.run(server.mcp.call_tool(tool, arguments))
                 call.assert_not_called()
-        with patch.object(server._conn, "call_function", return_value={"reference": {"document": "Doc", "object": "Box"}}) as call:
+        with patch.object(app._conn, "call_function", return_value={"reference": {"document": "Doc", "object": "Box"}}) as call:
             response = server.set_expression("Doc", "Box", "Length", None)
             self.assertEqual(response.status, "success")
             call.assert_called_once_with("freecad_ai_bridge.document_ops", "set_expression", doc_name="Doc", obj_name="Box",
                                          property_name="Length", expression=None)
-        with patch.object(server._conn, "call_function", side_effect=FreeCADRemoteError(
+        with patch.object(app._conn, "call_function", side_effect=FreeCADRemoteError(
                 "Denied", "property_read_only", {"state": "rolled_back"})):
             response = server.set_properties("Doc", "Box", {"Shape": "invalid"})
             self.assertEqual(response.error.code, "property_read_only")
@@ -945,7 +953,7 @@ class ToolContractTests(unittest.TestCase):
             self.assertIs(freecad.ActiveDocument, second)
 
     def test_all_rpc_targets_exist_and_accept_forwarded_arguments(self):
-        tree = ast.parse((ROOT / "src/freecad_mcp/server.py").read_text(encoding="utf-8"))
+        tree = _host_tree()
         checked = 0
         for call in ast.walk(tree):
             if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Name) or call.func.id not in {"_call", "_document_call", "_geometry_call", "_assembly_call", "_techdraw_call", "_draft_call", "_mesh_call", "_exchange_call", "_bim_call", "_fem_call"}:
@@ -982,7 +990,7 @@ class ToolContractTests(unittest.TestCase):
         self.assertGreater(checked, 70)
 
     def test_all_public_operations_have_tools(self):
-        tree = ast.parse((ROOT / "src/freecad_mcp/server.py").read_text(encoding="utf-8"))
+        tree = _host_tree()
         targets = {
             (call.args[0].value, call.args[1].value)
             for call in ast.walk(tree)
@@ -1160,7 +1168,7 @@ class ToolsetTests(unittest.TestCase):
                 self.assertIn(expected, done.stdout)
 
     def test_cam_tool_arguments_are_forwarded_and_validated(self):
-        with patch.object(server._conn, "call_function", return_value={"reference": {"document": "D", "object": "Job"}}) as call:
+        with patch.object(app._conn, "call_function", return_value={"reference": {"document": "D", "object": "Job"}}) as call:
             server.cam_create_job("D", ["Box"], stock_kind="box", length_mm=70.0, width_mm=50.0, height_mm=12.0)
             sent = call.call_args.kwargs
             self.assertEqual(call.call_args.args[:2], ("freecad_ai_bridge.cam_ops", "create_job"))
@@ -1229,7 +1237,7 @@ class ToolsetTests(unittest.TestCase):
 
     def test_fem_tool_arguments_are_forwarded_and_validated(self):
         selection = {"document": "D", "object": "Box", "revision": "r", "subelement": "Face1"}
-        with patch.object(server._conn, "call_function", return_value={"reference": {"document": "D", "object": "A"}}) as call:
+        with patch.object(app._conn, "call_function", return_value={"reference": {"document": "D", "object": "A"}}) as call:
             server.fem_create_analysis("D", "A")
             call.assert_called_with("freecad_ai_bridge.fem_ops", "create_analysis", doc_name="D", name="A")
             server.fem_set_material("D", "A", preset="steel")
@@ -1281,7 +1289,7 @@ class ToolsetTests(unittest.TestCase):
                 self.assertIn(expected, done.stdout)
 
     def test_bim_ifc_tools_forwarded(self):
-        with patch.object(server._conn, "call_function", return_value={"schema": "IFC4"}) as call:
+        with patch.object(app._conn, "call_function", return_value={"schema": "IFC4"}) as call:
             server.bim_export_ifc("D", ["B"], "C:/x/a.ifc", overwrite=True)
             call.assert_called_with("freecad_ai_bridge.bim_ops", "export_ifc", doc_name="D", objects=["B"], path="C:/x/a.ifc", overwrite=True)
             server.bim_inspect_ifc("C:/x/a.ifc")
@@ -1290,13 +1298,13 @@ class ToolsetTests(unittest.TestCase):
             call.assert_called_with("freecad_ai_bridge.bim_ops", "import_ifc", doc_name="D", path="C:/x/a.ifc")
 
     def test_bim_set_containment_forwarded(self):
-        with patch.object(server._conn, "call_function", return_value={"reference": {"document": "D", "object": "W"}}) as call:
+        with patch.object(app._conn, "call_function", return_value={"reference": {"document": "D", "object": "W"}}) as call:
             server.bim_set_containment("D", "W", "L1")
             self.assertEqual(call.call_args.args[:2], ("freecad_ai_bridge.bim_ops", "set_containment"))
             self.assertEqual(call.call_args.kwargs, {"doc_name": "D", "obj_name": "W", "container": "L1"})
 
     def test_bim_tool_arguments_are_forwarded_and_validated(self):
-        with patch.object(server._conn, "call_function", return_value={"reference": {"document": "D", "object": "W"}}) as call:
+        with patch.object(app._conn, "call_function", return_value={"reference": {"document": "D", "object": "W"}}) as call:
             spec = {"base": {"kind": "points", "points": [[0, 0, 0], [4000, 0, 0]]}, "width": 200, "height": 2800}
             model = server.BimWallSpec.model_validate(spec)
             response = server.bim_create_wall("D", model)
@@ -1312,7 +1320,7 @@ class ToolsetTests(unittest.TestCase):
                 server.BimWallSpec.model_validate(bad)
 
     def test_bim_14b2_tools_forward_and_validate(self):
-        with patch.object(server._conn, "call_function", return_value={"reference": {"document": "D", "object": "X"}}) as call:
+        with patch.object(app._conn, "call_function", return_value={"reference": {"document": "D", "object": "X"}}) as call:
             server.bim_create_roof("D", "Rect", 200.0, 30.0, 2000.0)
             self.assertEqual(call.call_args.args[:2], ("freecad_ai_bridge.bim_ops", "create_roof"))
             server.bim_create_stairs("D", 4000.0, 1000.0, 3000.0, 17)
@@ -1330,7 +1338,7 @@ class ToolsetTests(unittest.TestCase):
                          "bim_create_axes": ("doc_name", "positions", "length", "direction")}[tool], bad))))
 
     def test_tool_exception_text_stays_visible_to_clients(self):
-        with patch.object(server._conn, "execute", side_effect=server.FreeCADRemoteError("Raw Python is disabled", "raw_python_disabled")):
+        with patch.object(app._conn, "execute", side_effect=server.FreeCADRemoteError("Raw Python is disabled", "raw_python_disabled")):
             result = asyncio.run(server.mcp.call_tool("execute_python", {"code": "pass"}))
         self.assertTrue(result.is_error)
         self.assertEqual(result.structured_content["error"]["code"], "raw_python_disabled")

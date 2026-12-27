@@ -1,0 +1,2 @@
+# Shell scripts keep LF also with core.autocrlf=true (bash rejects CRLF).
+*.sh text eol=lf

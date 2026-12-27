@@ -39,3 +39,10 @@ def error_response(error):
     if getattr(error, "diagnostics", None) is not None:
         response["error_details"]["diagnostics"] = error.diagnostics
     return response
+
+
+def has_shape(obj):
+    """True for a non-empty CAD shape. The ``Shape`` property of FEM Gmsh meshes (and of some FEM results in 26.3) is
+    something else, usually a link to another object, and has no ``isNull``."""
+    shape = getattr(obj, "Shape", None)
+    return bool(shape) and hasattr(shape, "isNull") and not shape.isNull()
