@@ -8191,6 +8191,42 @@ class FreeCADIntegrationTests(unittest.TestCase):
         self.assertEqual(sheet["height"], 566)
         self.assertGreater(count(picture(sheet), lambda c: c.lightness() < 100), 100)  # frame and title block
 
+    def test_enclosure_follows_variables_and_screw_connection_drills_both_parts(self):
+        from freecad_ai_bridge import assist_ops
+
+        for index, options in enumerate(({}, {"screw": "M3"}, {"screw": "M3", "corner_radius": 12},
+                                         {"screw": "M4", "corner_radius": 0, "wall": 3})):
+            result = assist_ops.create_enclosure(self.doc.Name, 100, 70, 40, name=f"Case{index}", **options)
+            base, lid = self.doc.getObject(result["base_body"]), self.doc.getObject(result["lid_body"])
+            self.assertAlmostEqual(result["overlap_volume"], 0, places=5)
+            variables = self.doc.getObject(result["variables"])
+            variables.Length, variables.Height = 120, 50
+            self.doc.recompute()
+            self.assertEqual((len(base.Shape.Solids), len(lid.Shape.Solids)), (1, 1))
+            self.assertAlmostEqual(base.Shape.BoundBox.XLength, 120, places=4)
+            self.assertAlmostEqual(lid.Shape.BoundBox.ZMax, 50, places=4)
+            self.assertAlmostEqual(base.Shape.common(lid.Shape).Volume, 0, places=5)
+        with self.assertRaises(ValueError):
+            assist_ops.create_enclosure(self.doc.Name, 20, 20, 8, screw="M6", name="TooSmall")
+        self.assertIsNone(self.doc.getObject("TooSmallBase"))
+
+        for name, offset, height in (("Lower", 100, 20), ("Upper", 120, 8)):
+            design.create_body(name, self.doc.Name)
+            sketcher.create_sketch(name + "Sketch", offset=offset, body_name=name, doc_name=self.doc.Name)
+            sketcher.add_rectangle(name + "Sketch", 0, 0, 60, 40, doc_name=self.doc.Name)
+            design.pad(name + "Sketch", height, name=name + "Pad", doc_name=self.doc.Name)
+        upper, lower = self.doc.getObject("Upper"), self.doc.getObject("Lower")
+        self.doc.recompute()
+        face = self.face_selection("Upper", [0, 0, 1])
+        positions = [[10, 10, 128], [50, 30, 0]]  # the second point is projected onto the face
+        with self.assertRaises(ValueError):
+            assist_ops.screw_connection(self.doc.Name, face, "Lower", [[200, 0, 0]])
+        result = assist_ops.screw_connection(self.doc.Name, face, "Lower", positions, screw="M5")
+        self.assertEqual((result["clamped_thickness"], result["thread_depth"], result["core_diameter"]), (8.0, 10.0, 4.2))
+        expected = 2 * math.pi * (2.75 ** 2 * (8 - 5.4) + 5.0 ** 2 * 5.4)
+        self.assertAlmostEqual(60 * 40 * 8 - upper.Shape.Volume, expected, places=2)
+        self.assertGreater(60 * 40 * 20 - lower.Shape.Volume, 2 * math.pi * 2.1 ** 2 * 10 - 0.01)
+
     def test_pocket_without_length_for_open_end_conditions(self):
         design.create_body("Body", self.doc.Name)
         sketcher.create_sketch("Base", body_name="Body", doc_name=self.doc.Name)

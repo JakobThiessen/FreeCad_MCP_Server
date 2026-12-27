@@ -3,6 +3,12 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
+## Schritt 4 Absichts-Tools (2026-12-27)
+
+- `freecad_addon/freecad_ai_bridge/assist_ops.py`, Host in `tools/partdesign.py`; Modul in `security.py` und `gui_executor.py` (mutates).
+- Maschinenmasse (DIN/ISO-Ueblichwerte) stehen in `assist_ops.SCREWS`; Profil-Masse erlauben keine Funktionen, min/max als abgeleitete VarSet-Werte.
+- Offen: Schraubenkoerper (Schritt 5, Lizenz klaeren), Deckel ohne Rastung, Gehaeuse ohne Ausschnitte.
+
 ## Schritt 3 Assembly-Gelenke (2026-12-27)
 
 - `distance`, `parallel`, `angle` in `assembly_ops.py` (`_orient`, `_apply_value`, `_require_satisfied`) und `tools/assembly.py`;

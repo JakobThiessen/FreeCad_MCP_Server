@@ -9,6 +9,13 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-27 - Absichts-Tools: Gehaeuse mit Deckel, Schraubverbindung
+
+- **Neu:** `partdesign_enclosure` (Unterteil und Deckel mit Steckrand, optional vier Schraubdome M3-M12, Masse an einem VarSet) und
+  `partdesign_screw_connection` (Durchgangsloecher mit Senkung im oberen, Kernloecher im unteren Teil). Keine Schraubenkoerper.
+  221 Standard-Tools (vorher 219). Neues Addon noetig (`assist_ops.py`).
+- **Tests:** nativer Test (Masse nach Variablenaenderung, keine Ueberschneidung, Volumen der Loecher), Aufgaben `lidded` und `screwjoint`.
+
 ## 2026-12-27 - Assembly-Gelenke: Abstand, parallel, Winkel
 
 - **Neu:** `assembly_create_joint` kennt `distance`, `parallel` und `angle`; `distance`/`angle` sind auch in `assembly_set_joint` aenderbar.

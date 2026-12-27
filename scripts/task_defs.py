@@ -138,6 +138,30 @@ def ref_joints(doc, out):
         joint.JointType = kind
 
 
+def ref_lidded(doc, out):
+    holes = [(x, y) for x in (10, 80) for y in (10, 50)]
+    base = _cut(_box(90, 60, 33), [_box(86, 56, 31, 2, 2, 2)] + [_cyl(1.25, 33, x, y) for x, y in holes])
+    _add(doc, base, "Base")
+    _add(doc, _cut(_box(90, 60, 2, z=33), [_cyl(1.7, 2, x, y, 33) for x, y in holes]), "Lid")
+
+
+def setup_plates(doc, out):
+    import FreeCAD
+
+    for name, height, z in (("Block", 25, 0), ("Plate", 10, 25)):
+        body = doc.addObject("PartDesign::Body", name)
+        feature = body.newObject("PartDesign::AdditiveBox", name + "Box")
+        feature.Length, feature.Width, feature.Height = 80, 50, height
+        body.Placement = FreeCAD.Placement(FreeCAD.Vector(0, 0, z), FreeCAD.Rotation())
+
+
+def ref_plates(doc, out):
+    holes = [(x, y) for x in (8, 72) for y in (8, 42)]
+    _add(doc, _cut(_box(80, 50, 25), [_cyl(2.1, 10, x, y, 15) for x, y in holes]), "Block")
+    _add(doc, _cut(_box(80, 50, 10, z=25), [_cyl(2.75, 10, x, y, 25) for x, y in holes]
+                   + [_cyl(5.0, 5.4, x, y, 29.6) for x, y in holes]), "Plate")
+
+
 def setup_part(doc, out):
     _add(doc, _cut(_box(80, 50, 12), [_cyl(8, 12, 25, 25), _cyl(8, 12, 55, 25)]), "Part")
 
@@ -233,6 +257,14 @@ TASKS = [
                "Abstand zwischen den Platten, und eine Klappe 60 x 40 x 5 mm, die 40 Grad schraeg zur Grundplatte steht. Lege die Lage mit "
                "einem Abstandsgelenk und einem Winkelgelenk fest (keine festen Gelenke)." + SAVE,
      "checks": [("type", "App::Link", 3), ("joint", "Distance"), ("joint", "Angle"), ("link_gap", 15), ("link_angle", 40)]},
+    {"id": "lidded", "title": "Gehaeuse mit Deckel", "reference": ref_lidded,
+     "prompt": "Ich brauche ein Elektronikgehaeuse 90 x 60 x 35 mm (Aussenmasse mit Deckel), Wandstaerke 2 mm, mit abnehmbarem Deckel, "
+               "der mit vier M3-Schrauben befestigt wird." + SAVE,
+     "checks": [("solids", 2), ("bbox", [35, 60, 90]), ("cylinders", 1.25, 4), ("cylinders", 1.7, 4)]},
+    {"id": "screwjoint", "title": "Zwei Platten verschrauben", "setup": setup_plates, "reference": ref_plates,
+     "prompt": "Oeffne {out}/start.FCStd. Verschraube die obere Platte mit dem Block darunter: vier M5-Zylinderschrauben mit "
+               "Innensechskant, Kopf versenkt, je 8 mm von den Raendern, Gewinde im Block." + SAVE,
+     "checks": [("solids", 2), ("cylinders", 2.75, 4), ("cylinders", 5.0, 4), ("cylinders", 2.1, 4)]},
     {"id": "drawing", "title": "Zeichnung", "setup": setup_part, "reference": ref_drawing,
      "prompt": "Oeffne {out}/start.FCStd. Erstelle fuer das Teil eine technische Zeichnung auf A4 mit Vorder- und Draufsicht und "
                "mindestens zwei Massen und exportiere sie als {out}/drawing.pdf." + SAVE,

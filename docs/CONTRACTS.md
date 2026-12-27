@@ -1543,3 +1543,13 @@ Additiv, Standard unveraendert (alle 219 Tools, keine Instructions).
 `pipe_connector` (`pipe_names` 2-3, verkuerzt die Rohre, Warnung), `rebar` (`host_name`, `sketch_name`, `diameter`, `amount`, `offset`), `structural_system` (`base_name`, `axis_names`), `panel_cut` (`panel_name`),
 `panel_sheet` (`panel_cut_names`, `sheet_width`, `sheet_height`). Jede Art nimmt nur ihre Parameter; alle Eingaben werden vor dem ersten Objekt geprueft, bei Fehlschlag bleiben keine Objekte zurueck.
 Zuschnitt und Platte sind flache Umrisse ohne Volumen. Keine statische Bemessung und keine Normpruefung.
+
+## Absichts-Tools (`partdesign_enclosure`, `partdesign_screw_connection`)
+
+Ein Aufruf ist ein Undo-Schritt. `partdesign_enclosure` legt `<name>Base`, `<name>Lid` und `<name>Params` (App::VarSet) an; Aussenmasse
+inklusive Deckel, Boden bei Z=0, um die Z-Achse zentriert; Boden und Deckelplatte sind so dick wie die Waende. Masse werden ueber
+`edit_varset` geaendert; Schraubengroesse, Lochdurchmesser und Gewindetiefe bleiben fest. Mit `screw` muss `wall + lip_height` mindestens
+die Senktiefe plus 1 mm sein. `partdesign_screw_connection` erwartet eine ebene Kopfflaeche (Auswahl) eines PartDesign-Bodys, einen zweiten
+Body dahinter und Punkte in Dokumentkoordinaten auf der Flaeche (auf ihre Ebene projiziert). Alle Punkte muessen dieselbe Dicke treffen.
+Die Lochmasse sind uebliche metrische Werte (ISO 273 mittel, DIN 974-1, Kernloch) und vor der Fertigung zu pruefen; Schraubenkoerper
+entstehen nicht.

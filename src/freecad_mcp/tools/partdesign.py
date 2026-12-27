@@ -2,7 +2,7 @@
 
 from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from freecad_mcp.contracts import ContractResponse
+from freecad_mcp.contracts import ContractResponse, success
 from freecad_mcp.app import (
     EdgeFilterArgument,
     EdgeSelections,
@@ -458,3 +458,49 @@ def partdesign_subtractive_pipe(doc_name: InternalName, sketch_name: str, spine_
                          name=name, path_edges=path_edges,
                          orientation=orientation, transition=transition,
                          doc_name=doc_name), doc_name)
+
+
+ScrewSize = Literal["M3", "M4", "M5", "M6", "M8", "M10", "M12"]
+Point3 = Annotated[list[Annotated[float, Field(strict=True, allow_inf_nan=False)]], Field(min_length=3, max_length=3)]
+
+
+@mcp.tool()
+def partdesign_enclosure(
+    doc_name: InternalName, length: Annotated[float, Field(gt=0, description="Outer size along X in mm.")],
+    width: Annotated[float, Field(gt=0, description="Outer size along Y in mm.")],
+    height: Annotated[float, Field(gt=0, description="Outer height with lid in mm.")],
+    wall: Annotated[float, Field(ge=0.4, description="Thickness of walls, floor and lid plate in mm.")] = 2.0,
+    corner_radius: Annotated[float, Field(ge=0, description="Outer radius of the vertical corners in mm; 0 = sharp.")] = 4.0,
+    lip_height: Annotated[float, Field(gt=0, description="Height of the lid lip reaching into the case in mm.")] = 3.0,
+    clearance: Annotated[float, Field(ge=0, description="Gap between lip and wall in mm.")] = 0.2,
+    screw: Annotated[ScrewSize | None, Field(description="Adds four corner bosses with core holes and counterbored holes for "
+                                                         "socket head screws in the lid; null = push-on lid.")] = None,
+    name: Annotated[str, Field(pattern=r"^[A-Za-z][A-Za-z0-9_]*$", max_length=64, description="Prefix of all created objects.")] = "Case",
+) -> ContractResponse:
+    """Build a complete box with fitting lid in one call: two PartDesign bodies <name>Base and <name>Lid plus the VarSet
+    <name>Params (bottom at Z=0, centred on the Z axis, lid in place). Change sizes afterwards with edit_varset.
+    One Undo removes everything."""
+    result = _call("freecad_ai_bridge.assist_ops", "create_enclosure", doc_name=doc_name, length=length, width=width,
+                   height=height, wall=wall, corner_radius=corner_radius, lip_height=lip_height, clearance=clearance,
+                   screw=screw, name=name)
+    return success(result, doc_name, result["base_body"])
+
+
+@mcp.tool()
+def partdesign_screw_connection(
+    doc_name: InternalName,
+    head_face: Annotated[SubelementSelection, Field(description="Planar face of the upper part where the screw heads sit.")],
+    target_body: Annotated[str, Field(min_length=1, description="PartDesign Body behind it that gets the threaded core holes.")],
+    positions: Annotated[list[Point3], Field(min_length=1, max_length=32, description=(
+        "Screw axes as points [x, y, z] in document coordinates on head_face."))],
+    screw: Annotated[ScrewSize, Field(description="Metric screw size.")] = "M4",
+    head: Annotated[Literal["socket_head", "countersunk", "none"], Field(description=(
+        "Recess for the head: counterbore for socket head cap screws, 90 degree countersink, or none."))] = "socket_head",
+    thread_depth: Annotated[float | None, Field(gt=0, description="Core hole depth in mm; default 2 x screw diameter.")] = None,
+    name: Annotated[str, Field(pattern=r"^[A-Za-z][A-Za-z0-9_]*$", max_length=64, description="Prefix of the created features.")] = "Screw",
+) -> ContractResponse:
+    """Screw two parts together in one call: clearance holes through the part of head_face and tap core holes in target_body,
+    both with the usual metric sizes. Creates no screw solids. One Undo removes all holes."""
+    result = _call("freecad_ai_bridge.assist_ops", "screw_connection", doc_name=doc_name, head_face=head_face.model_dump(),
+                   target_body=target_body, positions=positions, screw=screw, head=head, thread_depth=thread_depth, name=name)
+    return success(result, doc_name, result["core_holes"])
