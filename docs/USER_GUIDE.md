@@ -175,6 +175,8 @@ dass alles erhalten bleibt.
 `bim` (Bauelemente, IFC), `fem` (linear-statisch, CalculiX/Gmsh; Ergebnisse sind Solver-Beobachtungen, keine Festigkeitsfreigabe), `cam`
 (Fraesen, GRBL-Ziel; G-Code ist nicht maschinengeprueft), `procurement` (Beschaffungsdaten), `coordination` (Sperren, Aktivitaetsprotokoll).
 
+Eigene Teile und Normteile als Bibliothek: [PART_LIBRARY.md](PART_LIBRARY.md).
+
 ## 5. Haeufige Probleme
 
 | Meldung / Symptom | Ursache und Abhilfe |

@@ -9,6 +9,12 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-27 - Anleitung fuer eine eigene Teilebibliothek
+
+- **Doku:** `docs/PART_LIBRARY.md`: vorhandene Teile einbauen (`.FCStd`, STEP), Schraube, Mutter und Scheibe mit vorhandenen Werkzeugen
+  parametrisch erzeugen und ablegen. Kein neues Tool, keine Fremddateien (Schritt 5 der Analyse).
+- **Geprueft:** Ablauf ueber MCP auf FreeCAD 1.1.4; Volumen gleich der Rechnung, STEP-Rundlauf, Einbau in eine Baugruppe.
+
 ## 2026-12-27 - Absichts-Tools: Gehaeuse mit Deckel, Schraubverbindung
 
 - **Neu:** `partdesign_enclosure` (Unterteil und Deckel mit Steckrand, optional vier Schraubdome M3-M12, Masse an einem VarSet) und

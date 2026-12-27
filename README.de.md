@@ -429,6 +429,8 @@ gegen eine leere isolierte Workspace-Bridge mit `FREECAD_TEST_PORT`.
 - `partdesign_enclosure`: Gehaeuse mit passendem Deckel (optional mit Schraubdomen) in einem Aufruf, parametrisch ueber VarSet
 - `partdesign_screw_connection`: Durchgangsloecher mit Kopfsenkung und Gewindekernloecher fuer zwei Teile in einem Aufruf
 
+Normteile und eigene Teile als Bibliothek: siehe [docs/PART_LIBRARY.md](docs/PART_LIBRARY.md).
+
 ### Part Primitives, Boolean & Kanten (13)
 - `part_box`, `part_cylinder` (Teilwinkel 0 < angle <= 360), `part_sphere`, `part_cone`, `part_torus` (Masse > 0)
 - `part_wedge` (Part::Wedge: Grund- und Deckrechteck, 10 Pflichtwerte in mm, Deckflaeche darf zu Grat oder Spitze werden), `part_helix` (Draht: Steigung, Hoehe, Radius, Kegelwinkel -80..80 Grad, linksgaengig, hoechstens 1000 Windungen; Ergebnis mit Laenge und Windungen), `part_shapestring` (Draft-ShapeString-Schrift als ebene Flaechen; Schrift = die mit FreeCAD gelieferte oder ein von Ihnen genannter absoluter `.ttf`/`.otf`/`.ttc`-Pfad, keine Schriftsuche; `part_extrude` macht daraus Volumenbuchstaben)

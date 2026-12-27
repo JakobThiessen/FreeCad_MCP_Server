@@ -480,6 +480,8 @@ against an empty isolated workspace bridge with `FREECAD_TEST_PORT`.
 - `partdesign_enclosure`: box with fitting lid (optional screw bosses) in one call, parametric through a VarSet
 - `partdesign_screw_connection`: clearance holes with head recess and tap core holes for two parts in one call
 
+Standard and own parts as a library of files: see [docs/PART_LIBRARY.md](docs/PART_LIBRARY.md) (German).
+
 ### Part primitives, Boolean & edges (13)
 - `part_box`, `part_cylinder` (partial angle 0 < angle <= 360), `part_sphere`, `part_cone`, `part_torus` (dimensions > 0)
 - `part_wedge` (Part::Wedge: base and top rectangle, 10 required mm values, top may collapse to a ridge or apex), `part_helix` (wire: pitch, height, radius, cone angle -80..80 deg, left-handed, at most 1000 turns; result gives length and turns), `part_shapestring` (Draft ShapeString lettering as planar faces; font = the one bundled with FreeCAD, or an absolute `.ttf`/`.otf`/`.ttc` path you name, no font search; `part_extrude` turns it into solid letters)

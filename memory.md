@@ -3,6 +3,12 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
+## Schritt 5 Normteile (2026-12-27)
+
+- Benutzerentscheidung: kein Modul und keine mitgelieferten Teile, nur Anleitung `docs/PART_LIBRARY.md` (eigene Bibliothek mit vorhandenen Tools).
+- Lizenzstand falls doch gewuenscht: Fasteners-Workbench LGPL-2.1+, FreeCAD-library CC-BY 3.0, Projekt MIT.
+- Alle fuenf Schritte der Analyse sind erledigt; offen vor einem Release: Stage 12, Linux, volle Suite auf 26.3.0 mit dem Stand ab Schritt 4.
+
 ## Schritt 4 Absichts-Tools (2026-12-27)
 
 - `freecad_addon/freecad_ai_bridge/assist_ops.py`, Host in `tools/partdesign.py`; Modul in `security.py` und `gui_executor.py` (mutates).
