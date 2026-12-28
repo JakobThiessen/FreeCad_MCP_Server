@@ -14,6 +14,8 @@ SheetLength = Annotated[float, Field(strict=True, allow_inf_nan=False, gt=0, le=
 SheetThickness = Annotated[float, Field(strict=True, allow_inf_nan=False, gt=0, le=50, description="Sheet thickness in mm.")]
 SheetRadius = Annotated[float, Field(strict=True, allow_inf_nan=False, gt=0, le=1000, description="Inner bend radius in mm.")]
 SheetGap = Annotated[float, Field(strict=True, allow_inf_nan=False, ge=0, le=10000, description="Flange set back from this end of the edge, mm.")]
+SheetMiter = Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-80, le=80, description="Extra miter cut at this end of the flange, degrees.")]
+SheetRelief = Annotated[float, Field(strict=True, allow_inf_nan=False, gt=0, le=100, description="Relief cut size in mm.")]
 
 
 def _sheet_call(function: str, **arguments) -> ContractResponse:
@@ -51,22 +53,67 @@ def sheetmetal_add_flange(
         invert: Annotated[bool, Field(strict=True, description="Bend to the other side.")] = False,
         gap_left_mm: SheetGap = 0.0, gap_right_mm: SheetGap = 0.0,
         name: Annotated[DrawingName, Field(description="Label of the new feature.")] = "Flange",
+        miter_left_deg: SheetMiter = 0.0, miter_right_deg: SheetMiter = 0.0,
+        auto_miter: Annotated[bool, Field(strict=True, description="Cut neighbouring flanges at corners so they do not overlap; off as soon as a miter angle is given.")] = True,
+        relief_type: Annotated[Literal["Rectangle", "Round"], Field(description="Shape of the relief cut at the ends of a flange that does not span the whole edge.")] = "Rectangle",
+        relief_width_mm: SheetRelief = 0.8, relief_depth_mm: SheetRelief = 1.0,
 ) -> ContractResponse:
     """Bend a flange at edges of a sheet metal part. Edge numbers change afterwards: select again for the next flange."""
     return _sheet_call("add_flange", doc_name=doc_name, selections=[item.model_dump() for item in selections], length_mm=length_mm,
                        angle_deg=angle_deg, radius_mm=radius_mm, length_spec=length_spec, bend_type=bend_type, invert=invert,
+                       gap_left_mm=gap_left_mm, gap_right_mm=gap_right_mm, name=name, miter_left_deg=miter_left_deg,
+                       miter_right_deg=miter_right_deg, auto_miter=auto_miter, relief_type=relief_type,
+                       relief_width_mm=relief_width_mm, relief_depth_mm=relief_depth_mm)
+
+
+@mcp.tool()
+def sheetmetal_add_hem(
+        doc_name: DrawingName,
+        selections: Annotated[list[SubelementSelection], Field(min_length=1, max_length=32, description="Edges of the current sheet metal feature.")],
+        hem_type: Annotated[Literal["Flat", "Open", "Teardrop", "Rolled"], Field(description="Flat: folded back onto the sheet; Open: with a gap (opening_mm); Teardrop: loop with radius_mm; Rolled: rolled edge.")] = "Flat",
+        width_mm: SheetLength = 10.0,
+        opening_mm: Annotated[float, Field(strict=True, allow_inf_nan=False, ge=0, le=1000, description="Gap of an Open hem, mm.")] = 1.0,
+        radius_mm: SheetRadius = 1.0,
+        bend_type: Annotated[Literal["Material Outside", "Material Inside", "Thickness Outside"], Field(description="Where the hem sits relative to the edge.")] = "Material Outside",
+        invert: Annotated[bool, Field(strict=True, description="Hem to the other side.")] = False,
+        gap_left_mm: SheetGap = 0.0, gap_right_mm: SheetGap = 0.0,
+        name: Annotated[DrawingName, Field(description="Label of the new feature.")] = "Hem",
+) -> ContractResponse:
+    """Hem (fold back or roll) edges of a sheet metal part. width_mm must be at least radius plus thickness for Teardrop/Open."""
+    return _sheet_call("add_hem", doc_name=doc_name, selections=[item.model_dump() for item in selections], hem_type=hem_type,
+                       width_mm=width_mm, opening_mm=opening_mm, radius_mm=radius_mm, bend_type=bend_type, invert=invert,
                        gap_left_mm=gap_left_mm, gap_right_mm=gap_right_mm, name=name)
+
+
+@mcp.tool()
+def sheetmetal_fold(
+        doc_name: DrawingName,
+        selection: Annotated[SubelementSelection, Field(description="Planar sheet face carrying the bend line (select it after creating the sketch).")],
+        sketch_name: Annotated[DrawingName, Field(description="Sketch with one straight line on that face, reaching past both edges (e.g. create_sketch offset = thickness).")],
+        angle_deg: Annotated[float, Field(strict=True, allow_inf_nan=False, gt=0, lt=180, description="Bend angle in degrees.")] = 90.0,
+        radius_mm: SheetRadius = 1.0,
+        position: Annotated[Literal["middle", "backward", "forward", "intersection of planes"], Field(description="Where the bend zone lies relative to the line.")] = "middle",
+        bend_down: Annotated[bool, Field(strict=True, description="Bend against the face normal instead of towards it.")] = False,
+        move_other_side: Annotated[bool, Field(strict=True, description="Turn the other side of the line.")] = False,
+        k_factor: Annotated[float, Field(strict=True, allow_inf_nan=False, gt=0, lt=1, description="Neutral line used to size the bend zone.")] = 0.4,
+        name: Annotated[DrawingName, Field(description="Label of the new feature.")] = "Fold",
+) -> ContractResponse:
+    """Bend a flat sheet along a sketch line; the flat size of the part stays what it was."""
+    return _sheet_call("fold", doc_name=doc_name, selection=selection.model_dump(), sketch_name=sketch_name, angle_deg=angle_deg,
+                       radius_mm=radius_mm, position=position, bend_down=bend_down, move_other_side=move_other_side,
+                       k_factor=k_factor, name=name)
 
 
 @mcp.tool()
 def sheetmetal_unfold(
         doc_name: DrawingName,
         selection: Annotated[SubelementSelection, Field(description="Planar face of the part that stays in place while the bends open.")],
-        k_factor: Annotated[float, Field(strict=True, allow_inf_nan=False, gt=0, lt=1, description="ANSI k-factor (neutral line position / thickness), often 0.3..0.5; ask the bending shop.")],
+        k_factor: Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, lt=1, description="ANSI k-factor (neutral line position / thickness), often 0.3..0.5; ask the bending shop. Or give material_sheet.")] = None,
         name: Annotated[DrawingName, Field(description="Label of the flat pattern.")] = "Unfold",
         dxf_path: Annotated[str | None, Field(max_length=1024, description="Also write the flat outline and bend lines to this absolute .dxf path on the FreeCAD host.")] = None,
         overwrite: Annotated[bool, Field(strict=True, description="Replace an existing DXF file.")] = False,
+        material_sheet: Annotated[DrawingName | None, Field(description="Instead of k_factor: spreadsheet with A1 'Radius / Thickness', B1 'K-factor (ANSI)' or '(DIN)', then ascending radius/thickness in A and k in B. Between rows the result's table_rule applies (linear, or next higher row).")] = None,
 ) -> ContractResponse:
     """Unfold a sheet metal part to its flat pattern (solid, sketches, flat_size_mm) and optionally export a DXF for cutting."""
     return _sheet_call("unfold", doc_name=doc_name, selection=selection.model_dump(), k_factor=k_factor, name=name,
-                       dxf_path=dxf_path, overwrite=overwrite)
+                       dxf_path=dxf_path, overwrite=overwrite, material_sheet=material_sheet)

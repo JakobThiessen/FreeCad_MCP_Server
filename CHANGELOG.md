@@ -9,6 +9,15 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-28 - Blech Stufe 1: Gehrung, Freischnitt, Umschlag, Kanten an Linie, Materialtabelle
+
+- **Neu:** `sheetmetal_add_hem` (flach, offen, Tropfen, gerollt), `sheetmetal_fold` (entlang einer Skizzenlinie); `sheetmetal_add_flange` mit
+  Gehrungswinkeln, `auto_miter` und Freischnitt (Form, Breite, Tiefe); `sheetmetal_unfold(material_sheet=...)` statt `k_factor`.
+- **Hinweis:** Ohne `networkx` (liegt FreeCAD unter Windows nicht bei) nimmt SheetMetal die naechsthoehere Tabellenzeile statt zu interpolieren;
+  das Ergebnis nennt `table_rule`. Angegebene Gehrungswinkel schalten die automatische Gehrung ab (das Addon wuerde sie sonst verwerfen).
+- **Tests:** `tests/stagef_sheetmetal.py` auf 1.1.4 und 26.3.0, Windows und Linux/WSL2: Gehrung 346,4 mm3 wie gerechnet, Falten und Abwickeln
+  ergibt wieder 100 x 60 mm, Umschlaghoehen 3,0/4,0 mm, Tabellenwert wie erwartet. Die lineare Tabellenregel (mit `networkx`) ist ungeprueft.
+
 ## 2026-12-28 - FEM: grosse Verformungen, Waerme und Waermespannung
 
 - **Neu:** `fem_create_analysis(nonlinear_geometry=true)` (static/thermomech) und `analysis_type="thermomech"` (stationaere Waermeleitung mit
