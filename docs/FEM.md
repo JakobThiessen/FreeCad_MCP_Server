@@ -8,7 +8,7 @@ Grundlage: [AGENTS.md](../AGENTS.md), [BIM.md](BIM.md) (Toolset-Muster), [CONTRA
 ## Grenzen
 
 - Plattform wie der Kern: FreeCAD 1.1.4, Windows, GUI-Bridge, echter MCP-stdio-Transport. Kein `execute_python`.
-- **Nur linear-statische Analyse** mit CalculiX (ccx 2.22), Netz mit Gmsh 4.15, Volumenkoerper (Tet10).
+- Stand der Stufe 15: **linear-statische Analyse** (spaetere Erweiterungen siehe unten) mit CalculiX (ccx 2.22), Netz mit Gmsh 4.15, Volumenkoerper (Tet10).
   Ausgeschlossen: nichtlinear, Kontakt, Dynamik/Eigenfrequenz, Thermik, Buckling, CFD, Elmer/Z88/Mystran, Netgen,
   Balken-/Schalenelemente (spaeter gesondert), freie Solver-Decks und freie ccx-Argumente.
 - **Keine Festigkeitszusage.** Ergebnisse sind Solver-Beobachtungen zu dem modellierten Lastfall; jede Antwort
@@ -111,6 +111,20 @@ MCP-Live-Gate `tests/stage15a_fem_runtime.py` (eigene isolierte GUI, Default 194
 ccx 2.22, gmsh 4.15.0) bestanden. Nicht separat auf diesem Stand gelaufen: `--stage12-only` (50/50 auf dem BIM-Stand,
 der den 15a-Code enthaelt); 15a selbst registrierte keine `fem_`-Tools. F4 erledigt (Mechanik in `main`).
 Naechster Einstieg: keiner offen; `fem` bleibt dauerhaft opt-in (F1, 2026-12-04). Weitere FEM-Arbeit nur auf Auftrag.
+
+## Grosse Verformungen, Waerme und Waermespannung (2026-12-28, auf Benutzerauftrag ueber "nur linear-statisch" hinaus)
+
+- `nonlinear_geometry=true` (static, thermomech): CalculiX `NLGEOM`. Material bleibt linear-elastisch; keine Plastizitaet, kein Kontakt.
+- `analysis_type="thermomech"`: stationaer, gekoppelt. `initial_temperature_c` (Default 20) ist die spannungsfreie Ausgangstemperatur und zugleich
+  Bezugstemperatur der Waermedehnung im Material. Mechanische Lasten sind zusaetzlich moeglich, aber nicht noetig.
+- Randbedingungen nur in thermomech: `temperature` (`temperature_c`), `heat_flux` (`heat_flux_w_m2`, positiv ins Bauteil), `convection`
+  (`film_coefficient_w_m2k`, `ambient_temperature_c`). Mindestens `temperature` oder `convection` und ein `fixed` sind Pflicht.
+- Material: Presets enthalten die thermischen Werte; eigene Werte nur alle drei zusammen. Nach einem Addon-Update muss das Material einer alten
+  Analyse fuer thermomech nicht geaendert werden, eine neue thermomech-Analyse braucht aber `fem_set_material`.
+- Nicht umgesetzt: instationaer, Strahlung, Waermequelle im Volumen.
+- Gepruefte Referenzen (`tests/stagef_fem_thermal.py`, 1.1.4 und 26.3.0, Windows): Kragblech 200x10x1 mm mit 8 N: 97,34 mm (Elastica 97,82 mm,
+  linear 121,1 mm); Stab 100x10x10 mm, +100 K: freie Dehnung 0,12 mm, beidseitig gehalten 25,99 kN (einachsig E*alpha*dT*A = 25,2 kN, Querdehnung
+  an den Enden behindert); Waermestrom 10 kW/m^2: 40,0 Grad; Konvektion 500 W/(m^2 K): 60,0 Grad.
 
 ## Eigenfrequenzen und lineares Beulen (2026-12-28, auf Benutzerauftrag ueber "nur linear-statisch" hinaus)
 

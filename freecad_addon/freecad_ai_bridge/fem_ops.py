@@ -34,7 +34,10 @@ from freecad_ai_bridge.document_ops import _document, _object, _reference
 OPERATIONS = ("fem_create_analysis", "fem_set_material", "fem_add_constraint", "fem_edit_constraint", "fem_inspect",
               "fem_create_mesh", "fem_mesh_info", "fem_check", "fem_solve", "fem_solve_status", "fem_cancel_solve",
               "fem_get_results", "fem_show_results")
-CONSTRAINT_KINDS = ("fixed", "force", "pressure", "gravity")
+CONSTRAINT_KINDS = ("fixed", "force", "pressure", "gravity", "temperature", "heat_flux", "convection")
+THERMAL_KINDS = ("temperature", "heat_flux", "convection")
+ANALYSIS_TYPES = ("static", "frequency", "buckling", "thermomech")
+_ZERO_C = 273.15
 MAX_ANALYSES = 16
 MAX_CONSTRAINTS = 64
 MAX_REFERENCES = 256
@@ -43,9 +46,13 @@ MESH_TIMEOUT_S = 600             # F2: Gmsh is killed after this
 MAX_QUALITY_SAMPLES = 100_000    # element-quality statistics are sampled beyond this
 _TET_VOLUME_FACTOR = 0.1179      # volume of a regular tetrahedron with edge 1 (1 / (6 sqrt 2)), for the element estimate
 _MATERIAL_PRESETS = {"steel": ("Steel", 210000.0, 0.3, 7850.0), "aluminium": ("Aluminium", 70000.0, 0.33, 2700.0)}
+# thermal conductivity W/(m K), expansion um/(m K), specific heat J/(kg K); typical room temperature values
+_THERMAL_PRESETS = {"steel": (50.0, 12.0, 470.0), "aluminium": (167.0, 23.4, 900.0)}
 _TYPE_KINDS = {"Fem::ConstraintFixed": "fixed", "Fem::ConstraintForce": "force", "Fem::ConstraintPressure": "pressure",
-               "Fem::ConstraintSelfWeight": "gravity"}
-_DEFAULT_NAMES = {"fixed": "Fixed", "force": "Force", "pressure": "Pressure", "gravity": "SelfWeight"}
+               "Fem::ConstraintSelfWeight": "gravity",
+               "Fem::ConstraintTemperature": "temperature"}
+_DEFAULT_NAMES = {"fixed": "Fixed", "force": "Force", "pressure": "Pressure", "gravity": "SelfWeight",
+                  "temperature": "Temperature", "heat_flux": "HeatFlux", "convection": "Convection"}
 _DISCLAIMER = "Setup only: no mesh or solver result; no strength statement."
 
 _CACHE: dict | None = None
@@ -174,6 +181,8 @@ def _kind(obj):
         return "mesh"
     if obj.TypeId == "App::MaterialObjectPython":
         return "material"
+    if obj.TypeId == "Fem::ConstraintHeatflux":
+        return "convection" if str(obj.ConstraintType) == "Convection" else "heat_flux"
     if obj.TypeId == "Fem::ConstraintPython":  # self-weight is a Python feature; its identity is the proxy type
         return _TYPE_KINDS.get(getattr(getattr(obj, "Proxy", None), "Type", None))
     return _TYPE_KINDS.get(obj.TypeId)
@@ -247,7 +256,32 @@ def _constraint_values(obj, kind):
     elif kind == "gravity":
         values["acceleration_m_s2"] = float(obj.GravityAcceleration.getValueAs("m/s^2"))
         values["gravity_direction"] = [float(c) for c in obj.GravityDirection]
+    elif kind == "temperature":
+        values["temperature_c"] = round(float(obj.Temperature.getValueAs("K")) - _ZERO_C, 6)
+    elif kind == "heat_flux":
+        values["heat_flux_w_m2"] = float(getattr(obj, _flux_property(obj)).getValueAs("W/m^2"))
+    elif kind == "convection":
+        values["film_coefficient_w_m2k"] = float(obj.FilmCoef.getValueAs("W/m^2/K"))
+        values["ambient_temperature_c"] = round(float(obj.AmbientTemp.getValueAs("K")) - _ZERO_C, 6)
     return values
+
+
+def _flux_property(obj):
+    return "DFlux" if "DFlux" in obj.PropertiesList else "DistributedHeatFlux"   # FreeCAD 1.1 / 26.x
+
+
+def _initial_temperature(analysis):
+    """Stress-free start temperature of a thermomech analysis in degC, or None."""
+    for member in analysis.Group:
+        if member.TypeId == "Fem::ConstraintInitialTemperature":
+            name = "initialTemperature" if "initialTemperature" in member.PropertiesList else "InitialTemperature"
+            return round(float(getattr(member, name).getValueAs("K")) - _ZERO_C, 6)
+    return None
+
+
+def _nonlinear(solver):
+    value = solver.GeometricalNonlinearity   # enum on FreeCAD 1.1, bool on 26.x
+    return value if isinstance(value, bool) else str(value) == "nonlinear"
 
 
 def _constraint_summary(obj, kind):
@@ -265,7 +299,10 @@ def _material_values(obj):
 
     return {"reference": _reference(obj), "label": obj.Label, "name": card.get("Name"),
             "youngs_modulus_mpa": quantity("YoungsModulus", "MPa"), "poisson_ratio": float(card["PoissonRatio"]) if "PoissonRatio" in card else None,
-            "density_kg_m3": quantity("Density", "kg/m^3")}
+            "density_kg_m3": quantity("Density", "kg/m^3"),
+            "thermal_conductivity_w_mk": quantity("ThermalConductivity", "W/m/K"),
+            "expansion_coefficient_um_mk": quantity("ThermalExpansionCoefficient", "um/m/K"),
+            "specific_heat_j_kgk": quantity("SpecificHeat", "J/kg/K")}
 
 
 def _analysis_type(analysis):
@@ -273,12 +310,20 @@ def _analysis_type(analysis):
     return str(solvers[0].AnalysisType) if solvers else "static"
 
 
-def create_analysis(doc_name: str, name: str = "Analysis", analysis_type: str = "static", mode_count: int = None) -> dict:
-    """Create a FEM analysis with a CalculiX (ccxtools) solver: linear static, natural frequencies or linear buckling."""
-    if analysis_type not in ("static", "frequency", "buckling"):
-        raise BridgeError("invalid_arguments", "analysis_type must be static, frequency or buckling")
+def create_analysis(doc_name: str, name: str = "Analysis", analysis_type: str = "static", mode_count: int = None,
+                    nonlinear_geometry: bool = False, initial_temperature_c: float = None) -> dict:
+    """Create a FEM analysis with a CalculiX (ccxtools) solver: static (optionally large deflection), natural frequencies, linear
+    buckling or stationary heat conduction with thermal stress (thermomech)."""
+    if analysis_type not in ANALYSIS_TYPES:
+        raise BridgeError("invalid_arguments", f"analysis_type must be one of {list(ANALYSIS_TYPES)}")
+    if nonlinear_geometry and analysis_type not in ("static", "thermomech"):
+        raise BridgeError("invalid_arguments", "nonlinear_geometry applies to static and thermomech analyses")
+    if initial_temperature_c is not None:
+        if analysis_type != "thermomech":
+            raise BridgeError("invalid_arguments", "initial_temperature_c applies to thermomech analyses")
+        initial_temperature_c = _number(initial_temperature_c, "initial_temperature_c", -_ZERO_C, 5000.0)
     if mode_count is not None:
-        if analysis_type == "static" or isinstance(mode_count, bool) or not isinstance(mode_count, int) or not 1 <= mode_count <= 50:
+        if analysis_type not in ("frequency", "buckling") or isinstance(mode_count, bool) or not isinstance(mode_count, int) or not 1 <= mode_count <= 50:
             raise BridgeError("invalid_arguments", "mode_count is 1..50 and only used by frequency and buckling")
     objects_fem = _fem()
     document = _document(doc_name)
@@ -294,22 +339,39 @@ def create_analysis(doc_name: str, name: str = "Analysis", analysis_type: str = 
         solver.EigenmodesCount = mode_count or 6
     elif analysis_type == "buckling":
         solver.BucklingFactors = mode_count or 3
-    return {"reference": _reference(analysis), "label": analysis.Label, "solver": _reference(solver),
+    if nonlinear_geometry:
+        solver.GeometricalNonlinearity = True if isinstance(solver.GeometricalNonlinearity, bool) else "nonlinear"
+    if analysis_type == "thermomech":
+        solver.ThermoMechSteadyState = True
+        solver.ThermoMechType = "coupled"
+        initial = objects_fem.makeConstraintInitialTemperature(document, "InitialTemperature")
+        analysis.addObject(initial)
+        name_ = "initialTemperature" if "initialTemperature" in initial.PropertiesList else "InitialTemperature"
+        start = 20.0 if initial_temperature_c is None else initial_temperature_c
+        setattr(initial, name_, f"{start + _ZERO_C!r} K")
+    return {"nonlinear_geometry": _nonlinear(solver), "initial_temperature_c": _initial_temperature(analysis),
+            "reference": _reference(analysis), "label": analysis.Label, "solver": _reference(solver),
             "analysis_type": str(solver.AnalysisType), "warnings": [_DISCLAIMER]}
 
 
 def set_material(doc_name: str, analysis_name: str, preset: str = None, youngs_modulus_mpa: float = None,
-                 poisson_ratio: float = None, density_kg_m3: float = None, name: str = None) -> dict:
+                 poisson_ratio: float = None, density_kg_m3: float = None, name: str = None,
+                 thermal_conductivity_w_mk: float = None, expansion_coefficient_um_mk: float = None,
+                 specific_heat_j_kgk: float = None) -> dict:
     """Set the single solid material of an analysis from a preset or explicit values; an existing one is updated."""
     objects_fem = _fem()
     analysis = _analysis(doc_name, analysis_name)
     explicit = (youngs_modulus_mpa, poisson_ratio, density_kg_m3)
+    thermal = (thermal_conductivity_w_mk, expansion_coefficient_um_mk, specific_heat_j_kgk)
+    if any(value is not None for value in thermal) and any(value is None for value in thermal):
+        raise BridgeError("invalid_arguments", "Give all of thermal_conductivity_w_mk, expansion_coefficient_um_mk, specific_heat_j_kgk or none")
     if preset is not None:
-        if any(value is not None for value in explicit):
+        if any(value is not None for value in explicit + thermal):
             raise BridgeError("invalid_arguments", "Give either preset or explicit values, not both")
         if preset not in _MATERIAL_PRESETS:
             raise BridgeError("invalid_arguments", f"preset must be one of {sorted(_MATERIAL_PRESETS)}")
         card_name, modulus, poisson, density = _MATERIAL_PRESETS[preset]
+        thermal = _THERMAL_PRESETS[preset]
     else:
         if any(value is None for value in explicit):
             raise BridgeError("invalid_arguments", "Without a preset, youngs_modulus_mpa, poisson_ratio and density_kg_m3 are all required")
@@ -319,7 +381,16 @@ def set_material(doc_name: str, analysis_name: str, preset: str = None, youngs_m
         if not 0.0 < poisson < 0.5:
             raise BridgeError("invalid_arguments", "poisson_ratio must be greater than 0 and less than 0.5")
         density = _positive(density_kg_m3, "density_kg_m3", 1e5)
+        if thermal[0] is not None:
+            thermal = (_positive(thermal[0], "thermal_conductivity_w_mk", 1e4), _number(thermal[1], "expansion_coefficient_um_mk", 0.0, 1e3),
+                       _positive(thermal[2], "specific_heat_j_kgk", 1e5))
     card = {"Name": card_name, "YoungsModulus": f"{modulus!r} MPa", "PoissonRatio": repr(poisson), "Density": f"{density!r} kg/m^3"}
+    if thermal[0] is not None:
+        card.update({"ThermalConductivity": f"{thermal[0]!r} W/m/K", "ThermalExpansionCoefficient": f"{thermal[1]!r} um/m/K",
+                     "SpecificHeat": f"{thermal[2]!r} J/kg/K"})
+    start = _initial_temperature(analysis)
+    if start is not None:   # without this ccx would measure thermal strain from 0 K
+        card["ThermalExpansionReferenceTemperature"] = f"{start + _ZERO_C!r} K"
     existing = _members(analysis, "material")
     updated = bool(existing)
     if existing:
@@ -344,9 +415,31 @@ def _apply_value(obj, kind, force_n, pressure_mpa, acceleration_m_s2, reverse):
         obj.Reversed = reverse
 
 
+def _apply_thermal(obj, kind, thermal):
+    if kind == "temperature" and thermal["temperature_c"] is not None:
+        obj.Temperature = f"{_number(thermal['temperature_c'], 'temperature_c', -_ZERO_C, 5000.0) + _ZERO_C!r} K"
+    elif kind == "heat_flux" and thermal["heat_flux_w_m2"] is not None:
+        setattr(obj, _flux_property(obj), f"{_number(thermal['heat_flux_w_m2'], 'heat_flux_w_m2', -1e9, 1e9)!r} W/m^2")
+    elif kind == "convection":
+        if thermal["film_coefficient_w_m2k"] is not None:
+            obj.FilmCoef = f"{_positive(thermal['film_coefficient_w_m2k'], 'film_coefficient_w_m2k', 1e6)!r} W/m^2/K"
+        if thermal["ambient_temperature_c"] is not None:
+            obj.AmbientTemp = f"{_number(thermal['ambient_temperature_c'], 'ambient_temperature_c', -_ZERO_C, 5000.0) + _ZERO_C!r} K"
+
+
+_THERMAL_FIELDS = {"temperature_c": "temperature", "heat_flux_w_m2": "heat_flux", "film_coefficient_w_m2k": "convection",
+                   "ambient_temperature_c": "convection"}
+
+
+def _check_thermal(kind, thermal):
+    for label, value in thermal.items():
+        if value is not None and _THERMAL_FIELDS[label] != kind:
+            raise BridgeError("invalid_arguments", f"{label} does not apply to a {kind} constraint")
+
+
 def _check_inputs(kind, force_n, pressure_mpa, acceleration_m_s2, references, direction, reverse):
     allowed = {"force_n": (force_n, "force"), "pressure_mpa": (pressure_mpa, "pressure"), "acceleration_m_s2": (acceleration_m_s2, "gravity"),
-               "references": (references, ("fixed", "force", "pressure")), "direction": (direction, "force"),
+               "references": (references, ("fixed", "force", "pressure", *THERMAL_KINDS)), "direction": (direction, "force"),
                "reverse": (reverse, ("force", "pressure"))}
     for label, (value, kinds) in allowed.items():
         if value is not None and kind not in ((kinds,) if isinstance(kinds, str) else kinds):
@@ -357,13 +450,23 @@ def _check_inputs(kind, force_n, pressure_mpa, acceleration_m_s2, references, di
 
 def add_constraint(doc_name: str, analysis_name: str, kind: str, references: list = None, force_n: float = None,
                    pressure_mpa: float = None, acceleration_m_s2: float = None, direction: dict = None,
-                   reverse: bool = None, name: str = None) -> dict:
-    """Add a fixed, force, pressure or self-weight constraint to an analysis (faces are revision-checked selections)."""
+                   reverse: bool = None, name: str = None, temperature_c: float = None, heat_flux_w_m2: float = None,
+                   film_coefficient_w_m2k: float = None, ambient_temperature_c: float = None) -> dict:
+    """Add a mechanical or (thermomech analyses) thermal constraint to an analysis (faces are revision-checked selections)."""
     objects_fem = _fem()
     analysis = _analysis(doc_name, analysis_name)
     if kind not in CONSTRAINT_KINDS:
         raise BridgeError("invalid_arguments", f"kind must be one of {list(CONSTRAINT_KINDS)}")
     _check_inputs(kind, force_n, pressure_mpa, acceleration_m_s2, references, direction, reverse)
+    thermal = {"temperature_c": temperature_c, "heat_flux_w_m2": heat_flux_w_m2,
+               "film_coefficient_w_m2k": film_coefficient_w_m2k, "ambient_temperature_c": ambient_temperature_c}
+    _check_thermal(kind, thermal)
+    if kind in THERMAL_KINDS:
+        if _analysis_type(analysis) != "thermomech":
+            raise BridgeError("invalid_arguments", f"A {kind} constraint needs a thermomech analysis")
+        missing = [label for label, owner in _THERMAL_FIELDS.items() if owner == kind and thermal[label] is None]
+        if missing:
+            raise BridgeError("invalid_arguments", f"A {kind} constraint requires {', '.join(missing)}")
     if sum(1 for member in analysis.Group if _kind(member) in CONSTRAINT_KINDS) >= MAX_CONSTRAINTS:
         raise BridgeError("limit_exceeded", f"At most {MAX_CONSTRAINTS} constraints per analysis")
     if kind == "gravity" and _members(analysis, "gravity"):
@@ -376,15 +479,24 @@ def add_constraint(doc_name: str, analysis_name: str, kind: str, references: lis
     target = _face_references(doc_name, references) if references is not None else None
     direction_target = _direction(doc_name, direction) if direction is not None else None
     maker = {"fixed": objects_fem.makeConstraintFixed, "force": objects_fem.makeConstraintForce,
-             "pressure": objects_fem.makeConstraintPressure, "gravity": objects_fem.makeConstraintSelfWeight}[kind]
+             "pressure": objects_fem.makeConstraintPressure, "gravity": objects_fem.makeConstraintSelfWeight,
+             "temperature": objects_fem.makeConstraintTemperature, "heat_flux": objects_fem.makeConstraintHeatflux,
+             "convection": objects_fem.makeConstraintHeatflux}[kind]
     constraint = maker(_document(doc_name), _DEFAULT_NAMES[kind])
     analysis.addObject(constraint)
+    if kind == "temperature":
+        constraint.ConstraintType = "Temperature"
+    elif kind == "convection":
+        constraint.ConstraintType = "Convection"
+    elif kind == "heat_flux":
+        constraint.ConstraintType = "DFlux" if "DFlux" in constraint.PropertiesList else "Flux"
     constraint.Label = _label(name, _DEFAULT_NAMES[kind])
     if target is not None:
         constraint.References = [(target[0], tuple(target[1]))]
     if direction_target is not None:
         constraint.Direction = (direction_target[0], [direction_target[1]])
     _apply_value(constraint, kind, force_n, pressure_mpa, acceleration_m_s2, reverse)
+    _apply_thermal(constraint, kind, thermal)
     warnings = [_DISCLAIMER]
     if kind == "force" and direction is None:
         warnings.append("No direction given: the force acts along the face normal (tension/compression, not bending).")
@@ -393,11 +505,15 @@ def add_constraint(doc_name: str, analysis_name: str, kind: str, references: lis
 
 def edit_constraint(doc_name: str, obj_name: str, force_n: float = None, pressure_mpa: float = None,
                     acceleration_m_s2: float = None, references: list = None, direction: dict = None,
-                    reverse: bool = None) -> dict:
+                    reverse: bool = None, temperature_c: float = None, heat_flux_w_m2: float = None,
+                    film_coefficient_w_m2k: float = None, ambient_temperature_c: float = None) -> dict:
     """Change value, faces, direction or orientation of an existing constraint; the kind is fixed."""
     constraint, kind = _constraint(doc_name, obj_name)
     _check_inputs(kind, force_n, pressure_mpa, acceleration_m_s2, references, direction, reverse)
-    if all(value is None for value in (force_n, pressure_mpa, acceleration_m_s2, references, direction, reverse)):
+    thermal = {"temperature_c": temperature_c, "heat_flux_w_m2": heat_flux_w_m2,
+               "film_coefficient_w_m2k": film_coefficient_w_m2k, "ambient_temperature_c": ambient_temperature_c}
+    _check_thermal(kind, thermal)
+    if all(value is None for value in (force_n, pressure_mpa, acceleration_m_s2, references, direction, reverse, *thermal.values())):
         raise BridgeError("invalid_arguments", "Nothing to change", [_reference(constraint)])
     target = _face_references(doc_name, references) if references is not None else None
     direction_target = _direction(doc_name, direction) if direction is not None else None
@@ -406,6 +522,7 @@ def edit_constraint(doc_name: str, obj_name: str, force_n: float = None, pressur
     if direction_target is not None:
         constraint.Direction = (direction_target[0], [direction_target[1]])
     _apply_value(constraint, kind, force_n, pressure_mpa, acceleration_m_s2, reverse)
+    _apply_thermal(constraint, kind, thermal)
     return {**_constraint_summary(constraint, kind), "warnings": [_DISCLAIMER]}
 
 
@@ -417,16 +534,22 @@ def inspect_analysis(doc_name: str, analysis_name: str) -> dict:
     meshes = _members(analysis, "mesh")
     constraints = [_constraint_summary(member, _kind(member)) for member in analysis.Group if _kind(member) in CONSTRAINT_KINDS]
     other = [{"reference": _reference(member), "type": member.TypeId} for member in analysis.Group
-             if _kind(member) not in ("solver", "material", "mesh", *CONSTRAINT_KINDS)][:MAX_CONSTRAINTS]
+             if _kind(member) not in ("solver", "material", "mesh", *CONSTRAINT_KINDS)
+             and member.TypeId != "Fem::ConstraintInitialTemperature"][:MAX_CONSTRAINTS]
     warnings = [_DISCLAIMER]
     if not materials:
         warnings.append("No material set.")
     if not any(item["kind"] == "fixed" for item in constraints):
         warnings.append("No fixed constraint: a static solve would be singular.")
-    if not any(item["kind"] in ("force", "pressure", "gravity") for item in constraints):
+    if _analysis_type(analysis) == "thermomech":
+        if not any(item["kind"] in ("temperature", "convection") for item in constraints):
+            warnings.append("No temperature or convection constraint: the heat problem has no reference.")
+    elif not any(item["kind"] in ("force", "pressure", "gravity") for item in constraints):
         warnings.append("No load constraint (force, pressure or gravity).")
     return {"reference": _reference(analysis), "label": analysis.Label,
-            "solver": {"reference": _reference(solvers[0]), "analysis_type": str(solvers[0].AnalysisType)} if solvers else None,
+            "solver": {"reference": _reference(solvers[0]), "analysis_type": str(solvers[0].AnalysisType),
+                       "nonlinear_geometry": _nonlinear(solvers[0])} if solvers else None,
+            "initial_temperature_c": _initial_temperature(analysis),
             "material": _material_values(materials[0]) if materials else None,
             "mesh": _mesh_summary(meshes[0], quality=False) if meshes else None,
             "constraints": constraints, "other_members": other, "warnings": warnings}
@@ -598,7 +721,13 @@ def _problems(analysis):
     # free vibration without supports is a legitimate question (rigid body modes come out near 0 Hz)
     if analysis_type != "frequency" and not any(kind == "fixed" for _, kind in constraints):
         add("no_fixed_constraint", "No fixed constraint: the static problem is singular; add one with fem_add_constraint")
-    if analysis_type != "frequency" and not any(kind in ("force", "pressure", "gravity") for _, kind in constraints):
+    if analysis_type == "thermomech":
+        if not any(kind in ("temperature", "convection") for _, kind in constraints):
+            add("no_temperature", "No temperature or convection constraint: the stationary heat problem has no reference")
+        materials = _members(analysis, "material")
+        if materials and _material_values(materials[0])["thermal_conductivity_w_mk"] is None:
+            add("material_missing", "The material has no thermal values; run fem_set_material again with a preset or all three thermal values")
+    elif analysis_type != "frequency" and not any(kind in ("force", "pressure", "gravity") for _, kind in constraints):
         add("no_load", "No load (force, pressure or self-weight)")
     for member, kind in constraints:
         if kind != "gravity" and not member.References:
@@ -626,7 +755,9 @@ def _running(record):
 def _signature(analysis):
     """Digest of everything a result depends on (material, constraints, mesh); results with another digest are stale."""
     def plain(values):  # the document name inside references changes with Save As; compare content only
-        return {key: value for key, value in values.items() if key != "reference"}
+        # thermal values that are not set stay out, so results computed before they existed are not reported as stale
+        return {key: value for key, value in values.items()
+                if key != "reference" and not (value is None and key.startswith(("thermal_", "expansion_", "specific_")))}
 
     material = _members(analysis, "material")
     parts = {"material": plain(_material_values(material[0])) if material else None,
@@ -634,6 +765,11 @@ def _signature(analysis):
                                    for m in analysis.Group if _kind(m) in CONSTRAINT_KINDS)}
     if _analysis_type(analysis) != "static":
         parts["type"] = _analysis_type(analysis)
+    solvers = _members(analysis, "solver")
+    if solvers and _nonlinear(solvers[0]):
+        parts["nonlinear"] = True
+    if _initial_temperature(analysis) is not None:
+        parts["initial_temperature_c"] = _initial_temperature(analysis)
     mesh = _mesh_object(analysis)
     if mesh is not None:
         parts["mesh"] = [mesh.FemMesh.NodeCount, mesh.FemMesh.VolumeCount, round(float(mesh.FemMesh.Volume), 3)]
@@ -780,14 +916,14 @@ def _load_results(record, analysis):
             raise BridgeError("solver_failed", "ccx finished but no result object could be read", [_reference(analysis)])
         info = {"signature": record["signature"], "reactions": reactions, "solve_seconds": round(time.monotonic() - record["started"], 2),
                 "ccx_version": _probe_runtime()["ccx"]["version"]}
-        results[0].addProperty("App::PropertyString", "McpSolveInfo", "FEM", "Solve metadata written by the MCP server")
-        results[0].McpSolveInfo = json.dumps(info)
+        results[-1].addProperty("App::PropertyString", "McpSolveInfo", "FEM", "Solve metadata written by the MCP server")
+        results[-1].McpSolveInfo = json.dumps(info)
         document.recompute()
     except BaseException:
         document.abortTransaction()
         raise
     document.commitTransaction()
-    return results[0]
+    return results[-1]
 
 
 def _solver_error(log):
@@ -816,12 +952,12 @@ def solve_status(doc_name: str, job_id: str) -> dict:
         elif analysis is None:
             _finish(record, "failed", {"code": "object_not_found", "message": "The analysis was deleted while the solve was running"})
         elif code != 0 or "*ERROR" in log or not os.path.isfile(os.path.join(
-                record["dir"], record["base"] + (".frd" if _analysis_type(analysis) == "static" else ".dat"))):
+                record["dir"], record["base"] + (".dat" if _analysis_type(analysis) in ("frequency", "buckling") else ".frd"))):
             _finish(record, "failed", {"code": "solver_failed", "message": f"ccx exit {code}: {_solver_error(log)}"})
         else:
             try:
                 kind = _analysis_type(analysis)
-                result = _load_results(record, analysis) if kind == "static" else _load_modes(record, analysis, kind)
+                result = _load_modes(record, analysis, kind) if kind in ("frequency", "buckling") else _load_results(record, analysis)
             except BridgeError as error:
                 _finish(record, "failed", {"code": error.code, "message": str(error)})
             except Exception as error:  # noqa: BLE001 - surfaced as a structured failure, document rolled back
@@ -862,7 +998,7 @@ def _peak(values, numbers, nodes):
 def get_results(doc_name: str, analysis_name: str) -> dict:
     """Bounded read of the latest solve result: peak displacement and von Mises stress with location, reaction forces."""
     analysis = _analysis(doc_name, analysis_name)
-    if _analysis_type(analysis) != "static":
+    if _analysis_type(analysis) in ("frequency", "buckling"):
         return _mode_results(analysis)
     results = [m for m in analysis.Group if m.isDerivedFrom("Fem::FemResultObject")]
     if not results or not results[-1].NodeNumbers:
@@ -881,7 +1017,11 @@ def get_results(doc_name: str, analysis_name: str) -> dict:
     warnings = [_SOLVE_NOTE, _RESULT_NOTE]
     if stale:
         warnings.append("The analysis changed after this result was computed; solve again before relying on it.")
-    return {"reference": _reference(result), "analysis": _reference(analysis), "stale": stale,
+    extra = {}
+    if _analysis_type(analysis) == "thermomech" and result.Temperature:
+        kelvin = list(result.Temperature)
+        extra["temperature_c"] = {"min": round(min(kelvin) - _ZERO_C, 4), "max": round(max(kelvin) - _ZERO_C, 4)}
+    return {**extra, "reference": _reference(result), "analysis": _reference(analysis), "stale": stale,
             "max_displacement_mm": displacement,
             "max_von_mises_mpa": _peak(list(result.vonMises), numbers, nodes) if result.vonMises else None,
             "reaction_forces": reactions, "reaction_sum_n": total, "applied_force_constraints_n": applied,
@@ -910,7 +1050,7 @@ def _mode_results(analysis):
     return result
 
 
-_FIELDS = {"von_mises": "MPa", "displacement": "mm"}
+_FIELDS = {"von_mises": "MPa", "displacement": "mm", "temperature": "degC"}
 _AUTO_DEFORMATION = 0.05   # largest drawn displacement as a fraction of the mesh bounding box diagonal
 
 
@@ -924,17 +1064,22 @@ def show_results(doc_name: str, analysis_name: str, field: str = "von_mises", de
     from freecad_ai_bridge import geometry_ops
 
     if field not in _FIELDS:
-        raise BridgeError("invalid_arguments", "field must be von_mises or displacement")
+        raise BridgeError("invalid_arguments", f"field must be one of {sorted(_FIELDS)}")
     if not FreeCAD.GuiUp:
         raise BridgeError("gui_unavailable", "A result picture needs the FreeCAD GUI")
     analysis = _analysis(doc_name, analysis_name)
-    if _analysis_type(analysis) != "static":
-        raise BridgeError("unsupported_feature", "Result pictures exist only for static analyses; use fem_get_results")
+    if _analysis_type(analysis) not in ("static", "thermomech"):
+        raise BridgeError("unsupported_feature", "Result pictures exist only for static and thermomech analyses; use fem_get_results")
+    if field == "temperature" and _analysis_type(analysis) != "thermomech":
+        raise BridgeError("invalid_arguments", "field temperature needs a thermomech analysis")
     results = [m for m in analysis.Group if m.isDerivedFrom("Fem::FemResultObject")]
     result = results[-1] if results else None
     if result is None or not result.NodeNumbers or result.Mesh is None:
         raise BridgeError("results_missing", "The analysis has no result; run fem_solve and poll fem_solve_status", [_reference(analysis)])
-    values = list(result.vonMises if field == "von_mises" else result.DisplacementLengths)
+    if field == "temperature":
+        values = [value - _ZERO_C for value in result.Temperature]
+    else:
+        values = list(result.vonMises if field == "von_mises" else result.DisplacementLengths)
     if not values:
         raise BridgeError("results_missing", f"The result has no {field} values", [_reference(result)])
     low, high = min(values), max(values)

@@ -38,18 +38,27 @@ def _fem_call(function: str, **arguments) -> ContractResponse:
         return contract_failure(error)
 
 
+FemTemperature = Annotated[float | None, Field(strict=True, allow_inf_nan=False, ge=-273.15, le=5000, description="Temperature in degC.")]
+FemHeatFlux = Annotated[float | None, Field(strict=True, allow_inf_nan=False, ge=-1e9, le=1e9, description="Heat flux in W/m^2, positive into the part.")]
+FemFilm = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1e6, description="Film (heat transfer) coefficient in W/(m^2 K); still air about 5..25.")]
+
+
 @mcp.tool()
 def fem_create_analysis(
         doc_name: DrawingName, name: DrawingName = "Analysis",
-        analysis_type: Annotated[Literal["static", "frequency", "buckling"], Field(description="static: displacement and stress; frequency: natural frequencies; buckling: linear buckling factors of the loads.")] = "static",
+        analysis_type: Annotated[Literal["static", "frequency", "buckling", "thermomech"], Field(description="static: displacement and stress; frequency: natural frequencies; buckling: linear buckling factors of the loads; thermomech: stationary temperatures and thermal stress.")] = "static",
         mode_count: Annotated[int | None, Field(strict=True, ge=1, le=50, description="frequency (default 6) or buckling (default 3): number of modes.")] = None,
+        nonlinear_geometry: Annotated[bool, Field(strict=True, description="Large deflections (static or thermomech): stiffness follows the deformed shape; use when deflection is not small against thickness.")] = False,
+        initial_temperature_c: Annotated[float | None, Field(strict=True, allow_inf_nan=False, ge=-273.15, le=5000, description="thermomech: stress-free start temperature in degC (default 20).")] = None,
 ) -> ContractResponse:
-    """Create a FEM analysis with a CalculiX solver: linear static, natural frequencies or linear buckling (units mm/N/MPa).
+    """Create a FEM analysis with a CalculiX solver (units mm/N/MPa/degC): static (optionally large deflection), natural
+    frequencies, linear buckling, or stationary heat with thermal stress. Materials stay linear elastic; no contact.
 
     Setup only: no mesh and no solver run yet. Name sets the Label; use the returned internal names for follow-up calls.
     Results of a later solve are solver observations, not a strength approval.
     """
-    return _fem_call("create_analysis", doc_name=doc_name, name=name, analysis_type=analysis_type, mode_count=mode_count)
+    return _fem_call("create_analysis", doc_name=doc_name, name=name, analysis_type=analysis_type, mode_count=mode_count,
+                     nonlinear_geometry=nonlinear_geometry, initial_temperature_c=initial_temperature_c)
 
 
 @mcp.tool()
@@ -60,6 +69,9 @@ def fem_set_material(
         poisson_ratio: Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, lt=0.5, description="Poisson's ratio, strictly between 0 and 0.5.")] = None,
         density_kg_m3: Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1e5, description="Density in kg/m^3.")] = None,
         name: Annotated[DrawingName | None, Field(description="Optional Label for the material object.")] = None,
+        thermal_conductivity_w_mk: Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1e4, description="W/(m K); thermomech, with the two other thermal values when no preset (steel 50, aluminium 167).")] = None,
+        expansion_coefficient_um_mk: Annotated[float | None, Field(strict=True, allow_inf_nan=False, ge=0, le=1e3, description="Thermal expansion in um/(m K) (steel 12, aluminium 23.4).")] = None,
+        specific_heat_j_kgk: Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1e5, description="J/(kg K) (steel 470, aluminium 900).")] = None,
 ) -> ContractResponse:
     """Set the single isotropic solid material of an analysis from a preset or explicit E, nu and density.
 
@@ -67,18 +79,22 @@ def fem_set_material(
     Invalid values (E <= 0, nu <= 0 or >= 0.5, density <= 0) are rejected before any change.
     """
     return _fem_call("set_material", doc_name=doc_name, analysis_name=analysis_name, preset=preset,
-                     youngs_modulus_mpa=youngs_modulus_mpa, poisson_ratio=poisson_ratio, density_kg_m3=density_kg_m3, name=name)
+                     youngs_modulus_mpa=youngs_modulus_mpa, poisson_ratio=poisson_ratio, density_kg_m3=density_kg_m3, name=name,
+                     thermal_conductivity_w_mk=thermal_conductivity_w_mk, expansion_coefficient_um_mk=expansion_coefficient_um_mk,
+                     specific_heat_j_kgk=specific_heat_j_kgk)
 
 
 @mcp.tool()
 def fem_add_constraint(
         doc_name: DrawingName, analysis_name: FemAnalysisName,
-        kind: Annotated[Literal["fixed", "force", "pressure", "gravity"], Field(description="fixed: all displacements locked on the faces; force: total force in N on the faces; pressure: MPa on the faces; gravity: self-weight (needs density).")],
+        kind: Annotated[Literal["fixed", "force", "pressure", "gravity", "temperature", "heat_flux", "convection"], Field(description="fixed: all displacements locked on the faces; force: total force in N on the faces; pressure: MPa on the faces; gravity: self-weight (needs density). thermomech only: temperature (temperature_c), heat_flux (W/m^2, positive into the part), convection (film coefficient and ambient temperature).")],
         references: FemFaces = None, force_n: FemForce = None, pressure_mpa: FemPressure = None,
         acceleration_m_s2: FemAcceleration = None, direction: FemDirection = None, reverse: FemReverse = None,
         name: Annotated[DrawingName | None, Field(description="Optional Label for the constraint.")] = None,
+        temperature_c: FemTemperature = None, heat_flux_w_m2: FemHeatFlux = None,
+        film_coefficient_w_m2k: FemFilm = None, ambient_temperature_c: FemTemperature = None,
 ) -> ContractResponse:
-    """Add a fixed, force, pressure or self-weight constraint to an analysis.
+    """Add a fixed, force, pressure, self-weight or thermal constraint to an analysis.
 
     fixed/force/pressure require references (faces); force requires force_n, pressure requires pressure_mpa. Without a
     direction a force acts along the face normal (tension/compression, not bending) - a warning says so. Gravity takes
@@ -88,7 +104,9 @@ def fem_add_constraint(
     return _fem_call("add_constraint", doc_name=doc_name, analysis_name=analysis_name, kind=kind,
                      references=[item.model_dump() for item in references] if references is not None else None,
                      force_n=force_n, pressure_mpa=pressure_mpa, acceleration_m_s2=acceleration_m_s2,
-                     direction=direction.model_dump() if direction is not None else None, reverse=reverse, name=name)
+                     direction=direction.model_dump() if direction is not None else None, reverse=reverse, name=name,
+                     temperature_c=temperature_c, heat_flux_w_m2=heat_flux_w_m2, film_coefficient_w_m2k=film_coefficient_w_m2k,
+                     ambient_temperature_c=ambient_temperature_c)
 
 
 @mcp.tool()
@@ -96,6 +114,8 @@ def fem_edit_constraint(
         doc_name: DrawingName, obj_name: Annotated[DrawingName, Field(description="Internal Name of a FEM constraint returned by fem_add_constraint.")],
         references: FemFaces = None, force_n: FemForce = None, pressure_mpa: FemPressure = None,
         acceleration_m_s2: FemAcceleration = None, direction: FemDirection = None, reverse: FemReverse = None,
+        temperature_c: FemTemperature = None, heat_flux_w_m2: FemHeatFlux = None,
+        film_coefficient_w_m2k: FemFilm = None, ambient_temperature_c: FemTemperature = None,
 ) -> ContractResponse:
     """Change value, faces, direction or orientation of an existing constraint; its kind cannot change.
 
@@ -105,7 +125,9 @@ def fem_edit_constraint(
     return _fem_call("edit_constraint", doc_name=doc_name, obj_name=obj_name, force_n=force_n, pressure_mpa=pressure_mpa,
                      acceleration_m_s2=acceleration_m_s2,
                      references=[item.model_dump() for item in references] if references is not None else None,
-                     direction=direction.model_dump() if direction is not None else None, reverse=reverse)
+                     direction=direction.model_dump() if direction is not None else None, reverse=reverse,
+                     temperature_c=temperature_c, heat_flux_w_m2=heat_flux_w_m2, film_coefficient_w_m2k=film_coefficient_w_m2k,
+                     ambient_temperature_c=ambient_temperature_c)
 
 
 @mcp.tool()
@@ -199,7 +221,7 @@ def fem_get_results(doc_name: DrawingName, analysis_name: FemAnalysisName) -> Co
 
 @mcp.tool()
 def fem_show_results(doc_name: DrawingName, analysis_name: FemAnalysisName,
-        field: Annotated[Literal["von_mises", "displacement"], Field(description="Quantity used to colour the mesh: von Mises stress (MPa) or displacement length (mm).")] = "von_mises",
+        field: Annotated[Literal["von_mises", "displacement", "temperature"], Field(description="Quantity used to colour the mesh: von Mises stress (MPa), displacement length (mm) or temperature (degC, thermomech).")] = "von_mises",
         deformation_scale: Annotated[float | None, Field(strict=True, allow_inf_nan=False, ge=0, le=1e9, description="Enlargement of the drawn deformation; 0 = undeformed, 1 = true size. Null: the largest displacement is drawn as 5% of the model diagonal.")] = None,
         view: Annotated[Literal["isometric", "front", "back", "top", "bottom", "left", "right"], Field(description="Camera preset.")] = "isometric",
         width: Annotated[int, Field(strict=True, ge=64, le=2048, description="PNG width in pixels.")] = 800,

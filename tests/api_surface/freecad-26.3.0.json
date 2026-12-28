@@ -425,6 +425,58 @@
     "Visibility": "App::PropertyBool"
    }
   },
+  "Fem::ConstraintHeatflux": {
+   "enumerations": {
+    "ConstraintType": [
+     "Flux",
+     "Convection",
+     "Radiation"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "AmbientTemp": "App::PropertyTemperature",
+    "AmplitudeValues": "App::PropertyStringList",
+    "CavityName": "App::PropertyString",
+    "CavityRadiation": "App::PropertyBool",
+    "ClosedCavity": "App::PropertyBool",
+    "ConstraintType": "App::PropertyEnumeration",
+    "DistributedHeatFlux": "App::PropertyHeatFlux",
+    "Emissivity": "App::PropertyFloat",
+    "EnableAmplitude": "App::PropertyBool",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "FilmCoef": "App::PropertyThermalTransferCoefficient",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "NormalDirection": "App::PropertyVector",
+    "Normals": "App::PropertyVectorList",
+    "Points": "App::PropertyVectorList",
+    "References": "App::PropertyLinkSubList",
+    "Scale": "App::PropertyFloatConstraint",
+    "Suppressed": "App::PropertyBool",
+    "Visibility": "App::PropertyBool"
+   }
+  },
+  "Fem::ConstraintInitialTemperature": {
+   "exists": true,
+   "properties": {
+    "AmplitudeValues": "App::PropertyStringList",
+    "EnableAmplitude": "App::PropertyBool",
+    "EnableFinalTemperature": "App::PropertyBool",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "FinalTemperature": "App::PropertyTemperature",
+    "InitialTemperature": "App::PropertyTemperature",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "NormalDirection": "App::PropertyVector",
+    "Normals": "App::PropertyVectorList",
+    "Points": "App::PropertyVectorList",
+    "References": "App::PropertyLinkSubList",
+    "Scale": "App::PropertyFloatConstraint",
+    "Suppressed": "App::PropertyBool",
+    "Visibility": "App::PropertyBool"
+   }
+  },
   "Fem::ConstraintPressure": {
    "exists": true,
    "properties": {
@@ -463,6 +515,32 @@
   "Fem::ConstraintSelfWeight": {
    "error": "TypeError: Document::addObject: 'Fem::ConstraintSelfWeight' is not a document object type",
    "exists": false
+  },
+  "Fem::ConstraintTemperature": {
+   "enumerations": {
+    "ConstraintType": [
+     "Flux",
+     "Temperature"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "AmplitudeValues": "App::PropertyStringList",
+    "ConcentratedHeatFlux": "App::PropertyPower",
+    "ConstraintType": "App::PropertyEnumeration",
+    "EnableAmplitude": "App::PropertyBool",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "NormalDirection": "App::PropertyVector",
+    "Normals": "App::PropertyVectorList",
+    "Points": "App::PropertyVectorList",
+    "References": "App::PropertyLinkSubList",
+    "Scale": "App::PropertyFloatConstraint",
+    "Suppressed": "App::PropertyBool",
+    "Temperature": "App::PropertyTemperature",
+    "Visibility": "App::PropertyBool"
+   }
   },
   "Fem::FemAnalysis": {
    "exists": true,

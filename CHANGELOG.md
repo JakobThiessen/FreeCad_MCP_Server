@@ -9,6 +9,15 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-28 - FEM: grosse Verformungen, Waerme und Waermespannung
+
+- **Neu:** `fem_create_analysis(nonlinear_geometry=true)` (static/thermomech) und `analysis_type="thermomech"` (stationaere Waermeleitung mit
+  Waermespannung, `initial_temperature_c`, Default 20). Neue Randbedingungen `temperature`, `heat_flux`, `convection`; thermische Materialwerte
+  (auch in den Presets); `fem_get_results` liefert `temperature_c` (min/max), `fem_show_results(field="temperature")`. Keine neuen Tools.
+- **Geaendert:** `fem_set_material` schreibt bei Presets jetzt auch Waermeleitfaehigkeit, Ausdehnung und Waermekapazitaet ins Material.
+- **Tests:** `tests/stagef_fem_thermal.py` auf 1.1.4 und 26.3.0: Kragblech 97,3 mm (Elastica 97,8; linear 121), freie Dehnung, Lagerkraft 26,0 kN
+  (einachsig 25,2), Waermestrom 40 Grad, Konvektion 60 Grad, Speichern/Oeffnen. Gates 15b/15d (beide) und 15c (1.1.4) gruen. Linux ungeprueft.
+
 ## 2026-12-28 - Blech (opt-in `sheetmetal`)
 
 - **Neu:** `sheetmetal_create_base`, `sheetmetal_add_flange`, `sheetmetal_unfold` (Abwicklung, DXF). Brauchen die SheetMetal-Workbench (LGPL-2.1,

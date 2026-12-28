@@ -44,7 +44,10 @@ Stufe 14 (BIM) am 2026-12-02 vom Benutzer gestartet: Matrix/Abnahme in [docs/BIM
 E1 bestaetigt; Kern 14a-14e am 2026-12-03 geprueft (opt-in Toolset `bim`, 217 Tools mit `all,bim`, Default 194);
 B16-B18 am 2026-12-16, Zaun und B19 am 2026-12-27 umgesetzt (`bim_create_specialist`, siehe memory.md, docs/BIM.md).
 
-Stufe 15 (FEM, nur linear-statisch, CalculiX + Gmsh, opt-in Toolset `fem`) am 2026-12-02 vom Benutzer
+Am 2026-12-28 hat der Benutzer FEM erweitert: Eigenfrequenzen/Beulen sowie grosse Verformungen und stationaere Waerme mit Waermespannung
+(docs/FEM.md). Weiterhin nicht: Plastizitaet, Kontakt, instationaer, Dynamik.
+
+Stufe 15 (FEM, zunaechst nur linear-statisch, CalculiX + Gmsh, opt-in Toolset `fem`) am 2026-12-02 vom Benutzer
 aktiviert und damit eine ausdrueckliche Ausnahme von "FEM ausgeschlossen": Vertrag in [docs/FEM.md](docs/FEM.md);
 15a (Vertrag/Laufzeitprobe) am 2026-12-03 abgenommen (Live-Gate `tests/stage15a_fem_runtime.py`); 15b (Analyse, Material, Constraints; Gate `tests/stage15b_fem_setup.py`) am 2026-12-03 umgesetzt und geprueft, voller `--stage12-only`-Lauf nicht gruen (sporadischer A1-Redo-Fehler, siehe memory.md); 15c (Gmsh-Netz, Gate `tests/stage15c_fem_mesh.py`) am 2026-12-03 umgesetzt und geprueft; 15d (Check, Solver-Job) und 15e (Ergebnisse, Gate `tests/stage15d_fem_solve.py`) am 2026-12-04 umgesetzt und geprueft; FA3 (PartDesign-Flansch) am 2026-12-04 bestanden; Stage-12-Gesamtlauf auf dem 15e-Stand am 2026-12-04 bestanden (50/50).
 

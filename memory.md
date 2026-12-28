@@ -3,6 +3,13 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
+## FEM Verformung und Waerme (2026-12-28)
+
+- Umgesetzt ohne neue Tools: `nonlinear_geometry`, `analysis_type="thermomech"` mit `temperature`/`heat_flux`/`convection` und thermischem Material.
+- 26.3 benennt um: GeometricalNonlinearity ist bool; DistributedHeatFlux statt DFlux; InitialTemperature statt initialTemperature.
+- Geprueft: `tests/stagef_fem_thermal.py` 1.1.4 und 26.3.0; Gates 15b/15d beide, 15c 1.1.4; Hosttests 193 OK (2 skip); ruff sauber.
+- Offen: Linux, Gesamtlauf; Gate noch nicht in release_check.
+
 ## Blech (2026-12-28)
 
 - Benutzer: "SheetMetal ok" (Download fuer Entwicklung/Tests). Klon liegt ausserhalb des Repos (Scratchpad `smdl/SheetMetal`, 0.8.31, e0812b2);

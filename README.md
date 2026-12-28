@@ -184,7 +184,7 @@ Opt-in toolsets are never part of the default or of `all`; name them explicitly:
 quantities, schedule, section plane/view, IFC type/properties, materials, IFC4 export/inspect/import; most creators also available as `execute_batch` steps;
 IFC import yields geometry, not parametric walls; `bim_create_element` adds curtain walls, railings, panels, frames and equipment, `bim_create_specialist` fences, trusses, pipes, rebar and sheet parts). The same
 mechanism carries further optional domains as separate sets. Details and acceptance: [docs/BIM.md](docs/BIM.md).
-`FREECAD_MCP_TOOLSETS=all,fem` adds 13 FEM tools (240 in total; `all,bim,fem` = 265): analysis setup, Gmsh meshing, CalculiX solve job and result reading for linear static, natural frequency and linear buckling analyses (stages 15b-15e, FreeCAD FEM, units mm/N/MPa).
+`FREECAD_MCP_TOOLSETS=all,fem` adds 13 FEM tools (240 in total; `all,bim,fem` = 265): analysis setup, Gmsh meshing, CalculiX solve job and result reading for static (incl. large deflection), natural frequency, linear buckling and thermomechanical analyses (stages 15b-15e, FreeCAD FEM, units mm/N/MPa).
 Results are solver observations, not a strength approval. Details and acceptance: [docs/FEM.md](docs/FEM.md).
 `FREECAD_MCP_TOOLSETS=all,procurement` adds 3 procurement tools on top of the 227 (230 in total; `procurement` alone = 83 tools: `core` plus 3; all opt-in sets together `all,bim,fem,procurement` = 268):
 BOM check, totals and copy into a Spreadsheet (see "Custom properties and bill of materials" below, [docs/BOM.md](docs/BOM.md)).
@@ -411,12 +411,12 @@ no raw Python.
 - Exchange (2): `exchange_export`, `exchange_import` (STEP AP214/AP242, IGES, STL ASCII/binary,
   OBJ, 3MF, planar DXF/SVG; information losses are reported)
 
-### FEM (13, opt-in toolset `fem`, not part of the 227; static, frequency and buckling; CalculiX + Gmsh)
+### FEM (13, opt-in toolset `fem`, not part of the 227; static incl. large deflection, frequency, buckling, heat with thermal stress; CalculiX + Gmsh)
 
-- `fem_create_analysis`, `fem_set_material`, `fem_add_constraint` (fixed, force, pressure, gravity), `fem_edit_constraint`, `fem_inspect`
+- `fem_create_analysis`, `fem_set_material`, `fem_add_constraint` (fixed, force, pressure, gravity; thermomech also temperature, heat_flux, convection), `fem_edit_constraint`, `fem_inspect`
 - Mesh: `fem_create_mesh` (Gmsh tetrahedra, 1st/2nd order, refused above about 500000 elements, stopped after 600 s; may need a larger `FREECAD_MCP_GUI_TIMEOUT_SECONDS`), `fem_mesh_info`
 - Solve: `fem_check` (read-only precondition list), `fem_solve` (background job, returns a job_id; ccx stopped after 600 s), `fem_solve_status` (poll; loads the result when ccx has ended), `fem_cancel_solve`
-- Results: `fem_get_results` (peak displacement and von Mises stress with node location, reaction forces, `stale` flag), `fem_show_results` (picture of the deformed mesh coloured by stress or displacement, with legend values)
+- Results: `fem_get_results` (peak displacement and von Mises stress with node location, reaction forces, temperature range for thermomech, `stale` flag), `fem_show_results` (picture of the deformed mesh coloured by stress, displacement or temperature, with legend values)
 - Faces and directions are revision-checked selections; quantities carry units (N, MPa, m/s^2). Results are never a strength approval.
 
 ### BIM/Arch (25, opt-in toolset `bim`, not part of the 227)
@@ -632,7 +632,7 @@ write/batch/job refused, owner and unclaimed documents writable, release, expiry
   (`scripts/run_headless_linux.sh <FreeCAD AppRun|freecad> [port] [--smoke]`).
 - Topological naming problem: edge/face names may change after a recompute
 - Thread safety is ensured by the queue pattern (no direct access)
-- FEM covers linear static, natural frequency and linear buckling analyses (opt-in toolset `fem`); no nonlinear, thermal or contact analysis, and result pictures only for static analyses
+- FEM covers static (optionally large deflection), natural frequency, linear buckling and stationary heat with thermal stress (opt-in toolset `fem`); linear-elastic material only, no contact, plasticity or transient analysis; result pictures only for static and thermomech analyses
 - Assembly requires FreeCAD 1.1. Exact DoF are only reported for a fully
   connected, acyclic joint tree with exactly one grounding.
   Motion is discrete, collision is static; no dynamics or safety guarantee.
