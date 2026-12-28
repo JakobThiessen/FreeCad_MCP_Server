@@ -40,6 +40,8 @@ Say this to your assistant after connecting:
 The assistant uses `partdesign_enclosure`, a sketch with a pocket, `capture_view` with `section`, and `save_document_safe`.
 All sizes stay in a VarSet, so "make it 20 mm longer" changes base and lid together.
 
+**Demos:** five runnable examples (enclosure, FEM comparison, milling, BIM, vise) are in [demos](demos/README.md).
+
 **Good to know**
 
 - Batches: `execute_batch` runs 1..100 steps from 27 allowed operations (a whole PartDesign part: variables, Body, datums, sketch, `sketch_add_profile`, pad, pocket, revolution, groove, hole, loft, patterns); atomic within one document, explicit partial status across several documents. `get_capabilities` reports versions and features.

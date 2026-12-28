@@ -9,6 +9,12 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-28 - Demos
+
+- **Neu:** Ordner `demos/` mit fuenf ausfuehrbaren Beispielen (Gehaeuse, FEM-Vergleich, Fraesteil, BIM-Gartenhaus, Schraubstock), je Anleitung und
+  Vorschaubild. Nicht Teil des sdist.
+- **Tests:** alle fuenf auf FreeCAD 1.1.4 und 26.3.0 (Windows) durchgelaufen; Ruff ohne Befund. Linux nicht gelaufen; Prompts nicht mit einem Modell getestet.
+
 ## 2026-12-28 - Release 2.3.0
 
 - Version 2.3.0 (227 Standard-Tools): die Eintraege darunter seit 2.2.0. Release-Text: docs/RELEASE_2.3.0.md.

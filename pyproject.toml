@@ -24,7 +24,7 @@ packages = ["src/freecad_mcp"]
 
 [tool.hatch.build.targets.sdist]
 # Local agent worktrees are not covered by .gitignore patterns; without this line the source package of 1.8.0 contained one.
-exclude = ["/.claude", "/docs/Analyse_*"]
+exclude = ["/.claude", "/docs/Analyse_*", "/demos"]
 
 [tool.ruff]
 target-version = "py310"

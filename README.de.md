@@ -49,6 +49,8 @@ Nach dem Verbinden zum Beispiel:
 Die KI nutzt `partdesign_enclosure`, eine Skizze mit Pocket, `capture_view` mit `section` und `save_document_safe`.
 Alle Masse bleiben in einem VarSet: "mach es 20 mm laenger" aendert Unterteil und Deckel gemeinsam.
 
+**Demos:** fünf ausführbare Beispiele (Gehäuse, FEM-Vergleich, Fräsen, BIM, Schraubstock) liegen in [demos](demos/README.de.md).
+
 **Stand:** Version 2.3.0 (Bridge-API 1.0.0), Referenzlaufzeit FreeCAD 1.1.4; FreeCAD 26.3.0 ist ebenfalls geprueft (Windows und Linux/WSL2). Neu in 2.3.0: Betrieb ohne Fenster (`freecad-mcp headless`), PartDesign-Helix, Grundkoerper und modellierte Gewinde, Lochbild und Ausschnitt auf einer Flaeche, FEM-Eigenfrequenzen und Beulen, Netze vereinfachen, IFC-Import mit einzelnen Elementen, CAM-Gewindebohren auf FreeCAD 1.1 (227 Standard-Tools; siehe [Release-Text](docs/RELEASE_2.3.0.md)). Versionsverlauf: [CHANGELOG.md](CHANGELOG.md) und die Release-Texte in [docs](docs/); Umstieg von 1.x siehe [Umstieg von 1.x](#umstieg-von-1x).
 Details: [CHANGELOG.md](CHANGELOG.md), [docs/CONTRACTS.md](docs/CONTRACTS.md), [docs/COVERAGE.md](docs/COVERAGE.md), [memory.md](memory.md); verbleibende Grenzen: [Offene Punkte](#offene-punkte-und-roadmap).
 
