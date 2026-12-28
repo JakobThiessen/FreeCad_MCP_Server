@@ -31,7 +31,7 @@ from freecad_mcp.app import (
     _package_version,
     mcp,
 )
-from freecad_mcp.tools import assembly, bim, cam, draft, exchange, fem, mesh, part, partdesign, sketcher, techdraw  # noqa: F401  (importing registers the tools)
+from freecad_mcp.tools import assembly, bim, cam, draft, exchange, fem, mesh, part, partdesign, sheetmetal, sketcher, techdraw  # noqa: F401  (importing registers the tools)
 
 # Tools and argument types live in app.py and tools/*.py; this module stays the one place to reach all of them by name.
 for _module in (app, assembly, bim, cam, draft, exchange, fem, mesh, part, partdesign, sketcher, techdraw):

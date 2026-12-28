@@ -3,6 +3,12 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
+## Blech (2026-12-28)
+
+- Benutzer: "SheetMetal ok" (Download fuer Entwicklung/Tests). Klon liegt ausserhalb des Repos (Scratchpad `smdl/SheetMetal`, 0.8.31, e0812b2);
+  Gate braucht `SHEETMETAL_DIR`. Benutzer-Mod-Ordner nicht veraendert. Nicht in release_check.py aufgenommen.
+- Offen: nur drei Werkzeuge (kein Fold/Sketch-on-Bend/Relief-Optionen, keine k-Faktor-Tabelle); Linux ungeprueft.
+
 ## Vier Fehler aus dem Demobau (2026-12-28)
 
 - Benutzerauftrag: Ansichten verkippt, linuxcnc-Post 26.3, XZ-Skizze, Bahnen in Bildern beheben; committen und pushen, **Gesamtlauf und Release erst einmalig am Schluss**.

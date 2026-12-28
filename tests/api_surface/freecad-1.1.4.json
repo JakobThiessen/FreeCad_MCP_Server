@@ -831,6 +831,20 @@
     "_ElementMapVersion": "App::PropertyString"
    }
   },
+  "Part::FeaturePython": {
+   "exists": true,
+   "properties": {
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Placement": "App::PropertyPlacement",
+    "Proxy": "App::PropertyPythonObject",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "Visibility": "App::PropertyBool",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
   "Part::Fillet": {
    "exists": true,
    "properties": {
@@ -1515,6 +1529,25 @@
     "Label2": "App::PropertyString",
     "Placement": "App::PropertyPlacement",
     "PreviewShape": "Part::PropertyPartShape",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "Suppressed": "App::PropertyBool",
+    "SuppressedShape": "Part::PropertyPartShape",
+    "Visibility": "App::PropertyBool",
+    "_Body": "App::PropertyLinkHidden",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
+  "PartDesign::FeaturePython": {
+   "exists": true,
+   "properties": {
+    "BaseFeature": "App::PropertyLink",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Placement": "App::PropertyPlacement",
+    "PreviewShape": "Part::PropertyPartShape",
+    "Proxy": "App::PropertyPythonObject",
     "Shape": "Part::PropertyPartShape",
     "ShapeMaterial": "Materials::PropertyMaterial",
     "Suppressed": "App::PropertyBool",

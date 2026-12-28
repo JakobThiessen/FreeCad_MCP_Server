@@ -980,7 +980,8 @@ class ToolContractTests(unittest.TestCase):
                            "_exchange_call": "freecad_ai_bridge.exchange_ops",
                            "_bim_call": "freecad_ai_bridge.bim_ops",
                            "_fem_call": "freecad_ai_bridge.fem_ops",
-                           "_cam_call": "freecad_ai_bridge.cam_ops"}
+                           "_cam_call": "freecad_ai_bridge.cam_ops",
+                           "_sheet_call": "freecad_ai_bridge.sheetmetal_ops"}
                 module_name, function_name = modules[call.func.id], call.args[0].value
             path = ROOT / "freecad_addon" / (module_name.replace(".", "/") + ".py")
             module = ast.parse(path.read_text(encoding="utf-8"))
@@ -1010,6 +1011,8 @@ class ToolContractTests(unittest.TestCase):
                    if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == "_document_call")
         targets.update(("freecad_ai_bridge.geometry_ops", call.args[0].value) for call in ast.walk(tree)
                if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == "_geometry_call")
+        targets.update(("freecad_ai_bridge.sheetmetal_ops", call.args[0].value) for call in ast.walk(tree)
+               if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == "_sheet_call")
         targets.update(("freecad_ai_bridge.assembly_ops", call.args[0].value) for call in ast.walk(tree)
                if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == "_assembly_call")
         targets.update(("freecad_ai_bridge.techdraw_ops", call.args[0].value) for call in ast.walk(tree)

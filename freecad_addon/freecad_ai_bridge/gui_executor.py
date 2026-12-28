@@ -211,7 +211,7 @@ class GuiExecutor:
         mutates = (
             module in {"freecad_ai_bridge.part_ops", "freecad_ai_bridge.partdesign_ops",
                        "freecad_ai_bridge.sketcher_ops", "freecad_ai_bridge.assembly_ops",
-                       "freecad_ai_bridge.assist_ops"}
+                       "freecad_ai_bridge.assist_ops", "freecad_ai_bridge.sheetmetal_ops"}
             and function not in {"get_sketch_info", "validate_shape"}
         ) or function in {"delete_object", "set_visibility", "set_color", "set_transparency", "import_step", "import_stl"}
         if module == "freecad_ai_bridge.assembly_ops":
@@ -275,7 +275,7 @@ class GuiExecutor:
                                        recompute=not defer_recompute) if mutates else nullcontext()
         activation = nullcontext()
         if doc is not None and module in {"freecad_ai_bridge.draft_ops", "freecad_ai_bridge.exchange_ops", "freecad_ai_bridge.bim_ops",
-                                                 "freecad_ai_bridge.cam_ops"}:
+                                                 "freecad_ai_bridge.cam_ops", "freecad_ai_bridge.sheetmetal_ops"}:
             from freecad_ai_bridge.draft_ops import _active
 
             activation = _active(doc)

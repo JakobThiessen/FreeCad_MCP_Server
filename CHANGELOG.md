@@ -9,6 +9,13 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-28 - Blech (opt-in `sheetmetal`)
+
+- **Neu:** `sheetmetal_create_base`, `sheetmetal_add_flange`, `sheetmetal_unfold` (Abwicklung, DXF). Brauchen die SheetMetal-Workbench (LGPL-2.1,
+  vom Benutzer ueber den Addon-Manager installiert); fehlt sie, kommt `unsupported_feature` mit Anleitung. Nichts wird nachgeladen.
+- **Tests:** `tests/stagef_sheetmetal.py` auf 1.1.4 und 26.3.0 mit SheetMetal 0.8.31 (Commit e0812b2) und ohne Addon: Volumen und Zuschnitt
+  108,357 x 100 mm wie von Hand gerechnet, Undo/Redo, DXF, Speichern/Oeffnen. Kein echtes Biegen geprueft.
+
 ## 2026-12-28 - G-Code-Export: eine Datei je Werkzeug
 
 - **Geaendert (Migration):** `cam_export_gcode` schreibt bei mehreren Werkzeugen und einem Post ohne echten Werkzeugwechsel (GRBL: `M6` nur als
