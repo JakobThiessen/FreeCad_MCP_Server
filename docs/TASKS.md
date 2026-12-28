@@ -16,7 +16,7 @@ Masse bestimmen, Druckfeder, Zylinderschraube, Abstand und Winkel (Gelenke), Geh
 
 Die Aufgabe `joints` (2026-12-27, Sonnet 5.6, FreeCAD 1.1.4) bestand mit den neuen Gelenken in 21 Aufrufen ohne Fehler (0,20 USD). Ohne die
 ausdrueckliche Vorgabe "Abstandsgelenk und Winkelgelenk" nahm die KI zuvor feste Gelenke mit Versatz (Geometrie richtig). In `hinge` versuchte
-sie `set_color` auf einem `App::Link`, was abgelehnt wird.
+sie `set_color` auf einem `App::Link`, was damals abgelehnt wurde (seit 3212fb1 moeglich).
 
 Grenzen der Pruefung: Geometrie (Volumen, Abmessungen, Bohrungen), Objektarten und Dateien. Nicht geprueft werden die Lesbarkeit der Zeichnung,
 ob das Gelenk wirklich an den Bohrungen sitzt und wie sauber der Modellbaum ist. Referenzloesungen selbst pruefen (ohne KI, ohne Kosten):

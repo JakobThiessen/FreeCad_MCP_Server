@@ -3486,13 +3486,15 @@ class FreeCADIntegrationTests(unittest.TestCase):
         self.assertFalse(geometry.get_view_state(self.doc.Name, [first.Name])["objects"][0]["visible"])
         with self.assertRaises(ValueError):
             view.set_color(first.Name, 1.1, 0, 0, self.doc.Name)
-        # 12d: objects without their own shape view (App::Link) get a clear ValueError instead of a raw AttributeError
+        # App::Link takes a material override; objects without any shape view get a clear ValueError
         link = self.doc.addObject("App::Link", "AppearanceLink")
         link.setLink(first)
         self.doc.recompute()
         sheet = self.doc.addObject("Spreadsheet::Sheet", "AppearanceSheet")
-        for call in (lambda: view.set_color(link.Name, 0.1, 0.2, 0.3, self.doc.Name),
-                     lambda: view.set_color(sheet.Name, 0.1, 0.2, 0.3, self.doc.Name),
+        view.set_color(link.Name, 0.1, 0.2, 0.3, self.doc.Name)
+        self.assertTrue(link.ViewObject.OverrideMaterial)
+        self.assertEqual(view.set_transparency(link.Name, 10, self.doc.Name)["transparency"], 10)
+        for call in (lambda: view.set_color(sheet.Name, 0.1, 0.2, 0.3, self.doc.Name),
                      lambda: view.set_transparency(sheet.Name, 10, self.doc.Name)):
             with self.assertRaises(ValueError) as raised:
                 call()
