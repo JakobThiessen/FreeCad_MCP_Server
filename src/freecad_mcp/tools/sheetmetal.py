@@ -182,7 +182,10 @@ def sheetmetal_add_forming(
         angle_deg: Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-360, le=360, description="Turn of the tool about the face normal.")] = 0.0,
         name: Annotated[DrawingName, Field(description="Label of the new feature.")] = "Forming",
 ) -> ContractResponse:
-    """Emboss the shape of a tool solid into the sheet; it protrudes on the side opposite the selected face."""
+    """Emboss the shape of a tool solid into the sheet; it protrudes on the side opposite the selected face.
+
+    Returns stretch_percent and mean_thickness_mm (estimate from the solid): a large stretch means the part cannot be made so.
+    """
     return _sheet_call("add_forming", doc_name=doc_name, selection=selection.model_dump(),
                        tool_selections=[item.model_dump() for item in tool_selections], sketch_name=sketch_name,
                        offset_x_mm=offset_x_mm, offset_y_mm=offset_y_mm, angle_deg=angle_deg, name=name)

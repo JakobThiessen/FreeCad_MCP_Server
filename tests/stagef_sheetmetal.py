@@ -348,6 +348,87 @@ async def stage_three(mcp, doc, base_dir):
     return out
 
 
+async def forming_limits(mcp, doc):
+    """Rounded and round tools, an open face, turning and offset, and unfolding a formed part that also has a bend."""
+    out = {}
+
+    async def rows(obj, **filters):
+        return (await mcp.read("list_subelements", doc_name=doc, obj_name=obj, kind="face", filters=filters))["items"]
+
+    async def stamp(plate, tool, extra=(), **options):
+        top = await one_face(mcp, doc, plate, geometry_type="plane", normal=[0, 0, 1], area={"min": 3000})
+        chosen = [await one_face(mcp, doc, tool, geometry_type="plane", normal=normal) for normal in ([0, 0, -1], *extra)]
+        made, _ = await mcp.data("sheetmetal_add_forming", doc_name=doc, selection=top, tool_selections=chosen, **options)
+        return made
+
+    async def walls(made, normal):     # inner wall areas of the stamp, facing +x or +y
+        found = await rows(made["reference"]["object"], geometry_type="plane", normal=normal)
+        return sorted(round(item["area"], 1) for item in found if item["position"][2] < -0.1)
+
+    body, plate = await plate_body(mcp, doc, "Limits", 2400)
+    await mcp.read("part_box", doc_name=doc, name="Flat20", length=20, width=10, height=1, x=2400, y=200, z=0)
+    closed = await stamp(plate, "Flat20")
+    out["shallow"] = {"stretch": closed["stretch_percent"], "t": closed["mean_thickness_mm"]}
+    straight = await walls(closed, [1, 0, 0])
+    await mcp.read("undo", doc_name=doc)
+    turned = await stamp(plate, "Flat20", angle_deg=90)
+    assert abs(turned["volume_mm3"] - closed["volume_mm3"]) < 0.5, (turned, closed)
+    out["walls"] = {"angle0": straight, "angle90": await walls(turned, [1, 0, 0])}
+    assert out["walls"]["angle0"] and out["walls"]["angle90"][0] > 1.5 * out["walls"]["angle0"][0], out
+    await mcp.read("undo", doc_name=doc)
+
+    moved = await stamp(plate, "Flat20", offset_x_mm=20)
+    floor = [item for item in await rows(moved["reference"]["object"], geometry_type="plane", normal=[0, 0, 1])
+             if item["position"][2] < 1.0]
+    out["offset_x"] = [round(item["position"][0] - 2400, 2) for item in floor]
+    assert out["offset_x"] and all(abs(value - 70) < 0.1 for value in out["offset_x"]), out
+    await mcp.read("undo", doc_name=doc)
+
+    await mcp.read("part_cylinder", doc_name=doc, name="Round", radius=6, height=1, x=2500, y=200, z=0)
+    made = await stamp(plate, "Round")
+    out["round"] = {"volume": round(made["volume_mm3"], 2), "stretch": made["stretch_percent"]}
+    assert made["volume_mm3"] > 9000, out
+    await mcp.read("undo", doc_name=doc)
+
+    await mcp.read("part_box", doc_name=doc, name="Soft", length=20, width=10, height=4, x=2500, y=240, z=0)
+    edges = (await mcp.read("list_subelements", doc_name=doc, obj_name="Soft", kind="edge",
+                            filters={"geometry_type": "line"}))["items"]
+    top_edges = [item["selection"] for item in edges if abs(item["position"][2] - 4) < 1e-6]
+    soft = await mcp.read("part_fillet", doc_name=doc, obj_name="Soft", radius=1.5, edges=top_edges, name="SoftRound")
+    made = await stamp(plate, soft["name"])
+    out["rounded"] = {"volume": round(made["volume_mm3"], 2), "stretch": made["stretch_percent"], "size": made["size_mm"][2]}
+    assert abs(made["size_mm"][2] - 5.5) < 0.01, out
+    await mcp.read("undo", doc_name=doc)
+
+    await mcp.read("part_box", doc_name=doc, name="Louver", length=20, width=10, height=3, x=2500, y=300, z=0)
+    shut = await stamp(plate, "Louver")
+    await mcp.read("undo", doc_name=doc)
+    opened = await stamp(plate, "Louver", extra=([0, 1, 0],))
+    out["open"] = {"closed": round(shut["volume_mm3"], 2), "open": round(opened["volume_mm3"], 2)}
+    assert opened["volume_mm3"] < shut["volume_mm3"] - 50 and out["shallow"]["stretch"] < 100, out
+    assert any("tear" in text for text in shut["warnings"]) if shut["stretch_percent"] > 25 else True, shut
+    await mcp.read("undo", doc_name=doc)
+
+    # a formed part with a bend unfolds to the same blank as without the forming
+    _, bent = await plate_body(mcp, doc, "Both", 2600)
+    flanged, _ = await mcp.data("sheetmetal_add_flange", doc_name=doc, selections=await long_edge(mcp, doc, bent),
+                                length_mm=20, radius_mm=2)
+    part = flanged["reference"]["object"]
+
+    async def blank(obj, label):
+        face = await one_face(mcp, doc, obj, geometry_type="plane", normal=[0, 0, 1], area={"min": 3000})
+        flat, envelope = await mcp.data("sheetmetal_unfold", doc_name=doc, selection=face, k_factor=0.4, name=label)
+        return flat
+
+    plain = await blank(part, "PlainFlat")
+    made = await stamp(part, "Louver")
+    formed = await blank(made["reference"]["object"], "FormedFlat")
+    out["blank"] = {"plain": [round(v, 3) for v in plain["flat_size_mm"]], "formed": [round(v, 3) for v in formed["flat_size_mm"]]}
+    assert all(abs(a - b) < 0.02 for a, b in zip(plain["flat_size_mm"], formed["flat_size_mm"])), out
+    assert any("forming" in text for text in formed["warnings"]) and not any("forming" in text for text in plain["warnings"]), formed
+    return out
+
+
 async def run(base):
     gui = ops.Gui("sheet", SimpleNamespace(addon=ROOT / "freecad_addon"), PORT, base)
     gui.start()
@@ -408,6 +489,8 @@ async def run(base):
 
             stage3 = await stage_three(mcp, doc, base)
 
+            limits = await forming_limits(mcp, doc)
+
             saved = str(base / "sheet.FCStd")
             await mcp.data("save_document_safe", doc_name=doc, path=saved)
             await mcp.data("close_document_safe", doc_name=doc)
@@ -415,7 +498,7 @@ async def run(base):
             again = await mcp.read("inspect_object", doc_name=opened["name"], obj_name=flange)
             assert abs(again["shape"]["volume"] - flanged["volume_mm3"]) < 0.5, again["shape"]
             outcome = {"ok": True, "flange_volume_mm3": flanged["volume_mm3"], "flat_size_mm": flat["flat_size_mm"],
-                       "expected_flat_mm": expected, "stage1": stage1, "stage2": stage2, "stage3": stage3, "wall_volume_mm3": wall["volume_mm3"], "stale_code": stale["code"]}
+                       "expected_flat_mm": expected, "stage1": stage1, "stage2": stage2, "stage3": stage3, "limits": limits, "wall_volume_mm3": wall["volume_mm3"], "stale_code": stale["code"]}
     finally:
         gui.kill()
     return outcome

@@ -21,6 +21,7 @@ HEM_TYPES = ("Flat", "Open", "Teardrop", "Rolled")
 FOLD_POSITIONS = ("middle", "backward", "forward", "intersection of planes")
 SHAPE_TYPES = ("Flat", "L-Shape", "U-Shape", "Tub", "Hat", "Box")
 CORNER_TYPES = ("Circle", "Circle-Scaled", "Square", "Square-Scaled", "Weld", "Weld-Scaled")
+MAX_PLAIN_STRETCH = 0.25    # mean stretch above which a forming is flagged (deep-drawing steels stretch roughly 25..40 %)
 
 
 def _modules(*names):
@@ -338,7 +339,17 @@ def add_forming(doc_name: str, selection: dict, tool_selections: list, sketch_na
         raise BridgeError("invalid_geometry", "The tool did not form the sheet; check the mounting face and the position",
                           [{"document": doc.Name}])
     result = _summary(doc, obj)
-    result["warnings"] = ["An unfold of a formed part keeps the plain outline; material stretched by the forming is not accounted for."]
+    # the CAD solid keeps the sheet thickness in the formed area; real material keeps its volume and gets thinner there
+    thickness = float(obj.thickness.Value)
+    positions = max(1, len(points)) if sketch is not None else 1
+    footprint = tool.Shape.getElement(tool_faces[0]).Area * positions
+    stretch = max(0.0, (obj.Shape.Volume - before) / (thickness * footprint))
+    result["stretch_percent"] = round(100.0 * stretch, 1)
+    result["mean_thickness_mm"] = round(thickness / (1.0 + stretch), 3)
+    result["warnings"] = ["The flat pattern keeps the plain outline: the formed area is made by stretching, so the sheet gets thinner there."]
+    if stretch > MAX_PLAIN_STRETCH:
+        result["warnings"].append(f"About {100.0 * stretch:.0f} % mean stretch: likely to tear. Compare with the elongation of the "
+                                  "material, reduce the depth or round the tool.")
     return result
 
 
@@ -474,6 +485,18 @@ def bend_table(doc_name: str, selection: dict, k_factor: float = None, material_
     return result
 
 
+def _formings(source):
+    """Labels of the forming features in the history of a part."""
+    found, item, seen = [], source, set()
+    while item is not None and item.Name not in seen:
+        seen.add(item.Name)
+        if "toolObject" in item.PropertiesList:
+            found.append(item.Label)
+        base = getattr(item, "baseObject", None) or getattr(item, "BaseFeature", None)
+        item = base[0] if isinstance(base, tuple) else base
+    return found
+
+
 def _material_sheet(doc, name):
     """A spreadsheet in the layout both unfolders of the workbench read: A1 'Radius / Thickness', B1 'K-factor (ANSI|DIN)'."""
     sheet = doc.getObject(name)
@@ -556,4 +579,6 @@ def unfold(doc_name: str, selection: dict, k_factor: float = None, name: str = "
         result.update(dxf_path=target, dxf_bytes=os.path.getsize(target))
     result["warnings"] = ["The flat size depends on the k-factor; take it from your bending shop or a test bend.",
                           "The part's volume and outline are not checked against a real bending process."]
+    result["warnings"] += [f"'{label}' is a forming: the flat pattern is the plain outline, check thinning and springback on a sample."
+                           for label in _formings(source)]
     return result

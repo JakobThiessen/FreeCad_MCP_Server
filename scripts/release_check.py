@@ -32,7 +32,7 @@ STEPS = ("host", "native", "stage12", "gates", "smoke")
 GATES = ("headless_gate", "bom_m1_m2_gate", "bom_m4_techdraw_gate", "stage13a_cam_runtime", "stage13b_cam_job", "stage13e_cam_reference",
          "stage13f_cam_posts", "stage14a_bim", "stage15a_fem_runtime", "stage15b_fem_setup", "stage15c_fem_mesh",
          "stage15d_fem_solve", "stagea1_multi_instance", "stagea2_locks", "stagea3_token", "stagec7d_approval",
-         "stage12c_operations")
+         "stage12c_operations", "stagef_fem_thermal", "stagef_fem_advanced", "stagef_sheetmetal")
 NATIVE_TIMEOUT, STAGE12_TIMEOUT, GATE_TIMEOUT = 3000, 3 * 3600, 1200
 
 
@@ -134,7 +134,10 @@ def gates_step(report, exe, tag, port, old_python):
         else:
             command += ["--port", str(port + index)]
         code, seconds, last = run(command, report.out / f"{tag}_{gate}.log", GATE_TIMEOUT, environment(**extra))
-        report.add(tag, gate, "PASS" if code == 0 else "FAIL", seconds, "" if code == 0 else last)
+        note = "" if code == 0 else last
+        if code == 0 and gate == "stagef_sheetmetal" and not os.environ.get("SHEETMETAL_DIR"):
+            note = "only the missing-add-on path; set SHEETMETAL_DIR to the SheetMetal add-on for the real test"
+        report.add(tag, gate, "PASS" if code == 0 else "FAIL", seconds, note)
 
 
 def smoke_step(report, exe, tag, port):

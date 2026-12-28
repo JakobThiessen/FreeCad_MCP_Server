@@ -9,6 +9,16 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-28 - Blech: Grenzen geklaert, Gates im Release-Check
+
+- **Neu:** `sheetmetal_add_forming` liefert `stretch_percent` und `mean_thickness_mm` (Schaetzung aus dem Volumenkoerper) und warnt ueber
+  25 % mittlerer Streckung; `sheetmetal_unfold` warnt, wenn das Teil Praegungen enthaelt.
+- **Geprueft:** gerundetes und rundes Werkzeug, offene Flaeche, Drehwinkel 90 Grad, Versatz; geformtes Teil mit Biegung wickelt auf
+  denselben Zuschnitt ab wie ohne Praegung (100 x 84,084 mm). 1.1.4 und 26.3.0, Windows und Linux/WSL2.
+- **Release-Check:** `stagef_fem_thermal`, `stagef_fem_advanced`, `stagef_sheetmetal` in `scripts/release_check.py` (Blech voll nur mit
+  `SHEETMETAL_DIR`, sonst nur der Fall ohne Addon, so vermerkt).
+- **Weiterhin nicht:** Biegereihenfolge und Kollision mit der Presse (braucht die Werkzeugdaten der Presse), Rueckfederung.
+
 ## 2026-12-28 - FEM: verklebte Teile
 
 - **Neu:** `fem_create_mesh(..., shape_names=[...])` vernetzt 2..20 beruehrende Koerper mit gemeinsamen Knoten (ideal verklebt, ohne
