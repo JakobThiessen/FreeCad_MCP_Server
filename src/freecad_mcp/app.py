@@ -6,7 +6,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 from freecad_mcp.connection import FreeCADConnection, FreeCADRemoteError
 from freecad_mcp.contracts import ContractResponse, contract_failure, success
-from freecad_mcp.schema import SchemaMCP, reduced_toolsets_notice
+from freecad_mcp.schema import CONTRACT_NOTES, SchemaMCP, reduced_toolsets_notice
 
 
 JobId = Annotated[str, Field(strict=True, min_length=36, max_length=36,
@@ -31,12 +31,12 @@ def _package_version(package: str) -> str:
 EXPECTED_BRIDGE_API_VERSION = "1.0.0"
 
 # Sent to every assistant; keep it short. Both points cost failed or needlessly long runs (docs/TASKS.md).
-USAGE_NOTES = ("Model with the structured tools: execute_python is disabled unless the user enabled developer mode, so do not try it. "
+USAGE_NOTES = ("Model with the structured tools; free Python code is not part of them. "
                "For parts with several steps use execute_batch (one call, one undo step) and draw profiles with sketch_add_profile.")
 
 # Initialize MCP server
 mcp = SchemaMCP("FreeCAD AI Server", version=_package_version("freecad-mcp-server"),
-                instructions=" ".join(part for part in (USAGE_NOTES, reduced_toolsets_notice()) if part))
+                instructions=" ".join(part for part in (USAGE_NOTES, CONTRACT_NOTES, reduced_toolsets_notice()) if part))
 
 # Global connection instance
 _conn = FreeCADConnection()

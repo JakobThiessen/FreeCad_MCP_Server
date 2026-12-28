@@ -9,6 +9,16 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-29 - Ausbauplan P1: kleinere Toolliste ohne Funktionsverlust
+
+- **Geaendert:** Der gemeinsame Vertragsabsatz steht einmal in den Server-Instructions statt an jedem Tool. Beschreibungen plus
+  Eingabeschemas: 505 908 auf 409 763 Zeichen (-19 %), `basic` 121 080 auf 102 783.
+- **Geaendert (Migration):** `execute_python` steht nur noch in der Toolliste, wenn `FREECAD_MCP_ALLOW_RAW_PYTHON=1` auch beim
+  MCP-Server gesetzt ist (226 statt 227 Standard-Tools). Freigeschaltet wird weiterhin nur in FreeCAD.
+- **Geaendert:** `screenshot`, `export_step/stl/obj`, `import_step/stl`, `measure`, `list_objects` sind als veraltet gekennzeichnet;
+  sie bleiben nutzbar.
+- **Tests:** Host-Tests; Toolzahlen in Gates und Anleitungen angepasst.
+
 ## 2026-12-29 - Ausbauplan P0: Verlaesslichkeit
 
 - **Geaendert (Migration):** Argumente, die ein Tool nicht hat, werden mit `invalid_arguments` (`state: unchanged`) und Hinweis auf

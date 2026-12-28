@@ -273,8 +273,27 @@ def unknown_arguments(tool_name, arguments, known):
     return ContractResponse(status="error", error=failure)
 
 
+# Holds for every tool; sent once in the server instructions instead of in every description.
+CONTRACT_NOTES = (
+    "Contract of every tool: documents and objects by internal Name, no active-document fallback. Length mm, area mm^2, volume mm^3; "
+    "field units override defaults. Errors: invalid_arguments, document_not_found, object_not_found, transaction_conflict, "
+    "operation_failed, execution_timeout; transport failures are possible. Timeout is not cancellation: never blindly retry "
+    "mutations. Payload is in data; failures set isError and error.code.")
+
+# Listed only in developer mode. It stays registered, so a call from an older configuration is answered by the bridge.
+DEVELOPER_TOOLS = frozenset({"execute_python"})
+
+
+def developer_mode():
+    return os.environ.get("FREECAD_MCP_ALLOW_RAW_PYTHON") == "1"
+
+
 class SchemaMCP(MCPServer):
     """Add field-level legacy metadata before MCPServer builds its input models."""
+
+    async def list_tools(self):
+        tools = await super().list_tools()
+        return tools if developer_mode() else [tool for tool in tools if tool.name not in DEVELOPER_TOOLS]
 
     async def call_tool(self, name, arguments, context=None):
         """Reject arguments a tool does not have; the SDK would drop them and report success."""
@@ -289,7 +308,7 @@ class SchemaMCP(MCPServer):
         def decorate(function):
             if not is_exposed(function.__name__, enabled_toolsets()):
                 hidden = HIDDEN_TOOLS.setdefault(toolset_of(function.__name__), [])
-                if function.__name__ not in hidden:
+                if function.__name__ not in hidden and (developer_mode() or function.__name__ not in DEVELOPER_TOOLS):
                     hidden.append(function.__name__)
                 return function  # not exposed: opt-in reduction of the tool list
             for parameter in inspect.signature(function).parameters.values():
@@ -310,12 +329,6 @@ class SchemaMCP(MCPServer):
                 function.__annotations__[parameter.name] = Annotated[
                     annotation, Field(description=description, json_schema_extra=metadata)
                 ]
-            function.__doc__ = (function.__doc__ or "") + (
-                "\n\nContract: documents and objects by internal Name, no active-document fallback. Length mm, area mm^2, volume mm^3; "
-                "field units override defaults. Errors: invalid_arguments, document_not_found, object_not_found, "
-                "transaction_conflict, operation_failed, execution_timeout; transport failures are possible. "
-                "Timeout is not cancellation: never blindly retry mutations. Payload is in data; failures set isError and error.code."
-            )
             options = dict(kwargs)
             options.setdefault("annotations", tool_annotations(function.__name__, function))
             options.setdefault("title", options["annotations"].title)

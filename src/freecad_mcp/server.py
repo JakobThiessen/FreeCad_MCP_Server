@@ -319,7 +319,7 @@ def close_document(doc_name: InternalName,
 
 @mcp.tool()
 def list_objects(doc_name: InternalName) -> ContractResponse:
-    """List all objects in a document with their types and properties."""
+    """List all objects in a document with their types and properties. Deprecated: prefer list_objects_page or inspect_document where loaded."""
     result = _call("freecad_ai_bridge.operations", "list_objects", doc_name=doc_name)
     return success({"objects": result}, doc_name)
 
@@ -1031,7 +1031,7 @@ ViewDirection = Literal["isometric", "front", "back", "top", "bottom", "left", "
 def screenshot(doc_name: InternalName, width: Annotated[int, Field(strict=True, ge=1, le=4096, description="Image width in pixels.", json_schema_extra={"x-unit": "px"})] = 800,
                height: Annotated[int, Field(strict=True, ge=1, le=4096, description="Image height in pixels.", json_schema_extra={"x-unit": "px"})] = 600,
                view: Annotated[ViewDirection | None, Field(description="Optional camera preset; it stays set after the capture.")] = None) -> list[ContractResponse | Image]:
-    """Capture the 3D view of a document as PNG after fitting all objects (1..4096 pixels per side).
+    """Capture the 3D view of a document as PNG after fitting all objects (1..4096 pixels per side). Deprecated: prefer capture_view.
 
     Larger sizes are refused because the offscreen buffer can crash FreeCAD. Requires the GUI and a 3D view.
     The envelope (width, height, format) comes first, then the image.
@@ -1087,7 +1087,7 @@ def set_transparency(doc_name: InternalName, obj_name: str, transparency: int) -
 
 @mcp.tool()
 def export_step(doc_name: InternalName, path: str, obj_names: list = None) -> ContractResponse:
-    """Export to STEP format (industry standard)."""
+    """Export to STEP format (industry standard). Deprecated: prefer exchange_export where loaded."""
     result = _call("freecad_ai_bridge.view_ops", "export_step",
                    path=path, obj_names=obj_names, doc_name=doc_name)
     return success(result, doc_name)
@@ -1095,7 +1095,7 @@ def export_step(doc_name: InternalName, path: str, obj_names: list = None) -> Co
 
 @mcp.tool()
 def export_stl(doc_name: InternalName, path: str, obj_names: list = None) -> ContractResponse:
-    """Export to STL format (for 3D printing)."""
+    """Export to STL format (for 3D printing). Deprecated: prefer exchange_export where loaded."""
     result = _call("freecad_ai_bridge.view_ops", "export_stl",
                    path=path, obj_names=obj_names, doc_name=doc_name)
     return success(result, doc_name)
@@ -1103,7 +1103,7 @@ def export_stl(doc_name: InternalName, path: str, obj_names: list = None) -> Con
 
 @mcp.tool()
 def import_step(doc_name: InternalName, path: str) -> ContractResponse:
-    """Import a STEP file."""
+    """Import a STEP file. Deprecated: prefer exchange_import where loaded."""
     result = _call("freecad_ai_bridge.view_ops", "import_step",
                    path=path, doc_name=doc_name)
     return success(result, doc_name)
@@ -1111,7 +1111,7 @@ def import_step(doc_name: InternalName, path: str) -> ContractResponse:
 
 @mcp.tool()
 def import_stl(doc_name: InternalName, path: str) -> ContractResponse:
-    """Import an STL file."""
+    """Import an STL file. Deprecated: prefer exchange_import where loaded."""
     result = _call("freecad_ai_bridge.view_ops", "import_stl",
                    path=path, doc_name=doc_name)
     return success(result, doc_name)
@@ -1124,7 +1124,7 @@ def import_stl(doc_name: InternalName, path: str) -> ContractResponse:
 
 @mcp.tool()
 def measure(doc_name: InternalName, obj_name: str) -> ContractResponse:
-    """Measure an object: volume, area, bounding box, center of mass."""
+    """Measure an object: volume, area, bounding box, center of mass. Deprecated: prefer get_mass_properties where loaded."""
     result = _call("freecad_ai_bridge.view_ops", "measure_object",
                    obj_name=obj_name, doc_name=doc_name)
     return success(result, doc_name, obj_name)
@@ -1166,7 +1166,7 @@ def execute_python(code: str) -> ContractResponse:
 
 @mcp.tool()
 def export_obj(doc_name: InternalName, path: str, obj_names: list = None) -> ContractResponse:
-    """Export selected objects, or visible final objects, as a Wavefront OBJ mesh."""
+    """Export selected objects, or visible final objects, as a Wavefront OBJ mesh. Deprecated: prefer exchange_export where loaded."""
     return success(_call("freecad_ai_bridge.view_ops", "export_obj",
                         path=path, obj_names=obj_names, doc_name=doc_name), doc_name)
 

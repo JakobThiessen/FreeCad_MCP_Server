@@ -120,7 +120,7 @@ async def gate(base):
         # 1. default toolsets: BIM is opt-in and absent; the tool count is unchanged
         async with ops.mcp_session(ROOT / "src") as host:
             names = await tool_names(host)
-            assert len(names) == 227 and not BIM_TOOLS & set(names), (len(names), BIM_TOOLS & set(names))
+            assert len(names) == 226 and not BIM_TOOLS & set(names), (len(names), BIM_TOOLS & set(names))
             results["default_tools"] = len(names)
         async with ops.mcp_session(ROOT / "src", FREECAD_MCP_TOOLSETS="all") as host:
             assert not BIM_TOOLS & set(await tool_names(host))
