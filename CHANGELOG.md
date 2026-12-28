@@ -9,6 +9,14 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-29 - Ausbauplan P3: Suchmodus
+
+- **Neu (opt-in):** `FREECAD_MCP_TOOLSETS=search` listet 60 Tools (125.063 statt 401.088 Zeichen): `basic`, alle loeschenden/ueberschreibenden
+  Tools, `find_tools`, `call_tool`. Alles andere bleibt ueber `call_tool` mit denselben Pruefungen aufrufbar. Standard unveraendert.
+- **Nicht umgesetzt (Punkt 20):** `sketch_constrain_*` (21 Tools, 21.849 Zeichen, 5 %) nicht zusammengefasst: waere ein Bruch (Version 3)
+  und die Trefferquote ist ohne Modell-Testlauf nicht messbar.
+- **Tests:** Host-Test fuer den Suchmodus; Host-Tests 196 OK (2 Skips).
+
 ## 2026-12-29 - Ausbauplan P4: Entwurfsqualitaet
 
 - **Neu:** `bim_create_roof(gable_walls=...)` schliesst die Giebel; `bim_create_opening(sill_board=...)` baut die Fensterbank aussen.

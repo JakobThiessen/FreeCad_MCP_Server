@@ -13,7 +13,7 @@ from mcp.server.mcpserver import Image
 from pydantic import BaseModel, ConfigDict, Field
 from freecad_mcp.connection import AUTH_HINT, FreeCADConnection, FreeCADRemoteError, bearer_header, default_endpoint
 from freecad_mcp.contracts import CONTRACT_VERSION, ContractError, ContractResponse, contract_failure, success
-from freecad_mcp.schema import enabled_toolsets, toolsets_report
+from freecad_mcp.schema import enabled_toolsets, match_tools, toolsets_report
 from freecad_mcp import app
 from freecad_mcp.app import (
     AngularTolerance,
@@ -1264,6 +1264,29 @@ def get_activity_log(
         return ContractResponse(status="success", data=result)
     except (FreeCADRemoteError, OSError, xmlrpc.client.Error) as error:
         return contract_failure(error)
+
+
+# --- Search mode (opt-in "search"): a short list, everything else found and called on demand ---
+
+
+@mcp.tool()
+def find_tools(
+    query: Annotated[str, Field(min_length=2, max_length=200, description="Words describing the task, or an exact tool name (English).")],
+    limit: Annotated[int, Field(strict=True, ge=1, le=20, description="Number of matches with schema.")] = 5,
+) -> ContractResponse:
+    """Search the tools that are not listed: returns name, description and input schema of the best matches. Run one with call_tool."""
+    matches, more = match_tools(mcp.offered_tools(), query, limit)
+    return ContractResponse(status="success", data={"tools": [{"name": tool.name, "description": tool.description, "input_schema": tool.parameters}
+                              for tool in matches], "more": more})
+
+
+@mcp.tool()
+def call_tool(
+    name: Annotated[str, Field(min_length=1, max_length=64, description="Tool name from find_tools.")],
+    arguments: Annotated[dict | None, Field(description="Arguments as the input schema of that tool says.")] = None,
+) -> ContractResponse:
+    """Run a tool that find_tools reported. Tools that delete or overwrite data are listed themselves and are not run through this."""
+    raise AssertionError("SchemaMCP.call_tool forwards this call")
 
 
 # --- MCP prompts and resources (no FreeCAD access; static workflow guidance) ---

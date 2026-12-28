@@ -172,6 +172,14 @@ The default stays "all tools". Keep it, or add sets (`basic,sketch`, `basic,asse
 modelling, assemblies, drawings, Draft, mesh, spreadsheets and variables, expressions, measuring. The set is chosen when the MCP server starts, not
 during a conversation; the server tells the assistant which tools are not loaded.
 
+#### Search mode: `search`
+
+`FREECAD_MCP_TOOLSETS=search` (or `search,bim`, `search,fem,cam`) lists about 60 tools (0.13 MB instead of 0.40 MB of schema): the `basic`
+selection, every tool that deletes or overwrites data, `find_tools` and `call_tool`. All other default tools and the named opt-in sets stay
+usable: the assistant finds them with `find_tools` and runs them with `call_tool`, with the same argument checks as a direct call.
+Tools that delete or overwrite are never run through `call_tool`, so your client's permission prompt always names them. Whether a
+model finds the right tool as reliably as with the full list has not been measured; the default is unchanged.
+
 `FREECAD_MCP_TOOLSETS` (optional, environment of the MCP process) limits the offered tool list, e.g. `core,sketch,partdesign`
 (toolsets: `core` always, `sketch`, `part`, `partdesign`, `assembly`, `techdraw`, `draft`, `mesh`; unknown name -> startup error; default
 empty/`all` = all 226 tools). The full tool list is about 0.5 MB of schema; `core` alone is 79 tools.

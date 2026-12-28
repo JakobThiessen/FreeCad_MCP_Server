@@ -1147,6 +1147,33 @@ class ToolsetTests(unittest.TestCase):
         self.assertNotIn("Not loaded", instructions)
         self.assertNotIn("notice", report)
 
+    def test_search_mode_lists_few_tools_and_forwards_the_rest(self):
+        code = ("import asyncio, json; from freecad_mcp import server\n"
+                "m = server.mcp\n"
+                "async def run():\n"
+                "    tools = await m.list_tools()\n"
+                "    call = lambda name, args: m.call_tool(name, args)\n"
+                "    found = (await call('find_tools', {'query': 'assembly joint'})).structured_content['data']\n"
+                "    deleting = (await call('call_tool', {'name': 'sketch_delete_geometry'})).structured_content\n"
+                "    wrong = (await call('call_tool', {'name': 'sketch_add_line', 'arguments': {'nonsense': 1}})).structured_content\n"
+                "    missing = (await call('call_tool', {'name': 'no_such_tool'})).structured_content\n"
+                "    print(json.dumps([[t.name for t in tools], sum(len(t.description or '') + len(json.dumps(t.input_schema)) for t in tools),\n"
+                "                      [t['name'] for t in found['tools']], deleting, wrong, missing, m.instructions]))\n"
+                "asyncio.run(run())")
+        done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
+                              env={**os.environ, "FREECAD_MCP_TOOLSETS": "search", "PYTHONPATH": str(ROOT / "src")})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        names, size, found, deleting, wrong, missing, instructions = json.loads(done.stdout.strip().splitlines()[-1])
+        self.assertTrue({"find_tools", "call_tool", "execute_batch", "delete_objects", "sketch_delete_geometry"} <= set(names), names)
+        self.assertNotIn("assembly_create_joint", names)
+        self.assertLess(len(names), 70)
+        self.assertLess(size, 150_000)
+        self.assertIn("assembly_create_joint", found)
+        self.assertIn("call it directly", deleting["error"]["message"])
+        self.assertIn("has no argument 'nonsense'", wrong["error"]["message"])
+        self.assertEqual(missing["error"]["cause"], "UnknownTool")
+        self.assertIn("find_tools", instructions)
+
     def test_bim_tools_appear_only_with_opt_in_toolset(self):
         code = ("import asyncio; from freecad_mcp import server; "
                 "print(sorted(t.name for t in asyncio.run(server.mcp.list_tools()) if t.name.startswith('bim_')), "

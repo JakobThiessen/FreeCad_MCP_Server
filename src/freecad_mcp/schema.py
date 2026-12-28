@@ -4,6 +4,7 @@ import difflib
 import functools
 import inspect
 import os
+import re
 import threading
 from typing import Annotated, get_args, get_origin
 
@@ -181,7 +182,10 @@ BASIC_TOOLS = frozenset("""
     list_subelements select_subelement measure capture_view set_view
     export_step export_stl import_step
 """.split())
-TOOLSETS = ("core", BASIC_TOOLSET) + OPTIONAL_TOOLSETS + OPT_IN_TOOLSETS
+# "search" lists only the basic selection plus find_tools/call_tool; every default tool (and named opt-in set) stays callable.
+SEARCH_TOOLSET = "search"
+SEARCH_TOOLS = ("find_tools", "call_tool")
+TOOLSETS = ("core", BASIC_TOOLSET, SEARCH_TOOLSET) + OPTIONAL_TOOLSETS + OPT_IN_TOOLSETS
 TOOLSET_PURPOSES = {
     "core": "jobs, spreadsheets, variables, expressions, links, placement, measuring and view helpers, STL/OBJ",
     "sketch": "free sketch geometry (lines, arcs, splines) and single constraints",
@@ -200,6 +204,8 @@ COORDINATION_TOOLS = ("claim_document", "release_document", "get_document_locks"
 def toolset_of(tool_name):
     """Toolset of a tool: workbench prefix for optional workbench sets, otherwise core."""
     prefix = tool_name.split("_", 1)[0]
+    if tool_name in SEARCH_TOOLS:
+        return SEARCH_TOOLSET
     if tool_name in COORDINATION_TOOLS:
         return "coordination"
     if prefix == "boolean":
@@ -221,6 +227,8 @@ def enabled_toolsets(raw=None):
     unknown = sorted(names - set(TOOLSETS) - {"all"})
     if unknown:
         raise ValueError(f"{TOOLSETS_ENVIRONMENT}: unknown toolset(s) {unknown}; valid: all, {', '.join(TOOLSETS)}")
+    if SEARCH_TOOLSET in names:
+        return frozenset(DEFAULT_TOOLSETS) | (names & set(OPT_IN_TOOLSETS)) | {SEARCH_TOOLSET}
     if "all" in names:
         return frozenset(DEFAULT_TOOLSETS) | (names & set(OPT_IN_TOOLSETS))
     return frozenset(names if BASIC_TOOLSET in names else names | {"core"})
@@ -259,6 +267,36 @@ def toolsets_report():
     return report
 
 
+def search_mode():
+    return SEARCH_TOOLSET in enabled_toolsets()
+
+
+def listed_in_search_mode(tool):
+    """Destructive tools stay listed, so a client's permission prompt always names the action."""
+    return tool.name in BASIC_TOOLS or tool.name in SEARCH_TOOLS or bool(tool.annotations and tool.annotations.destructive_hint)
+
+
+def match_tools(tools, query, limit):
+    """Best matches of the query words in tool names (weighted) and descriptions."""
+    words = [word for word in re.split(r"[^a-z0-9]+", query.lower()) if len(word) > 1]
+    scored = []
+    for tool in tools:
+        if tool.name in SEARCH_TOOLS:
+            continue
+        name, text = tool.name.lower(), (tool.description or "").lower()
+        score = 100 if name == query.strip().lower() else 0
+        score += sum(5 * (word in name.split("_")) + 2 * (word in name) + (word in text) for word in words)
+        if score:
+            scored.append((-score, len(name), name, tool))
+    ordered = [item[-1] for item in sorted(scored, key=lambda item: item[:3])]
+    return ordered[:limit], [tool.name for tool in ordered[limit:limit + 30]]
+
+
+def refusal(message, cause):
+    failure = ContractError(code="invalid_arguments", message=message, cause=cause, state="unchanged")
+    return tool_result(ContractResponse(status="error", error=failure))
+
+
 def unknown_arguments(tool_name, arguments, known):
     """Envelope naming the arguments a tool does not have, or None when all of them exist."""
     unknown = sorted(set(arguments) - set(known))
@@ -291,18 +329,39 @@ def developer_mode():
 class SchemaMCP(MCPServer):
     """Add field-level legacy metadata before MCPServer builds its input models."""
 
+    def offered_tools(self):
+        """Every registered tool that may be offered, including those search mode does not list."""
+        return [tool for tool in self._tool_manager.list_tools() if developer_mode() or tool.name not in DEVELOPER_TOOLS]
+
     async def list_tools(self):
-        tools = await super().list_tools()
-        return tools if developer_mode() else [tool for tool in tools if tool.name not in DEVELOPER_TOOLS]
+        offered = {tool.name for tool in self.offered_tools() if not search_mode() or listed_in_search_mode(tool)}
+        return [tool for tool in await super().list_tools() if tool.name in offered]
 
     async def call_tool(self, name, arguments, context=None):
         """Reject arguments a tool does not have; the SDK would drop them and report success."""
+        if name == "call_tool" and search_mode():
+            return await self._forward(arguments or {}, context)
         tool = self._tool_manager.get_tool(name)
         if tool is not None:
             rejected = unknown_arguments(name, arguments or {}, tool.parameters.get("properties", {}))
             if rejected is not None:
                 return tool_result(rejected)
         return await super().call_tool(name, arguments, context)
+
+    async def _forward(self, arguments, context):
+        """call_tool of search mode: run the named tool with the same checks as a direct call."""
+        rejected = unknown_arguments("call_tool", arguments, ["name", "arguments"])
+        if rejected is not None:
+            return tool_result(rejected)
+        name, inner = arguments.get("name"), arguments.get("arguments") or {}
+        offered = {tool.name: tool for tool in self.offered_tools()}
+        if name not in offered or name in SEARCH_TOOLS or not isinstance(inner, dict):
+            return refusal("call_tool takes name (a tool reported by find_tools) and arguments (an object). Nothing was changed.",
+                           "UnknownTool")
+        if offered[name].annotations and offered[name].annotations.destructive_hint:
+            return refusal(f"{name} can delete or overwrite data and is listed as its own tool: call it directly. "
+                           "Nothing was changed.", "DestructiveTool")
+        return await self.call_tool(name, inner, context)
 
     def tool(self, *args, **kwargs):
         def decorate(function):

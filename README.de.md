@@ -169,6 +169,14 @@ Standard bleibt "alle Tools". Dabei bleiben oder Sets ergaenzen (`basic,sketch`,
 `basic` fehlt: Part-Modellierung, Baugruppen, Zeichnungen, Draft, Mesh, Spreadsheet und Variablen, Expressions, Messen. Die Auswahl gilt ab dem Start
 des MCP-Servers, nicht mitten im Gespraech; der Server sagt der KI, welche Tools nicht geladen sind.
 
+#### Suchmodus: `search`
+
+`FREECAD_MCP_TOOLSETS=search` (auch `search,bim`, `search,fem,cam`) listet etwa 60 Tools (0,13 MB statt 0,40 MB Schema): die
+`basic`-Auswahl, alle Tools, die löschen oder überschreiben, sowie `find_tools` und `call_tool`. Alle übrigen Standard-Tools und die
+genannten Opt-in-Sets bleiben nutzbar: Die KI findet sie mit `find_tools` und startet sie mit `call_tool`, mit denselben
+Argumentprüfungen wie beim direkten Aufruf. Löschende Tools laufen nie über `call_tool`, die Rückfrage des Clients nennt sie also
+immer beim Namen. Ob ein Modell damit genauso treffsicher das richtige Tool findet, ist nicht gemessen; der Standard bleibt gleich.
+
 `FREECAD_MCP_TOOLSETS` (optional, Umgebung des MCP-Prozesses) begrenzt die angebotene Toolliste, z.B. `core,sketch,partdesign`
 (Toolsets: `core` immer, `sketch`, `part`, `partdesign`, `assembly`, `techdraw`, `draft`, `mesh`; unbekannter Name -> Startfehler; Standard
 leer/`all` = alle 226 Tools). Die vollstaendige Toolliste ist ca. 0,5 MB Schema; `core` allein sind 79 Tools.
