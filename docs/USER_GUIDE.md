@@ -172,7 +172,7 @@ Verluste bei der Konvertierung (Einheiten, Farben, Struktur) meldet der Server i
 dass alles erhalten bleibt.
 
 ### Weitere Toolsets (opt-in, `FREECAD_MCP_TOOLSETS=all,<name>`)
-`bim` (Bauelemente, IFC), `fem` (linear-statisch, CalculiX/Gmsh; Ergebnisse sind Solver-Beobachtungen, keine Festigkeitsfreigabe), `cam`
+`bim` (Bauelemente, IFC), `fem` (linear-statisch, Eigenfrequenz, Beulen; CalculiX/Gmsh; Ergebnisse sind Solver-Beobachtungen, keine Festigkeitsfreigabe), `cam`
 (Fraesen, GRBL-Ziel; G-Code ist nicht maschinengeprueft), `procurement` (Beschaffungsdaten), `coordination` (Sperren, Aktivitaetsprotokoll).
 
 Eigene Teile und Normteile als Bibliothek: [PART_LIBRARY.md](PART_LIBRARY.md).

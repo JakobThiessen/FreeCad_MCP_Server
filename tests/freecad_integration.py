@@ -8318,6 +8318,60 @@ class FreeCADIntegrationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             design.hole(sketch, 6.8, 20, modeled_thread=True, doc_name=self.doc.Name)
 
+    def test_fem_frequency_and_buckling(self):
+        import time
+        from freecad_ai_bridge import fem_ops, geometry_ops as geometry
+
+        if not fem_ops._find_ccx() or not fem_ops._find_gmsh():
+            self.skipTest("CalculiX or Gmsh not available")
+        name = self.doc.Name
+        beam = self.doc.addObject("Part::Box", "Beam")
+        beam.Length, beam.Width, beam.Height = 200, 10, 10
+        self.doc.recompute()
+
+        def face(x):
+            found = geometry.list_subelements(name, "Beam", "face")["items"]
+            return next(item["selection"] for item in found if abs(item["position"][0] - x) < 1e-6)
+
+        def solve(kind, **options):
+            analysis = fem_ops.create_analysis(name, kind, kind, **options)["reference"]["object"]
+            fem_ops.set_material(name, analysis, preset="steel")
+            fem_ops.add_constraint(name, analysis, "fixed", [face(0)])
+            if kind == "buckling":
+                end = face(200)
+                fem_ops.add_constraint(name, analysis, "force", [end], force_n=1000, direction=end, reverse=True)
+            fem_ops.create_mesh(name, analysis, "Beam", 5)
+            self.assertTrue(fem_ops.check_analysis(name, analysis)["ready"])
+            job = fem_ops.start_solve(name, analysis)["job_id"]
+            for _ in range(600):
+                status = fem_ops.solve_status(name, job)
+                if status["status"] != "running":
+                    break
+                time.sleep(0.1)
+            self.assertEqual(status["status"], "succeeded", status.get("error"))
+            return analysis, fem_ops.get_results(name, analysis)
+
+        inertia, area, length = 10 ** 4 / 12, 100.0, 200.0
+        analysis, result = solve("frequency", mode_count=4)
+        first = 1.875104 ** 2 / (2 * math.pi * (length / 1000) ** 2) * math.sqrt(210e9 * inertia * 1e-12 / (7850 * area * 1e-6))
+        self.assertEqual(len(result["modes"]), 4)
+        self.assertAlmostEqual(result["modes"][0]["frequency_hz"], first, delta=0.02 * first)
+        # a square section bends alike in both directions: equal frequencies, which FreeCAD's own import cannot load
+        self.assertAlmostEqual(result["modes"][1]["frequency_hz"], result["modes"][0]["frequency_hz"], delta=0.01)
+        self.assertFalse(result["stale"])
+        with self.assertRaises(ValueError):
+            fem_ops.show_results(name, analysis)
+        fem_ops.set_material(name, analysis, preset="aluminium")
+        self.assertTrue(fem_ops.get_results(name, analysis)["stale"])
+
+        analysis, result = solve("buckling")
+        euler = math.pi ** 2 * 210000 * inertia / (4 * length ** 2)
+        self.assertEqual(len(result["buckling_factors"]), 3)
+        self.assertAlmostEqual(result["buckling_factors"][0] * 1000, euler, delta=0.02 * euler)
+
+        with self.assertRaises(ValueError):
+            fem_ops.create_analysis(name, "bad", "static", 3)
+
     def test_features_on_a_face(self):
         from freecad_ai_bridge import assist_ops, geometry_ops as geometry
 

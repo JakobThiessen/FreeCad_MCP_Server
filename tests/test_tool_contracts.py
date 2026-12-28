@@ -1251,7 +1251,8 @@ class ToolsetTests(unittest.TestCase):
         selection = {"document": "D", "object": "Box", "revision": "r", "subelement": "Face1"}
         with patch.object(app._conn, "call_function", return_value={"reference": {"document": "D", "object": "A"}}) as call:
             server.fem_create_analysis("D", "A")
-            call.assert_called_with("freecad_ai_bridge.fem_ops", "create_analysis", doc_name="D", name="A")
+            call.assert_called_with("freecad_ai_bridge.fem_ops", "create_analysis", doc_name="D", name="A", analysis_type="static",
+                                    mode_count=None)
             server.fem_set_material("D", "A", preset="steel")
             self.assertEqual(call.call_args.args[:2], ("freecad_ai_bridge.fem_ops", "set_material"))
             server.fem_add_constraint("D", "A", "force", references=[server.SubelementSelection(**selection)], force_n=1000.0)

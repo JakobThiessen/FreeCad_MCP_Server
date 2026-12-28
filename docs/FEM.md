@@ -111,3 +111,12 @@ MCP-Live-Gate `tests/stage15a_fem_runtime.py` (eigene isolierte GUI, Default 194
 ccx 2.22, gmsh 4.15.0) bestanden. Nicht separat auf diesem Stand gelaufen: `--stage12-only` (50/50 auf dem BIM-Stand,
 der den 15a-Code enthaelt); 15a selbst registrierte keine `fem_`-Tools. F4 erledigt (Mechanik in `main`).
 Naechster Einstieg: keiner offen; `fem` bleibt dauerhaft opt-in (F1, 2026-12-04). Weitere FEM-Arbeit nur auf Auftrag.
+
+## Eigenfrequenzen und lineares Beulen (2026-12-28, auf Benutzerauftrag ueber "nur linear-statisch" hinaus)
+
+- `fem_create_analysis(..., analysis_type="static"|"frequency"|"buckling", mode_count?)`; `mode_count` 1..50 (Vorgabe 6 bzw. 3).
+- `frequency`: Lasten und Lager nicht erforderlich; ohne Lager erscheinen Starrkoerpermoden nahe 0 Hz. `buckling`: Lager und Last wie statisch.
+- `fem_get_results` liefert `modes[].frequency_hz` bzw. `buckling_factors` (aus der `.dat`); keine Ergebnisobjekte und keine Bilder,
+  weil der FreeCAD-Import der `.frd` bei gleichen Frequenzen abbricht ("Values need to be unique", 1.1.4). Gespeichert als
+  `McpSolveInfo` an der Analyse; `stale` wie bei statisch.
+- Gepruefte Referenz (Kragbalken 200x10x10 mm, Stahl): erste Frequenz 209,1 Hz (analytisch 208,9 Hz), Beulfaktor 10,8 bei 1 kN (Euler 10,8).

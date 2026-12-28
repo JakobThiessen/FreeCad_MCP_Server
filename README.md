@@ -182,7 +182,7 @@ Opt-in toolsets are never part of the default or of `all`; name them explicitly:
 quantities, schedule, section plane/view, IFC type/properties, materials, IFC4 export/inspect/import; most creators also available as `execute_batch` steps;
 IFC import is geometry only; `bim_create_element` adds curtain walls, railings, panels, frames and equipment, `bim_create_specialist` fences, trusses, pipes, rebar and sheet parts). The same
 mechanism carries further optional domains as separate sets. Details and acceptance: [docs/BIM.md](docs/BIM.md).
-`FREECAD_MCP_TOOLSETS=all,fem` adds 13 FEM tools (239 in total; `all,bim,fem` = 264): analysis setup, Gmsh meshing, CalculiX solve job and result reading for linear static analyses (stages 15b-15e, FreeCAD FEM, units mm/N/MPa).
+`FREECAD_MCP_TOOLSETS=all,fem` adds 13 FEM tools (239 in total; `all,bim,fem` = 264): analysis setup, Gmsh meshing, CalculiX solve job and result reading for linear static, natural frequency and linear buckling analyses (stages 15b-15e, FreeCAD FEM, units mm/N/MPa).
 Results are solver observations, not a strength approval. Details and acceptance: [docs/FEM.md](docs/FEM.md).
 `FREECAD_MCP_TOOLSETS=all,procurement` adds 3 procurement tools on top of the 226 (229 in total; `procurement` alone = 83 tools: `core` plus 3; all opt-in sets together `all,bim,fem,procurement` = 267):
 BOM check, totals and copy into a Spreadsheet (see "Custom properties and bill of materials" below, [docs/BOM.md](docs/BOM.md)).
@@ -408,7 +408,7 @@ no raw Python.
 - Exchange (2): `exchange_export`, `exchange_import` (STEP AP214/AP242, IGES, STL ASCII/binary,
   OBJ, 3MF, planar DXF/SVG; information losses are reported)
 
-### FEM (13, opt-in toolset `fem`, not part of the 226; linear static, CalculiX + Gmsh)
+### FEM (13, opt-in toolset `fem`, not part of the 226; static, frequency and buckling; CalculiX + Gmsh)
 
 - `fem_create_analysis`, `fem_set_material`, `fem_add_constraint` (fixed, force, pressure, gravity), `fem_edit_constraint`, `fem_inspect`
 - Mesh: `fem_create_mesh` (Gmsh tetrahedra, 1st/2nd order, refused above about 500000 elements, stopped after 600 s; may need a larger `FREECAD_MCP_GUI_TIMEOUT_SECONDS`), `fem_mesh_info`
@@ -629,7 +629,7 @@ write/batch/job refused, owner and unclaimed documents writable, release, expiry
   (`scripts/run_headless_linux.sh <FreeCAD AppRun|freecad> [port] [--smoke]`).
 - Topological naming problem: edge/face names may change after a recompute
 - Thread safety is ensured by the queue pattern (no direct access)
-- FEM is limited to linear static analyses (opt-in toolset `fem`); no nonlinear, thermal, modal or contact analysis and no result colouring
+- FEM covers linear static, natural frequency and linear buckling analyses (opt-in toolset `fem`); no nonlinear, thermal or contact analysis, and result pictures only for static analyses
 - Assembly requires FreeCAD 1.1. Exact DoF are only reported for a fully
   connected, acyclic joint tree with exactly one grounding.
   Motion is discrete, collision is static; no dynamics or safety guarantee.

@@ -268,8 +268,18 @@ def _material_values(obj):
             "density_kg_m3": quantity("Density", "kg/m^3")}
 
 
-def create_analysis(doc_name: str, name: str = "Analysis") -> dict:
-    """Create a FEM analysis with a CalculiX (ccxtools) solver set to linear static analysis."""
+def _analysis_type(analysis):
+    solvers = _members(analysis, "solver")
+    return str(solvers[0].AnalysisType) if solvers else "static"
+
+
+def create_analysis(doc_name: str, name: str = "Analysis", analysis_type: str = "static", mode_count: int = None) -> dict:
+    """Create a FEM analysis with a CalculiX (ccxtools) solver: linear static, natural frequencies or linear buckling."""
+    if analysis_type not in ("static", "frequency", "buckling"):
+        raise BridgeError("invalid_arguments", "analysis_type must be static, frequency or buckling")
+    if mode_count is not None:
+        if analysis_type == "static" or isinstance(mode_count, bool) or not isinstance(mode_count, int) or not 1 <= mode_count <= 50:
+            raise BridgeError("invalid_arguments", "mode_count is 1..50 and only used by frequency and buckling")
     objects_fem = _fem()
     document = _document(doc_name)
     label = _label(name, "Analysis")
@@ -279,6 +289,11 @@ def create_analysis(doc_name: str, name: str = "Analysis") -> dict:
     analysis.Label = label
     solver = objects_fem.makeSolverCalculiXCcxTools(document, "Solver")
     analysis.addObject(solver)
+    solver.AnalysisType = analysis_type
+    if analysis_type == "frequency":
+        solver.EigenmodesCount = mode_count or 6
+    elif analysis_type == "buckling":
+        solver.BucklingFactors = mode_count or 3
     return {"reference": _reference(analysis), "label": analysis.Label, "solver": _reference(solver),
             "analysis_type": str(solver.AnalysisType), "warnings": [_DISCLAIMER]}
 
@@ -579,9 +594,11 @@ def _problems(analysis):
     if not _members(analysis, "material"):
         add("material_missing", "No material; run fem_set_material")
     constraints = [(member, _kind(member)) for member in analysis.Group if _kind(member) in CONSTRAINT_KINDS]
-    if not any(kind == "fixed" for _, kind in constraints):
+    analysis_type = _analysis_type(analysis)
+    # free vibration without supports is a legitimate question (rigid body modes come out near 0 Hz)
+    if analysis_type != "frequency" and not any(kind == "fixed" for _, kind in constraints):
         add("no_fixed_constraint", "No fixed constraint: the static problem is singular; add one with fem_add_constraint")
-    if not any(kind in ("force", "pressure", "gravity") for _, kind in constraints):
+    if analysis_type != "frequency" and not any(kind in ("force", "pressure", "gravity") for _, kind in constraints):
         add("no_load", "No load (force, pressure or self-weight)")
     for member, kind in constraints:
         if kind != "gravity" and not member.References:
@@ -615,6 +632,8 @@ def _signature(analysis):
     parts = {"material": plain(_material_values(material[0])) if material else None,
              "constraints": sorted(json.dumps(plain(_constraint_summary(m, _kind(m))), sort_keys=True, default=str)
                                    for m in analysis.Group if _kind(m) in CONSTRAINT_KINDS)}
+    if _analysis_type(analysis) != "static":
+        parts["type"] = _analysis_type(analysis)
     mesh = _mesh_object(analysis)
     if mesh is not None:
         parts["mesh"] = [mesh.FemMesh.NodeCount, mesh.FemMesh.VolumeCount, round(float(mesh.FemMesh.Volume), 3)]
@@ -706,6 +725,42 @@ def _reactions(dat_path):
     return [{"set": name, "force_n": [float(x), float(y), float(z)]} for name, x, y, z in _DAT_FORCE.findall(text)]
 
 
+_DAT_FREQUENCY = re.compile(r"^\s+(\d+)\s+[-+\dE.]+\s+[-+\dE.]+\s+([-+\dE.]+)\s+[-+\dE.]+\s*$", re.M)
+_DAT_BUCKLING = re.compile(r"^\s+(\d+)\s+([-+\d.]+E[-+]\d+)\s*$", re.M)
+
+
+def _load_modes(record, analysis, kind):
+    """Frequencies or buckling factors from the .dat file. FreeCAD's frd import fails on equal frequencies, so no result
+    objects are created; the numbers are stored on the analysis."""
+    document = analysis.Document
+    if FreeCAD.getActiveTransaction():
+        raise BridgeError("transaction_conflict", "Cannot load results during another caller's transaction", [{"document": document.Name}])
+    path = os.path.join(record["dir"], record["base"] + ".dat")
+    text = ""
+    if os.path.isfile(path):
+        with open(path, errors="replace") as handle:
+            text = handle.read()
+    title = "E I G E N V A L U E   O U T P U T" if kind == "frequency" else "B U C K L I N G   F A C T O R   O U T P U T"
+    block = text.split(title, 1)[1] if title in text else ""
+    block = block.split("P A R T I C I P A T I O N" if kind == "frequency" else "E I G E N V A L U E    N U M B E R", 1)[0]
+    values = [float(value) for _, value in (_DAT_FREQUENCY if kind == "frequency" else _DAT_BUCKLING).findall(block)]
+    if not values:
+        raise BridgeError("solver_failed", f"ccx finished but no {kind} output was found", [_reference(analysis)])
+    info = {"signature": record["signature"], "values": values, "solve_seconds": round(time.monotonic() - record["started"], 2),
+            "ccx_version": _probe_runtime()["ccx"]["version"]}
+    document.openTransaction("FEM solve results")
+    try:
+        if "McpSolveInfo" not in analysis.PropertiesList:
+            analysis.addProperty("App::PropertyString", "McpSolveInfo", "FEM", "Solve metadata written by the MCP server")
+        analysis.McpSolveInfo = json.dumps(info)
+        document.recompute()
+    except BaseException:
+        document.abortTransaction()
+        raise
+    document.commitTransaction()
+    return analysis
+
+
 def _load_results(record, analysis):
     from femtools import ccxtools
 
@@ -760,11 +815,13 @@ def solve_status(doc_name: str, job_id: str) -> dict:
             _finish(record, "failed", {"code": "timeout", "message": f"ccx was stopped after {SOLVE_TIMEOUT_S} s; use a coarser mesh"})
         elif analysis is None:
             _finish(record, "failed", {"code": "object_not_found", "message": "The analysis was deleted while the solve was running"})
-        elif code != 0 or "*ERROR" in log or not os.path.isfile(os.path.join(record["dir"], record["base"] + ".frd")):
+        elif code != 0 or "*ERROR" in log or not os.path.isfile(os.path.join(
+                record["dir"], record["base"] + (".frd" if _analysis_type(analysis) == "static" else ".dat"))):
             _finish(record, "failed", {"code": "solver_failed", "message": f"ccx exit {code}: {_solver_error(log)}"})
         else:
             try:
-                result = _load_results(record, analysis)
+                kind = _analysis_type(analysis)
+                result = _load_results(record, analysis) if kind == "static" else _load_modes(record, analysis, kind)
             except BridgeError as error:
                 _finish(record, "failed", {"code": error.code, "message": str(error)})
             except Exception as error:  # noqa: BLE001 - surfaced as a structured failure, document rolled back
@@ -805,6 +862,8 @@ def _peak(values, numbers, nodes):
 def get_results(doc_name: str, analysis_name: str) -> dict:
     """Bounded read of the latest solve result: peak displacement and von Mises stress with location, reaction forces."""
     analysis = _analysis(doc_name, analysis_name)
+    if _analysis_type(analysis) != "static":
+        return _mode_results(analysis)
     results = [m for m in analysis.Group if m.isDerivedFrom("Fem::FemResultObject")]
     if not results or not results[-1].NodeNumbers:
         raise BridgeError("results_missing", "The analysis has no result; run fem_solve and poll fem_solve_status", [_reference(analysis)])
@@ -829,6 +888,28 @@ def get_results(doc_name: str, analysis_name: str) -> dict:
             "solve_seconds": info.get("solve_seconds"), "ccx_version": info.get("ccx_version"), "warnings": warnings}
 
 
+def _mode_results(analysis):
+    kind = _analysis_type(analysis)
+    text = analysis.McpSolveInfo if "McpSolveInfo" in analysis.PropertiesList else ""
+    if not text:
+        raise BridgeError("results_missing", "The analysis has no result; run fem_solve and poll fem_solve_status", [_reference(analysis)])
+    info = json.loads(text)
+    stale = info.get("signature") != _signature(analysis)
+    warnings = [_SOLVE_NOTE, _RESULT_NOTE]
+    result = {"reference": _reference(analysis), "analysis": _reference(analysis), "analysis_type": kind, "stale": stale,
+              "solve_seconds": info.get("solve_seconds"), "ccx_version": info.get("ccx_version"), "warnings": warnings}
+    if kind == "frequency":
+        result["modes"] = [{"mode": i + 1, "frequency_hz": value} for i, value in enumerate(info["values"])]
+    else:
+        result["buckling_factors"] = info["values"]
+        forces = [float(m.Force.getValueAs("N")) for m in _members(analysis, "force")]
+        result["applied_force_constraints_n"] = sum(forces)
+        warnings.append("Buckling factor times the applied loads is the ideal linear buckling load; real parts buckle earlier.")
+    if stale:
+        warnings.append("The analysis changed after this result was computed; solve again before relying on it.")
+    return result
+
+
 _FIELDS = {"von_mises": "MPa", "displacement": "mm"}
 _AUTO_DEFORMATION = 0.05   # largest drawn displacement as a fraction of the mesh bounding box diagonal
 
@@ -847,6 +928,8 @@ def show_results(doc_name: str, analysis_name: str, field: str = "von_mises", de
     if not FreeCAD.GuiUp:
         raise BridgeError("gui_unavailable", "A result picture needs the FreeCAD GUI")
     analysis = _analysis(doc_name, analysis_name)
+    if _analysis_type(analysis) != "static":
+        raise BridgeError("unsupported_feature", "Result pictures exist only for static analyses; use fem_get_results")
     results = [m for m in analysis.Group if m.isDerivedFrom("Fem::FemResultObject")]
     result = results[-1] if results else None
     if result is None or not result.NodeNumbers or result.Mesh is None:

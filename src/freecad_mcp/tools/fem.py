@@ -39,13 +39,17 @@ def _fem_call(function: str, **arguments) -> ContractResponse:
 
 
 @mcp.tool()
-def fem_create_analysis(doc_name: DrawingName, name: DrawingName = "Analysis") -> ContractResponse:
-    """Create a FEM analysis with a CalculiX solver for linear static analysis (FreeCAD FEM, units mm/N/MPa).
+def fem_create_analysis(
+        doc_name: DrawingName, name: DrawingName = "Analysis",
+        analysis_type: Annotated[Literal["static", "frequency", "buckling"], Field(description="static: displacement and stress; frequency: natural frequencies; buckling: linear buckling factors of the loads.")] = "static",
+        mode_count: Annotated[int | None, Field(strict=True, ge=1, le=50, description="frequency (default 6) or buckling (default 3): number of modes.")] = None,
+) -> ContractResponse:
+    """Create a FEM analysis with a CalculiX solver: linear static, natural frequencies or linear buckling (units mm/N/MPa).
 
     Setup only: no mesh and no solver run yet. Name sets the Label; use the returned internal names for follow-up calls.
     Results of a later solve are solver observations, not a strength approval.
     """
-    return _fem_call("create_analysis", doc_name=doc_name, name=name)
+    return _fem_call("create_analysis", doc_name=doc_name, name=name, analysis_type=analysis_type, mode_count=mode_count)
 
 
 @mcp.tool()
@@ -153,7 +157,7 @@ def fem_check(doc_name: DrawingName, analysis_name: FemAnalysisName) -> Contract
 
 @mcp.tool()
 def fem_solve(doc_name: DrawingName, analysis_name: FemAnalysisName) -> ContractResponse:
-    """Start the CalculiX linear static solve as a background job and return its job_id (does not wait).
+    """Start the CalculiX solve of the analysis as a background job and return its job_id (does not wait).
 
     Poll with fem_solve_status; the result is loaded into the analysis when a poll sees the job finished. Files live only in a
     private temp directory that is removed afterwards. Errors: precondition_failed (same causes as fem_check), job_running (an
@@ -182,6 +186,9 @@ def fem_cancel_solve(doc_name: DrawingName, job_id: JobId) -> ContractResponse:
 @mcp.tool()
 def fem_get_results(doc_name: DrawingName, analysis_name: FemAnalysisName) -> ContractResponse:
     """Read the latest solve result: peak displacement (mm) and von Mises stress (MPa) with node location, reaction forces (N).
+
+    Frequency analyses return modes with frequency_hz (near 0 = unsupported rigid body motion); buckling analyses return
+    buckling_factors (multiple of the applied loads at which the ideal part buckles). Neither has pictures or stresses.
 
     Reaction forces are summed per fixed set; compare reaction_sum_n with the applied loads. stale=true means material,
     constraints or mesh changed since the solve. Without a result: results_missing. Peak stress near a constraint is a

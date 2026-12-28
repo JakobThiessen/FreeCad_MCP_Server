@@ -179,7 +179,7 @@ Opt-in-Toolsets gehoeren nie zum Standard oder zu `all`; sie werden ausdruecklic
 Schnittebene/-ansicht, IFC-Typ/Eigenschaften, Materialien, IFC4-Export/-Inspektion/-Import; IFC-Import nur Geometrie; `bim_create_element` liefert Vorhangfassaden, Gelaender, Paneele, Rahmen und Ausstattung,
 `bim_create_specialist` Zaun, Binder, Rohre, Bewehrung und Plattenteile). Details und Abnahme: [docs/BIM.md](docs/BIM.md).
 `FREECAD_MCP_TOOLSETS=all,fem` fuegt 13 FEM-Tools hinzu (239 insgesamt; `all,bim,fem` = 264): Analyseaufbau, Gmsh-Vernetzung, CalculiX-Solver-Job und
-Ergebnisauswertung fuer linear-statische Analysen (FreeCAD FEM, Einheiten mm/N/MPa). Ergebnisse sind Solver-Beobachtungen, keine Festigkeitsfreigabe.
+Ergebnisauswertung fuer linear-statische Analysen, Eigenfrequenzen und lineares Beulen (FreeCAD FEM, Einheiten mm/N/MPa). Ergebnisse sind Solver-Beobachtungen, keine Festigkeitsfreigabe.
 Details und Abnahme: [docs/FEM.md](docs/FEM.md).
 `FREECAD_MCP_TOOLSETS=all,procurement` fuegt 3 Beschaffungs-Tools zu den 226 hinzu (229 insgesamt; `procurement` allein = 83 Tools: `core` plus 3; alle Opt-in-Sets zusammen `all,bim,fem,procurement` = 267):
 Stuecklistenpruefung, Summen und Kopie in ein Spreadsheet (siehe "Eigenschaften und Stueckliste" unten, [docs/BOM.md](docs/BOM.md)).
@@ -579,7 +579,7 @@ Beanspruchen, fremder Schreibzugriff/Batch/Job abgewiesen, Eigentümer und freie
   (`scripts/run_headless_linux.sh <FreeCAD AppRun|freecad> [Port] [--smoke]`).
 - Topology Naming Problem: Edge/Face-Namen können sich nach Recompute ändern
 - Thread-Safety wird durch Queue-Pattern sichergestellt (kein direkter Zugriff)
-- FEM nur linear-statisch (opt-in Toolset `fem`); keine nichtlinearen, thermischen, modalen oder Kontaktanalysen und keine Ergebnisfaerbung
+- FEM: linear-statisch, Eigenfrequenzen und lineares Beulen (opt-in Toolset `fem`); keine nichtlinearen, thermischen oder Kontaktanalysen, Ergebnisbilder nur fuer statische Analysen
 - Assembly setzt FreeCAD 1.1 voraus. Exakte DoF werden nur fuer einen vollstaendig
   verbundenen, azyklischen Gelenkbaum mit genau einer Fixierung ausgegeben.
   Bewegung ist diskret, Kollision statisch; keine Dynamik- oder Sicherheitszusage.
