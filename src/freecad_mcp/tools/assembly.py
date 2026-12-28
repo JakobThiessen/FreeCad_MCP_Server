@@ -1,7 +1,7 @@
 """MCP tools: assembly."""
 
 from typing import Annotated, Literal
-from pydantic import Field
+from pydantic import BaseModel, ConfigDict, Field
 from freecad_mcp.contracts import ContractResponse
 from freecad_mcp.app import (
     BomDoc,
@@ -53,8 +53,12 @@ def assembly_set_grounded(
 def assembly_create_joint(
     doc_name: Annotated[str, Field(strict=True, min_length=1, pattern=r"\S", description="Assembly owner document Name.")],
     assembly_name: Annotated[str, Field(strict=True, min_length=1, pattern=r"\S", description="Native Assembly object Name.")],
-    joint_type: Annotated[Literal["fixed", "revolute", "slider", "cylindrical", "ball", "distance", "parallel", "angle"], Field(
-        description="Native joint type. distance needs distance, angle needs angle; parallel only aligns the directions.")],
+    joint_type: Annotated[Literal["fixed", "revolute", "slider", "cylindrical", "ball", "distance", "parallel", "angle",
+                                  "gears", "belt", "rack_pinion", "screw"], Field(
+        description="Native joint type. distance needs distance, angle needs angle; parallel only aligns the directions. Couplings "
+                    "(each part needs its own revolute/slider joint first): gears/belt need distance and distance2 (radii), "
+                    "rack_pinion needs distance (pinion radius), screw needs distance (thread pitch). They are stored as native joints; "
+                    "solving a set pose does not move the coupled part (FreeCAD behaviour).")],
     component1: Annotated[str, Field(strict=True, min_length=1, description="First component link Name.")],
     component2: Annotated[str, Field(strict=True, min_length=1, description="Second component link Name.")],
     subelement1: Annotated[str, Field(strict=True, description="First FaceN, EdgeN, VertexN, or empty whole-component connector.")] = "",
@@ -76,6 +80,7 @@ def assembly_create_joint(
     angle: Annotated[float | None, Field(description=(
         "Angle joint only, degrees, 0 < angle < 180. Two planar faces: angle between their outward normals (180 would be "
         "face to face)."))] = None,
+    distance2: Annotated[float | None, Field(description="Gears/belt only: radius of the second wheel in mm.")] = None,
 ) -> ContractResponse:
     """Create a native persistent joint, resolve both connectors, and solve."""
     return _assembly_call("create_joint", **locals())
@@ -127,16 +132,40 @@ def assembly_inspect(
     return _assembly_call("inspect_assembly", doc_name=doc_name, assembly_name=assembly_name)
 
 
+class CollisionRotation(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    axis: Vector3
+    center: Vector3
+    angle: float = Field(ge=-3600, le=3600, description="Degrees over the whole motion.")
+
+
+class CollisionDrive(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    component: str = Field(min_length=1, description="Component link Name that is moved.")
+    translate: Vector3 | None = Field(default=None, description="Straight move in mm over the whole motion.")
+    rotate: CollisionRotation | None = None
+
+
+class CollisionMotion(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    drives: list[CollisionDrive] = Field(min_length=1, max_length=8, description="Parts moving together; give coupled parts "
+                                         "(gears, rack, screw) their own drive with the right ratio.")
+    steps: int = Field(default=12, ge=1, le=72)
+
+
 @mcp.tool()
 def assembly_check_collisions(
     doc_name: Annotated[str, Field(strict=True, min_length=1, pattern=r"\S", description="Assembly owner document Name.")],
     assembly_name: Annotated[str, Field(strict=True, min_length=1, pattern=r"\S", description="Native Assembly object Name.")],
     contact_tolerance: Annotated[float, Field(ge=0, description="Static contact distance tolerance in mm.")] = 0.001,
     volume_tolerance: Annotated[float, Field(ge=0, description="Intersection threshold in mm^3.")] = 0.000001,
+    motion: Annotated[CollisionMotion | None, Field(description="Check along a motion instead of the current pose; "
+                                                    "all components are put back afterwards.")] = None,
 ) -> ContractResponse:
-    """Check every component pair for static contact and positive intersection volume."""
+    """Check every component pair for contact and intersection volume, at the current pose or step by step along a motion."""
     return _assembly_call("check_collisions", doc_name=doc_name, assembly_name=assembly_name,
-                          contact_tolerance=contact_tolerance, volume_tolerance=volume_tolerance)
+                          contact_tolerance=contact_tolerance, volume_tolerance=volume_tolerance,
+                          motion=None if motion is None else motion.model_dump(exclude_none=True))
 
 
 @mcp.tool()

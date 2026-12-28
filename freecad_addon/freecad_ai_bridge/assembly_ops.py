@@ -15,7 +15,11 @@ from freecad_ai_bridge.contracts import BridgeError
 
 
 JOINT_TYPES = {"fixed": 0, "revolute": 1, "cylindrical": 2, "slider": 3, "ball": 4,
-               "distance": 5, "parallel": 6, "angle": 8}  # indices into FreeCAD's JointObject.JointTypes
+               "distance": 5, "parallel": 6, "angle": 8,  # indices into FreeCAD's JointObject.JointTypes
+               "rack_pinion": 9, "screw": 10, "gears": 11, "belt": 12}
+# Couplings between two moving parts; distance = first radius / rack pinion radius / screw pitch, distance2 = second radius.
+COUPLING_JOINTS = {"rack_pinion": 1, "screw": 1, "gears": 2, "belt": 2}
+MAX_MOTION_STEPS = 72
 JOINT_DOF = {"Fixed": 0, "Revolute": 1, "Cylindrical": 2, "Slider": 1, "Ball": 3, "Parallel": 4, "Angle": 5}
 MAX_DISTANCE = 1e6
 MAX_POSITION = 1e6
@@ -249,7 +253,7 @@ def create_joint(doc_name: str, assembly_name: str, joint_type: str, component1:
                  offset2_position: list = None, offset2_rotation: list = None,
                  length_min: float = None, length_max: float = None,
                  angle_min: float = None, angle_max: float = None, name: str = "Joint",
-                 distance: float = None, angle: float = None) -> dict:
+                 distance: float = None, angle: float = None, distance2: float = None) -> dict:
     document = _document(doc_name)
     assembly = _assembly(document, assembly_name)
     if joint_type not in JOINT_TYPES:
@@ -272,7 +276,18 @@ def create_joint(doc_name: str, assembly_name: str, joint_type: str, component1:
             if value:
                 _require_subelement(component, value)
     _validate_limits(joint_type, length_min, length_max, angle_min, angle_max)
-    _validate_value(joint_type, distance, angle)
+    radii = COUPLING_JOINTS.get(joint_type)
+    if radii:
+        values = (distance, distance2)[:radii]
+        if angle is not None or (radii == 1 and distance2 is not None) or any(
+                type(value) not in (int, float) or not 0 < value <= MAX_DISTANCE for value in values):
+            raise BridgeError("invalid_arguments", f"A {joint_type} joint needs " + (
+                "distance and distance2 (the two radii in mm)" if radii == 2 else
+                "distance (pinion radius or thread pitch in mm)") + " and no other value")
+    else:
+        if distance2 is not None:
+            raise BridgeError("invalid_arguments", "distance2 applies only to gears and belt joints")
+        _validate_value(joint_type, distance, angle)
     if joint_type == "distance" and distance is None:
         raise BridgeError("invalid_arguments", "A distance joint requires distance (mm)")
     if joint_type == "angle" and angle is None:
@@ -295,7 +310,12 @@ def create_joint(doc_name: str, assembly_name: str, joint_type: str, component1:
         if joint_type in ("distance", "parallel", "angle"):
             if joint_type != "distance" or distance is not None:
                 _orient(assembly, joint, angle)
-        _apply_value(assembly, joint, distance, angle, first)  # after the connectors: FreeCAD solves on change
+        if radii:
+            joint.Distance = distance
+            if radii == 2:
+                joint.Distance2 = distance2
+        else:
+            _apply_value(assembly, joint, distance, angle, first)  # after the connectors: FreeCAD solves on change
         document.recompute()
         solver_code = _solve(assembly)
         _require_satisfied(assembly, joint, angle)
@@ -622,8 +642,72 @@ def _tree_dof(components, grounded, edges):
     return total, None
 
 
+def _drive_placements(assembly, drive, steps):
+    """(component, [placement per step]) of a straight move and/or a turn about an axis, starting at the current pose."""
+    if not isinstance(drive, dict) or set(drive) - {"component", "translate", "rotate"}:
+        raise BridgeError("invalid_arguments", "every motion drive takes component and translate and/or rotate")
+    component = _component(assembly, drive.get("component") or "")
+    translate, rotate = drive.get("translate"), drive.get("rotate")
+    if translate is None and rotate is None:
+        raise BridgeError("invalid_arguments", "every motion drive needs translate and/or rotate")
+    move = _vector(translate, "motion.translate") if translate is not None else FreeCAD.Vector()
+    if rotate is not None:
+        if not isinstance(rotate, dict) or set(rotate) != {"axis", "center", "angle"} or type(rotate["angle"]) not in (int, float) \
+                or not math.isfinite(rotate["angle"]) or abs(rotate["angle"]) > 3600:
+            raise BridgeError("invalid_arguments", "motion.rotate takes axis, center and angle (degrees, at most 3600)")
+        axis, center = _vector(rotate["axis"], "motion.rotate.axis"), _vector(rotate["center"], "motion.rotate.center")
+        if axis.Length < 1e-9:
+            raise BridgeError("invalid_arguments", "motion.rotate.axis must not be zero")
+    start = component.Placement.copy()
+    placements = []
+    for step in range(steps + 1):
+        part = step / steps
+        placement = start.copy()
+        if rotate is not None:
+            turn = FreeCAD.Placement(FreeCAD.Vector(), FreeCAD.Rotation(axis, rotate["angle"] * part), center)
+            placement = turn.multiply(placement)
+        placement.Base = placement.Base + move * part
+        placements.append(placement)
+    return component, placements
+
+
+def _sweep_collisions(document, assembly, motion, contact_tolerance, volume_tolerance):
+    """Check every step of a motion, then put every component back."""
+    if not isinstance(motion, dict) or set(motion) - {"drives", "steps"} or not isinstance(motion.get("drives"), list) \
+            or not 1 <= len(motion["drives"]) <= 8:
+        raise BridgeError("invalid_arguments", "motion takes drives (1..8) and steps")
+    steps = motion.get("steps", 12)
+    if type(steps) is not int or not 1 <= steps <= MAX_MOTION_STEPS:
+        raise BridgeError("invalid_arguments", f"motion needs steps 1..{MAX_MOTION_STEPS}")
+    drives = [_drive_placements(assembly, drive, steps) for drive in motion["drives"]]
+    if len({component.Name for component, _ in drives}) != len(drives):
+        raise BridgeError("invalid_arguments", "every component may be driven only once")
+    before = {item.Name: item.Placement.copy() for item in assembly.Group if _is_component(item)}
+    colliding, unsolved = [], []
+    try:
+        for index in range(steps + 1):
+            for component, placements in drives:
+                component.Placement = placements[index]
+            document.recompute()
+            try:
+                _solve(assembly)
+            except BridgeError:
+                unsolved.append(index)
+            hits = [pair for pair in _collision_pairs(assembly, contact_tolerance, volume_tolerance) if pair["interference"]]
+            if hits:
+                colliding.append({"step": index, "fraction": index / steps,
+                                  "interferences": [{"first": pair["first"], "second": pair["second"],
+                                                     "intersection_volume": pair["intersection_volume"]} for pair in hits]})
+    finally:
+        for name, placement in before.items():
+            document.getObject(name).Placement = placement
+        document.recompute()
+    return {"driven": [component.Name for component, _ in drives], "steps_checked": steps + 1, "colliding_steps": colliding,
+            "unsolved_steps": unsolved, "collision_free": not colliding and not unsolved}
+
+
 def check_collisions(doc_name: str, assembly_name: str, contact_tolerance: float = 0.001,
-                     volume_tolerance: float = 0.000001) -> dict:
+                     volume_tolerance: float = 0.000001, motion: dict = None) -> dict:
     document = _document(doc_name)
     assembly = _assembly(document, assembly_name)
     if (isinstance(contact_tolerance, bool) or not isinstance(contact_tolerance, (int, float)) or
@@ -631,6 +715,19 @@ def check_collisions(doc_name: str, assembly_name: str, contact_tolerance: float
             isinstance(volume_tolerance, bool) or not isinstance(volume_tolerance, (int, float)) or
             not math.isfinite(volume_tolerance) or volume_tolerance < 0):
         raise BridgeError("invalid_arguments", "Collision tolerances must be finite and nonnegative")
+    if motion is not None:
+        swept = _sweep_collisions(document, assembly, motion, contact_tolerance, volume_tolerance)
+        return {"reference": {"document": document.Name, "object": assembly.Name}, "motion": swept,
+                "contact_tolerance": contact_tolerance, "volume_tolerance": volume_tolerance,
+                "warnings": ["Collisions are checked at discrete steps only; a thin part can pass between two steps."]}
+    pairs = _collision_pairs(assembly, contact_tolerance, volume_tolerance)
+    return {"reference": {"document": document.Name, "object": assembly.Name}, "pairs": pairs,
+            "interferences": [pair for pair in pairs if pair["interference"]],
+            "contact_tolerance": contact_tolerance, "volume_tolerance": volume_tolerance,
+            "warnings": ["Static discrete collision check only; no continuous motion or safety guarantee."]}
+
+
+def _collision_pairs(assembly, contact_tolerance, volume_tolerance):
     components = [_component(assembly, item.Name) for item in assembly.Group if _is_component(item)]
     pairs = []
     for index, first in enumerate(components):
@@ -645,10 +742,7 @@ def check_collisions(doc_name: str, assembly_name: str, contact_tolerance: float
             pairs.append({"first": first.Name, "second": second.Name, "distance": distance,
                           "intersection_volume": volume, "interference": volume > volume_tolerance,
                           "contact": volume <= volume_tolerance and distance <= contact_tolerance})
-    return {"reference": {"document": document.Name, "object": assembly.Name}, "pairs": pairs,
-            "interferences": [pair for pair in pairs if pair["interference"]],
-            "contact_tolerance": contact_tolerance, "volume_tolerance": volume_tolerance,
-            "warnings": ["Static discrete collision check only; no continuous motion or safety guarantee."]}
+    return pairs
 
 
 # --- Bill of materials (native Assembly::BomObject; M2, design after pull request 3 by calebcsimmons) ---
