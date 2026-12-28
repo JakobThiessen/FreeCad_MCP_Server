@@ -1566,3 +1566,12 @@ entstehen nicht.
 `partdesign_edit_feature` kennt zusaetzlich `width`, `height`, `radius2`, `pitch`, `turns` (nur die vom Feature genutzten; bei Kegel/Torus ist `radius` der erste Radius).
 `partdesign_helix` und `partdesign_primitive` sind Stapeloperationen; das Aussengewinde nicht (braucht eine Flaechenauswahl).
 
+## Lochbild und Flaechenfeature (2026-12-28)
+
+| Werkzeug | Vertrag |
+|---|---|
+| `partdesign_hole_pattern(doc_name, face_selection, pattern, diameter, depth?, through_all=false, cut_type="simple", cut_diameter?, cut_depth?, countersink_angle=90, threaded=false, thread_size="M6", modeled_thread=false, name="Holes")` | `pattern.kind`: `single` (at), `grid` (count_x, count_y, pitch_x, pitch_y, at), `corners` (inset), `bolt_circle` (count, pitch_diameter, start_angle, at). Genau eines von `depth`, `through_all`. Jede Bohrung samt Senkung muss vollstaendig auf der Flaeche liegen. |
+| `partdesign_face_feature(doc_name, face_selection, operation, shape, depth?, through_all=false, height?, name?)` | `cutout` braucht `depth` oder `through_all`, `boss` braucht `height`. `shape` ist ein Skizzenprofil `rectangle`, `circle`, `slot` oder `polygon` mit `position`. Ohne Wirkung auf den Koerper wird abgelehnt. |
+
+Flaechenkoordinaten: Ursprung in der Mitte der Flaeche, x = globales +X (bei Flaechen mit Normale in X: globales +Y), y = Normale (aus dem Material) x x.
+Die Skizze haengt an der Flaeche und folgt spaeteren Aenderungen; die Ergebnisse nennen `face.origin`, `x_axis`, `y_axis`, `size`.

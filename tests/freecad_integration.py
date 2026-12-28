@@ -8318,6 +8318,83 @@ class FreeCADIntegrationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             design.hole(sketch, 6.8, 20, modeled_thread=True, doc_name=self.doc.Name)
 
+    def test_features_on_a_face(self):
+        from freecad_ai_bridge import assist_ops, geometry_ops as geometry
+
+        def plate(name, length=60, width=40, height=10):
+            body = design.create_body(name, self.doc.Name)["name"]
+            design.primitive(body, "box", length=length, width=width, height=height, doc_name=self.doc.Name)
+            return body
+
+        def face(body, direction):
+            obj = self.doc.getObject(body).Tip
+            found = geometry.list_subelements(self.doc.Name, obj.Name, "face", {"geometry_type": "plane"})
+            matches = [item for item in found["items"]
+                       if obj.Shape.getElement(item["selection"]["subelement"]).normalAt(0, 0).getAngle(direction) < 1e-6]
+            return matches[0]["selection"]
+
+        up, front, side = FreeCAD.Vector(0, 0, 1), FreeCAD.Vector(0, -1, 0), FreeCAD.Vector(1, 0, 0)
+
+        def centres(body, radius):
+            shape = self.doc.getObject(body).Tip.Shape
+            return sorted({(round(f.Surface.Center.x, 3), round(f.Surface.Center.y, 3)) for f in shape.Faces
+                           if isinstance(f.Surface, Part.Cylinder) and abs(f.Surface.Radius - radius) < 1e-6})
+
+        body = plate("Corners")
+        result = assist_ops.hole_pattern(face(body, up), {"kind": "corners", "inset": 6}, 4.5, through_all=True,
+                                         cut_type="counterbore", cut_diameter=8, cut_depth=4.4, doc_name=self.doc.Name)
+        self.assertEqual(result["holes"], 4)
+        self.assertEqual(result["face"]["origin"], [30, 20, 10])
+        self.assertEqual(centres(body, 2.25), [(6, 6), (6, 34), (54, 6), (54, 34)])
+        each = math.pi * 2.25 ** 2 * 10 + math.pi * (4 ** 2 - 2.25 ** 2) * 4.4
+        self.assertAlmostEqual(-result["volume_change"], 4 * each, delta=1e-3)
+
+        body = plate("Grid")
+        assist_ops.hole_pattern(face(body, up), {"kind": "grid", "count_x": 3, "count_y": 1, "pitch_x": 15, "at": [0, 5]}, 6,
+                                depth=4, doc_name=self.doc.Name)
+        self.assertEqual(centres(body, 3), [(15, 25), (30, 25), (45, 25)])
+        body = plate("Circle")
+        result = assist_ops.hole_pattern(face(body, up), {"kind": "bolt_circle", "count": 4, "pitch_diameter": 20,
+                                                          "start_angle": 45}, 3, through_all=True, doc_name=self.doc.Name)
+        half = 10 / math.sqrt(2)
+        self.assertEqual(centres(body, 1.5), sorted((round(30 + a * half, 3), round(20 + b * half, 3))
+                                                    for a in (-1, 1) for b in (-1, 1)))
+        body = plate("Threads")
+        result = assist_ops.hole_pattern(face(body, up), {"kind": "single", "at": [-10, 0]}, 6.8, through_all=True,
+                                         threaded=True, thread_size="M8", doc_name=self.doc.Name)
+        self.assertEqual(result["thread"]["size"], "M8x1.25")
+
+        # cutouts and bosses on other faces; positions follow the documented face axes
+        body = plate("Front", height=20)
+        result = assist_ops.face_feature(face(body, front), "cutout", {"kind": "rectangle", "width": 12, "height": 8,
+                                                                       "position": [10, 2]}, depth=3, doc_name=self.doc.Name)
+        self.assertAlmostEqual(-result["volume_change"], 12 * 8 * 3, delta=1e-6)
+        removed = Part.makeBox(12, 3, 8, FreeCAD.Vector(34, 0, 8))
+        self.assertAlmostEqual(self.doc.getObject(body).Tip.Shape.common(removed).Volume, 0, delta=1e-6)
+        result = assist_ops.face_feature(face(body, side), "boss", {"kind": "circle", "diameter": 6}, height=4,
+                                         doc_name=self.doc.Name)
+        self.assertAlmostEqual(result["volume_change"], math.pi * 9 * 4, delta=1e-4)
+        self.assertAlmostEqual(self.doc.getObject(body).Tip.Shape.optimalBoundingBox(False, False).XMax, 64, delta=1e-6)
+
+        # the sketch stays attached: a taller box moves the holes with its top face
+        body = plate("Follows")
+        assist_ops.hole_pattern(face(body, up), {"kind": "single"}, 5, depth=3, doc_name=self.doc.Name)
+        box = self.doc.getObject(body).Group[0]
+        design.edit_feature(box.Name, parameters={"height": 25}, doc_name=self.doc.Name)
+        shape = self.doc.getObject(body).Tip.Shape
+        self.assertAlmostEqual(shape.Volume, 60 * 40 * 25 - math.pi * 2.5 ** 2 * (3 + 2.5 / math.tan(math.radians(59)) / 3), delta=1e-4)
+
+        body = plate("Errors")
+        for arguments, text in ((dict(pattern={"kind": "corners", "inset": 2}, diameter=6, depth=3), "face"),
+                                (dict(pattern={"kind": "single", "at": [40, 0]}, diameter=3, depth=3), "face"),
+                                (dict(pattern={"kind": "grid", "count_x": 2, "count_y": 1}, diameter=3, depth=3), "pitch_x"),
+                                (dict(pattern={"kind": "single"}, diameter=3), "depth")):
+            with self.assertRaises(ValueError) as raised:
+                assist_ops.hole_pattern(face(body, up), doc_name=self.doc.Name, **arguments)
+            self.assertIn(text, str(raised.exception))
+        with self.assertRaises(ValueError):
+            assist_ops.face_feature(face(body, up), "boss", {"kind": "circle", "diameter": 5}, depth=1, doc_name=self.doc.Name)
+
     def test_link_color_and_drawing_center_marks_and_hidden_lines(self):
         from freecad_ai_bridge import view_ops
         from freecad_ai_bridge.gui_executor import GuiExecutor

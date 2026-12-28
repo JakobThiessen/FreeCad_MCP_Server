@@ -351,3 +351,155 @@ def screw_connection(doc_name: str, head_face: dict, target_body: str, positions
             "clamped_thickness": thickness, "thread_depth": depth, "through": through,
             "max_screw_length": round(thickness + gap + depth - (recess if head == "socket_head" else 0.0), 1),
             "warnings": [f"The parts are {gap:.3f} mm apart"] if gap > 1e-3 else []}
+
+
+# --- features placed on a face ----------------------------------------------------------------------------------------
+
+PATTERNS = {"single": ((), ("at",)), "grid": (("count_x", "count_y"), ("pitch_x", "pitch_y", "at")),
+            "corners": (("inset",), ()), "bolt_circle": (("count", "pitch_diameter"), ("start_angle", "at"))}
+
+
+def _sketch_on_face(doc, face_selection, name):
+    """A sketch on a planar face of a Body: origin in the middle of the face, X along global +X (global +Y for faces
+    looking in X), normal out of the material. Attached to the face, so it follows later changes of the part."""
+    from freecad_ai_bridge.geometry_ops import _feature_support, _resolve
+
+    support_doc, owner, shape, kind = _resolve(face_selection)
+    if support_doc.Name != doc.Name:
+        _invalid(f"The face must be in document '{doc.Name}'")
+    if kind != "face" or not isinstance(shape.Surface, Part.Plane):
+        _invalid("face_selection must be a planar face")
+    body = owner if owner.TypeId == "PartDesign::Body" else owner.getParentGeoFeatureGroup()
+    if body is None or body.TypeId != "PartDesign::Body":
+        _invalid("The face must belong to a PartDesign Body")
+    subelement = face_selection["subelement"]
+    owner, _redirect = _feature_support(owner, subelement, body)
+    face = shape.copy()
+    u_min, u_max, v_min, v_max = face.ParameterRange
+    normal = face.normalAt((u_min + u_max) / 2, (v_min + v_max) / 2)
+    reference = FreeCAD.Vector(0, 1, 0) if abs(normal.x) > 0.99 else FreeCAD.Vector(1, 0, 0)
+    x_axis = reference - normal * reference.dot(normal)
+    x_axis.normalize()
+    y_axis = normal.cross(x_axis)
+    frame = FreeCAD.Placement(face.CenterOfMass, FreeCAD.Rotation(x_axis, y_axis, normal, "XYZ"))
+    local = face.copy()
+    local.transformShape(frame.inverse().toMatrix(), False, False)
+    box = local.optimalBoundingBox(False, False)
+    origin = frame.multVec(FreeCAD.Vector((box.XMin + box.XMax) / 2, (box.YMin + box.YMax) / 2, 0))
+    frame.Base = origin
+    sketch = body.newObject("Sketcher::SketchObject", name)
+    sketch.AttachmentSupport = (owner, [subelement])
+    sketch.MapMode = "FlatFace"
+    doc.recompute()
+    wanted = body.getGlobalPlacement().inverse().multiply(frame)
+    sketch.AttachmentOffset = sketch.Placement.inverse().multiply(wanted)
+    doc.recompute()
+    info = {"origin": [round(value, 9) for value in origin], "x_axis": [round(value, 9) for value in x_axis],
+            "y_axis": [round(value, 9) for value in y_axis], "size": [round(box.XLength, 9), round(box.YLength, 9)]}
+    return body, sketch, face, frame, info
+
+
+def _position(value, label="at"):
+    if value is None:
+        return [0.0, 0.0]
+    if (not isinstance(value, (list, tuple)) or len(value) != 2
+            or any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in value)):
+        _invalid(f"{label} must be [x, y] in mm")
+    return [float(value[0]), float(value[1])]
+
+
+def _hole_profile(pattern, diameter, size):
+    if not isinstance(pattern, dict) or pattern.get("kind") not in PATTERNS:
+        _invalid(f"pattern.kind must be one of {', '.join(PATTERNS)}")
+    required, optional = PATTERNS[pattern["kind"]]
+    missing = [key for key in required if pattern.get(key) is None]
+    foreign = sorted(key for key, value in pattern.items() if value is not None and key not in ("kind",) + required + optional)
+    if missing or foreign:
+        _invalid(f"{pattern['kind']} pattern: missing {missing}, not used {foreign}")
+    at = _position(pattern.get("at"))
+    kind = pattern["kind"]
+    if kind == "single":
+        return {"kind": "circle", "diameter": diameter, "position": at}, [at]
+    if kind == "bolt_circle":
+        count, pitch = pattern["count"], _number(pattern["pitch_diameter"], "pitch_diameter")
+        start = pattern.get("start_angle") or 0.0
+        points = [[at[0] + pitch / 2 * math.cos(math.radians(start) + 2 * math.pi * i / count),
+                   at[1] + pitch / 2 * math.sin(math.radians(start) + 2 * math.pi * i / count)] for i in range(count)]
+        return {"kind": "bolt_circle", "count": count, "pitch_diameter": pitch, "hole_diameter": diameter,
+                "start_angle": start, "position": at}, points
+    if kind == "corners":
+        inset = _number(pattern["inset"], "inset")
+        pitch_x, pitch_y = size[0] - 2 * inset, size[1] - 2 * inset
+        if pitch_x <= 0 or pitch_y <= 0:
+            _invalid(f"inset {inset:g} leaves no room on a face of {size[0]:g} x {size[1]:g} mm")
+        count_x = count_y = 2
+    else:
+        count_x, count_y = pattern["count_x"], pattern["count_y"]
+        pitch_x, pitch_y = pattern.get("pitch_x"), pattern.get("pitch_y")
+        for count, pitch, label in ((count_x, pitch_x, "pitch_x"), (count_y, pitch_y, "pitch_y")):
+            if (count > 1) != (pitch is not None):
+                _invalid(f"{label} is required exactly when its count is larger than 1")
+    profile = {"kind": "hole_grid", "count_x": count_x, "count_y": count_y, "hole_diameter": diameter, "position": at}
+    if count_x > 1:
+        profile["pitch_x"] = pitch_x
+    if count_y > 1:
+        profile["pitch_y"] = pitch_y
+    points = [[at[0] + (column - (count_x - 1) / 2) * (pitch_x or 0), at[1] + (row - (count_y - 1) / 2) * (pitch_y or 0)]
+              for row in range(count_y) for column in range(count_x)]
+    return profile, points
+
+
+def hole_pattern(face_selection: dict, pattern: dict, diameter: float, depth: float = None, through_all: bool = False,
+                 cut_type: str = "simple", cut_diameter: float = None, cut_depth: float = None,
+                 countersink_angle: float = 90, threaded: bool = False, thread_size: str = "M6",
+                 modeled_thread: bool = False, name: str = "Holes", doc_name: str = None) -> dict:
+    """Drill a pattern of holes into a planar face: a dimensioned sketch plus one Hole feature."""
+    doc = _document(doc_name)
+    diameter = _number(diameter, "diameter")
+    if through_all == (depth is not None):
+        _invalid("Give either depth or through_all")
+    body, sketch, face, frame, info = _sketch_on_face(doc, face_selection, name + "Sketch")
+    profile, points = _hole_profile(pattern, diameter, info["size"])
+    radius = max(diameter, cut_diameter or 0) / 2
+    for point in points:
+        world = frame.multVec(FreeCAD.Vector(point[0], point[1], 0))
+        if not face.isInside(world, 1e-7, True) or any(
+                Part.Vertex(world).distToShape(wire)[0] < radius - 1e-7 for wire in face.Wires):
+            _invalid(f"A hole at [{point[0]:g}, {point[1]:g}] does not lie completely on the face "
+                     f"({info['size'][0]:g} x {info['size'][1]:g} mm, origin in the middle)")
+    add_profile(sketch, "Pattern", profile, False)
+    result = partdesign_ops.hole(sketch.Name, diameter, depth or 1.0, name=name, threaded=threaded, thread_size=thread_size,
+                                 through_all=through_all, cut_type=cut_type, cut_diameter=cut_diameter,
+                                 cut_depth=cut_depth, countersink_angle=countersink_angle,
+                                 modeled_thread=modeled_thread, doc_name=doc.Name)
+    result.update(sketch=sketch.Name, holes=len(points), face=info)
+    return result
+
+
+def face_feature(face_selection: dict, operation: str, shape: dict, depth: float = None, through_all: bool = False,
+                 height: float = None, name: str = None, doc_name: str = None) -> dict:
+    """Cut a recess or opening into a planar face, or raise a boss from it, from one described profile."""
+    doc = _document(doc_name)
+    if operation not in ("cutout", "boss"):
+        _invalid("operation must be cutout or boss")
+    if operation == "cutout" and (height is not None or through_all == (depth is not None)):
+        _invalid("A cutout needs either depth or through_all, and no height")
+    if operation == "boss" and (height is None or depth is not None or through_all):
+        _invalid("A boss needs height, and neither depth nor through_all")
+    if not isinstance(shape, dict):
+        _invalid("shape must be a sketch profile such as {kind: rectangle, width, height}")
+    label = name or ("Cutout" if operation == "cutout" else "Boss")
+    _body, sketch, _face, _frame, info = _sketch_on_face(doc, face_selection, label + "Sketch")
+    add_profile(sketch, "Shape", {key: value for key, value in shape.items() if value is not None}, False)
+    if operation == "boss":
+        result = partdesign_ops.pad(sketch.Name, _number(height, "height"), name=label, doc_name=doc.Name)
+    else:
+        result = partdesign_ops.pocket(sketch.Name, None if through_all else _number(depth, "depth"), name=label,
+                                       through_all=through_all, doc_name=doc.Name)
+    # volume_change is what the feature did; a profile beside the face would change nothing
+    before = doc.getObject(result["name"]).BaseFeature.Shape.Volume
+    change = doc.getObject(result["name"]).Shape.Volume - before
+    if abs(change) <= 1e-6:
+        _invalid(f"The {operation} does not touch the part; check position and size")
+    result.update(sketch=sketch.Name, face=info, volume_change=change)
+    return result

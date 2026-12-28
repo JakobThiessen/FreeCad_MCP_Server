@@ -48,6 +48,39 @@ class PartDesignTransformStep(BaseModel):
         return self
 
 
+class HolePattern(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    kind: Literal["single", "grid", "corners", "bolt_circle"] = Field(description="Arrangement of the holes.")
+    at: list[float] | None = Field(default=None, min_length=2, max_length=2,
+                                   description="[x, y] of the pattern centre in mm from the face centre; not for corners.")
+    count_x: int | None = Field(default=None, ge=1, le=100, description="grid: holes along x.")
+    count_y: int | None = Field(default=None, ge=1, le=100, description="grid: holes along y.")
+    pitch_x: float | None = Field(default=None, gt=0, description="grid: spacing along x in mm, when count_x > 1.")
+    pitch_y: float | None = Field(default=None, gt=0, description="grid: spacing along y in mm, when count_y > 1.")
+    inset: float | None = Field(default=None, gt=0, description="corners: distance of the hole centres from the face edges in mm.")
+    count: int | None = Field(default=None, ge=2, le=100, description="bolt_circle: number of holes.")
+    pitch_diameter: float | None = Field(default=None, gt=0, description="bolt_circle: diameter of the circle of centres in mm.")
+    start_angle: float | None = Field(default=None, description="bolt_circle: angle of the first hole in degrees from +x.")
+
+
+class FaceShape(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    kind: Literal["rectangle", "circle", "slot", "polygon"] = Field(description="Outline.")
+    position: list[float] | None = Field(default=None, min_length=2, max_length=2,
+                                         description="[x, y] of the centre in mm from the face centre.")
+    width: float | None = Field(default=None, gt=0, description="rectangle: size along x; slot: width. mm.")
+    height: float | None = Field(default=None, gt=0, description="rectangle: size along y in mm.")
+    corner_radius: float | None = Field(default=None, gt=0, description="rectangle: corner radius in mm.")
+    diameter: float | None = Field(default=None, gt=0, description="circle: diameter in mm.")
+    center_distance: float | None = Field(default=None, gt=0, description="slot: distance of the end centres in mm.")
+    angle: float | None = Field(default=None, description="slot/polygon: rotation in degrees.")
+    sides: int | None = Field(default=None, ge=3, le=64, description="polygon: number of sides.")
+    across_flats: float | None = Field(default=None, gt=0, description="polygon: width across flats in mm.")
+    circumdiameter: float | None = Field(default=None, gt=0, description="polygon: diameter through the corners in mm.")
+
+
 # =============================================================================
 # PartDesign Tools
 # =============================================================================
@@ -510,6 +543,58 @@ def partdesign_external_thread(
     result = _call("freecad_ai_bridge.partdesign_ops", "external_thread", face_selection=face_selection.model_dump(),
                    thread_size=thread_size, length=length, thread_pitch=thread_pitch, left_handed=left_handed,
                    other_end=other_end, name=name, doc_name=doc_name)
+    return _created(result, doc_name)
+
+
+@mcp.tool()
+def partdesign_hole_pattern(
+    doc_name: InternalName,
+    face_selection: Annotated[SubelementSelection, Field(description="Planar face of the Body to drill into.")],
+    pattern: Annotated[HolePattern, Field(description="Where the holes go.")],
+    diameter: Annotated[float, Field(gt=0, description="Drill diameter in mm.")],
+    depth: Annotated[float, Field(gt=0, description="Hole depth in mm; omit with through_all.")] = None,
+    through_all: bool = False,
+    cut_type: Annotated[Literal["simple", "counterbore", "countersink"], Field(description="Head recess.")] = "simple",
+    cut_diameter: Annotated[float, Field(gt=0)] = None,
+    cut_depth: Annotated[float, Field(gt=0)] = None,
+    countersink_angle: Annotated[float, Field(gt=0, lt=180)] = 90,
+    threaded: bool = False,
+    thread_size: str = "M6",
+    modeled_thread: Annotated[bool, Field(description="With threaded: cut the real helical thread into the solid (slower).")] = False,
+    name: str = "Holes",
+) -> ContractResponse:
+    """Drill several holes into a face in one call: single, grid, the four corners, or a bolt circle.
+
+    Positions are relative to the middle of the face; x is global +X (global +Y on faces looking along X), y completes it with
+    the face normal out of the material. Blind holes end in a 118 degree drill point beyond depth. Creates one dimensioned sketch on the face and one Hole feature; every hole must lie
+    completely on the face. The result reports the face frame.
+    """
+    result = _call("freecad_ai_bridge.assist_ops", "hole_pattern", face_selection=face_selection.model_dump(),
+                   pattern=pattern.model_dump(), diameter=diameter, depth=depth, through_all=through_all, cut_type=cut_type,
+                   cut_diameter=cut_diameter, cut_depth=cut_depth, countersink_angle=countersink_angle, threaded=threaded,
+                   thread_size=thread_size, modeled_thread=modeled_thread, name=name, doc_name=doc_name)
+    return _created(result, doc_name)
+
+
+@mcp.tool()
+def partdesign_face_feature(
+    doc_name: InternalName,
+    face_selection: Annotated[SubelementSelection, Field(description="Planar face of the Body.")],
+    operation: Annotated[Literal["cutout", "boss"], Field(description="cutout removes material, boss adds it.")],
+    shape: Annotated[FaceShape, Field(description="Outline to cut or raise.")],
+    depth: Annotated[float, Field(gt=0, description="cutout: depth into the part in mm.")] = None,
+    through_all: Annotated[bool, Field(description="cutout: cut through the whole part.")] = False,
+    height: Annotated[float, Field(gt=0, description="boss: height above the face in mm.")] = None,
+    name: str = None,
+) -> ContractResponse:
+    """Cut an opening or recess into a face, or raise a boss from it, in one call (for example a connector cut-out).
+
+    Positions are relative to the middle of the face, with the same axes as partdesign_hole_pattern. Creates one dimensioned
+    sketch attached to the face and a Pocket or Pad.
+    """
+    result = _call("freecad_ai_bridge.assist_ops", "face_feature", face_selection=face_selection.model_dump(),
+                   operation=operation, shape=shape.model_dump(), depth=depth, through_all=through_all, height=height,
+                   name=name, doc_name=doc_name)
     return _created(result, doc_name)
 
 

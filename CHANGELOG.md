@@ -9,6 +9,11 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-28 - Absichts-Tools: Lochbild und Ausschnitt/Zapfen auf einer Flaeche
+
+- **Neu:** `partdesign_hole_pattern` und `partdesign_face_feature`. 226 Standard-Tools (vorher 224). Neues Addon noetig.
+- **Tests:** nativer Test (Lochpositionen und Volumen, Achsen auf drei Flaechen, Skizze folgt der Flaeche, Fehleingaben), FreeCAD 1.1.4 und 26.3.0.
+
 ## 2026-12-28 - Betrieb ohne Fenster (`freecad-mcp headless`)
 
 - **Neu:** `freecad-mcp headless` laesst die Bridge in `freecadcmd` laufen. Was ein Fenster braucht, liefert `gui_required`; Liste und Grenzen in README "Betrieb ohne Fenster".

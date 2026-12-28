@@ -13,7 +13,7 @@
 
 [English](README.md) | **Deutsch**
 
-Ein MCP Server der Claude (und andere AI-Assistenten) direkt mit einer laufenden FreeCAD-Instanz verbindet: 224 Werkzeuge fuer Dokumente, Parameter, Geometrieauswahl, Messung, Sketcher, Part, PartDesign, native Assembly, TechDraw, Draft, Mesh und Austausch. Die vereinbarten CAD-Aufgaben lassen sich ueber strukturierte Werkzeuge erledigen, ohne Python zu schreiben. Er deckt den vereinbarten Kernumfang ab, nicht saemtliche Workbenches oder Funktionen.
+Ein MCP Server der Claude (und andere AI-Assistenten) direkt mit einer laufenden FreeCAD-Instanz verbindet: 226 Werkzeuge fuer Dokumente, Parameter, Geometrieauswahl, Messung, Sketcher, Part, PartDesign, native Assembly, TechDraw, Draft, Mesh und Austausch. Die vereinbarten CAD-Aufgaben lassen sich ueber strukturierte Werkzeuge erledigen, ohne Python zu schreiben. Er deckt den vereinbarten Kernumfang ab, nicht saemtliche Workbenches oder Funktionen.
 
 <p align="center"><img src="docs/media/flange-shaft.gif" alt="Flanschwelle Schritt fuer Schritt per MCP-Aufruf aufgebaut: Profil, Revolution, Verrundungen, Fasen, Sicherungsringnut, Passfedernut, Senkbohrungen, Polarmuster" width="640"></p>
 <p align="center"><sub><b>Flanschwelle</b> (118 mm, Flansch Ø60), ausschliesslich mit MCP-Werkzeugen gebaut: Profilskizze, Revolution, Verrundungen/Fasen, Nut, Passfedernut, Senkbohrungen und Polarmuster.</sub></p>
@@ -49,7 +49,7 @@ Nach dem Verbinden zum Beispiel:
 Die KI nutzt `partdesign_enclosure`, eine Skizze mit Pocket, `capture_view` mit `section` und `save_document_safe`.
 Alle Masse bleiben in einem VarSet: "mach es 20 mm laenger" aendert Unterteil und Deckel gemeinsam.
 
-**Stand:** Version 2.2.0 (Bridge-API 1.0.0), Referenzlaufzeit FreeCAD 1.1.4; FreeCAD 26.3.0 ist ebenfalls geprueft (Windows und Linux/WSL2). Neu in 2.2.0: Abstands-, Parallel- und Winkelgelenke, Schnitt- und Detailbilder, `partdesign_enclosure`, `partdesign_screw_connection` (221 Standard-Tools), verdeckte Kanten und Mittelkreuze in Zeichnungen sowie Fehlerbehebungen (siehe [Release-Text](docs/RELEASE_2.2.0.md)). Auf `main` nach 2.2.0 (nicht veroeffentlicht): PartDesign-Helix, Grundkoerper und modellierte Gewinde (224 Standard-Tools). Versionsverlauf: [CHANGELOG.md](CHANGELOG.md) und die Release-Texte in [docs](docs/); Umstieg von 1.x siehe [Umstieg von 1.x](#umstieg-von-1x).
+**Stand:** Version 2.2.0 (Bridge-API 1.0.0), Referenzlaufzeit FreeCAD 1.1.4; FreeCAD 26.3.0 ist ebenfalls geprueft (Windows und Linux/WSL2). Neu in 2.2.0: Abstands-, Parallel- und Winkelgelenke, Schnitt- und Detailbilder, `partdesign_enclosure`, `partdesign_screw_connection` (221 Standard-Tools), verdeckte Kanten und Mittelkreuze in Zeichnungen sowie Fehlerbehebungen (siehe [Release-Text](docs/RELEASE_2.2.0.md)). Auf `main` nach 2.2.0 (nicht veroeffentlicht): PartDesign-Helix, Grundkoerper und modellierte Gewinde (226 Standard-Tools). Versionsverlauf: [CHANGELOG.md](CHANGELOG.md) und die Release-Texte in [docs](docs/); Umstieg von 1.x siehe [Umstieg von 1.x](#umstieg-von-1x).
 Details: [CHANGELOG.md](CHANGELOG.md), [docs/CONTRACTS.md](docs/CONTRACTS.md), [docs/COVERAGE.md](docs/COVERAGE.md), [memory.md](memory.md); verbleibende Grenzen: [Offene Punkte](#offene-punkte-und-roadmap).
 
 ## Umstieg von 1.x
@@ -155,7 +155,7 @@ eigene GUI-Prozesse). Keine automatische Installation. Update: FreeCAD schliesse
 
 ### Empfehlung: kleinere Toolliste mit `basic`
 
-Wer vor allem normale Teile baut, sollte **`FREECAD_MCP_TOOLSETS=basic`** setzen: Die KI bekommt 44 Tools (rund 0,14 MB Schema) statt 224 (rund
+Wer vor allem normale Teile baut, sollte **`FREECAD_MCP_TOOLSETS=basic`** setzen: Die KI bekommt 44 Tools (rund 0,14 MB Schema) statt 226 (rund
 0,56 MB). Clients, die alle Tools vorab laden (z. B. Claude Desktop), verbrauchen dann deutlich weniger Kontext und finden leichter das passende Tool.
 Clients, die Schemas erst bei Bedarf laden, gewinnen wenig. In den Server-Eintrag aufnehmen und den MCP-Client neu starten:
 
@@ -169,22 +169,22 @@ des MCP-Servers, nicht mitten im Gespraech; der Server sagt der KI, welche Tools
 
 `FREECAD_MCP_TOOLSETS` (optional, Umgebung des MCP-Prozesses) begrenzt die angebotene Toolliste, z.B. `core,sketch,partdesign`
 (Toolsets: `core` immer, `sketch`, `part`, `partdesign`, `assembly`, `techdraw`, `draft`, `mesh`; unbekannter Name -> Startfehler; Standard
-leer/`all` = alle 224 Tools). Die vollstaendige Toolliste ist ca. 0,5 MB Schema; `core` allein sind 80 Tools.
+leer/`all` = alle 226 Tools). Die vollstaendige Toolliste ist ca. 0,5 MB Schema; `core` allein sind 80 Tools.
 `FREECAD_MCP_TOOLSETS=basic` laedt eine Auswahl von 44 Tools fuer normale Teile (Dokumente, Stapel, Profilskizzen, PartDesign, Auswahl, STEP/STL) ohne `core`;
 ganze Sets lassen sich ergaenzen (`basic,sketch`, `basic,assembly`). Ist nur ein Teil der Standard-Tools geladen, sagt der Server der KI in den MCP-Instructions und in
 `get_capabilities` (`host_toolsets.not_loaded`), was fehlt und wie man es dazuschaltet; dafuer muss der MCP-Server neu starten. `execute_batch` nimmt weiterhin seine
 Part-Operationen an.
 Opt-in-Toolsets gehoeren nie zum Standard oder zu `all`; sie werden ausdruecklich genannt: `FREECAD_MCP_TOOLSETS=all,bim` fuegt die
-25 BIM/Arch-Tools zu den 224 hinzu (249 insgesamt; Praefix `bim_`: Struktur, Waende, Oeffnungen, Dach, Treppen, Achsen/Raster, Raeume, Mengen, Liste,
+25 BIM/Arch-Tools zu den 226 hinzu (251 insgesamt; Praefix `bim_`: Struktur, Waende, Oeffnungen, Dach, Treppen, Achsen/Raster, Raeume, Mengen, Liste,
 Schnittebene/-ansicht, IFC-Typ/Eigenschaften, Materialien, IFC4-Export/-Inspektion/-Import; IFC-Import nur Geometrie; `bim_create_element` liefert Vorhangfassaden, Gelaender, Paneele, Rahmen und Ausstattung,
 `bim_create_specialist` Zaun, Binder, Rohre, Bewehrung und Plattenteile). Details und Abnahme: [docs/BIM.md](docs/BIM.md).
-`FREECAD_MCP_TOOLSETS=all,fem` fuegt 13 FEM-Tools hinzu (237 insgesamt; `all,bim,fem` = 262): Analyseaufbau, Gmsh-Vernetzung, CalculiX-Solver-Job und
+`FREECAD_MCP_TOOLSETS=all,fem` fuegt 13 FEM-Tools hinzu (239 insgesamt; `all,bim,fem` = 264): Analyseaufbau, Gmsh-Vernetzung, CalculiX-Solver-Job und
 Ergebnisauswertung fuer linear-statische Analysen (FreeCAD FEM, Einheiten mm/N/MPa). Ergebnisse sind Solver-Beobachtungen, keine Festigkeitsfreigabe.
 Details und Abnahme: [docs/FEM.md](docs/FEM.md).
-`FREECAD_MCP_TOOLSETS=all,procurement` fuegt 3 Beschaffungs-Tools zu den 224 hinzu (227 insgesamt; `procurement` allein = 83 Tools: `core` plus 3; alle Opt-in-Sets zusammen `all,bim,fem,procurement` = 265):
+`FREECAD_MCP_TOOLSETS=all,procurement` fuegt 3 Beschaffungs-Tools zu den 226 hinzu (229 insgesamt; `procurement` allein = 83 Tools: `core` plus 3; alle Opt-in-Sets zusammen `all,bim,fem,procurement` = 267):
 Stuecklistenpruefung, Summen und Kopie in ein Spreadsheet (siehe "Eigenschaften und Stueckliste" unten, [docs/BOM.md](docs/BOM.md)).
-`FREECAD_MCP_TOOLSETS=all,coordination` fuegt 4 Koordinations-Tools hinzu: Dokumentsperren und Aktivitaetsprotokoll (228 insgesamt; siehe "Mehrere Agenten auf einer FreeCAD-Instanz"). Alle fuenf Opt-in-Sets zusammen (`all,bim,fem,procurement,cam,coordination`) ergeben 282 Tools.
-`FREECAD_MCP_TOOLSETS=all,cam` fuegt 13 CAM-Tools hinzu (237 insgesamt; `cam` allein = 93 Tools; alle Opt-in-Sets zusammen `all,bim,fem,procurement,cam` = 278): Fraes-Jobs mit Aufspannungen (G54-G59), Werkzeugcontroller, 2.5D-Operationen (Profil, Tasche, Planen, Bohren, Helix, Adaptiv, Nut, V-Carve, Entgraten, Gewindefraesen, Gravur) plus 3D-Oberflaeche mit Kugelfraeser, Dressups (Haltestege, Rampe, An-/Abfahren, Dogbone, Boundary, ...), Pruefung und G-Code-Export fuer GRBL. Je FreeCAD-Version verifizierte Postprozessoren stehen in `get_capabilities` (`cam_runtime.verified_postprocessors`); andere Posts exportieren mit Warnung. Waterline (Konturen konstanter Z-Hoehe, `kind: waterline`, OpenCAMLib liegt FreeCAD bei) seit 2026-12-21. Nicht umgesetzt: Gewindebohren (Tapping; das Ziel GRBL hat keine Festzyklen), Simulation, mehrachsig, Maschinenanbindung. Erzeugter G-Code ist **nicht maschinengeprueft**. Details und Abnahme: [docs/CAM.md](docs/CAM.md).
+`FREECAD_MCP_TOOLSETS=all,coordination` fuegt 4 Koordinations-Tools hinzu: Dokumentsperren und Aktivitaetsprotokoll (230 insgesamt; siehe "Mehrere Agenten auf einer FreeCAD-Instanz"). Alle fuenf Opt-in-Sets zusammen (`all,bim,fem,procurement,cam,coordination`) ergeben 284 Tools.
+`FREECAD_MCP_TOOLSETS=all,cam` fuegt 13 CAM-Tools hinzu (239 insgesamt; `cam` allein = 93 Tools; alle Opt-in-Sets zusammen `all,bim,fem,procurement,cam` = 280): Fraes-Jobs mit Aufspannungen (G54-G59), Werkzeugcontroller, 2.5D-Operationen (Profil, Tasche, Planen, Bohren, Helix, Adaptiv, Nut, V-Carve, Entgraten, Gewindefraesen, Gravur) plus 3D-Oberflaeche mit Kugelfraeser, Dressups (Haltestege, Rampe, An-/Abfahren, Dogbone, Boundary, ...), Pruefung und G-Code-Export fuer GRBL. Je FreeCAD-Version verifizierte Postprozessoren stehen in `get_capabilities` (`cam_runtime.verified_postprocessors`); andere Posts exportieren mit Warnung. Waterline (Konturen konstanter Z-Hoehe, `kind: waterline`, OpenCAMLib liegt FreeCAD bei) seit 2026-12-21. Nicht umgesetzt: Gewindebohren (Tapping; das Ziel GRBL hat keine Festzyklen), Simulation, mehrachsig, Maschinenanbindung. Erzeugter G-Code ist **nicht maschinengeprueft**. Details und Abnahme: [docs/CAM.md](docs/CAM.md).
 `FREECAD_MCP_TIMEOUT_SECONDS` (0,1..3600, Standard 30) setzt das Transport-Timeout des MCP-Prozesses; nach einem Timeout ist der
 Ausgang unbekannt (kein automatischer Retry), nach GUI-Verlust sind alte Job-IDs `unknown`.
 
@@ -333,7 +333,7 @@ Claude ruft auf:
 8. screenshot("MyPart", view="isometric")
 ```
 
-## Verfügbare Tools (224; +25 BIM mit `FREECAD_MCP_TOOLSETS=all,bim`; +13 FEM mit `all,fem`; +3 Beschaffung mit `all,procurement`; +13 CAM mit `all,cam`; +4 Koordination mit `all,coordination`)
+## Verfügbare Tools (226; +25 BIM mit `FREECAD_MCP_TOOLSETS=all,bim`; +13 FEM mit `all,fem`; +3 Beschaffung mit `all,procurement`; +13 CAM mit `all,cam`; +4 Koordination mit `all,coordination`)
 
 ### Eigenschaften und Stueckliste (6 + 3 opt-in)
 
@@ -438,7 +438,7 @@ gegen eine leere isolierte Workspace-Bridge mit `FREECAD_TEST_PORT`.
 - `sketch_constrain_angle_to_axis`, `sketch_constrain_diameter`, `sketch_constrain_point_on_object`
 - `sketch_set_constraint_value`, `sketch_set_constraint_mode`, `sketch_delete_constraint`
 
-### PartDesign Features (23)
+### PartDesign Features (25)
 - `partdesign_body`, `partdesign_datum`, `partdesign_pad`, `partdesign_pocket`
 - `partdesign_revolution`, `partdesign_groove`
 - `partdesign_loft`, `partdesign_sweep`
@@ -450,6 +450,8 @@ gegen eine leere isolierte Workspace-Bridge mit `FREECAD_TEST_PORT`.
 - `partdesign_thickness`, `partdesign_draft`
 - `partdesign_linear_pattern`, `partdesign_polar_pattern`, `partdesign_mirrored`
 - `partdesign_multi_transform`, `partdesign_edit_feature`
+- `partdesign_hole_pattern`: Lochbild auf einer Flaeche (einzeln, Raster, vier Ecken, Lochkreis) in einem Aufruf
+- `partdesign_face_feature`: Ausschnitt, Vertiefung oder Zapfen auf einer Flaeche in einem Aufruf
 - `partdesign_enclosure`: Gehaeuse mit passendem Deckel (optional mit Schraubdomen) in einem Aufruf, parametrisch ueber VarSet
 - `partdesign_screw_connection`: Durchgangsloecher mit Kopfsenkung und Gewindekernloecher fuer zwei Teile in einem Aufruf
 
@@ -519,7 +521,7 @@ teilen bleibt möglich, ist aber ohne die opt-in Dokumentsperren unten nicht iso
 ### Mehrere Agenten auf einer FreeCAD-Instanz (opt-in Dokumentsperren)
 
 Müssen sich zwei Agenten eine Instanz teilen (z. B. einer baut, einer prüft), FreeCAD mit `FREECAD_MCP_LOCKS=1` und die MCP-Server mit
-`FREECAD_MCP_TOOLSETS=all,coordination` starten (4 weitere Tools: `claim_document`, `release_document`, `get_document_locks`, `get_activity_log`; 224
+`FREECAD_MCP_TOOLSETS=all,coordination` starten (4 weitere Tools: `claim_document`, `release_document`, `get_document_locks`, `get_activity_log`; 226
 insgesamt). Jeder MCP-Server nennt sich über `FREECAD_MCP_AGENT_ID` (1..64 Zeichen aus Buchstaben, Ziffern, `.`, `_`, `-`; Standard: eine
 zufällige `agent-...`-ID je Serverprozess).
 

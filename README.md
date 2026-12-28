@@ -13,7 +13,7 @@
 
 **English** | [Deutsch](README.de.md)
 
-An MCP server that connects Claude (and other AI assistants) directly to a running FreeCAD instance: 224 tools for documents, parameters, geometry selection, measurement, Sketcher, Part, PartDesign, native Assembly, TechDraw, Draft, Mesh and exchange formats. The agreed CAD tasks can be done through structured tools, without writing Python. It covers the agreed core scope, not all workbenches or functions.
+An MCP server that connects Claude (and other AI assistants) directly to a running FreeCAD instance: 226 tools for documents, parameters, geometry selection, measurement, Sketcher, Part, PartDesign, native Assembly, TechDraw, Draft, Mesh and exchange formats. The agreed CAD tasks can be done through structured tools, without writing Python. It covers the agreed core scope, not all workbenches or functions.
 
 <p align="center"><img src="docs/media/flange-shaft.gif" alt="Flanged shaft built step by step through MCP tool calls: profile, revolution, fillets, chamfers, circlip groove, keyway, counterbored holes, polar pattern" width="640"></p>
 <p align="center"><sub><b>Flanged shaft</b> (118 mm, flange Ø60), built only with MCP tools: profile sketch, revolution, fillets/chamfers, groove, keyway, counterbored holes and polar pattern.</sub></p>
@@ -49,7 +49,7 @@ All sizes stay in a VarSet, so "make it 20 mm longer" changes base and lid toget
 - Collision and contact checks are static; there is no continuous collision or safety guarantee. Valid CAD geometry is no statement about strength or manufacturability.
 - Free Python execution is disabled in normal mode.
 
-**Status:** Version 2.2.0 (Bridge API 1.0.0), reference runtime FreeCAD 1.1.4; FreeCAD 26.3.0 is also verified (Windows and Linux/WSL2). New in 2.2.0: distance, parallel and angle joints, section and close-up pictures, `partdesign_enclosure`, `partdesign_screw_connection` (221 default tools), hidden edges and center marks in drawings, and fixes (see [release notes](docs/RELEASE_2.2.0.md)). On `main` after 2.2.0 (not released): PartDesign helix, primitives and modelled threads (224 default tools). Version history: [CHANGELOG.md](CHANGELOG.md) and the release notes in [docs](docs/); coming from 1.x see [Upgrading from 1.x](#upgrading-from-1x).
+**Status:** Version 2.2.0 (Bridge API 1.0.0), reference runtime FreeCAD 1.1.4; FreeCAD 26.3.0 is also verified (Windows and Linux/WSL2). New in 2.2.0: distance, parallel and angle joints, section and close-up pictures, `partdesign_enclosure`, `partdesign_screw_connection` (221 default tools), hidden edges and center marks in drawings, and fixes (see [release notes](docs/RELEASE_2.2.0.md)). On `main` after 2.2.0 (not released): PartDesign helix, primitives and modelled threads (226 default tools). Version history: [CHANGELOG.md](CHANGELOG.md) and the release notes in [docs](docs/); coming from 1.x see [Upgrading from 1.x](#upgrading-from-1x).
 Details: [CHANGELOG.md](CHANGELOG.md), [docs/CONTRACTS.md](docs/CONTRACTS.md), [docs/COVERAGE.md](docs/COVERAGE.md), [memory.md](memory.md); remaining limits: [Open items](#open-items-and-roadmap).
 
 ## Upgrading from 1.x
@@ -158,7 +158,7 @@ own GUI processes). No automatic installation. Update: close FreeCAD, replace th
 
 ### Recommended: a smaller tool list with `basic`
 
-If you mainly build ordinary parts, set **`FREECAD_MCP_TOOLSETS=basic`**: the assistant gets 44 tools (about 0.14 MB of schema) instead of 224
+If you mainly build ordinary parts, set **`FREECAD_MCP_TOOLSETS=basic`**: the assistant gets 44 tools (about 0.14 MB of schema) instead of 226
 (about 0.56 MB). Clients that load every tool up front (for example Claude Desktop) then spend much less context and pick the right tool more easily.
 Clients that load tool schemas on demand gain little. Add it to the server entry and restart the MCP client:
 
@@ -172,22 +172,22 @@ during a conversation; the server tells the assistant which tools are not loaded
 
 `FREECAD_MCP_TOOLSETS` (optional, environment of the MCP process) limits the offered tool list, e.g. `core,sketch,partdesign`
 (toolsets: `core` always, `sketch`, `part`, `partdesign`, `assembly`, `techdraw`, `draft`, `mesh`; unknown name -> startup error; default
-empty/`all` = all 224 tools). The full tool list is about 0.5 MB of schema; `core` alone is 80 tools.
+empty/`all` = all 226 tools). The full tool list is about 0.5 MB of schema; `core` alone is 80 tools.
 `FREECAD_MCP_TOOLSETS=basic` loads a hand-picked set of 44 tools for normal parts (documents, batch, profile sketches, PartDesign, selection, STEP/STL) without
 `core`; add whole sets as needed (`basic,sketch`, `basic,assembly`). Whenever part of the default tools is not loaded, the server tells the assistant in its MCP
 instructions and in `get_capabilities` (`host_toolsets.not_loaded`) what is missing and how to add it; changing the set needs a restart of the MCP server.
 `execute_batch` still accepts its Part operations.
 Opt-in toolsets are never part of the default or of `all`; name them explicitly: `FREECAD_MCP_TOOLSETS=all,bim` adds the
-25 BIM/Arch tools on top of the 224 (249 in total; `bim` alone = 105 tools; `bim_` prefix: structure, walls, openings, roof, stairs, axes/grid, spaces,
+25 BIM/Arch tools on top of the 226 (251 in total; `bim` alone = 105 tools; `bim_` prefix: structure, walls, openings, roof, stairs, axes/grid, spaces,
 quantities, schedule, section plane/view, IFC type/properties, materials, IFC4 export/inspect/import; most creators also available as `execute_batch` steps;
 IFC import is geometry only; `bim_create_element` adds curtain walls, railings, panels, frames and equipment, `bim_create_specialist` fences, trusses, pipes, rebar and sheet parts). The same
 mechanism carries further optional domains as separate sets. Details and acceptance: [docs/BIM.md](docs/BIM.md).
-`FREECAD_MCP_TOOLSETS=all,fem` adds 13 FEM tools (237 in total; `all,bim,fem` = 262): analysis setup, Gmsh meshing, CalculiX solve job and result reading for linear static analyses (stages 15b-15e, FreeCAD FEM, units mm/N/MPa).
+`FREECAD_MCP_TOOLSETS=all,fem` adds 13 FEM tools (239 in total; `all,bim,fem` = 264): analysis setup, Gmsh meshing, CalculiX solve job and result reading for linear static analyses (stages 15b-15e, FreeCAD FEM, units mm/N/MPa).
 Results are solver observations, not a strength approval. Details and acceptance: [docs/FEM.md](docs/FEM.md).
-`FREECAD_MCP_TOOLSETS=all,procurement` adds 3 procurement tools on top of the 224 (227 in total; `procurement` alone = 83 tools: `core` plus 3; all opt-in sets together `all,bim,fem,procurement` = 265):
+`FREECAD_MCP_TOOLSETS=all,procurement` adds 3 procurement tools on top of the 226 (229 in total; `procurement` alone = 83 tools: `core` plus 3; all opt-in sets together `all,bim,fem,procurement` = 267):
 BOM check, totals and copy into a Spreadsheet (see "Custom properties and bill of materials" below, [docs/BOM.md](docs/BOM.md)).
-`FREECAD_MCP_TOOLSETS=all,coordination` adds 4 coordination tools: document locks and the activity log (228 in total; see "Several agents on one FreeCAD instance"). All five opt-in sets together (`all,bim,fem,procurement,cam,coordination`) give 282 tools.
-`FREECAD_MCP_TOOLSETS=all,cam` adds 13 CAM tools (237 in total; `cam` alone = 93 tools; all opt-in sets together `all,bim,fem,procurement,cam` = 278): milling jobs with fixtures (G54-G59), tool controllers, 2.5D operations (profile, pocket, face, drilling, helix, adaptive, slot, V-carve, deburr, thread milling, engrave) plus 3D surface finishing with a ball-end mill, dressups (tags, ramp, lead in/out, dogbone, boundary, ...), check and GRBL-targeted G-code export. Postprocessors verified per FreeCAD version are listed in `get_capabilities` (`cam_runtime.verified_postprocessors`); other posts export with a warning. Waterline (constant-Z contours, `kind: waterline`, OpenCAMLib bundled with FreeCAD) since 2026-12-21. Not implemented: tapping (the GRBL target has no canned cycles), simulation, multi-axis, machine connection. Generated G-code is **not machine-checked**. Details and acceptance: [docs/CAM.md](docs/CAM.md).
+`FREECAD_MCP_TOOLSETS=all,coordination` adds 4 coordination tools: document locks and the activity log (230 in total; see "Several agents on one FreeCAD instance"). All five opt-in sets together (`all,bim,fem,procurement,cam,coordination`) give 284 tools.
+`FREECAD_MCP_TOOLSETS=all,cam` adds 13 CAM tools (239 in total; `cam` alone = 93 tools; all opt-in sets together `all,bim,fem,procurement,cam` = 280): milling jobs with fixtures (G54-G59), tool controllers, 2.5D operations (profile, pocket, face, drilling, helix, adaptive, slot, V-carve, deburr, thread milling, engrave) plus 3D surface finishing with a ball-end mill, dressups (tags, ramp, lead in/out, dogbone, boundary, ...), check and GRBL-targeted G-code export. Postprocessors verified per FreeCAD version are listed in `get_capabilities` (`cam_runtime.verified_postprocessors`); other posts export with a warning. Waterline (constant-Z contours, `kind: waterline`, OpenCAMLib bundled with FreeCAD) since 2026-12-21. Not implemented: tapping (the GRBL target has no canned cycles), simulation, multi-axis, machine connection. Generated G-code is **not machine-checked**. Details and acceptance: [docs/CAM.md](docs/CAM.md).
 `FREECAD_MCP_TIMEOUT_SECONDS` (0.1..3600, default 30) sets the transport timeout of the MCP process; after a timeout the
 outcome is unknown (no automatic retry); after GUI loss old job IDs are `unknown`.
 `FREECAD_MCP_GUI_TIMEOUT_SECONDS` (1..3600, default 30; set in the FreeCAD GUI process) raises the addon's wait limit for a synchronous GUI call, e.g. large `execute_batch` calls on slow machines; invalid values fall back to 30.
@@ -368,7 +368,7 @@ no raw Python.
 > as a new file, leave the original unchanged, and tell me about anything that cannot be milled flat.
 > Show me the build live in FreeCAD.
 
-## Available tools (224 by default; +25 BIM tools with `FREECAD_MCP_TOOLSETS=all,bim`; +13 FEM tools with `all,fem`; +3 procurement tools with `all,procurement`; +13 CAM tools with `all,cam`; +4 coordination tools with `all,coordination`)
+## Available tools (226 by default; +25 BIM tools with `FREECAD_MCP_TOOLSETS=all,bim`; +13 FEM tools with `all,fem`; +3 procurement tools with `all,procurement`; +13 CAM tools with `all,cam`; +4 coordination tools with `all,coordination`)
 
 ### Custom properties and bill of materials (6 + 3 opt-in)
 
@@ -408,7 +408,7 @@ no raw Python.
 - Exchange (2): `exchange_export`, `exchange_import` (STEP AP214/AP242, IGES, STL ASCII/binary,
   OBJ, 3MF, planar DXF/SVG; information losses are reported)
 
-### FEM (13, opt-in toolset `fem`, not part of the 224; linear static, CalculiX + Gmsh)
+### FEM (13, opt-in toolset `fem`, not part of the 226; linear static, CalculiX + Gmsh)
 
 - `fem_create_analysis`, `fem_set_material`, `fem_add_constraint` (fixed, force, pressure, gravity), `fem_edit_constraint`, `fem_inspect`
 - Mesh: `fem_create_mesh` (Gmsh tetrahedra, 1st/2nd order, refused above about 500000 elements, stopped after 600 s; may need a larger `FREECAD_MCP_GUI_TIMEOUT_SECONDS`), `fem_mesh_info`
@@ -416,7 +416,7 @@ no raw Python.
 - Results: `fem_get_results` (peak displacement and von Mises stress with node location, reaction forces, `stale` flag), `fem_show_results` (picture of the deformed mesh coloured by stress or displacement, with legend values)
 - Faces and directions are revision-checked selections; quantities carry units (N, MPa, m/s^2). Results are never a strength approval.
 
-### BIM/Arch (25, opt-in toolset `bim`, not part of the 224)
+### BIM/Arch (25, opt-in toolset `bim`, not part of the 226)
 
 - Structure and elements: `bim_create_structure`, `bim_create_wall`, `bim_create_structure_element`, `bim_create_opening`,
   `bim_create_roof`, `bim_create_stairs`, `bim_create_element` (panel, curtain wall, frame, equipment, stair railing), `bim_create_specialist` (fence, truss, pipe and connector, rebar, structural system, panel cut and sheet), `bim_create_axes`, `bim_create_axis_system`, `bim_create_grid`, `bim_create_space`,
@@ -489,7 +489,7 @@ against an empty isolated workspace bridge with `FREECAD_TEST_PORT`.
 - `sketch_constrain_angle_to_axis`, `sketch_constrain_diameter`, `sketch_constrain_point_on_object`
 - `sketch_set_constraint_value`, `sketch_set_constraint_mode`, `sketch_delete_constraint`
 
-### PartDesign features (23)
+### PartDesign features (25)
 - `partdesign_body`, `partdesign_datum`, `partdesign_pad`, `partdesign_pocket`
 - `partdesign_revolution`, `partdesign_groove`
 - `partdesign_loft`, `partdesign_sweep`
@@ -501,6 +501,8 @@ against an empty isolated workspace bridge with `FREECAD_TEST_PORT`.
 - `partdesign_thickness`, `partdesign_draft`
 - `partdesign_linear_pattern`, `partdesign_polar_pattern`, `partdesign_mirrored`
 - `partdesign_multi_transform`, `partdesign_edit_feature`
+- `partdesign_hole_pattern`: holes on a face (single, grid, four corners, bolt circle) in one call
+- `partdesign_face_feature`: cut-out, recess or boss on a face in one call
 - `partdesign_enclosure`: box with fitting lid (optional screw bosses) in one call, parametric through a VarSet
 - `partdesign_screw_connection`: clearance holes with head recess and tap core holes for two parts in one call
 
