@@ -45,7 +45,7 @@ E1 bestaetigt; Kern 14a-14e am 2026-12-03 geprueft (opt-in Toolset `bim`, 217 To
 B16-B18 am 2026-12-16, Zaun und B19 am 2026-12-27 umgesetzt (`bim_create_specialist`, siehe memory.md, docs/BIM.md).
 
 Am 2026-12-28 hat der Benutzer FEM erweitert: Eigenfrequenzen/Beulen sowie grosse Verformungen und stationaere Waerme mit Waermespannung
-(docs/FEM.md). Weiterhin nicht: Plastizitaet, Kontakt, instationaer, Dynamik.
+(docs/FEM.md), danach Plastizitaet (nur Belastung), instationaere Waerme und verklebte Teile. Weiterhin nicht: Kontakt (vom Benutzer zurueckgestellt), Dynamik.
 
 Stufe 15 (FEM, zunaechst nur linear-statisch, CalculiX + Gmsh, opt-in Toolset `fem`) am 2026-12-02 vom Benutzer
 aktiviert und damit eine ausdrueckliche Ausnahme von "FEM ausgeschlossen": Vertrag in [docs/FEM.md](docs/FEM.md);

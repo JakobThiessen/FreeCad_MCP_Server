@@ -10,6 +10,12 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 - Geprueft: `tests/stagef_fem_thermal.py` 1.1.4 und 26.3.0; Gates 15b/15d beide, 15c 1.1.4; Hosttests 193 OK (2 skip); ruff sauber.
 - Offen: Linux, Gesamtlauf; Gate noch nicht in release_check.
 
+## FEM Plastizitaet, instationaer, verklebt (2026-12-28)
+
+- Umgesetzt ohne neue Tools: `yield_curve`, `duration_s`/`time_step_s`, `shape_names`/`parts` (Details docs/FEM.md). Kontakt zurueckgestellt.
+- Geprueft: `tests/stagef_fem_advanced.py`, thermal, 15b/15c/15d auf 1.1.4 und 26.3.0 unter Linux/WSL2; advanced auch unter Windows.
+- Offen: Gesamtlauf; Kombinationen Plastizitaet+instationaer/verklebt ungeprueft.
+
 ## Blech (2026-12-28)
 
 - Benutzer: "SheetMetal ok" (Download fuer Entwicklung/Tests). Klon liegt ausserhalb des Repos (Scratchpad `smdl/SheetMetal`, 0.8.31, e0812b2);

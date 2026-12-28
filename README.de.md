@@ -181,7 +181,7 @@ Opt-in-Toolsets gehoeren nie zum Standard oder zu `all`; sie werden ausdruecklic
 Schnittebene/-ansicht, IFC-Typ/Eigenschaften, Materialien, IFC4-Export/-Inspektion/-Import; IFC-Import als ein Geometrieobjekt oder mit `separate_elements` je Element (nicht parametrisch); `bim_create_element` liefert Vorhangfassaden, Gelaender, Paneele, Rahmen und Ausstattung,
 `bim_create_specialist` Zaun, Binder, Rohre, Bewehrung und Plattenteile). Details und Abnahme: [docs/BIM.md](docs/BIM.md).
 `FREECAD_MCP_TOOLSETS=all,fem` fuegt 13 FEM-Tools hinzu (240 insgesamt; `all,bim,fem` = 265): Analyseaufbau, Gmsh-Vernetzung, CalculiX-Solver-Job und
-Ergebnisauswertung fuer statische Analysen (auch grosse Verformungen), Eigenfrequenzen, lineares Beulen und Waerme mit Waermespannung (FreeCAD FEM, Einheiten mm/N/MPa). Ergebnisse sind Solver-Beobachtungen, keine Festigkeitsfreigabe.
+Ergebnisauswertung fuer statische Analysen (auch grosse Verformungen und Plastizitaet), Eigenfrequenzen, lineares Beulen, stationaere und instationaere Waerme mit Waermespannung, verklebte Teile (FreeCAD FEM, Einheiten mm/N/MPa). Ergebnisse sind Solver-Beobachtungen, keine Festigkeitsfreigabe.
 Details und Abnahme: [docs/FEM.md](docs/FEM.md).
 `FREECAD_MCP_TOOLSETS=all,procurement` fuegt 3 Beschaffungs-Tools zu den 227 hinzu (230 insgesamt; `procurement` allein = 83 Tools: `core` plus 3; alle Opt-in-Sets zusammen `all,bim,fem,procurement` = 268):
 Stuecklistenpruefung, Summen und Kopie in ein Spreadsheet (siehe "Eigenschaften und Stueckliste" unten, [docs/BOM.md](docs/BOM.md)).
@@ -582,7 +582,7 @@ Beanspruchen, fremder Schreibzugriff/Batch/Job abgewiesen, Eigentümer und freie
   (`scripts/run_headless_linux.sh <FreeCAD AppRun|freecad> [Port] [--smoke]`).
 - Topology Naming Problem: Edge/Face-Namen können sich nach Recompute ändern
 - Thread-Safety wird durch Queue-Pattern sichergestellt (kein direkter Zugriff)
-- FEM: statisch (auch grosse Verformungen), Eigenfrequenzen, lineares Beulen und stationaere Waerme mit Waermespannung (opt-in Toolset `fem`); nur linear-elastisches Material, kein Kontakt, keine Plastizitaet, nichts Instationaeres; Ergebnisbilder nur fuer statische und thermomech-Analysen
+- FEM: statisch (auch grosse Verformungen), Eigenfrequenzen, lineares Beulen und stationaere Waerme mit Waermespannung (opt-in Toolset `fem`); Plastizitaet nur fuer Belastung (eigene Fliesskurve), instationaer nur fuer Waerme, verklebte Teile nur als beruehrende Koerper mit idealer Fuge; kein Kontakt, keine Dynamik; Ergebnisbilder nur fuer statische und thermomech-Analysen
 - Assembly setzt FreeCAD 1.1 voraus. Exakte DoF werden nur fuer einen vollstaendig
   verbundenen, azyklischen Gelenkbaum mit genau einer Fixierung ausgegeben.
   Bewegung ist diskret, Kollision statisch; keine Dynamik- oder Sicherheitszusage.

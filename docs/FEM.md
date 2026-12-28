@@ -134,3 +134,25 @@ Naechster Einstieg: keiner offen; `fem` bleibt dauerhaft opt-in (F1, 2026-12-04)
   weil der FreeCAD-Import der `.frd` bei gleichen Frequenzen abbricht ("Values need to be unique", 1.1.4). Gespeichert als
   `McpSolveInfo` an der Analyse; `stale` wie bei statisch.
 - Gepruefte Referenz (Kragbalken 200x10x10 mm, Stahl): erste Frequenz 209,1 Hz (analytisch 208,9 Hz), Beulfaktor 10,8 bei 1 kN (Euler 10,8).
+
+## Plastizitaet, instationaere Waerme, verklebte Teile (2026-12-28, auf Benutzerauftrag)
+
+**Plastizitaet** (`fem_set_material(..., yield_curve=[[Spannung_MPa, plastische Dehnung], ...])`, static/thermomech)
+- Isotrope Verfestigung; erster Punkt = Streckgrenze bei Dehnung 0. Werte aus den Daten des Werkstoffs nehmen; Presets haben keine.
+- Ergebnis: `max_equivalent_plastic_strain`, `yielded`. Ueberlast -> `solver_failed` (kein Gleichgewicht).
+- Grenzen: nur Belastung (keine Entlastung, Rueckfederung, Ermuedung); jenseits des letzten Punkts bleibt die Spannung konstant.
+  Kurve als wahre Spannung ueber plastischer Dehnung angeben; grosse Dehnungen zusaetzlich mit `nonlinear_geometry` rechnen.
+
+**Instationaere Waerme** (`fem_create_analysis(..., analysis_type="thermomech", duration_s, time_step_s)`)
+- 1..100 feste Zeitschritte, ein Ergebnis je Schritt; Randbedingungen gelten ab t=0 konstant (keine Zeitkurven).
+- Grenzen: keine Strahlung, keine Volumenquelle, keine Traegheit in der Mechanik; Genauigkeit haengt von Netz und Schrittweite ab.
+
+**Verklebte Teile** (`fem_create_mesh(..., shape_names=[...])`, `fem_set_material(..., parts=[...])`)
+- Die Koerper werden zu einem mit gemeinsamen Flaechen und Knoten (ideale Verbindung). Sie muessen sich flaechig beruehren und duerfen
+  sich nicht ueberlappen. Randbedingungen danach auf `data.shape`; die Flaechenliste enthaelt auch die Klebeflaechen.
+- Grenzen: keine Klebschicht-Nachgiebigkeit (sonst Schicht als eigenen Koerper modellieren), kein Versagen oder Ablosen der Fuge, kein
+  Kontakt; Spannungen an der Grenze zweier Materialien werden an den Knoten gemittelt und sind dort nicht belastbar.
+
+**Gepruefte Referenzen** (`tests/stagef_fem_advanced.py`, 1.1.4 und 26.3.0, Windows und Linux/WSL2): Zugstab 275 MPa 4,0 mm (einachsig 4,13);
+Wuerfel-Abkuehlung nach 60 s 50,4..50,9 Grad C (analytisch 50,15); zwei Lagen = ein Stueck; Stahl+Alu 0,0950 mm (0,0952); Bimetall 4,09 mm
+(Timoshenko 3,95). Nicht geprueft: Kombination Plastizitaet + instationaer, Plastizitaet mit verklebten Teilen.

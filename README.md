@@ -411,7 +411,7 @@ no raw Python.
 - Exchange (2): `exchange_export`, `exchange_import` (STEP AP214/AP242, IGES, STL ASCII/binary,
   OBJ, 3MF, planar DXF/SVG; information losses are reported)
 
-### FEM (13, opt-in toolset `fem`, not part of the 227; static incl. large deflection, frequency, buckling, heat with thermal stress; CalculiX + Gmsh)
+### FEM (13, opt-in toolset `fem`, not part of the 227; static incl. large deflection and plasticity, frequency, buckling, stationary and transient heat, bonded parts; CalculiX + Gmsh)
 
 - `fem_create_analysis`, `fem_set_material`, `fem_add_constraint` (fixed, force, pressure, gravity; thermomech also temperature, heat_flux, convection), `fem_edit_constraint`, `fem_inspect`
 - Mesh: `fem_create_mesh` (Gmsh tetrahedra, 1st/2nd order, refused above about 500000 elements, stopped after 600 s; may need a larger `FREECAD_MCP_GUI_TIMEOUT_SECONDS`), `fem_mesh_info`
@@ -632,7 +632,7 @@ write/batch/job refused, owner and unclaimed documents writable, release, expiry
   (`scripts/run_headless_linux.sh <FreeCAD AppRun|freecad> [port] [--smoke]`).
 - Topological naming problem: edge/face names may change after a recompute
 - Thread safety is ensured by the queue pattern (no direct access)
-- FEM covers static (optionally large deflection), natural frequency, linear buckling and stationary heat with thermal stress (opt-in toolset `fem`); linear-elastic material only, no contact, plasticity or transient analysis; result pictures only for static and thermomech analyses
+- FEM covers static (optionally large deflection), natural frequency, linear buckling and stationary heat with thermal stress (opt-in toolset `fem`); plasticity only for loading (own yield curve), transient only for heat, bonded parts only as touching solids with an ideal joint; no contact or dynamics; result pictures only for static and thermomech analyses
 - Assembly requires FreeCAD 1.1. Exact DoF are only reported for a fully
   connected, acyclic joint tree with exactly one grounding.
   Motion is discrete, collision is static; no dynamics or safety guarantee.
