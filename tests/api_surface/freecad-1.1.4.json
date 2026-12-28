@@ -98,6 +98,7 @@
     "ArcOfEllipse",
     "BSplineCurve",
     "Circle",
+    "Cylinder",
     "Ellipse",
     "Face",
     "Line",
@@ -1277,6 +1278,56 @@
     "_ElementMapVersion": "App::PropertyString"
    }
   },
+  "PartDesign::AdditiveHelix": {
+   "enumerations": {
+    "Mode": [
+     "pitch-height-angle",
+     "pitch-turns-angle",
+     "height-turns-angle",
+     "height-turns-growth"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "AddSubShape": "Part::PropertyPartShape",
+    "AllowMultiFace": "App::PropertyBool",
+    "Angle": "App::PropertyAngle",
+    "Axis": "App::PropertyVector",
+    "Base": "App::PropertyVector",
+    "BaseFeature": "App::PropertyLink",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "FuzzyTolerance": "App::PropertyFloatConstraint",
+    "Growth": "App::PropertyDistance",
+    "HasBeenEdited": "App::PropertyBool",
+    "Height": "App::PropertyLength",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "LeftHanded": "App::PropertyBool",
+    "Midplane": "App::PropertyBool",
+    "Mode": "App::PropertyEnumeration",
+    "Outside": "App::PropertyBool",
+    "Pitch": "App::PropertyLength",
+    "Placement": "App::PropertyPlacement",
+    "PreviewShape": "Part::PropertyPartShape",
+    "Profile": "App::PropertyLinkSub",
+    "ReferenceAxis": "App::PropertyLinkSub",
+    "Refine": "App::PropertyBool",
+    "Reversed": "App::PropertyBool",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "Suppressed": "App::PropertyBool",
+    "SuppressedShape": "Part::PropertyPartShape",
+    "Tolerance": "App::PropertyFloatConstraint",
+    "Turns": "App::PropertyFloatConstraint",
+    "UpToFace": "App::PropertyLinkSub",
+    "UpToFace2": "App::PropertyLinkSub",
+    "UpToShape": "App::PropertyLinkSubList",
+    "UpToShape2": "App::PropertyLinkSubList",
+    "Visibility": "App::PropertyBool",
+    "_Body": "App::PropertyLinkHidden",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
   "PartDesign::AdditiveLoft": {
    "exists": true,
    "properties": {
@@ -2284,6 +2335,56 @@
     "_CopiedLink": "App::PropertyXLinkSub",
     "_ElementMapVersion": "App::PropertyString",
     "_Version": "App::PropertyInteger"
+   }
+  },
+  "PartDesign::SubtractiveHelix": {
+   "enumerations": {
+    "Mode": [
+     "pitch-height-angle",
+     "pitch-turns-angle",
+     "height-turns-angle",
+     "height-turns-growth"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "AddSubShape": "Part::PropertyPartShape",
+    "AllowMultiFace": "App::PropertyBool",
+    "Angle": "App::PropertyAngle",
+    "Axis": "App::PropertyVector",
+    "Base": "App::PropertyVector",
+    "BaseFeature": "App::PropertyLink",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "FuzzyTolerance": "App::PropertyFloatConstraint",
+    "Growth": "App::PropertyDistance",
+    "HasBeenEdited": "App::PropertyBool",
+    "Height": "App::PropertyLength",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "LeftHanded": "App::PropertyBool",
+    "Midplane": "App::PropertyBool",
+    "Mode": "App::PropertyEnumeration",
+    "Outside": "App::PropertyBool",
+    "Pitch": "App::PropertyLength",
+    "Placement": "App::PropertyPlacement",
+    "PreviewShape": "Part::PropertyPartShape",
+    "Profile": "App::PropertyLinkSub",
+    "ReferenceAxis": "App::PropertyLinkSub",
+    "Refine": "App::PropertyBool",
+    "Reversed": "App::PropertyBool",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "Suppressed": "App::PropertyBool",
+    "SuppressedShape": "Part::PropertyPartShape",
+    "Tolerance": "App::PropertyFloatConstraint",
+    "Turns": "App::PropertyFloatConstraint",
+    "UpToFace": "App::PropertyLinkSub",
+    "UpToFace2": "App::PropertyLinkSub",
+    "UpToShape": "App::PropertyLinkSubList",
+    "UpToShape2": "App::PropertyLinkSubList",
+    "Visibility": "App::PropertyBool",
+    "_Body": "App::PropertyLinkHidden",
+    "_ElementMapVersion": "App::PropertyString"
    }
   },
   "PartDesign::SubtractiveLoft": {

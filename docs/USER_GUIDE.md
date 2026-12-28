@@ -113,7 +113,7 @@ Das Token steht im Klartext in der Konfigurationsdatei: Datei nur fuer den eigen
 |---|---|---|---|
 | `FREECAD_MCP_PORT`, `FREECAD_MCP_HOST` | FreeCAD **und** MCP-Server | Port/Adresse der Bruecke (nur Loopback). Je Agent eine Instanz mit eigenem Port. | 9875, 127.0.0.1 |
 | `FREECAD_MCP_TOKEN` | FreeCAD **und** MCP-Server (gleicher Wert) | Gemeinsames Geheimnis (16..512 Zeichen); ohne passendes Token antwortet die Bruecke mit 401. | aus |
-| `FREECAD_MCP_TOOLSETS` | MCP-Server | Eingeschraenkte oder erweiterte Werkzeugliste, z. B. `core,sketch,partdesign` oder `all,bim,fem,cam,procurement,coordination`. | `all` (221 Werkzeuge) |
+| `FREECAD_MCP_TOOLSETS` | MCP-Server | Eingeschraenkte oder erweiterte Werkzeugliste, z. B. `core,sketch,partdesign` oder `all,bim,fem,cam,procurement,coordination`. | `all` (224 Werkzeuge) |
 | `FREECAD_MCP_LOCKS` | FreeCAD | `1` schaltet die Dokumentsperren ein (Werkzeuge im Toolset `coordination`). | aus |
 | `FREECAD_MCP_AGENT_ID` | MCP-Server | Kennung des Agenten fuer Sperren und `get_activity_log`. | zufaellig je Prozess |
 | `FREECAD_MCP_CONFIRM` | FreeCAD | Freigabedialog vor aendernden/zerstoerenden Aufrufen (`destructive`, `all`). | aus |
@@ -121,7 +121,7 @@ Das Token steht im Klartext in der Konfigurationsdatei: Datei nur fuer den eigen
 | `FREECAD_MCP_TIMEOUT_SECONDS`, `FREECAD_MCP_GUI_TIMEOUT_SECONDS` | MCP-Server / FreeCAD | Zeitgrenzen fuer Aufrufe bzw. die GUI-Ausfuehrung (lange Berechnungen als Auftrag starten). | siehe README |
 | `FREECAD_MCP_ALLOW_RAW_PYTHON` | FreeCAD | Entwicklermodus fuer `execute_python`; im Normalbetrieb **aus** lassen. | aus |
 
-**Empfehlung:** Fuer normale Teile `FREECAD_MCP_TOOLSETS=basic` setzen (44 statt 221 Werkzeuge). Das spart Kontext bei Clients, die alle Werkzeuge
+**Empfehlung:** Fuer normale Teile `FREECAD_MCP_TOOLSETS=basic` setzen (44 statt 224 Werkzeuge). Das spart Kontext bei Clients, die alle Werkzeuge
 vorab laden. Es fehlen dann unter anderem Part, Baugruppen, Zeichnungen, Variablen und Messen; bei Bedarf Sets ergaenzen (`basic,assembly`) oder die
 Variable weglassen. Der Standard bleibt "alle Werkzeuge".
 

@@ -9,6 +9,12 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-28 - PartDesign: Helix, Grundkoerper, modellierte Gewinde
+
+- **Neu:** `partdesign_helix`, `partdesign_primitive`, `partdesign_external_thread`; `partdesign_hole(modeled_thread=...)`. 224 Standard-Tools (vorher 221).
+  `helix` und `primitive` auch in `execute_batch`; `partdesign_edit_feature` aendert ihre Masse. Neues Addon noetig.
+- **Tests:** nativer Test (Volumen gegen Rechnung, Rechts-/Linksgewinde, Schulter, Fehleingaben).
+
 ## 2026-12-28 - Release 2.2.0 (Tag `v2.2.0`)
 
 - **Inhalt:** die folgenden Eintraege seit 2.1.0: Gelenke, `capture_view`, Absichts-Tools, Zeichnungsoptionen, Teilebibliothek, Fehlerbehebungen.

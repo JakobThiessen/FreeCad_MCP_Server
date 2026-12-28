@@ -8193,6 +8193,131 @@ class FreeCADIntegrationTests(unittest.TestCase):
         self.assertEqual(sheet["height"], 566)
         self.assertGreater(count(picture(sheet), lambda c: c.lightness() < 100), 100)  # frame and title block
 
+    def test_partdesign_primitives_helix_and_threads(self):
+        from freecad_ai_bridge import geometry_ops as geometry
+
+        def tip(body_name):
+            return self.doc.getObject(body_name).Tip.Shape
+
+        def body(name):
+            return design.create_body(name, self.doc.Name)["name"]
+
+        def add(body_name, kind, **arguments):
+            return design.primitive(body_name, kind, doc_name=self.doc.Name, **arguments)
+
+        def cylinder_face(body_name, radius):
+            obj = self.doc.getObject(body_name).Tip
+            found = geometry.list_subelements(self.doc.Name, obj.Name, "face", {"geometry_type": "cylinder"})
+            matches = [item for item in found["items"]
+                       if abs(obj.Shape.getElement(item["selection"]["subelement"]).Surface.Radius - radius) < 1e-6]
+            self.assertEqual(len(matches), 1, found)
+            return matches[0]["selection"]
+
+        # primitives against their analytic volumes
+        for kind, arguments, volume in (
+                ("box", {"length": 10, "width": 20, "height": 5}, 1000),
+                ("cylinder", {"radius": 4, "height": 10}, math.pi * 160),
+                ("sphere", {"radius": 5}, 4 / 3 * math.pi * 125),
+                ("cone", {"radius": 6, "radius2": 2, "height": 9}, math.pi * 9 / 3 * (36 + 12 + 4)),
+                ("torus", {"radius": 10, "radius2": 2}, 2 * math.pi ** 2 * 10 * 4),
+                ("prism", {"sides": 6, "radius": 5, "height": 4}, 1.5 * math.sqrt(3) * 25 * 4)):
+            result = add(body("P" + kind), kind, **arguments)
+            self.assertAlmostEqual(result["volume"], volume, delta=volume * 1e-6, msg=kind)
+        block = body("Block")
+        add(block, "box", length=20, width=20, height=20)
+        cut = add(block, "cylinder", operation="subtractive", radius=3, height=20, x=10, y=10)
+        self.assertAlmostEqual(cut["volume_change"], -math.pi * 180, delta=1e-4)
+        cone = body("Cone")
+        feature = add(cone, "cone", radius=6, radius2=2, height=9)["name"]
+        edited = design.edit_feature(feature, parameters={"radius": 7}, doc_name=self.doc.Name)
+        self.assertAlmostEqual(edited["volume"], math.pi * 3 * (49 + 14 + 4), delta=1e-4)
+        for arguments in ({"kind": "box", "length": 1, "width": 1}, {"kind": "sphere", "radius": 1, "height": 2},
+                          {"kind": "torus", "radius": 2, "radius2": 3}):
+            with self.assertRaises(ValueError):
+                add(block, **arguments)
+        with self.assertRaises(ValueError):
+            add(body("Empty"), "box", operation="subtractive", length=1, width=1, height=1)
+
+        # spring: Pappus volume of a circle swept along a helix
+        spring = body("Spring")
+        sketch = sketcher.create_sketch("SpringProfile", "XZ", body_name=spring, doc_name=self.doc.Name)["name"]
+        sketcher.add_circle(sketch, 10, 0, 1, doc_name=self.doc.Name)
+        result = design.helix(sketch, pitch=4, height=20, doc_name=self.doc.Name)
+        expected = math.pi * math.hypot(2 * math.pi * 10, 4) * 5
+        self.assertAlmostEqual(result["volume"], expected, delta=expected * 0.01)
+        self.assertEqual(result["turns"], 5)
+        edited = design.edit_feature(result["name"], parameters={"height": 12}, doc_name=self.doc.Name)
+        self.assertAlmostEqual(edited["volume"], expected * 0.6, delta=expected * 0.01)
+        with self.assertRaises(ValueError):
+            design.edit_feature(result["name"], parameters={"turns": 2}, doc_name=self.doc.Name)
+        with self.assertRaises(ValueError):
+            design.helix(sketch, pitch=4, doc_name=self.doc.Name)
+
+        def groove_height(shape, angle):
+            radius, empty = 3.9, []
+            for step in range(125):
+                z = 12 + step * 0.01
+                point = FreeCAD.Vector(radius * math.cos(angle), radius * math.sin(angle), z)
+                if not shape.isInside(point, 1e-7, True):
+                    empty.append(z)
+            self.assertTrue(empty)
+            phases = [2 * math.pi * z / 1.25 for z in empty]
+            return math.atan2(sum(map(math.sin, phases)), sum(map(math.cos, phases))) * 1.25 / (2 * math.pi)
+
+        # modelled external thread: removed volume of the ISO groove, length, handedness
+        groove = (0.875 + 0.1667) / 2 * 0.61343 * 1.25 ** 2 * 2 * math.pi * (4 - 0.237 * 1.25)
+        for left in (False, True):
+            shaft = body("Left" if left else "Right")
+            add(shaft, "cylinder", radius=4, height=20)
+            result = design.external_thread(cylinder_face(shaft, 4), "M8", length=10, left_handed=left, doc_name=self.doc.Name)
+            self.assertEqual(result["thread"]["pitch"], 1.25)
+            self.assertAlmostEqual(-result["volume_change"], groove * 8, delta=groove * 8 * 0.12)
+            below = tip(shaft).common(Part.makeCylinder(5, 9.9))
+            self.assertAlmostEqual(below.Volume, math.pi * 16 * 9.9, delta=1e-3)
+            shape = tip(shaft)
+            step = (groove_height(shape, math.pi / 2) - groove_height(shape, 0)) % 1.25
+            self.assertAlmostEqual(step, 1.25 * (0.75 if left else 0.25), delta=0.02)
+        rod = body("Rod")
+        add(rod, "cylinder", radius=4, height=20)
+        design.external_thread(cylinder_face(rod, 4), "M8", length=6, other_end=True, doc_name=self.doc.Name)
+        above = tip(rod).common(Part.makeCylinder(5, 13, FreeCAD.Vector(0, 0, 7)))
+        self.assertAlmostEqual(above.Volume, math.pi * 16 * 13, delta=1e-3)
+        # a shoulder stays untouched; the free end is found on either side
+        stud = body("Stud")
+        add(stud, "cylinder", radius=10, height=5)
+        add(stud, "cylinder", radius=4, height=15, z=5)
+        result = design.external_thread(cylinder_face(stud, 4), "M8", doc_name=self.doc.Name)
+        self.assertEqual(result["thread"]["length"], 15)
+        self.assertAlmostEqual(tip(stud).common(Part.makeCylinder(10, 5)).Volume, math.pi * 500, delta=1e-3)
+        self.assertAlmostEqual(-result["volume_change"], groove * 12, delta=groove * 12 * 0.12)
+        for arguments, text in (({"face_selection": None, "thread_size": "M10"}, "diameter 8"),
+                                ({"face_selection": None, "thread_size": "8 mm"}, "metric"),
+                                ({"face_selection": None, "thread_size": "M8", "length": 30}, "length")):
+            other = body("Wrong" + str(len(self.doc.Objects)))
+            add(other, "cylinder", radius=4, height=20)
+            arguments["face_selection"] = cylinder_face(other, 4)
+            with self.assertRaises(ValueError) as raised:
+                design.external_thread(doc_name=self.doc.Name, **arguments)
+            self.assertIn(text, str(raised.exception))
+        with self.assertRaises(ValueError) as raised:
+            design.external_thread(cylinder_face(block, 3), "M6", doc_name=self.doc.Name)
+        self.assertIn("bore", str(raised.exception))
+
+        # modelled internal thread in a hole removes the groove on top of the core hole
+        nut = body("Nut")
+        add(nut, "box", length=20, width=20, height=20)
+        sketch = sketcher.create_sketch("HoleCentre", "XY", body_name=nut, doc_name=self.doc.Name)["name"]
+        self.doc.getObject(sketch).Placement.Base.z = 20
+        sketcher.add_circle(sketch, 10, 10, 3, doc_name=self.doc.Name)
+        result = design.hole(sketch, 6.8, 20, threaded=True, thread_size="M8", through_all=True, modeled_thread=True,
+                             doc_name=self.doc.Name)
+        removed = -result["volume_change"]
+        self.assertGreater(removed, math.pi * 3.4 ** 2 * 20 + 50)
+        self.assertLess(removed, math.pi * 4 ** 2 * 20)
+        self.assertTrue(result["modeled_thread"])
+        with self.assertRaises(ValueError):
+            design.hole(sketch, 6.8, 20, modeled_thread=True, doc_name=self.doc.Name)
+
     def test_link_color_and_drawing_center_marks_and_hidden_lines(self):
         from freecad_ai_bridge import view_ops
         from freecad_ai_bridge.gui_executor import GuiExecutor

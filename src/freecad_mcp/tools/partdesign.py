@@ -234,14 +234,15 @@ def partdesign_hole(doc_name: InternalName, sketch_name: str, diameter: Annotate
                     thread_pitch: Annotated[float, Field(gt=0)] = None, through_all: bool = False,
                     cut_type: str = "simple", cut_diameter: Annotated[float, Field(gt=0)] = None,
                     cut_depth: Annotated[float, Field(gt=0)] = None,
-                    countersink_angle: Annotated[float, Field(gt=0, lt=180)] = 90) -> ContractResponse:
+                    countersink_angle: Annotated[float, Field(gt=0, lt=180)] = 90,
+                    modeled_thread: Annotated[bool, Field(description="With threaded: cut the real helical thread into the solid (slower).")] = False) -> ContractResponse:
     """Create a hole feature: one hole per circle or point of the profile sketch in a PartDesign Body that already has a solid.
 
     Args:
         sketch_name: Sketch with center point(s) or circles for hole positions
         diameter: Drilled hole diameter in mm; also honoured for threaded holes (replaces FreeCAD's tap-drill default)
         depth: Hole depth in mm (ignored for the length when through_all)
-        threaded: Create threaded hole metadata (no modelled helix)
+        threaded: Create threaded hole metadata; the thread itself is only cut with modeled_thread
         thread_type: 'ISO' (metric; coarse, fine when thread_pitch selects a fine pitch) or 'UTS' (UNC; the size defines the pitch)
         thread_size: Thread size (e.g., 'M6', 'M8', '1/4'); thread_pitch in mm is ISO only (e.g. 0.75 for M6 fine)
         cut_type: 'simple', 'counterbore' (cut_diameter + cut_depth) or 'countersink' (cut_diameter + countersink_angle in degrees)
@@ -252,7 +253,7 @@ def partdesign_hole(doc_name: InternalName, sketch_name: str, diameter: Annotate
                    thread_size=thread_size, thread_pitch=thread_pitch,
                    through_all=through_all, cut_type=cut_type,
                    cut_diameter=cut_diameter, cut_depth=cut_depth,
-                   countersink_angle=countersink_angle, doc_name=doc_name)
+                   countersink_angle=countersink_angle, modeled_thread=modeled_thread, doc_name=doc_name)
     return _created(result, doc_name)
 FaceSelections = Annotated[list[SubelementSelection], Field(
     min_length=1, max_length=256,
@@ -431,6 +432,84 @@ def partdesign_edit_feature(doc_name: InternalName, feature_name: str, profile_n
     result = _call("freecad_ai_bridge.partdesign_ops", "edit_feature",
                    feature_name=feature_name, profile_names=profile_names,
                    parameters=parameters, doc_name=doc_name)
+    return _created(result, doc_name)
+
+
+@mcp.tool()
+def partdesign_helix(
+    doc_name: InternalName,
+    sketch_name: str,
+    pitch: Annotated[float, Field(gt=0, description="Advance per turn in mm.")] = None,
+    height: Annotated[float, Field(gt=0, description="Total advance along the axis in mm.")] = None,
+    turns: Annotated[float, Field(gt=0, le=200, description="Number of turns.")] = None,
+    operation: Annotated[Literal["additive", "subtractive"], Field(description="additive (spring, worm) or subtractive (groove).")] = "additive",
+    axis: Annotated[str, Field(description="Sketch axis 'V' (sketch Y) or 'H' (sketch X).")] = "V",
+    axis_name: str = None,
+    left_handed: Annotated[bool, Field(description="Left-hand helix.")] = False,
+    reversed: bool = False,
+    cone_angle: Annotated[float, Field(gt=-80, lt=80, description="Cone angle in degrees; 0 is cylindrical.")] = 0.0,
+    name: str = None,
+) -> ContractResponse:
+    """Sweep a sketch profile along a helix in a PartDesign Body: spring, worm or groove.
+
+    Give exactly two of pitch, height and turns. The profile sketch must contain the helix axis in its plane, lie beside the
+    axis without crossing it, and be smaller than the pitch so that turns do not overlap. The helix advances along the sketch
+    axis (reversed flips it); note that the V axis of an XZ sketch from create_sketch points to global -Z. For ISO screw threads use
+    partdesign_external_thread or partdesign_hole with modeled_thread instead.
+    """
+    result = _call("freecad_ai_bridge.partdesign_ops", "helix", sketch_name=sketch_name, pitch=pitch, height=height,
+                   turns=turns, operation=operation, axis=axis, axis_name=axis_name, left_handed=left_handed,
+                   reversed=reversed, cone_angle=cone_angle, name=name, doc_name=doc_name)
+    return _created(result, doc_name)
+
+
+@mcp.tool()
+def partdesign_primitive(
+    doc_name: InternalName,
+    body_name: str,
+    kind: Annotated[Literal["box", "cylinder", "sphere", "cone", "torus", "prism"], Field(description="Primitive solid.")],
+    operation: Annotated[Literal["additive", "subtractive"], Field(description="Add material or cut it away.")] = "additive",
+    length: Annotated[float, Field(gt=0, description="Box X size in mm.")] = None,
+    width: Annotated[float, Field(gt=0, description="Box Y size in mm.")] = None,
+    height: Annotated[float, Field(gt=0, description="Height along local Z in mm (box, cylinder, cone, prism).")] = None,
+    radius: Annotated[float, Field(gt=0, description="Radius in mm: cylinder, sphere, cone bottom, torus ring, prism circumradius.")] = None,
+    radius2: Annotated[float, Field(ge=0, description="Cone top radius or torus tube radius in mm.")] = None,
+    sides: Annotated[int, Field(ge=3, le=100, description="Prism side count.")] = None,
+    x: float = 0, y: float = 0, z: float = 0,
+    rotation_x: float = 0, rotation_y: float = 0, rotation_z: float = 0,
+    name: str = None,
+) -> ContractResponse:
+    """Add or cut a primitive solid as a feature of a PartDesign Body (no sketch needed).
+
+    Position and rotation (degrees) are in Body coordinates. A box starts with its corner at the position and grows in +X, +Y, +Z;
+    cylinder, cone and prism stand with their base centre there; sphere and torus are centred. An added primitive must touch the
+    existing solid; cutting needs one.
+    """
+    result = _call("freecad_ai_bridge.partdesign_ops", "primitive", body_name=body_name, kind=kind, operation=operation,
+                   length=length, width=width, height=height, radius=radius, radius2=radius2, sides=sides, x=x, y=y, z=z,
+                   rotation_x=rotation_x, rotation_y=rotation_y, rotation_z=rotation_z, name=name, doc_name=doc_name)
+    return _created(result, doc_name)
+
+
+@mcp.tool()
+def partdesign_external_thread(
+    doc_name: InternalName,
+    face_selection: Annotated[SubelementSelection, Field(description="Cylindrical outer face of the Body, from select_subelement/list_subelements.")],
+    thread_size: Annotated[str, Field(description="Metric ISO size such as M8 or M8x1.0; the cylinder diameter must match.")],
+    length: Annotated[float, Field(gt=0, description="Thread length from the free end in mm; default the whole face.")] = None,
+    thread_pitch: Annotated[float, Field(gt=0, description="Pitch in mm; default the ISO coarse pitch.")] = None,
+    left_handed: Annotated[bool, Field(description="Left-hand thread.")] = False,
+    other_end: Annotated[bool, Field(description="With two free ends: start at the lower one.")] = False,
+    name: str = "Thread",
+) -> ContractResponse:
+    """Cut a modelled ISO metric screw thread into a shaft or stud of a PartDesign Body.
+
+    The thread starts at the free end of the cylinder (the upper one, +Z, when both are free; see other_end). Creates a profile sketch and a subtractive helix. The profile is placed
+    from the current face; it does not follow later changes of the cylinder. Internal threads: partdesign_hole with modeled_thread.
+    """
+    result = _call("freecad_ai_bridge.partdesign_ops", "external_thread", face_selection=face_selection.model_dump(),
+                   thread_size=thread_size, length=length, thread_pitch=thread_pitch, left_handed=left_handed,
+                   other_end=other_end, name=name, doc_name=doc_name)
     return _created(result, doc_name)
 
 

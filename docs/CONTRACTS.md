@@ -1553,3 +1553,16 @@ die Senktiefe plus 1 mm sein. `partdesign_screw_connection` erwartet eine ebene 
 Body dahinter und Punkte in Dokumentkoordinaten auf der Flaeche (auf ihre Ebene projiziert). Alle Punkte muessen dieselbe Dicke treffen.
 Die Lochmasse sind uebliche metrische Werte (ISO 273 mittel, DIN 974-1, Kernloch) und vor der Fertigung zu pruefen; Schraubenkoerper
 entstehen nicht.
+
+## PartDesign: Helix, Grundkoerper, Gewinde (2026-12-28)
+
+| Werkzeug | Vertrag |
+|---|---|
+| `partdesign_helix(doc_name, sketch_name, pitch?, height?, turns?, operation="additive", axis="V", axis_name?, left_handed=false, reversed=false, cone_angle=0, name?)` | Genau zwei von `pitch`, `height`, `turns`; hoechstens 200 Windungen. Profil neben der Achse, kleiner als die Steigung. `subtractive` braucht einen Basiskoerper. |
+| `partdesign_primitive(doc_name, body_name, kind, operation="additive", ..., x, y, z, rotation_x, rotation_y, rotation_z, name?)` | `box` (length, width, height), `cylinder` (radius, height), `sphere` (radius), `cone` (radius, radius2, height), `torus` (radius, radius2), `prism` (sides, radius, height). Andere Masse werden abgelehnt. Lage in Body-Koordinaten; additiv muss es den Koerper beruehren. |
+| `partdesign_external_thread(doc_name, face_selection, thread_size, length?, thread_pitch?, left_handed=false, other_end=false, name="Thread")` | Zylindrische Aussenflaeche (360 Grad) eines Body; Durchmesser = Nennmass (+/-0,05 mm). Grundprofil ISO 68-1 (Tiefe 0,6134 P), ohne Toleranzklasse. Beginn am freien Ende (bei zweien oben, +Z; `other_end` das andere), Schulter bleibt unberuehrt. Profilskizze wird aus der aktuellen Flaeche gesetzt und folgt spaeteren Durchmesseraenderungen nicht. |
+| `partdesign_hole(..., modeled_thread=false)` | Nur mit `threaded`; schneidet das Innengewinde echt (mehrere Sekunden je Bohrung). Entfernt es kein Material, wird abgelehnt. |
+
+`partdesign_edit_feature` kennt zusaetzlich `width`, `height`, `radius2`, `pitch`, `turns` (nur die vom Feature genutzten; bei Kegel/Torus ist `radius` der erste Radius).
+`partdesign_helix` und `partdesign_primitive` sind Stapeloperationen; das Aussengewinde nicht (braucht eine Flaechenauswahl).
+

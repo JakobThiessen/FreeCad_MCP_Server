@@ -47,6 +47,7 @@ _BATCH_OPERATIONS = ("part_box", "part_cylinder", "part_sphere", "part_cone", "p
                      "partdesign_revolution", "partdesign_groove", "partdesign_hole", "create_varset", "partdesign_datum",
                      "partdesign_linear_pattern", "partdesign_polar_pattern", "partdesign_mirrored",
                      "partdesign_multi_transform", "partdesign_loft", "partdesign_subtractive_loft",
+                     "partdesign_helix", "partdesign_primitive",
                      "partdesign_fillet", "partdesign_chamfer")
 if "bim" in enabled_toolsets():  # opt-in toolset: BIM steps appear in the batch schema only when enabled
     _BATCH_OPERATIONS += ("bim_create_structure", "bim_create_wall", "bim_set_containment", "bim_create_structure_element",

@@ -324,14 +324,15 @@ def hole(sketch_name: str, diameter: float, depth: float,
          thread_pitch: float = None, through_all: bool = False,
          cut_type: str = "simple", cut_diameter: float = None,
          cut_depth: float = None, countersink_angle: float = 90,
-         doc_name: str = None) -> dict:
+         modeled_thread: bool = False, doc_name: str = None) -> dict:
     """Create a hole feature (one hole per circle or point of the profile sketch).
 
     Args:
         sketch_name: Sketch with center point(s) or circles for hole positions
         diameter: Drilled hole diameter in mm (also honoured for threaded holes)
         depth: Hole depth in mm (replaced by the through-all length when through_all)
-        threaded: If True, create threaded hole metadata (no modelled helix)
+        threaded: If True, create threaded hole metadata
+        modeled_thread: With threaded, cut the real helical thread into the solid (slow to compute)
         thread_type: Thread standard 'ISO' (metric; coarse, or fine when thread_pitch
             selects a fine pitch) or 'UTS' (UNC; the size defines the pitch)
         thread_size: Thread size (e.g., 'M6', 'M8', '1/4')
@@ -352,6 +353,8 @@ def hole(sketch_name: str, diameter: float, depth: float,
     if normalized_cut == "countersink" and not (_finite(countersink_angle) and 0 < countersink_angle < 180):
         raise ValueError("countersink_angle must be in (0, 180)")
     standard = str(thread_type).upper()
+    if modeled_thread and not threaded:
+        raise ValueError("modeled_thread requires threaded")
     if threaded:
         if standard not in {"ISO", "UTS"}:
             raise ValueError("thread_type must be ISO or UTS")
@@ -406,12 +409,19 @@ def hole(sketch_name: str, diameter: float, depth: float,
 
     sketch.Visibility = False
     doc.recompute()
+    if modeled_thread:
+        plain_volume = _feature_result(hole_obj)["volume"]
+        hole_obj.ModelThread = True
+        doc.recompute()
+        if _feature_result(hole_obj)["volume"] >= plain_volume - 1e-6:
+            raise ValueError("The modelled thread did not remove material beyond the core hole; check diameter, size and depth")
     result = _feature_result(hole_obj)
     result = _dressup_effect(result, hole_obj, base_volume, "Hole")
     result["diameter"] = hole_obj.Diameter.Value
     result["depth_type"] = hole_obj.DepthType
     result["depth"] = hole_obj.Depth.Value
     result["cut_type"] = normalized_cut
+    result["modeled_thread"] = modeled_thread
     if threaded:
         result["thread"] = {"type": standard, "freecad_type": hole_obj.ThreadType,
                             "size": hole_obj.ThreadSize, "pitch": _thread_pitch(hole_obj.ThreadSize),
@@ -756,6 +766,7 @@ _EDIT_PARAMETERS = {
     "occurrences": "Occurrences", "radius": "Radius",
     "size": "Size", "second_size": "Size2", "value": "Value",
     "reversed": "Reversed",
+    "width": "Width", "height": "Height", "radius2": "Radius2", "pitch": "Pitch", "turns": "Turns",
 }
 
 # Secondary dimensions belong to one feature family even when other types expose a same-named property.
@@ -834,6 +845,242 @@ def edit_feature(feature_name: str, profile_names: list = None,
     result["tip"] = body.Tip.Name if body.Tip else None
     return result
 
+
+
+# =============================================================================
+# Helix, primitives and modelled external threads
+# =============================================================================
+
+
+# ISO 261 coarse pitches in mm by nominal diameter.
+_ISO_COARSE = {1.6: 0.35, 2: 0.4, 2.5: 0.45, 3: 0.5, 3.5: 0.6, 4: 0.7, 5: 0.8, 6: 1.0, 7: 1.0, 8: 1.25, 10: 1.5, 12: 1.75,
+               14: 2.0, 16: 2.0, 18: 2.5, 20: 2.5, 22: 2.5, 24: 3.0, 27: 3.0, 30: 3.5, 33: 3.5, 36: 4.0, 39: 4.0, 42: 4.5,
+               45: 4.5, 48: 5.0, 52: 5.0, 56: 5.5, 60: 5.5, 64: 6.0}
+_MAX_HELIX_TURNS = 200
+
+_PRIMITIVES = {
+    "box": ("Box", {"length": "Length", "width": "Width", "height": "Height"}),
+    "cylinder": ("Cylinder", {"radius": "Radius", "height": "Height"}),
+    "sphere": ("Sphere", {"radius": "Radius"}),
+    "cone": ("Cone", {"radius": "Radius1", "radius2": "Radius2", "height": "Height"}),
+    "torus": ("Torus", {"radius": "Radius1", "radius2": "Radius2"}),
+    "prism": ("Prism", {"sides": "Polygon", "radius": "Circumradius", "height": "Height"}),
+}
+
+
+def helix(sketch_name: str, pitch: float = None, height: float = None, turns: float = None,
+          operation: str = "additive", axis: str = "V", axis_name: str = None,
+          left_handed: bool = False, reversed: bool = False, cone_angle: float = 0.0,
+          name: str = None, doc_name: str = None) -> dict:
+    """Sweep a sketch profile along a helix, adding (spring) or removing (thread groove) material."""
+    doc = _get_doc(doc_name)
+    sketch, body = _profile_sketch(sketch_name, doc_name)
+    if operation not in {"additive", "subtractive"}:
+        raise ValueError("operation must be additive or subtractive")
+    given = {key: value for key, value in (("pitch", pitch), ("height", height), ("turns", turns)) if value is not None}
+    if len(given) != 2 or any(_positive_or_none(value) is None for value in given.values()):
+        raise ValueError("Give exactly two of pitch, height and turns, all positive")
+    count = turns if turns is not None else height / pitch
+    if count > _MAX_HELIX_TURNS:
+        raise ValueError(f"The helix would have {count:g} turns; the limit is {_MAX_HELIX_TURNS}")
+    if not (_finite(cone_angle) and -80 < cone_angle < 80):
+        raise ValueError("cone_angle must be in (-80, 80) degrees")
+    axis_reference = _rotation_axis_reference(sketch, body, axis, axis_name, doc)
+    if operation == "subtractive":
+        _require_base_solid(body, "Subtractive helix")
+    kind = "AdditiveHelix" if operation == "additive" else "SubtractiveHelix"
+    feature = doc.addObject(f"PartDesign::{kind}", name or kind)
+    feature.Profile = sketch
+    feature.ReferenceAxis = axis_reference
+    _add_to_body(sketch, feature, doc)
+    feature.Mode = "-".join(key for key in ("pitch", "height", "turns") if key in given) + "-angle"
+    for key, value in given.items():
+        setattr(feature, key.capitalize(), value)
+    feature.Angle = cone_angle
+    feature.LeftHanded = left_handed
+    feature.Reversed = reversed
+    sketch.Visibility = False
+    doc.recompute()
+    result = _feature_result(feature, "check that the profile does not cross the axis and that turns do not overlap "
+                                      "(profile height smaller than the pitch)")
+    if abs(result["volume_change"]) <= 1e-6:
+        raise ValueError(f"Helix '{feature.Name}' had no effect on the solid")
+    result["turns"] = count
+    return result
+
+
+def primitive(body_name: str, kind: str, operation: str = "additive", length: float = None, width: float = None,
+              height: float = None, radius: float = None, radius2: float = None, sides: int = None,
+              x: float = 0, y: float = 0, z: float = 0, rotation_x: float = 0, rotation_y: float = 0,
+              rotation_z: float = 0, name: str = None, doc_name: str = None) -> dict:
+    """Add or cut a primitive solid as a feature of a PartDesign Body."""
+    doc = _get_doc(doc_name)
+    body = _get_object(body_name, doc_name)
+    if body.TypeId != "PartDesign::Body":
+        raise ValueError(f"Object '{body.Name}' is not a PartDesign Body")
+    if operation not in {"additive", "subtractive"}:
+        raise ValueError("operation must be additive or subtractive")
+    if kind not in _PRIMITIVES:
+        raise ValueError(f"kind must be one of {', '.join(_PRIMITIVES)}")
+    type_name, mapping = _PRIMITIVES[kind]
+    values = {"length": length, "width": width, "height": height, "radius": radius, "radius2": radius2, "sides": sides}
+    missing = [key for key in mapping if values[key] is None]
+    foreign = [key for key, value in values.items() if value is not None and key not in mapping]
+    if missing or foreign:
+        raise ValueError(f"A {kind} takes exactly {', '.join(mapping)}"
+                         + (f"; missing {', '.join(missing)}" if missing else "")
+                         + (f"; not used: {', '.join(foreign)}" if foreign else ""))
+    for key in mapping:
+        value = values[key]
+        if key == "sides":
+            if isinstance(value, bool) or not isinstance(value, int) or not 3 <= value <= 100:
+                raise ValueError("sides must be an integer 3..100")
+        elif key == "radius2" and kind == "cone":
+            if not (_finite(value) and value >= 0) or value == radius:
+                raise ValueError("A cone needs radius2 >= 0 and different from radius (equal radii: use cylinder)")
+        elif _positive_or_none(value) is None:
+            raise ValueError(f"{key} must be positive")
+    if kind == "torus" and radius2 >= radius:
+        raise ValueError("A torus needs radius2 (tube) smaller than radius (ring)")
+    if operation == "subtractive":
+        _require_base_solid(body, "Subtractive primitive")
+    prefix = "Additive" if operation == "additive" else "Subtractive"
+    previous_tip = body.Tip
+    feature = body.newObject(f"PartDesign::{prefix}{type_name}", name or f"{prefix}{type_name}")
+    if previous_tip:
+        previous_tip.Visibility = False
+    for key, property_name in mapping.items():
+        setattr(feature, property_name, values[key])
+    feature.Placement = FreeCAD.Placement(Vector(x, y, z), FreeCAD.Rotation(rotation_z, rotation_y, rotation_x))
+    doc.recompute()
+    result = _feature_result(feature, "an added primitive must touch the existing solid")
+    if abs(result["volume_change"]) <= 1e-6:
+        raise ValueError(f"{prefix} {kind} '{feature.Name}' had no effect on the solid")
+    return result
+
+
+def _thread_dimensions(thread_size, thread_pitch):
+    import re
+
+    match = re.fullmatch(r"\s*[Mm]\s*(\d+(?:\.\d+)?)\s*(?:[xX]\s*(\d+(?:\.\d+)?))?\s*", str(thread_size))
+    if not match:
+        raise ValueError("thread_size must be a metric ISO size such as M8 or M8x1.0")
+    diameter = float(match.group(1))
+    stated = float(match.group(2)) if match.group(2) else None
+    if stated is not None and thread_pitch is not None and abs(stated - thread_pitch) > 1e-9:
+        raise ValueError("thread_pitch contradicts the pitch in thread_size")
+    pitch = thread_pitch if thread_pitch is not None else stated
+    if pitch is None:
+        pitch = _ISO_COARSE.get(diameter)
+        if pitch is None:
+            raise ValueError(f"No coarse pitch known for M{diameter:g}; give thread_pitch")
+    if not (_finite(pitch) and 0 < pitch < diameter / 2):
+        raise ValueError("thread pitch must be positive and smaller than half the diameter")
+    return diameter, float(pitch)
+
+
+def external_thread(face_selection: dict, thread_size: str, length: float = None, thread_pitch: float = None,
+                    left_handed: bool = False, other_end: bool = False, name: str = "Thread",
+                    doc_name: str = None) -> dict:
+    """Cut a modelled ISO metric thread into a cylindrical outer face of a PartDesign Body."""
+    import Part
+    from freecad_ai_bridge.geometry_ops import _resolve
+
+    doc = _get_doc(doc_name)
+    support_doc, owner, shape, kind = _resolve(face_selection)
+    if support_doc.Name != doc.Name:
+        raise ValueError(f"The face must be in document '{doc.Name}'")
+    if kind != "face" or not isinstance(shape.Surface, Part.Cylinder):
+        raise ValueError("face_selection must be a cylindrical face")
+    body = owner if owner.TypeId == "PartDesign::Body" else owner.getParentGeoFeatureGroup()
+    if body is None or body.TypeId != "PartDesign::Body":
+        raise ValueError("The face must belong to a PartDesign Body")
+    _require_base_solid(body, "Thread")
+    diameter, pitch = _thread_dimensions(thread_size, thread_pitch)
+    face = shape.copy()
+    face.transformShape(body.getGlobalPlacement().inverse().toMatrix(), False, False)
+    surface = face.Surface
+    radius = surface.Radius
+    axis = Vector(surface.Axis).normalize()
+    u_min, u_max, v_min, v_max = face.ParameterRange
+    if u_max - u_min < 2 * math.pi - 1e-3:
+        raise ValueError("The cylindrical face must be a full 360 degree surface")
+    if abs(2 * radius - diameter) > 0.05:
+        raise ValueError(f"The cylinder has diameter {2 * radius:g} mm; an external thread {thread_size} needs {diameter:g} mm")
+    u_mid, v_mid = (u_min + u_max) / 2, (v_min + v_max) / 2
+    point = face.valueAt(u_mid, v_mid)
+    center = Vector(surface.Center)
+    radial = point - center - axis * (point - center).dot(axis)
+    if face.normalAt(u_mid, v_mid).dot(radial) <= 0:
+        raise ValueError("The face is a bore; use partdesign_hole with modeled_thread for internal threads")
+    heights = sorted((face.valueAt(u_mid, v) - center).dot(axis) for v in (v_min, v_max))
+    face_length = heights[1] - heights[0]
+    radial.normalize()
+    solid = body.Tip.Shape
+
+    def is_free(height, outward):
+        end = center + axis * height
+        collar = end + outward * 0.01 + radial * (radius + 0.05)
+        beyond = end + outward * (1.5 * pitch) + radial * (radius - 0.01)
+        return not solid.isInside(collar, 1e-7, False) and not solid.isInside(beyond, 1e-7, False)
+
+    ends = [(height, outward) for height, outward in ((heights[1], axis), (heights[0], -axis)) if is_free(height, outward)]
+    if not ends:
+        raise ValueError("Neither end of the cylinder is free; the thread has no place to run out")
+    # With two free ends the thread starts at the upper one (+Z, then +Y, +X), not wherever the surface axis points.
+    ends.sort(key=lambda end: (round(end[1].z, 6), round(end[1].y, 6), round(end[1].x, 6)), reverse=True)
+    if other_end and len(ends) < 2:
+        raise ValueError("other_end needs two free ends; this cylinder has one")
+    start_height, outward = ends[1 if other_end else 0]
+    if length is None:
+        length = face_length
+    if not (_finite(length) and pitch < length <= face_length + 1e-6):
+        raise ValueError(f"length must be larger than the pitch {pitch:g} and at most the face length {face_length:g} mm")
+    start = center + axis * start_height
+    lead = 1.5 * pitch
+    # The groove is as wide as 0.5 pitch at its end; a free far end is overrun so the last turn is complete.
+    travel = lead + length - 0.5 * pitch
+    if len(ends) == 2 and length >= face_length - 1e-6:
+        travel += 1.5 * pitch
+    if travel / pitch > _MAX_HELIX_TURNS:
+        raise ValueError(f"The thread would have more than {_MAX_HELIX_TURNS} turns")
+    base_volume = solid.Volume
+
+    sketch = body.newObject("Sketcher::SketchObject", name + "Profile")
+    z_axis = radial.cross(outward)
+    sketch.Placement = FreeCAD.Placement(start, FreeCAD.Rotation(radial, outward, z_axis, "XYZ"))
+    # ISO 68-1 basic profile: depth 0.6134 P, flanks 60 degrees, extended slightly beyond the outer diameter.
+    depth, extra = 0.61343 * pitch, 0.08 * pitch
+    tan30 = math.tan(math.radians(30))
+    outer = 0.4375 * pitch + extra * tan30
+    inner = 0.4375 * pitch - depth * tan30
+    major = diameter / 2
+    points = [Vector(major + extra, lead - outer, 0), Vector(major - depth, lead - inner, 0),
+              Vector(major - depth, lead + inner, 0), Vector(major + extra, lead + outer, 0)]
+    for index in range(4):
+        sketch.addGeometry(Part.LineSegment(points[index], points[(index + 1) % 4]), False)
+    doc.recompute()
+
+    thread = doc.addObject("PartDesign::SubtractiveHelix", name)
+    thread.Profile = sketch
+    thread.ReferenceAxis = (sketch, ["V_Axis"])
+    body.addObject(thread)
+    thread.Mode = "pitch-height-angle"
+    thread.Pitch = pitch
+    thread.Height = travel
+    thread.LeftHanded = left_handed
+    thread.Reversed = True
+    for member in body.Group:
+        if member != thread and member.isDerivedFrom("PartDesign::Feature"):
+            member.Visibility = False
+    sketch.Visibility = False
+    doc.recompute()
+    result = _feature_result(thread)
+    result = _dressup_effect(result, thread, base_volume, "Thread")
+    result["thread"] = {"size": f"M{diameter:g}x{pitch:g}", "pitch": pitch, "length": length,
+                        "minor_diameter": diameter - 2 * depth, "left_handed": left_handed}
+    result["profile_sketch"] = sketch.Name
+    return result
 
 
 # =============================================================================
@@ -967,7 +1214,7 @@ def _validate_edit_parameters(feature, parameters):
     type_id = feature.TypeId
     values = {}
     for key, value in parameters.items():
-        property_name = _EDIT_PARAMETERS.get(key)
+        property_name = _edit_property(feature, key)
         owners = _EDIT_SECOND_OWNERS.get(key)
         if (property_name is None or property_name not in feature.PropertiesList
                 or (owners is not None and type_id not in owners)):
@@ -1003,7 +1250,20 @@ def _validate_edit_parameters(feature, parameters):
         total = values.get("angle", feature.Angle.Value) + values.get("second_angle", feature.Angle2.Value)
         if total > 360 + 1e-9:
             raise ValueError("angle + second_angle must not exceed 360")
-    return {_EDIT_PARAMETERS[key]: value for key, value in values.items()}
+    if type_id.endswith("Helix"):
+        unused = {"height", "pitch", "turns"} - set(feature.Mode.split("-"))
+        if unused & set(values) or "angle" in values:
+            raise ValueError(f"This helix is defined by {feature.Mode}; other parameters are not used")
+    return {_edit_property(feature, key): value for key, value in values.items()}
+
+
+def _edit_property(feature, key):
+    """Native property for an edit_feature key; cones and tori call their first radius Radius1, prisms Circumradius."""
+    if key == "radius":
+        for property_name in ("Radius", "Radius1", "Circumradius"):
+            if property_name in feature.PropertiesList:
+                return property_name
+    return _EDIT_PARAMETERS.get(key)
 
 
 def _settle_element_names(doc, base, edges):
@@ -1361,7 +1621,9 @@ def _add_to_body(reference_obj, new_obj, doc):
 
 _ADDSUB_TYPES = {"PartDesign::Pad", "PartDesign::Pocket", "PartDesign::Revolution", "PartDesign::Groove",
                  "PartDesign::AdditiveLoft", "PartDesign::SubtractiveLoft", "PartDesign::AdditivePipe",
-                 "PartDesign::SubtractivePipe", "PartDesign::Hole"}
+                 "PartDesign::SubtractivePipe", "PartDesign::Hole", "PartDesign::AdditiveHelix", "PartDesign::SubtractiveHelix"}
+_ADDSUB_TYPES |= {f"PartDesign::{prefix}{type_name}" for prefix in ("Additive", "Subtractive")
+                  for type_name, _mapping in _PRIMITIVES.values()}
 
 
 def _feature_result(obj, hint=None) -> dict:

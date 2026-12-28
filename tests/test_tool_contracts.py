@@ -469,7 +469,7 @@ class ToolContractTests(unittest.TestCase):
                 "print(sorted(t.name for t in asyncio.run(server.mcp.list_tools()) if t.name.startswith('procurement_')), "
                 "len(asyncio.run(server.mcp.list_tools())))")
         tools = "['procurement_bom_to_spreadsheet', 'procurement_check_bom', 'procurement_summarize_bom']"
-        for toolsets, expected in (("all,procurement", tools + " 224"), ("all", "[] 221"), ("all,bim,fem,procurement", tools + " 262")):
+        for toolsets, expected in (("all,procurement", tools + " 227"), ("all", "[] 224"), ("all,bim,fem,procurement", tools + " 265")):
             with self.subTest(toolsets=toolsets):
                 done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
                                       env={**os.environ, "FREECAD_MCP_TOOLSETS": toolsets, "PYTHONPATH": str(ROOT / "src")})
@@ -1056,7 +1056,7 @@ class ToolContractTests(unittest.TestCase):
         out = subprocess.run([sys.executable, "-c", code], env=dict(env, PYTHONPATH=str(ROOT / "src")),
                              capture_output=True, text=True, check=True).stdout
         tools = {name: (title, hints) for name, title, hints in json.loads(out.strip().splitlines()[-1])}
-        self.assertEqual(len(tools), 279)
+        self.assertEqual(len(tools), 282)
         for name, (title, hints) in tools.items():
             self.assertTrue(title, name)
             for key in ("readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"):
@@ -1106,7 +1106,7 @@ class ToolsetTests(unittest.TestCase):
         self.assertEqual(schema.enabled_toolsets("all,bim"), everything | {"bim"})
         self.assertEqual(schema.enabled_toolsets("bim"), frozenset({"core", "bim"}))
         names = [tool.name for tool in asyncio.run(server.mcp.list_tools())]
-        self.assertEqual(len(names), 221)  # default exposes every tool
+        self.assertEqual(len(names), 224)  # default exposes every tool
         for name in names:
             self.assertIn(schema.toolset_of(name), schema.TOOLSETS)
         self.assertEqual(schema.toolset_of("boolean_cut"), "part")
@@ -1131,13 +1131,13 @@ class ToolsetTests(unittest.TestCase):
         self.assertEqual((set(names), len(names)), (set(schema.BASIC_TOOLS), 44))  # every listed tool exists
         for text in ("FREECAD_MCP_TOOLSETS=basic", "assembly", "restart", "cannot load tools"):
             self.assertIn(text, instructions)
-        self.assertEqual(sum(item["hidden_tools"] for item in report["not_loaded"].values()), 221 - 44)
+        self.assertEqual(sum(item["hidden_tools"] for item in report["not_loaded"].values()), 224 - 44)
         names, instructions, report = results["basic,sketch"]
         self.assertIn("sketch_add_line", names)
         self.assertNotIn("sketch", report["not_loaded"])
         self.assertNotIn("sketch (", instructions)
         names, instructions, report = results["all"]
-        self.assertEqual(len(names), 221)
+        self.assertEqual(len(names), 224)
         self.assertIn("execute_python is disabled", instructions)
         self.assertNotIn("Not loaded", instructions)
         self.assertNotIn("notice", report)
@@ -1146,9 +1146,9 @@ class ToolsetTests(unittest.TestCase):
         code = ("import asyncio; from freecad_mcp import server; "
                 "print(sorted(t.name for t in asyncio.run(server.mcp.list_tools()) if t.name.startswith('bim_')), "
                 "len(asyncio.run(server.mcp.list_tools())))")
-        for toolsets, expected in (("all,bim", "['bim_create_axes', 'bim_create_axis_system', 'bim_create_element', 'bim_create_grid', 'bim_create_opening', 'bim_create_roof', 'bim_create_schedule', 'bim_create_section_plane', 'bim_create_section_view', 'bim_create_space', 'bim_create_specialist', 'bim_create_stairs', 'bim_create_structure', 'bim_create_structure_element', 'bim_create_wall', 'bim_edit_element', 'bim_export_ifc', 'bim_import_ifc', 'bim_inspect', 'bim_inspect_ifc', 'bim_quantities', 'bim_set_containment', 'bim_set_hosting', 'bim_set_ifc', 'bim_set_material'] 246"),
+        for toolsets, expected in (("all,bim", "['bim_create_axes', 'bim_create_axis_system', 'bim_create_element', 'bim_create_grid', 'bim_create_opening', 'bim_create_roof', 'bim_create_schedule', 'bim_create_section_plane', 'bim_create_section_view', 'bim_create_space', 'bim_create_specialist', 'bim_create_stairs', 'bim_create_structure', 'bim_create_structure_element', 'bim_create_wall', 'bim_edit_element', 'bim_export_ifc', 'bim_import_ifc', 'bim_inspect', 'bim_inspect_ifc', 'bim_quantities', 'bim_set_containment', 'bim_set_hosting', 'bim_set_ifc', 'bim_set_material'] 249"),
                                    ("bim", "'bim_set_material'] 105"),
-                                   ("all", "[] 221")):
+                                   ("all", "[] 224")):
             with self.subTest(toolsets=toolsets):
                 done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
                                       env={**os.environ, "FREECAD_MCP_TOOLSETS": toolsets, "PYTHONPATH": str(ROOT / "src")})
@@ -1160,7 +1160,7 @@ class ToolsetTests(unittest.TestCase):
                 "print(sorted(t.name for t in asyncio.run(server.mcp.list_tools()) if t.name.startswith('fem_')), "
                 "len(asyncio.run(server.mcp.list_tools())))")
         fem = "['fem_add_constraint', 'fem_cancel_solve', 'fem_check', 'fem_create_analysis', 'fem_create_mesh', 'fem_edit_constraint', 'fem_get_results', 'fem_inspect', 'fem_mesh_info', 'fem_set_material', 'fem_show_results', 'fem_solve', 'fem_solve_status']"
-        for toolsets, expected in (("all,fem", fem + " 234"), ("all,bim,fem", fem + " 259"), ("all", "[] 221"), ("all,bim", "[] 246")):
+        for toolsets, expected in (("all,fem", fem + " 237"), ("all,bim,fem", fem + " 262"), ("all", "[] 224"), ("all,bim", "[] 249")):
             with self.subTest(toolsets=toolsets):
                 done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
                                       env={**os.environ, "FREECAD_MCP_TOOLSETS": toolsets, "PYTHONPATH": str(ROOT / "src")})
@@ -1172,7 +1172,7 @@ class ToolsetTests(unittest.TestCase):
                 "print(sorted(t.name for t in asyncio.run(server.mcp.list_tools()) if t.name.startswith('cam_')), "
                 "len(asyncio.run(server.mcp.list_tools())))")
         cam = "['cam_add_dressup', 'cam_analyze_gcode', 'cam_check', 'cam_create_job', 'cam_create_operation', 'cam_create_tool_controller', 'cam_delete', 'cam_edit_dressup', 'cam_edit_job', 'cam_edit_operation', 'cam_edit_tool_controller', 'cam_export_gcode', 'cam_inspect']"
-        for toolsets, expected in (("all,cam", cam + " 234"), ("all", "[] 221"), ("all,bim,fem,procurement,cam", cam + " 275")):
+        for toolsets, expected in (("all,cam", cam + " 237"), ("all", "[] 224"), ("all,bim,fem,procurement,cam", cam + " 278")):
             with self.subTest(toolsets=toolsets):
                 done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
                                       env={**os.environ, "FREECAD_MCP_TOOLSETS": toolsets, "PYTHONPATH": str(ROOT / "src")})

@@ -41,6 +41,8 @@ BATCH_OPERATIONS = {
     "partdesign_mirrored": ("partdesign_ops", "mirrored"),
     "partdesign_multi_transform": ("partdesign_ops", "multi_transform"),
     "partdesign_loft": ("partdesign_ops", "loft"),
+    "partdesign_helix": ("partdesign_ops", "helix"),
+    "partdesign_primitive": ("partdesign_ops", "primitive"),
     "partdesign_subtractive_loft": ("partdesign_ops", "subtractive_loft"),
     # docs/EDGE_FILTER.md K2: edges described by edge_filter, evaluated when the step runs
     "partdesign_fillet": ("partdesign_ops", "fillet"),
@@ -73,7 +75,7 @@ REFERENCE_PARAMETERS = {"obj_name", "base_name", "tool_name", "parent", "contain
 REFERENCE_LISTS = {"feature_names": "feature_name", "sketch_names": "sketch_name"}
 _SKETCH_STEPS = {"create_sketch", "sketch_add_profile"}
 _FEATURE_STEPS = {"partdesign_pad", "partdesign_pocket", "partdesign_revolution", "partdesign_groove", "partdesign_hole",
-                  "partdesign_loft", "partdesign_subtractive_loft"}
+                  "partdesign_loft", "partdesign_subtractive_loft", "partdesign_helix", "partdesign_primitive"}
 # parameters whose reference must point to a step returning this kind of object
 REFERENCE_SOURCES = {"sketch_name": _SKETCH_STEPS, "body_name": {"partdesign_body"}, "feature_name": _FEATURE_STEPS,
                      "axis_name": {"partdesign_datum"}, "direction_name": {"partdesign_datum"}, "plane_name": {"partdesign_datum"}}
