@@ -5,6 +5,8 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 
 ## Release 2.3.0 (2026-12-28)
 
+- **Veroeffentlicht:** Tag `v2.3.0` (870218e), GitHub-Release mit Wheel, sdist, SHA256SUMS; `codeql`, `test` und der
+  `freecad-smoke`-Workflow (Lauf 52264544490; auch der zu 2.2.0) erfolgreich. PyPI nicht veroeffentlicht.
 - Nachtauftrag Punkt 4 erledigt und gepusht: Headless (a320d79), Absichts-Tools (360db0d), FEM Frequenz/Beulen (c41d1b2), Mesh/Draft (76acb97),
   IFC-Einzelelemente (e318859), CAM-Gewindebohren (dd462db), Vorbereitung 6cebbc6. 227 Default-Tools.
 - Release-Pruefung (6cebbc6 + Testanpassung 5df006a): Windows und Linux/WSL2, je 1.1.4/26.3.0: Stage12 66/66, nativ 150/150, 17 Gates,
