@@ -1725,8 +1725,36 @@ def _output_path(path, overwrite):
     return target
 
 
-def _post_text(job, post_name):
-    """G-code of the whole job from a shipped postprocessor, without editor dialogs and without writing files."""
+def _tool_runs(job):
+    """Active operations of the job as [(tool controller, [entries])] in program order: one item per tool change."""
+    group = list(job.Operations.Group)
+    wrapped = [item.Base for item in group if _is_dressup(item)]
+    runs = []
+    for entry in group:
+        source = entry
+        while _is_dressup(source):
+            source = source.Base
+        if entry in wrapped or not getattr(source, "Active", True):
+            continue
+        controller = getattr(source, "ToolController", None)
+        number = int(controller.ToolNumber) if controller is not None else None
+        same = [run for run in (runs if str(job.OrderOutputBy) == "Tool" else runs[-1:]) if run[0] == number]
+        if same:
+            same[0][2].append(entry)
+        else:
+            runs.append((number, controller, [entry]))
+    return [(controller, entries) for _number_, controller, entries in runs]
+
+
+def _changes_tool_itself(text):
+    """True if the program holds a tool change (M6) outside of comments, so the control or sender can act on it."""
+    import re
+
+    return any(re.search(r"(?<![A-Z0-9.])M0?6(?![0-9])", _strip_gcode(line)) for line in text.splitlines())
+
+
+def _post_text(job, post_name, operations=None):
+    """G-code of the job (or of the given operations) from a shipped postprocessor, without editor dialogs and without writing files."""
     from Path.Post.Processor import PostProcessorFactory
 
     if str(job.PostProcessorOutputFile).strip():
@@ -1737,9 +1765,10 @@ def _post_text(job, post_name):
     group = list(job.Operations.Group)
     wrapped = [item.Base for item in group if _is_dressup(item)]
     saved = job.PostProcessorArgs
+    selected = [item for item in (group if operations is None else operations) if item not in wrapped]
     try:
-        if wrapped:
-            job.Operations.Group = [item for item in group if item not in wrapped]
+        if selected != group:
+            job.Operations.Group = selected
         processor = PostProcessorFactory.get_post_processor(job, post_name)
         if processor is None:
             raise BridgeError("unsupported_feature", f"Postprocessor '{post_name}' could not be loaded", [_reference(job)])
@@ -1749,7 +1778,7 @@ def _post_text(job, post_name):
             job.PostProcessorArgs = (saved + " --no-show-editor").strip()   # posts open a modal G-code editor in the GUI otherwise
         sections = processor.export()
     finally:
-        if wrapped:
+        if selected != group:
             job.Operations.Group = group
         if job.PostProcessorArgs != saved:
             job.PostProcessorArgs = saved
@@ -1757,8 +1786,11 @@ def _post_text(job, post_name):
     return text, len(sections or [])
 
 
-def export_gcode(doc_name: str, job_name: str, path: str, overwrite: bool = False, post: str = None) -> dict:
-    """Post-process the job to G-code and write it atomically to an absolute path; returns the analysis of the written code."""
+def export_gcode(doc_name: str, job_name: str, path: str, overwrite: bool = False, post: str = None, split_tools: bool = None) -> dict:
+    """Post-process the job to G-code and write it atomically to an absolute path; returns the analysis of the written code.
+
+    split_tools writes one program per tool change (name_1_T1.nc, name_2_T2.nc, ...). None splits only if the post cannot change
+    tools itself (GRBL writes M6 as a comment, so the machine would keep cutting with the old tool)."""
     import os
     import tempfile
     from pathlib import Path as FsPath
@@ -1770,8 +1802,11 @@ def export_gcode(doc_name: str, job_name: str, path: str, overwrite: bool = Fals
     if verdict["errors"]:
         raise BridgeError("precondition_failed", "The job has errors; run cam_check and fix them before exporting", [_reference(job)])
     _path()
+    runs = _tool_runs(job)
     try:
         text, sections = _post_text(job, post_name)
+        split = len(runs) > 1 and (split_tools if split_tools is not None else not _changes_tool_itself(text))
+        texts = [_post_text(job, post_name, entries)[0] for _controller, entries in runs] if split else [text]
     except BridgeError:
         raise
     except Exception as error:   # noqa: BLE001 - postprocessor scripts raise arbitrary errors
@@ -1779,17 +1814,29 @@ def export_gcode(doc_name: str, job_name: str, path: str, overwrite: bool = Fals
     _check_tapping_export(job, post_name, text)
     if not any(token in text for token in ("G1", "G01", "G2", "G3", "G81", "G83", "G84")):
         raise BridgeError("operation_failed", "The postprocessor produced no cutting moves", [_reference(job)])
+    targets = [target]
+    if split:
+        text = "\n".join(texts)
+        targets = [_output_path(str(target.with_name(f"{target.stem}_{index}_T{int(controller.ToolNumber)}{target.suffix}")), overwrite)
+                   for index, (controller, _entries) in enumerate(runs, 1)]
     analysis = _analyze_text(text)
     try:
         with tempfile.TemporaryDirectory(prefix="freecad-gcode-", dir=target.parent) as directory:
-            staged = FsPath(directory) / "out.gcode"
-            staged.write_text(text if text.endswith("\n") else text + "\n", encoding="utf-8", newline="\n")
+            staged = []
+            for index, content in enumerate(texts):
+                staged.append(FsPath(directory) / f"out{index}.gcode")
+                staged[-1].write_text(content if content.endswith("\n") else content + "\n", encoding="utf-8", newline="\n")
+            written = []
             try:
-                if overwrite:
-                    os.replace(staged, target)
-                else:
-                    os.link(staged, target)
+                for source, destination in zip(staged, targets):
+                    if overwrite:
+                        os.replace(source, destination)
+                    else:
+                        os.link(source, destination)
+                        written.append(destination)
             except FileExistsError as error:
+                for destination in written:  # leave no partial set of programs behind
+                    destination.unlink()
                 raise BridgeError("file_exists", "Output appeared during export; not overwritten") from error
     except BridgeError:
         raise
@@ -1797,9 +1844,18 @@ def export_gcode(doc_name: str, job_name: str, path: str, overwrite: bool = Fals
         failure = BridgeError("file_write_failed", f"G-code export failed at {target}: {error}", [_reference(job)])
         failure.bridge_state = "unknown"
         raise failure from error
-    return {"reference": _reference(job), "path": str(target), "bytes": target.stat().st_size, "post": post_name, "sections": sections,
-            "analysis": analysis, "check": {"errors": verdict["errors"], "warnings": verdict["warnings_count"]},
-            "warnings": ["File export is not undoable.", "G-code is not machine-checked; verify it in a simulator and with a dry run before cutting."]
+    files = [{"path": str(item), "bytes": item.stat().st_size} for item in targets]
+    extra = []
+    if split:
+        for entry, (controller, operations) in zip(files, runs):
+            entry.update({"tool_number": int(controller.ToolNumber), "tool": controller.Label, "operations": [op.Label for op in operations]})
+        extra = [f"{len(files)} programs, one per tool: run them in this order, change the tool before each one and set the Z zero again."]
+    elif len(runs) > 1 and not _changes_tool_itself(text):
+        extra = ["The program needs several tools but holds no tool change the control can act on: the machine will NOT stop. "
+                 "Export with split_tools=true."]
+    return {"reference": _reference(job), "path": str(targets[0]), "bytes": files[0]["bytes"], "files": files, "post": post_name,
+            "sections": sections, "analysis": analysis, "check": {"errors": verdict["errors"], "warnings": verdict["warnings_count"]},
+            "warnings": extra + ["File export is not undoable.", "G-code is not machine-checked; verify it in a simulator and with a dry run before cutting."]
             + ([] if post_name in _verified_posts() else [f"Postprocessor '{post_name}' is not verified by this server on this FreeCAD (verified: {list(_verified_posts())}); check the G-code dialect for your controller."])
             + [item["message"] for item in verdict["issues"] if item["severity"] == "warning"]}
 

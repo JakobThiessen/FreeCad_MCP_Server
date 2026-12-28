@@ -9,6 +9,14 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-28 - G-Code-Export: eine Datei je Werkzeug
+
+- **Geaendert (Migration):** `cam_export_gcode` schreibt bei mehreren Werkzeugen und einem Post ohne echten Werkzeugwechsel (GRBL: `M6` nur als
+  Kommentar) je Werkzeugabschnitt eine Datei `name_1_T1.nc`, `name_2_T2.nc`, ...; `path` selbst entsteht dann nicht. `result.files` listet die Dateien.
+- **Neu:** `split_tools` (true/false/leer). `split_tools=false` liefert wie bisher eine Datei und warnt, dass die Maschine nicht anhaelt.
+- **Behoben:** Die Maschine waere mit dem alten Werkzeug weitergefahren, ohne dass der Export davor warnte.
+- **Tests:** native CAM 13/13, Gates 13b/13e/13f und Demo 3 auf 1.1.4 und 26.3.0. Keine echte Maschine.
+
 ## 2026-12-28 - Bilder, XZ/YZ-Skizzen, Postprozessor auf 26.3
 
 - **Neu:** `create_sketch(z_up=true)`: XZ/YZ wie FreeCADs Ursprungsebenen (lokales y = globales +Z, XZ-Normale -Y). Default unveraendert, keine Migration.

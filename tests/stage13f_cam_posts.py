@@ -51,7 +51,7 @@ async def run(base):
             await mcp.data("cam_create_operation", doc_name=doc, job_name=job, kind="drilling", controller_name=drill["reference"]["object"],
                            base=[{"object": part, "subelements": walls}])
             target = Path(base) / f"{POST}.nc"
-            response = await mcp.call("cam_export_gcode", doc_name=doc, job_name=job, path=str(target), post=POST)
+            response = await mcp.call("cam_export_gcode", doc_name=doc, job_name=job, path=str(target), post=POST, split_tools=False)
             payload = gate_client.envelope(response)
             if gate_client.failed(response):
                 outcome.update(ok=False, error=(payload or {}).get("error", {}).get("message", str(response.content))[:300])

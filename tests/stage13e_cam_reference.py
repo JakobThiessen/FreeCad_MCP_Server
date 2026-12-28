@@ -106,7 +106,7 @@ async def ca1(mcp, base, results):
 
     with tempfile.TemporaryDirectory(prefix="cam13e-") as directory:
         target = Path(directory) / "plate.nc"
-        exported, payload = await mcp.data("cam_export_gcode", doc_name=doc, job_name=job, path=str(target))
+        exported, payload = await mcp.data("cam_export_gcode", doc_name=doc, job_name=job, path=str(target), split_tools=False)
         analysis = exported["analysis"]
         cut = analysis["cutting_bounding_box_mm"]
         near(cut["min"][0], -2.5)
@@ -137,7 +137,7 @@ async def ca1(mcp, base, results):
         redone = (await mcp.data("cam_inspect", doc_name=doc, job_name=job))[0]["job"]["operations"][0]
         assert redone["final_depth_mm"] == 3.0 and redone["tool_controller"] == bigger["reference"]["object"], redone
         again = Path(directory) / "plate_8mm.nc"
-        second, _ = await mcp.data("cam_export_gcode", doc_name=doc, job_name=job, path=str(again))
+        second, _ = await mcp.data("cam_export_gcode", doc_name=doc, job_name=job, path=str(again), split_tools=False)
         near(second["analysis"]["cutting_bounding_box_mm"]["min"][0], -4.0)
         assert second["analysis"]["cutting_bounding_box_mm"]["min"][2] >= 0.0 and second["bytes"] != exported["bytes"]
 
@@ -184,7 +184,7 @@ async def ca3(mcp, results):
                    base=[{"object": body, "subelements": walls}])
     with tempfile.TemporaryDirectory(prefix="cam13e-ca3-") as directory:
         target = Path(directory) / "flange.nc"
-        exported, _ = await mcp.data("cam_export_gcode", doc_name=doc, job_name=job, path=str(target))
+        exported, _ = await mcp.data("cam_export_gcode", doc_name=doc, job_name=job, path=str(target), split_tools=False)
         positions = plunge_positions(target.read_text(encoding="utf-8"))
         assert {(float(x), float(y)) for x, y in centers} <= positions, (positions, centers)
         cut = exported["analysis"]["cutting_bounding_box_mm"]
@@ -290,7 +290,7 @@ async def c3(mcp, results):
     await mcp.data("cam_edit_job", doc_name=doc, job_name=job, fixtures=["G54"])
     with tempfile.TemporaryDirectory(prefix="cam13e-c3-") as directory:
         target = Path(directory) / "c3.nc"
-        exported, _ = await mcp.data("cam_export_gcode", doc_name=doc, job_name=job, path=str(target))
+        exported, _ = await mcp.data("cam_export_gcode", doc_name=doc, job_name=job, path=str(target), split_tools=False)
         assert exported["analysis"]["moves"]["arc"] > 0 and exported["analysis"]["cutting_length_mm"] > 100, exported["analysis"]
         results["c3"] = {"toolpaths": entries, "lines": exported["analysis"]["lines"]}
     await mcp.call("close_document_safe", doc_name=doc, discard_changes=True)

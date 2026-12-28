@@ -2253,6 +2253,21 @@ class FreeCADIntegrationTests(unittest.TestCase):
             text2 = open(os.path.join(directory, "setup2.nc"), encoding="utf-8").read()
             self.assertEqual([line for line in text2.splitlines() if line.strip() in ("G54", "G55")], ["G55"])
             self.assertEqual([line for line in text.splitlines() if line.strip() in ("G54", "G55")], ["G54", "G55"])   # job 1 untouched
+            # GRBL cannot change tools: one program per tool change, unless one file is asked for (then with a warning)
+            small = call("create_tool_controller", job_name=job2, tool_type="endmill", diameter_mm=3, spindle_speed_rpm=9000,
+                         horizontal_feed_mm_min=300, vertical_feed_mm_min=100)["reference"]["object"]
+            call("create_operation", job_name=job2, kind="face", controller_name=small, base=[{"object": box.Name, "subelements": [top]}])
+            split = call("export_gcode", job_name=job2, path=os.path.join(directory, "tools.nc"))
+            self.assertEqual([os.path.basename(item["path"]) for item in split["files"]], ["tools_1_T1.nc", "tools_2_T2.nc"])
+            self.assertFalse(os.path.exists(os.path.join(directory, "tools.nc")))
+            for item, speed in zip(split["files"], ("S8000", "S9000")):
+                program = open(item["path"], encoding="utf-8").read()
+                self.assertEqual((program.count("M6 T"), speed in program), (1, True), item)
+            self.assertEqual(len(self.doc.getObject(job2).Operations.Group), 3)   # job left as it was (wrapped base included)
+            failure("file_exists", "export_gcode", job_name=job2, path=os.path.join(directory, "tools.nc"))
+            one = call("export_gcode", job_name=job2, path=os.path.join(directory, "all.nc"), split_tools=False)
+            self.assertEqual(len(one["files"]), 1)
+            self.assertIn("will NOT stop", one["warnings"][0])
             self.assertGreater(call("inspect_job", job_name=job2)["job"]["operations"][0]["toolpath"]["cutting_length_mm"], 100)
         finally:
             shutil.rmtree(directory, ignore_errors=True)

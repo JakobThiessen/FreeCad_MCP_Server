@@ -1583,3 +1583,6 @@ Die Skizze haengt an der Flaeche und folgt spaeteren Aenderungen; die Ergebnisse
 - `capture_view`: mit `objects`/`section`/`direction` ist global +Z oben (Draufsicht +Y, Untersicht -Y). CAM-Job/-Operation in `objects` zeigt den Werkzeugweg;
   mit `section` werden Bahnen nicht gezeichnet.
 - CAM-Jobs: `post` darf jeder mitgelieferte Postprozessor sein; kann FreeCADs Feld ihn nicht halten (26.x), steht er in `BridgePostProcessor`.
+
+- `cam_export_gcode`: mehrere Werkzeuge ohne ausfuehrbares `M6` -> eine Datei je Werkzeugabschnitt (`<name>_<n>_T<nr><endung>`, `result.files`,
+  `result.path` = erste Datei). `split_tools=false` erzwingt eine Datei (mit Warnung). Vor jeder Datei Werkzeug wechseln und Z-Null neu setzen.

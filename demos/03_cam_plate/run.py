@@ -59,7 +59,8 @@ async def demo(cad):
     checked = await cad("cam_check", doc_name=doc, job_name=job)
     if not checked["ok"]:
         raise _demo.DemoError(f"cam_check: {checked}")
-    analysis = (await cad("cam_export_gcode", doc_name=doc, job_name=job, path=cad.path("plate.nc")))["analysis"]
+    exported = await cad("cam_export_gcode", doc_name=doc, job_name=job, path=cad.path("plate.nc"))
+    analysis = exported["analysis"]
     await cad("recompute_document", doc_name=doc)
     await cad.picture(doc, "toolpaths.png", view="isometric", objects=[body, job])
     await cad("save_document_safe", doc_name=doc, path=cad.path("plate.FCStd"))
@@ -68,7 +69,9 @@ async def demo(cad):
     print(f"  G-code: {analysis['lines']} lines, cutting path {analysis['cutting_length_mm'] / 1000:.1f} m, "
           f"about {analysis['estimated_cutting_time_s'] / 60:.0f} minutes of cutting")
     print(f"  cutting area: X {low[0]:.1f} .. {high[0]:.1f}, Y {low[1]:.1f} .. {high[1]:.1f}, Z {low[2]:.1f} .. {high[2]:.1f} mm")
-    print("  Two tools, and GRBL has no tool change: the file only comments it (M6). Add a pause (M0) or split the file.")
+    print("  GRBL cannot change tools, so there is one program per tool. Change the tool and set Z zero again before each:")
+    for item in exported["files"]:
+        print(f"    {Path(item['path']).name}: {item.get('tool', 'all')} ({', '.join(item.get('operations', []))})")
     print("  Not machine-checked: verify it before running it on a machine.")
 
 

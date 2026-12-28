@@ -266,13 +266,14 @@ def cam_export_gcode(
         path: Annotated[str, Field(min_length=1, max_length=1024, description="Absolute output path on the FreeCAD host ending in .nc, .gcode, .ngc, .tap, .cnc or .txt; the parent directory must exist.")],
         overwrite: Annotated[bool, Field(strict=True, description="Replace an existing file; default false refuses to overwrite.")] = False,
         post: Annotated[str | None, Field(description="Postprocessor name from get_capabilities.cam_runtime.postprocessors; default: the job's postprocessor. Verified: grbl (target), linuxcnc, mach3_mach4, fanuc, centroid, smoothie, plus generic, marlin, haas, masso_g3 on FreeCAD 26.x (get_capabilities.cam_runtime.verified_postprocessors); other shipped posts export with a warning.")] = None,
+        split_tools: Annotated[bool | None, Field(description="One file per tool change (name_1_T1.nc, name_2_T2.nc; result.files lists them). Default: only when the post cannot change tools itself, like GRBL.")] = None,
 ) -> ContractResponse:
     """Post-process a CAM job to G-code and write it atomically; the result holds the analysis of the written code (extents, depths, feeds, length, time).
 
     Refused while cam_check reports errors. The file write is not undoable; the document is not changed. The G-code is not machine-checked: verify it in a
     simulator and with a dry run before cutting. Needs the FreeCAD GUI session; legacy postprocessors run without their editor dialog.
     """
-    return _cam_call("export_gcode", doc_name=doc_name, job_name=job_name, path=path, overwrite=overwrite, post=post)
+    return _cam_call("export_gcode", doc_name=doc_name, job_name=job_name, path=path, overwrite=overwrite, post=post, split_tools=split_tools)
 
 
 @mcp.tool()
