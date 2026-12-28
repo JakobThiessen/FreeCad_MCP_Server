@@ -282,7 +282,7 @@ async def c3(mcp, results):
                               base=[{"object": cut, "subelements": top}], step_down_mm=2, sample_interval_mm=2)
     assert water["operation"]["kind"] == "waterline" and water["operation"]["step_down_mm"] == 2.0, water
     assert gate_client.rejected_by_schema(await mcp.call(  # not offered
-        "cam_create_operation", doc_name=doc, job_name=job, kind="tapping", controller_name=mill, base=[{"object": cut, "subelements": top}]))
+        "cam_create_operation", doc_name=doc, job_name=job, kind="boring", controller_name=mill, base=[{"object": cut, "subelements": top}]))
     # fixtures (setups) over MCP: two work offsets output the whole program twice
     edited, _ = await mcp.data("cam_edit_job", doc_name=doc, job_name=job, fixtures=["G54", "G55"])
     assert edited["job"]["fixtures"] == ["G54", "G55"], edited
