@@ -17,6 +17,8 @@ BEND_TYPES = ("Material Outside", "Material Inside", "Thickness Outside", "Offse
 RELIEF_TYPES = ("Rectangle", "Round")
 HEM_TYPES = ("Flat", "Open", "Teardrop", "Rolled")
 FOLD_POSITIONS = ("middle", "backward", "forward", "intersection of planes")
+SHAPE_TYPES = ("Flat", "L-Shape", "U-Shape", "Tub", "Hat", "Box")
+CORNER_TYPES = ("Circle", "Circle-Scaled", "Square", "Square-Scaled", "Weld", "Weld-Scaled")
 
 
 def _modules(*names):
@@ -54,6 +56,10 @@ def _finish(doc, obj, body, hide, proxy_view):
     if FreeCAD.GuiUp:
         proxy_view(obj.ViewObject)
         hide.ViewObject.Visibility = False
+    _check_solid(doc, obj)
+
+
+def _check_solid(doc, obj):
     doc.recompute()
     if obj.Shape.isNull() or not obj.Shape.isValid() or "Invalid" in obj.State or not obj.Shape.Solids:
         raise BridgeError("invalid_geometry", f"SheetMetal could not build '{obj.Label}'; check radius, lengths and the selected geometry",
@@ -179,6 +185,108 @@ def fold(doc_name: str, selection: dict, sketch_name: str, angle_deg: float = 90
     if FreeCAD.GuiUp:
         sketch.ViewObject.Visibility = False
     _finish(doc, obj, body, source, lambda view: commands.SMFoldViewProvider(view))
+    return _summary(doc, obj)
+
+
+def create_shape(doc_name: str, shape_type: str, thickness_mm: float, length_mm: float, width_mm: float, height_mm: float = 10.0,
+                 flange_width_mm: float = 5.0, radius_mm: float = 1.0, fill_gaps: bool = True, name: str = "Shape") -> dict:
+    """A ready-made bent shape (flat, L, U, tub, hat, box); outer dimensions, centred on the origin, base at z = 0."""
+    doc = _document(doc_name)
+    bend = thickness_mm + radius_mm
+    folds = {"Flat": 0, "L-Shape": 1, "U-Shape": 2}.get(shape_type, 4)
+    needed = 4 * bend if shape_type in ("Hat", "Box") else 2 * bend
+    if folds and height_mm <= needed or folds >= 2 and width_mm <= 2 * bend or folds == 4 and length_mm <= 2 * bend:
+        raise BridgeError("invalid_arguments", "width, length and height are outer sizes and must leave room for the bends "
+                          f"(each bend takes radius + thickness = {bend:g} mm)")
+    commands, = _modules("SheetMetalBaseShapeCmd")
+    obj = doc.addObject("Part::FeaturePython", name)
+    commands.SMBaseShape(obj)
+    obj.Label = name
+    obj.shapeType, obj.thickness, obj.radius, obj.fillGaps = shape_type, thickness_mm, radius_mm, fill_gaps
+    obj.length, obj.width, obj.height, obj.flangeWidth, obj.originLoc = length_mm, width_mm, height_mm, flange_width_mm, "0,0"
+    if FreeCAD.GuiUp:
+        commands.SMBaseShapeViewProviderFlat(obj.ViewObject)
+    _check_solid(doc, obj)
+    return _summary(doc, obj)
+
+
+def from_solid(doc_name: str, selections: list, thickness_mm: float, radius_mm: float = 1.0, invert: bool = False,
+               name: str = "SolidToSheet") -> dict:
+    """Turn a solid into a sheet part: selected faces are removed, selected edges are ripped open, the other edges become bends."""
+    from freecad_ai_bridge import geometry_ops
+
+    doc, source, names = _edges(doc_name, selections)
+    if not any(item.startswith("Face") for item in names):
+        raise BridgeError("invalid_arguments", "Select at least one face to remove (the opening), plus the edges to rip")
+    if not geometry_ops._shape(doc.Name, source.Name)[2].Solids:
+        raise BridgeError("invalid_reference", f"'{source.Name}' is not a solid", [{"document": doc.Name}])
+    commands, = _modules("SheetMetalFromSolid")
+    obj, body = _new_feature(doc, source, name)
+    commands.SMFromSolid(obj, source, names)
+    obj.Label = name
+    obj.Thickness, obj.Radius, obj.Invert = thickness_mm, radius_mm, invert
+    _finish(doc, obj, body, source, lambda view: commands.SMFromSolidViewProvider(view))
+    return _summary(doc, obj)
+
+
+def rip(doc_name: str, selections: list, gap_mm: float = 1.0, name: str = "Rip") -> dict:
+    """Open a gap along edges of a thin-walled solid so that it can be unfolded."""
+    doc, source, names = _edges(doc_name, selections)
+    commands, = _modules("SheetMetalJunction")
+    obj, body = _new_feature(doc, source, name)
+    before = source.Shape.Volume
+    commands.SMJunction(obj, source, names)
+    obj.Label = name
+    obj.gap = gap_mm
+    _finish(doc, obj, body, source, lambda view: commands.SMJViewProviderTree(view))
+    if obj.Shape.Volume >= before - 1e-6:
+        raise BridgeError("invalid_geometry", "Nothing was cut; rip needs edges where two walls of a thin-walled solid meet")
+    return _summary(doc, obj)
+
+
+def corner_relief(doc_name: str, selections: list, relief_type: str = "Circle", size_mm: float = 3.0, size_ratio: float = 1.5,
+                  k_factor: float = 0.4, name: str = "CornerRelief") -> dict:
+    """Relief cut where two bends meet at a corner (select one straight edge of each of the two bends)."""
+    doc, source, names = _edges(doc_name, selections)
+    if len(names) != 2 or not all(item.startswith("Edge") for item in names):
+        raise BridgeError("invalid_arguments", "Select exactly two edges, one of each bend meeting at the corner")
+    commands, = _modules("SheetMetalCornerReliefCmd")
+    obj, body = _new_feature(doc, source, name)
+    before = source.Shape.Volume
+    commands.SMCornerRelief(obj, source, names)
+    obj.Label = name
+    obj.ReliefSketch, obj.Size, obj.SizeRatio, obj.kfactor = relief_type, size_mm, size_ratio, k_factor
+    _finish(doc, obj, body, source, lambda view: commands.SMCornerReliefVP(view))
+    if abs(obj.Shape.Volume - before) < 1e-6:
+        raise BridgeError("invalid_geometry", "Nothing was cut; select the two bend edges that meet at one corner")
+    return _summary(doc, obj)
+
+
+def cutout(doc_name: str, selection: dict, sketch_name: str, outside: bool = False, name: str = "Cutout") -> dict:
+    """Cut the closed outline of a sketch through the sheet, keeping the walls square to the sheet across bends."""
+    from freecad_ai_bridge import geometry_ops
+
+    doc = _document(doc_name)
+    owner_doc, source, _face, kind = geometry_ops._resolve(selection)
+    if owner_doc is not doc or kind != "face":
+        raise BridgeError("invalid_arguments", "selection must be a face of the sheet metal part in this document")
+    _require_tip(doc, source)
+    sketch = doc.getObject(sketch_name)
+    if sketch is None or not sketch.isDerivedFrom("Sketcher::SketchObject"):
+        raise BridgeError("object_not_found", f"'{sketch_name}' is not a sketch of this document", [{"document": doc.Name}])
+    if not sketch.Shape.Wires or not all(wire.isClosed() for wire in sketch.Shape.Wires):
+        raise BridgeError("invalid_geometry", "The cut sketch needs closed outlines only", [{"document": doc.Name}])
+    commands, = _modules("ExtrudedCutout")
+    obj, body = _new_feature(doc, source, name)
+    before = source.Shape.Volume
+    commands.ExtrudedCutout(obj, sketch, (source, [selection["subelement"]]))
+    obj.Label = name
+    obj.CutSide = "Outside" if outside else "Inside"
+    if FreeCAD.GuiUp:
+        sketch.ViewObject.Visibility = False
+    _finish(doc, obj, body, source, lambda view: commands.SMExtrudedCutoutVP(view))
+    if obj.Shape.Volume >= before - 1e-6:
+        raise BridgeError("invalid_geometry", "The sketch does not cut the sheet", [{"document": doc.Name}])
     return _summary(doc, obj)
 
 

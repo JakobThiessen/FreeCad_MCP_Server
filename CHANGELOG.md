@@ -9,6 +9,14 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-28 - Blech Stufe 2: Grundformen, Volumen zu Blech, Aufreissen, Eckfreischnitt, Ausschnitt
+
+- **Neu:** `sheetmetal_create_shape` (Flat, L, U, Wanne, Hut, Kasten), `sheetmetal_from_solid`, `sheetmetal_rip`,
+  `sheetmetal_corner_relief`, `sheetmetal_cutout` (mit `all,sheetmetal` jetzt 238 Tools).
+- **Tests:** `tests/stagef_sheetmetal.py` auf 1.1.4 und 26.3.0, Windows und Linux/WSL2: Aussenmasse der Grundformen, U-Zuschnitt wie
+  gerechnet (auch mit Ausschnitt ueber die Biegung), Kasten 80x60x30 abgewickelt 140,2 x 120,2 mm, Aufreissen 60 mm3 wie gerechnet.
+  Nicht geprueft: Abwickeln eines aufgerissenen Teils, Eckfreischnitt-Formen ausser Circle, Grundformen Hat/Box abgewickelt.
+
 ## 2026-12-28 - Blech Stufe 1: Gehrung, Freischnitt, Umschlag, Kanten an Linie, Materialtabelle
 
 - **Neu:** `sheetmetal_add_hem` (flach, offen, Tropfen, gerollt), `sheetmetal_fold` (entlang einer Skizzenlinie); `sheetmetal_add_flange` mit

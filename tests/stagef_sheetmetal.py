@@ -159,6 +159,99 @@ async def stage_one(mcp, doc):
     return out
 
 
+async def stage_two(mcp, doc):
+    """Ready-made shapes, corner relief, cutout across a bend, conversion of a solid and ripping."""
+    out = {}
+
+    async def make(tool, **arguments):
+        made, _ = await mcp.data(tool, doc_name=doc, **arguments)
+        return made
+
+    async def unfolded(part, label, **filters):
+        face = await one_face(mcp, doc, part, geometry_type="plane", **filters)
+        flat, _ = await mcp.data("sheetmetal_unfold", doc_name=doc, selection=face, k_factor=0.4, name=label)
+        return [round(v, 3) for v in flat["flat_size_mm"]]
+
+    for index, kind in enumerate(("Flat", "L-Shape", "U-Shape", "Tub", "Hat", "Box")):
+        made = await make("sheetmetal_create_shape", shape_type=kind, thickness_mm=1, radius_mm=2, length_mm=100, width_mm=80,
+                          height_mm=20, flange_width_mm=10, name=f"Shape{index}")
+        out[kind] = {"volume": round(made["volume_mm3"], 1), "size": [round(v, 3) for v in made["size_mm"]]}
+    assert abs(out["Flat"]["volume"] - 8000) < 0.1, out
+    # outer sizes are kept
+    for kind, size in (("L-Shape", [100, 80, 20]), ("U-Shape", [100, 80, 20]), ("Tub", [100, 80, 20])):
+        assert all(abs(a - b) < 0.02 for a, b in zip(out[kind]["size"], size)), out
+    small = await failed(mcp, "sheetmetal_create_shape", doc_name=doc, shape_type="Tub", thickness_mm=1, radius_mm=2, length_mm=100,
+                         width_mm=5, height_mm=20)
+    assert small["code"] == "invalid_arguments", small
+    u_part = await make("sheetmetal_create_shape", shape_type="U-Shape", thickness_mm=1, radius_mm=2, length_mm=100, width_mm=80,
+                        height_mm=20, name="UFlat")
+    # U: base 80 - 6 = 74, legs 20 - 3 = 17, two bends (2 + 0.4) * pi / 2
+    expected = sorted([100, 74 + 2 * 17 + 2 * 2.4 * math.pi / 2], reverse=True)
+    out["u_flat"] = await unfolded(u_part["reference"]["object"], "UFlatPattern", normal=[0, 0, 1], area={"min": 5000})
+    assert all(abs(a - b) < 0.02 for a, b in zip(out["u_flat"], expected)), (out, expected)
+
+    # cutout: a slot from the base through the bend into one leg
+    part = await make("sheetmetal_create_shape", shape_type="U-Shape", thickness_mm=1, radius_mm=2, length_mm=100, width_mm=80,
+                      height_mm=20, name="UCut")
+    name = part["reference"]["object"]
+    slot = await sketch(mcp, doc, "Slot", [(-5, 20, 5, 20), (5, 20, 5, 50), (5, 50, -5, 50), (-5, 50, -5, 20)], offset=1.0)
+    base = await one_face(mcp, doc, name, geometry_type="plane", normal=[0, 0, 1], area={"min": 5000})
+    cut = await make("sheetmetal_cutout", selection=base, sketch_name=slot)
+    removed = part["volume_mm3"] - cut["volume_mm3"]
+    out["cut_removed"] = round(removed, 2)
+    assert 10 * 17 < removed < 10 * 40, out    # flat strip up to the bend plus the bend itself
+    out["cut_flat"] = await unfolded(cut["reference"]["object"], "CutPattern", normal=[0, 0, 1], area={"min": 4000})
+    assert all(abs(a - b) < 0.05 for a, b in zip(out["cut_flat"], expected)), (out, expected)
+
+    # corner relief on two flanges that meet
+    body, plate = await plate_body(mcp, doc, "Corner", 800)
+    rows = (await mcp.read("list_subelements", doc_name=doc, obj_name=plate, kind="edge", filters={"geometry_type": "line"}))["items"]
+    top = [r for r in rows if abs(r["position"][2] - 1.5) < 1e-6]
+    pair = [next(r["selection"] for r in top if abs(r["position"][1]) < 1e-6),
+            next(r["selection"] for r in top if abs(r["position"][0] - 800) < 1e-6)]
+    flanged = await make("sheetmetal_add_flange", selections=pair, length_mm=15, radius_mm=2)
+    part = flanged["reference"]["object"]
+    rows = (await mcp.read("list_subelements", doc_name=doc, obj_name=part, kind="edge", filters={"geometry_type": "line"}))["items"]
+    # the inner bend edges start on the plate face: z = thickness, one along x near y = 0, one along y near x = 800
+    inner = [r for r in rows if abs(r["position"][2] - 1.5) < 1e-6]
+    along_x = min((r for r in inner if r.get("length", 0) > 80 and abs(r["position"][0] - 850) < 5), key=lambda r: abs(r["position"][1]))
+    along_y = min((r for r in inner if 40 < r.get("length", 0) < 70 and abs(r["position"][1] - 30) < 5),
+                  key=lambda r: abs(r["position"][0] - 800))
+    relieved = await make("sheetmetal_corner_relief", selections=[along_x["selection"], along_y["selection"]], size_mm=4)
+    out["relief_removed"] = round(flanged["volume_mm3"] - relieved["volume_mm3"], 2)
+    assert out["relief_removed"] > 1, out
+
+    # box solid to sheet: remove the top face, rip the four upright edges
+    await mcp.read("part_box", doc_name=doc, name="Crate", length=80, width=60, height=30, x=1000, y=0, z=0)
+    lid = await one_face(mcp, doc, "Crate", normal=[0, 0, 1])
+    upright = [r["selection"] for r in (await mcp.read("list_subelements", doc_name=doc, obj_name="Crate", kind="edge",
+                                                      filters={"geometry_type": "line", "length": {"min": 29.9, "max": 30.1}}))["items"]]
+    assert len(upright) == 4, upright
+    crate = await make("sheetmetal_from_solid", selections=[lid, *upright], thickness_mm=1, radius_mm=1)
+    out["crate"] = {"volume": round(crate["volume_mm3"], 1), "size": [round(v, 3) for v in crate["size_mm"]]}
+    assert 1 * 80 * 60 < crate["volume_mm3"] < 1.1 * (80 * 60 + 2 * 30 * (80 + 60)), out
+    out["crate_flat"] = await unfolded(crate["reference"]["object"], "CratePattern", normal=[0, 0, 1], area={"min": 3000})
+    assert 100 < out["crate_flat"][0] < 145 and 100 < out["crate_flat"][1] < 125, out
+
+    # rip a welded thin-walled corner (two plates joined in an L)
+    for label, size in (("WallA", (40, 2, 30)), ("WallB", (2, 40, 30))):
+        await mcp.read("part_box", doc_name=doc, name=label, length=size[0], width=size[1], height=size[2], x=1200, y=0, z=0)
+    fused = await mcp.read("boolean_fuse", doc_name=doc, name="Angle2", obj_names=["WallA", "WallB"])
+    corner = (await mcp.read("list_subelements", doc_name=doc, obj_name=fused["name"], kind="edge",
+                             filters={"geometry_type": "line", "length": {"min": 29.9, "max": 30.1}}))["items"]
+    inside = [r["selection"] for r in corner if abs(r["position"][0] - 1202) < 1e-6 and abs(r["position"][1] - 2) < 1e-6]
+    assert len(inside) == 1, corner
+    ripped = await make("sheetmetal_rip", selections=inside, gap_mm=1)
+    out["rip_volume"] = round(ripped["volume_mm3"], 2)
+    if os.environ.get("SHEET_PICTURE2"):
+        import base64
+        names = [f"Shape{index}" for index in range(6)]
+        response = await mcp.call("capture_view", doc_name=doc, view="isometric", width=1400, height=700, objects=names)
+        image = next(item for item in response.content if item.type == "image")
+        Path(os.environ["SHEET_PICTURE2"]).write_bytes(base64.b64decode(image.data))
+    return out
+
+
 async def run(base):
     gui = ops.Gui("sheet", SimpleNamespace(addon=ROOT / "freecad_addon"), PORT, base)
     gui.start()
@@ -215,6 +308,8 @@ async def run(base):
 
             stage1 = await stage_one(mcp, doc)
 
+            stage2 = await stage_two(mcp, doc)
+
             saved = str(base / "sheet.FCStd")
             await mcp.data("save_document_safe", doc_name=doc, path=saved)
             await mcp.data("close_document_safe", doc_name=doc)
@@ -222,7 +317,7 @@ async def run(base):
             again = await mcp.read("inspect_object", doc_name=opened["name"], obj_name=flange)
             assert abs(again["shape"]["volume"] - flanged["volume_mm3"]) < 0.5, again["shape"]
             outcome = {"ok": True, "flange_volume_mm3": flanged["volume_mm3"], "flat_size_mm": flat["flat_size_mm"],
-                       "expected_flat_mm": expected, "stage1": stage1, "wall_volume_mm3": wall["volume_mm3"], "stale_code": stale["code"]}
+                       "expected_flat_mm": expected, "stage1": stage1, "stage2": stage2, "wall_volume_mm3": wall["volume_mm3"], "stale_code": stale["code"]}
     finally:
         gui.kill()
     return outcome

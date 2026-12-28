@@ -105,6 +105,73 @@ def sheetmetal_fold(
 
 
 @mcp.tool()
+def sheetmetal_create_shape(
+        doc_name: DrawingName,
+        shape_type: Annotated[Literal["Flat", "L-Shape", "U-Shape", "Tub", "Hat", "Box"], Field(description="Tub: four walls; Hat: walls with flanges turned outwards; Box: walls with flanges turned inwards.")],
+        thickness_mm: SheetThickness, length_mm: SheetLength, width_mm: SheetLength,
+        height_mm: SheetLength = 10.0, flange_width_mm: SheetLength = 5.0, radius_mm: SheetRadius = 1.0,
+        fill_gaps: Annotated[bool, Field(strict=True, description="Extend walls and flanges to close the corners.")] = True,
+        name: Annotated[DrawingName, Field(description="Label of the new part.")] = "Shape",
+) -> ContractResponse:
+    """A ready-made sheet metal shape with outer sizes: length along X, width along Y, centred, base at z = 0."""
+    return _sheet_call("create_shape", doc_name=doc_name, shape_type=shape_type, thickness_mm=thickness_mm, length_mm=length_mm,
+                       width_mm=width_mm, height_mm=height_mm, flange_width_mm=flange_width_mm, radius_mm=radius_mm,
+                       fill_gaps=fill_gaps, name=name)
+
+
+@mcp.tool()
+def sheetmetal_from_solid(
+        doc_name: DrawingName,
+        selections: Annotated[list[SubelementSelection], Field(min_length=1, max_length=64, description="Faces to remove (at least one, the opening) and edges to rip, all of one solid.")],
+        thickness_mm: SheetThickness, radius_mm: SheetRadius = 1.0,
+        invert: Annotated[bool, Field(strict=True, description="Put the material on the other side of the solid's faces.")] = False,
+        name: Annotated[DrawingName, Field(description="Label of the new feature.")] = "SolidToSheet",
+) -> ContractResponse:
+    """Turn a solid (e.g. a box) into a bent sheet part that can be unfolded; unselected edges between kept faces become bends."""
+    return _sheet_call("from_solid", doc_name=doc_name, selections=[item.model_dump() for item in selections],
+                       thickness_mm=thickness_mm, radius_mm=radius_mm, invert=invert, name=name)
+
+
+@mcp.tool()
+def sheetmetal_rip(
+        doc_name: DrawingName,
+        selections: Annotated[list[SubelementSelection], Field(min_length=1, max_length=32, description="Edges where two walls of a thin-walled solid meet.")],
+        gap_mm: Annotated[float, Field(strict=True, allow_inf_nan=False, gt=0, le=100, description="Width of the opening, mm.")] = 1.0,
+        name: Annotated[DrawingName, Field(description="Label of the new feature.")] = "Rip",
+) -> ContractResponse:
+    """Cut open corners of a thin-walled solid (junction) so that it can be unfolded."""
+    return _sheet_call("rip", doc_name=doc_name, selections=[item.model_dump() for item in selections], gap_mm=gap_mm, name=name)
+
+
+@mcp.tool()
+def sheetmetal_corner_relief(
+        doc_name: DrawingName,
+        selections: Annotated[list[SubelementSelection], Field(min_length=2, max_length=2, description="One straight edge of each of the two bends that meet at the corner.")],
+        relief_type: Annotated[Literal["Circle", "Circle-Scaled", "Square", "Square-Scaled", "Weld", "Weld-Scaled"], Field(description="Shape of the relief; -Scaled uses size_ratio instead of size_mm.")] = "Circle",
+        size_mm: SheetRelief = 3.0,
+        size_ratio: Annotated[float, Field(strict=True, allow_inf_nan=False, gt=0, le=20, description="For -Scaled types.")] = 1.5,
+        k_factor: Annotated[float, Field(strict=True, allow_inf_nan=False, gt=0, lt=1, description="Neutral line used to place the relief.")] = 0.4,
+        name: Annotated[DrawingName, Field(description="Label of the new feature.")] = "CornerRelief",
+) -> ContractResponse:
+    """Add a relief cut where two bends meet at a corner."""
+    return _sheet_call("corner_relief", doc_name=doc_name, selections=[item.model_dump() for item in selections],
+                       relief_type=relief_type, size_mm=size_mm, size_ratio=size_ratio, k_factor=k_factor, name=name)
+
+
+@mcp.tool()
+def sheetmetal_cutout(
+        doc_name: DrawingName,
+        selection: Annotated[SubelementSelection, Field(description="Sheet face to cut into (select it after creating the sketch).")],
+        sketch_name: Annotated[DrawingName, Field(description="Sketch with closed outlines, projected along its normal through the sheet.")],
+        outside: Annotated[bool, Field(strict=True, description="Keep what is inside the outline instead of removing it.")] = False,
+        name: Annotated[DrawingName, Field(description="Label of the new feature.")] = "Cutout",
+) -> ContractResponse:
+    """Cut holes or openings through a sheet metal part, also across bends, so that it still unfolds."""
+    return _sheet_call("cutout", doc_name=doc_name, selection=selection.model_dump(), sketch_name=sketch_name,
+                       outside=outside, name=name)
+
+
+@mcp.tool()
 def sheetmetal_unfold(
         doc_name: DrawingName,
         selection: Annotated[SubelementSelection, Field(description="Planar face of the part that stays in place while the bends open.")],
