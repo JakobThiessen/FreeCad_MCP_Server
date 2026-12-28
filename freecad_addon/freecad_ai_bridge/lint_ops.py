@@ -497,10 +497,10 @@ def lint_document(doc_name: str, object_names: list = None, limit: int = DEFAULT
             _lint_shape(obj, findings)
     _lint_parts(objects, findings)
     for page in (obj for obj in objects if obj.TypeId == "TechDraw::DrawPage"):
-        from freecad_ai_bridge.techdraw_ops import lint_page
+        from freecad_ai_bridge.techdraw_ops import _lint_page
 
         try:
-            for code, severity, obj, message in lint_page(page):
+            for code, severity, obj, message in _lint_page(page):
                 findings.add(severity, code, obj, message)
         except BridgeError as error:
             findings.add("warning", "drawing_problem", page, str(error))

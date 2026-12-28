@@ -9,6 +9,19 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-29 - Ausbauplan P5: Bewegung, Zeichnung, Austausch
+
+- **Neu:** Gelenktypen `gears`, `belt`, `rack_pinion`, `screw` (mit `distance`, `distance2`). Sie werden als native Gelenke gespeichert;
+  beim einfachen Loesen einer Pose fuehrt FreeCAD das gekoppelte Teil nicht mit.
+- **Neu:** `assembly_check_collisions(motion={drives, steps})` prueft entlang einer Bewegung und stellt die Teile zurueck.
+- **Neu:** Zeichnungsexport als DXF; `techdraw_set_layout(center_lines=...)`; `lint_document` meldet Ansichten neben dem Blatt,
+  Seiten ohne Masse und unbemasste Kreise.
+- **Neu:** `exchange_export` als `glb` (nur mit GUI); `exchange_import` mit `format="fcstd"` (Teile aus Bibliotheksdateien),
+  `position` und `rotation`.
+- **Behoben:** neue CAM-Bahnen und Dressups erschienen erst nach Speichern und Oeffnen (fehlender Darstellungs-Proxy).
+- **Nicht umgesetzt:** Blech-Erweiterungen (Punkt 29, "nur bei Bedarf").
+- **Tests:** neue Gates `stagef_assembly_motion`, `stagef_drawing_exchange` (1.1.4 Windows); CAM-Live-Ansicht per Bildkontrolle.
+
 ## 2026-12-29 - Ausbauplan P3: Suchmodus
 
 - **Neu (opt-in):** `FREECAD_MCP_TOOLSETS=search` listet 60 Tools (125.063 statt 401.088 Zeichen): `basic`, alle loeschenden/ueberschreibenden

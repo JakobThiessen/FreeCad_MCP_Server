@@ -1158,7 +1158,16 @@ def create_operation(doc_name: str, job_name: str, kind: str, base: list, contro
     if empty:
         _discard(operation)
         raise BridgeError("operation_failed", f"The {kind} operation produced no toolpath for the given faces and depths", [_reference(job)])
+    _show_path(operation)
     return {"reference": _reference(operation), "operation": _operation_summary(operation), "warnings": [_DISCLAIMER]}
+
+
+def _show_path(obj):
+    """Operations built without the CAM GUI command have no view proxy, so FreeCAD draws their path only after reopening."""
+    view = getattr(obj, "ViewObject", None)
+    if view is not None and hasattr(view, "Proxy") and view.Proxy is None:
+        view.Proxy = 0
+        view.Visibility = True
 
 
 def _check_tap(controller, resolved):
@@ -1436,6 +1445,7 @@ def add_dressup(doc_name: str, operation_name: str, kind: str, width_mm: float =
     if empty:
         _discard(dressup)
         raise BridgeError("operation_failed", f"The {kind} dressup produced no toolpath", [_reference(base)])
+    _show_path(dressup)
     return {"reference": _reference(dressup), "dressup": _dressup_summary(dressup), "warnings": [_DISCLAIMER]}
 
 

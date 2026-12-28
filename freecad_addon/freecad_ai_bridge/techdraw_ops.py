@@ -1270,7 +1270,7 @@ def _center_lines(view, directions):
     view.MCPCenterLines = tags
 
 
-def lint_page(page):
+def _lint_page(page):
     """(code, severity, object, message) findings of one drawing page; never changes it."""
     found = []
     paper = _paper(page)

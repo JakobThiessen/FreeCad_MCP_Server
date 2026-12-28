@@ -270,7 +270,7 @@ class ToolContractTests(unittest.TestCase):
                                      "direction": [0, 1], "x": 10, "y": 10}),
             ("techdraw_set_layout", {"doc_name": "Doc", "page_name": "Page", "scale": 0}),
             ("techdraw_export_page", {"doc_name": "Doc", "page_name": "Page", "path": "test.pdf",
-                                     "format": "dxf"}),
+                                     "format": "png"}),
             ("techdraw_export_page", {"doc_name": "Doc", "page_name": "Page", "path": "test.pdf",
                                      "format": "pdf", "overwrite": "yes"}),
         ]:

@@ -52,5 +52,4 @@ def exchange_import(doc_name: DrawingName,
                     position: Annotated[Vector3 | None, Field(description="Put the imported parts there (x, y, z mm).")] = None,
                     rotation: Annotated[Vector3 | None, Field(description="XYZ Euler rotation in degrees, applied with position.")] = None) -> ContractResponse:
     """Import static geometry transactionally with metadata and loss diagnostics; malformed or unsupported geometry rolls back."""
-    extra = {key: value for key, value in (("position", position), ("rotation", rotation)) if value is not None}
-    return _exchange_call("import_model", doc_name=doc_name, path=path, format=format, units=units, **extra)
+    return _exchange_call("import_model", doc_name=doc_name, path=path, format=format, units=units, position=position, rotation=rotation)
