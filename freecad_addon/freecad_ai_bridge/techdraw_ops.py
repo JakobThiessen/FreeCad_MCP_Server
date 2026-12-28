@@ -494,7 +494,8 @@ def create_dimension(doc_name: str, page_name: str, kind: str, selections: list,
     dimension.References2D = [(base, [subelement for view, subelement, geometry in resolved])]
     dimension.Arbitrary = False
     dimension.FormatSpec = {"diameter": "\u2300%.2f", "radius": "R%.2f", "angle": "%.2f\u00b0"}.get(kind, "%.2f")
-    dimension.ViewObject.Fontsize = 3.0
+    if dimension.ViewObject:
+        dimension.ViewObject.Fontsize = 3.0
     for property_name, value in (("MCPDimensionReferences", json.dumps([[base.Name, [item[1] for item in resolved]]])),
                                  ("MCPDimensionType", kinds[kind]),
                                  ("MCPTopology", _topology(base))):

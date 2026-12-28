@@ -133,7 +133,7 @@ def _objects(document, objects):
             result.append({"reference": _reference(obj), "label": obj.Label, "type": obj.TypeId,
                            "volume_mm3": shape.Volume, "solids": len(shape.Solids), "length_mm": shape.Length,
                            "bbox_mm": {"min": [box.XMin, box.YMin, box.ZMin], "max": [box.XMax, box.YMax, box.ZMax]},
-                           "color": list(obj.ViewObject.ShapeColor),
+                           "color": list(obj.ViewObject.ShapeColor) if obj.ViewObject else None,
                            "closed_wires": sum(wire.isClosed() for wire in shape.Wires) +
                            sum(edge.isClosed() and not any(edge.isSame(member) for wire in shape.Wires for member in wire.Edges) for edge in shape.Edges),
                            "curves": [{"type": _curve_kind(edge)[0],
@@ -180,10 +180,22 @@ def _proxies(document, objects, format):
         FreeCAD.closeDocument(proxy.Name)
 
 
+def _step_module():
+    """STEP/IGES through the GUI module keeps colors; without a GUI the App module transfers geometry and structure only."""
+    if FreeCAD.GuiUp:
+        import ImportGui
+
+        return ImportGui
+    import Import
+
+    return Import
+
+
 def export_model(doc_name, obj_names, path, options, overwrite=False):
     import Import
-    import ImportGui
     import importSVG
+
+    step = _step_module()
 
     document = _document(doc_name)
     options = _options(options)
@@ -229,7 +241,7 @@ def export_model(doc_name, obj_names, path, options, overwrite=False):
                 if format == "step":
                     with _settings([("Part/STEP", "Scheme", "String", options["step_schema"] + ("IS" if options["step_schema"] == "AP214" else "DIS")),
                                     ("Part/STEP", "Unit", "Int", 0)]):
-                        ImportGui.export(roots, str(staged), exportHidden=False, legacy=False, keepPlacement=True)
+                        step.export(roots, str(staged), exportHidden=False, legacy=False, keepPlacement=True)
                     header = staged.read_text(errors="strict").split("ENDSEC;", 1)[0]
                     expected = "AUTOMOTIVE_DESIGN" if options["step_schema"] == "AP214" else "AP242_MANAGED_MODEL_BASED_3D_ENGINEERING"
                     if not re.search(r"FILE_SCHEMA\s*\(.*" + expected, header, re.DOTALL):
@@ -238,7 +250,7 @@ def export_model(doc_name, obj_names, path, options, overwrite=False):
                 elif format == "iges":
                     with _settings([("Part/IGES", "Unit", "Int", 0)]):
                         try:
-                            ImportGui.export(roots, str(staged))
+                            step.export(roots, str(staged))
                         except Exception as error:
                             raise BridgeError("unsupported_feature", f"This FreeCAD build cannot write IGES: {error}") from error
                     header = staged.read_text(errors="replace").replace("\n", "").replace("\r", "")[:2400] if staged.is_file() else ""
@@ -282,8 +294,9 @@ def export_model(doc_name, obj_names, path, options, overwrite=False):
 
 def import_model(doc_name, path, format, units="mm"):
     import Import
-    import ImportGui
     import importSVG
+
+    step = _step_module()
 
     document = _document(doc_name)
     path = _path(path, format)
@@ -315,7 +328,7 @@ def import_model(doc_name, path, format, units="mm"):
         obj = document.addObject("Part::Feature", path.stem)
         obj.Shape = shape
     elif format == "step":
-        ImportGui.insert(str(path), document.Name, importHidden=False, merge=False, useLinkGroup=False)
+        step.insert(str(path), document.Name, importHidden=False, merge=False, useLinkGroup=False)
     elif format in {"stl", "obj", "3mf"}:
         try:
             mesh = Mesh.Mesh(str(path))

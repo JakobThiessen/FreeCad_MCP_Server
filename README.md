@@ -115,6 +115,19 @@ freecad-mcp doctor
 - **Tests on Linux:** `pip install pymupdf==1.28.2` (TechDraw render gate). `stage12c_operations.py` needs `FREECAD_TEST_EXE` (e.g. `squashfs-root/AppRun`) and `FREECAD_12C_OLD_PYTHON` (a venv with `mcp[cli]==1.30.0` for the old reference host) and must not run as root. Start every `--stage12-only` run on a fresh FreeCAD GUI and do not touch its window while the tests run.
 - **Platform difference (solver):** the native Assembly solver breaks a tie at exactly +-90 deg offset rotation differently (Windows +90, Linux -90, both valid mirrored solutions); the test accepts both, other angles are identical.
 
+## Running without a window
+
+```bash
+freecad-mcp headless                                   # finds freecadcmd, port 9875
+freecad-mcp headless --freecad <path to freecadcmd or AppRun> --port 9876
+```
+
+The command runs the bridge in `freecadcmd` until you press Ctrl+C; the MCP server and the client are used as usual. Modelling,
+documents, measuring, TechDraw pages and dimensions, FEM, CAM and file export work. Anything that needs a window is refused with
+`gui_required`: pictures and the 3D view, colors and transparency, TechDraw export, the Report view. STEP files are written and read
+without colors, approval dialogs (`FREECAD_MCP_CONFIRM`) are always denied, the lead-in/out CAM dressup and the size of Draft
+texts are not available. Checked with FreeCAD 1.1.4 and 26.3.0 on Windows and Linux.
+
 ## Normal operation
 
 Free Python execution is blocked by default, including direct RPC
@@ -609,9 +622,9 @@ write/batch/job refused, owner and unclaimed documents writable, release, expiry
 
 ## Known limitations
 
-- FreeCAD must be running (no headless mode for GUI updates). On Linux without a desktop, run FreeCAD on a virtual
-  display: `scripts/run_headless_linux.sh <FreeCAD AppRun|freecad> [port] [--smoke]` starts Xvfb and the bridge (checked
-  with FreeCAD 1.1.4 and 26.3.0, `mcp_smoke --contracts-only`); FreeCAD itself stays a GUI process
+- FreeCAD must be running. Without a window: `freecad-mcp headless` (see [Running without a window](#running-without-a-window)).
+  Pictures and colors need the GUI; on Linux without a desktop the GUI runs on a virtual display
+  (`scripts/run_headless_linux.sh <FreeCAD AppRun|freecad> [port] [--smoke]`).
 - Topological naming problem: edge/face names may change after a recompute
 - Thread safety is ensured by the queue pattern (no direct access)
 - FEM is limited to linear static analyses (opt-in toolset `fem`); no nonlinear, thermal, modal or contact analysis and no result colouring

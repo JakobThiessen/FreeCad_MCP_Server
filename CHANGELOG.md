@@ -9,6 +9,12 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-28 - Betrieb ohne Fenster (`freecad-mcp headless`)
+
+- **Neu:** `freecad-mcp headless` laesst die Bridge in `freecadcmd` laufen. Was ein Fenster braucht, liefert `gui_required`; Liste und Grenzen in README "Betrieb ohne Fenster".
+  Neues Addon und Host noetig.
+- **Tests:** neues Gate `tests/headless_gate.py` (in `release_check.py`), Windows mit 1.1.4 und 26.3.0; derselbe Ablauf unter Linux/WSL2.
+
 ## 2026-12-28 - PartDesign: Helix, Grundkoerper, modellierte Gewinde
 
 - **Neu:** `partdesign_helix`, `partdesign_primitive`, `partdesign_external_thread`; `partdesign_hole(modeled_thread=...)`. 224 Standard-Tools (vorher 221).

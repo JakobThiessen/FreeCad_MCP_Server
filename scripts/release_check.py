@@ -29,7 +29,7 @@ import freecad_process  # noqa: E402 - sys.path must be set before this import
 from run_stage12_parallel import QUIET_USER_CFG  # noqa: E402
 
 STEPS = ("host", "native", "stage12", "gates", "smoke")
-GATES = ("bom_m1_m2_gate", "bom_m4_techdraw_gate", "stage13a_cam_runtime", "stage13b_cam_job", "stage13e_cam_reference",
+GATES = ("headless_gate", "bom_m1_m2_gate", "bom_m4_techdraw_gate", "stage13a_cam_runtime", "stage13b_cam_job", "stage13e_cam_reference",
          "stage13f_cam_posts", "stage14a_bim", "stage15a_fem_runtime", "stage15b_fem_setup", "stage15c_fem_mesh",
          "stage15d_fem_solve", "stagea1_multi_instance", "stagea2_locks", "stagea3_token", "stagec7d_approval",
          "stage12c_operations")

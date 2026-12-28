@@ -267,6 +267,34 @@ def print_config(uvx: bool, command: str | None) -> dict:
     return {"mcpServers": {"freecad": entry}}
 
 
+def find_freecadcmd(path: str | None) -> Path:
+    """The console FreeCAD: the given one, one on PATH, or the standard Windows installation."""
+    candidates = [path] if path else [shutil.which("freecadcmd"), shutil.which("FreeCADCmd")]
+    if not path and sys.platform == "win32":
+        program_files = os.environ.get("ProgramFiles", r"C:\Program Files")
+        candidates.append(os.path.join(program_files, "FreeCAD 1.1", "bin", "freecadcmd.exe"))
+    for candidate in candidates:
+        if candidate and Path(candidate).is_file():
+            return Path(candidate).resolve()
+    raise FileNotFoundError("freecadcmd not found; pass --freecad <path to freecadcmd (or the AppImage's AppRun)>")
+
+
+def headless(freecad: str | None, host: str, port: int) -> int:
+    """Run the bridge in freecadcmd until it is stopped with Ctrl+C."""
+    try:
+        executable = find_freecadcmd(freecad)
+    except FileNotFoundError as error:
+        print(error, file=sys.stderr)
+        return 1
+    script = addon_source() / BRIDGE_PACKAGE / "headless_start.py"
+    command = [str(executable)] + (["freecadcmd"] if executable.name == "AppRun" else []) + [str(script)]
+    environment = dict(os.environ, FREECAD_MCP_HOST=host, FREECAD_MCP_PORT=str(port))
+    try:
+        return subprocess.run(command, env=environment, check=False).returncode
+    except KeyboardInterrupt:
+        return 0
+
+
 def serve() -> None:
     from freecad_mcp.server import main as server_main
     server_main()
@@ -290,6 +318,10 @@ def main(argv: list[str] | None = None) -> int:
     p_doc.add_argument("--host", default="127.0.0.1")
     p_doc.add_argument("--port", type=int, default=9875)
     p_doc.add_argument("--json", action="store_true", help="machine-readable output")
+    p_head = sub.add_parser("headless", help="run the bridge in freecadcmd without a window (no pictures or colors)")
+    p_head.add_argument("--freecad", help="freecadcmd executable or AppImage AppRun (default: found automatically)")
+    p_head.add_argument("--host", default="127.0.0.1")
+    p_head.add_argument("--port", type=int, default=9875)
     p_cfg = sub.add_parser("print-config", help="print an mcpServers entry for claude_desktop_config.json")
     p_cfg.add_argument("--uvx", action="store_true", help="use uvx instead of the installed executable")
     p_cfg.add_argument("--exe", help="explicit executable path")
@@ -298,6 +330,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "serve":
         serve()
         return 0
+    if args.command == "headless":
+        return headless(args.freecad, args.host, args.port)
     if args.command == "install-addon":
         report = install_addon(args.target, args.dry_run, args.force)
         print(json.dumps(report, indent=2))

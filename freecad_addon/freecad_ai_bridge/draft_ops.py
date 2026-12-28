@@ -171,7 +171,8 @@ def create_element(doc_name: str, spec: dict, name: str = "DraftElement") -> dic
         else:
             obj = Draft.make_label(target_point=values["target_point"], placement=placement,
                                    label_type="Custom", custom_text=values["text"])
-            obj.ViewObject.FontSize = values["size"]
+            if obj.ViewObject:
+                obj.ViewObject.FontSize = values["size"]
     if obj is None or obj.Document is not document:
         raise BridgeError("operation_failed", "Native Draft did not create an object in the requested document")
     obj.Label = name
@@ -199,11 +200,13 @@ def edit_element(doc_name: str, obj_name: str, spec: dict) -> dict:
             obj.FirstAngle, obj.LastAngle = values["start_angle"], values["end_angle"]
     elif kind == "text":
         obj.Text = values["text"]
-        obj.ViewObject.FontSize = values["size"]
+        if obj.ViewObject:
+            obj.ViewObject.FontSize = values["size"]
     else:
         obj.CustomText = values["text"]
         obj.TargetPoint = values["target_point"]
-        obj.ViewObject.FontSize = values["size"]
+        if obj.ViewObject:
+            obj.ViewObject.FontSize = values["size"]
     obj.Placement = placement
     obj.Document.recompute()
     for candidate in obj.Document.Objects:
@@ -260,13 +263,16 @@ def create_array(doc_name: str, base_name: str, spec: dict, name: str = "DraftAr
         raise BridgeError("invalid_geometry", "Array source requires valid nonempty shape", [_reference(base)])
     if "Touched" in base.State:
         raise BridgeError("geometry_not_ready", "Recompute source before creating an array", [_reference(base)])
-    source_visibility = base.ViewObject.Visibility
+    source_visibility = base.ViewObject.Visibility if base.ViewObject else base.Visibility
     with _active(base.Document):
         if kind == "ortho_array":
             obj = Draft.make_ortho_array(base, use_link=False)
         else:
             obj = Draft.make_polar_array(base, use_link=False)
-        base.ViewObject.Visibility = source_visibility
+        if base.ViewObject:
+            base.ViewObject.Visibility = source_visibility
+        else:
+            base.Visibility = source_visibility
     _set_array(obj, kind, values)
     obj.Label = name
     _mark(obj, kind)
@@ -302,7 +308,11 @@ def inspect_element(doc_name: str, obj_name: str) -> dict:
               "warnings": []}
     if kind in {"text", "label"}:
         result["text"] = list(obj.Text if kind == "text" else obj.CustomText)
-        result["size_mm"] = float(obj.ViewObject.FontSize)
+        if obj.ViewObject:
+            result["size_mm"] = float(obj.ViewObject.FontSize)
+        else:
+            result["size_mm"] = None
+            result["warnings"].append("Text size is a view property; without the GUI it is neither stored nor known")
         if kind == "label":
             result["target_point_mm"] = list(obj.TargetPoint)
     else:

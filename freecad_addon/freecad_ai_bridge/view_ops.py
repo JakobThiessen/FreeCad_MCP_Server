@@ -154,6 +154,8 @@ def set_visibility(obj_name: str, visible: bool, doc_name: str = None) -> dict:
     obj = _get_object(obj_name, doc_name)
     if obj.ViewObject:
         obj.ViewObject.Visibility = visible
+    else:
+        obj.Visibility = visible  # without a GUI only the document property exists
     FreeCADGui.updateGui()
     return {"name": obj_name, "visible": visible}
 
@@ -223,6 +225,12 @@ def set_transparency(obj_name: str, transparency: int, doc_name: str = None) -> 
 # =============================================================================
 
 
+def _is_visible(obj):
+    if FreeCAD.GuiUp:
+        return bool(obj.ViewObject and obj.ViewObject.Visibility)
+    return bool(obj.Visibility)
+
+
 def _export_objects(doc_name, obj_names):
     doc = _get_doc(doc_name)
     if obj_names is not None:
@@ -230,12 +238,12 @@ def _export_objects(doc_name, obj_names):
     else:
         objects = []
         for obj in doc.Objects:
-            if not obj.ViewObject or not obj.ViewObject.Visibility:
+            if not _is_visible(obj):
                 continue
             parent = obj.getParentGeoFeatureGroup()
             skip = False
             while parent:
-                if not parent.ViewObject.Visibility or hasattr(parent, "Shape"):
+                if not _is_visible(parent) or hasattr(parent, "Shape"):
                     skip = True
                     break
                 parent = parent.getParentGeoFeatureGroup()

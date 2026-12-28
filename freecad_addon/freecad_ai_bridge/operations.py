@@ -389,6 +389,9 @@ def open_document(path: str) -> dict:
     from freecad_ai_bridge.assembly_ops import _migrate_joint_viewproviders
 
     migrated = _migrate_joint_viewproviders(doc)
+    from freecad_ai_bridge.headless import mark_clean
+
+    mark_clean(doc.Name)
     result = {"name": doc.Name, "label": doc.Label, "file_name": doc.FileName}
     if migrated:
         result["migrated_joint_viewproviders"] = migrated

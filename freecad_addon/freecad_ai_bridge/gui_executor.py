@@ -204,6 +204,10 @@ class GuiExecutor:
         doc = FreeCAD.listDocuments().get(doc_name) if doc_name is not None else None
         if doc_name is not None and doc is None:
             raise BridgeError("document_not_found", f"Document '{doc_name}' is not open", [{"document": doc_name}])
+        from freecad_ai_bridge import headless
+
+        if headless.needs_gui(module, function):
+            raise BridgeError("gui_required", f"'{function}' needs the FreeCAD GUI; the bridge is running without one")
         mutates = (
             module in {"freecad_ai_bridge.part_ops", "freecad_ai_bridge.partdesign_ops",
                        "freecad_ai_bridge.sketcher_ops", "freecad_ai_bridge.assembly_ops",

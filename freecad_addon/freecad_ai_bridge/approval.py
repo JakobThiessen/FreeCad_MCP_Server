@@ -92,7 +92,11 @@ def _dialog(description: str, timeout: float) -> str:
         from PySide6 import QtCore, QtWidgets
     except ImportError:
         from PySide2 import QtCore, QtWidgets
+    import FreeCAD
     import FreeCADGui
+
+    if not FreeCAD.GuiUp:
+        return "deny"  # without a window nobody can be asked
 
     box = QtWidgets.QMessageBox(FreeCADGui.getMainWindow())
     box.setIcon(QtWidgets.QMessageBox.Warning)
