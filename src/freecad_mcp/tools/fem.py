@@ -76,18 +76,20 @@ def fem_set_material(
         thermal_conductivity_w_mk: Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1e4, description="W/(m K); thermomech, with the two other thermal values when no preset (steel 50, aluminium 167).")] = None,
         expansion_coefficient_um_mk: Annotated[float | None, Field(strict=True, allow_inf_nan=False, ge=0, le=1e3, description="Thermal expansion in um/(m K) (steel 12, aluminium 23.4).")] = None,
         specific_heat_j_kgk: Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1e5, description="J/(kg K) (steel 470, aluminium 900).")] = None,
+        parts: Annotated[list[DrawingName] | None, Field(min_length=1, max_length=20, description="Bonded analyses: give this material only to these parts (names from shape_names); mesh first. Without parts: the material of everything else.")] = None,
         yield_curve: Annotated[list[Annotated[list[float], Field(min_length=2, max_length=2)]] | None, Field(max_length=20, description="Plasticity (static/thermomech): [stress_mpa, plastic_strain] points, first at strain 0 = yield strength, e.g. [[235, 0], [360, 0.2]]. Take the values from the material's data; omitted means linear elastic.")] = None,
 ) -> ContractResponse:
     """Set the single isotropic solid material of an analysis from a preset or explicit E, nu and density.
 
-    The material applies to the whole model; calling again replaces the definition (data.updated true), so a yield_curve
+    Without parts the material applies to the whole model; calling again replaces the definition (data.updated true), so a yield_curve
     that is not given again is removed.
     Invalid values (E <= 0, nu <= 0 or >= 0.5, density <= 0) are rejected before any change.
     """
     return _fem_call("set_material", doc_name=doc_name, analysis_name=analysis_name, preset=preset,
                      youngs_modulus_mpa=youngs_modulus_mpa, poisson_ratio=poisson_ratio, density_kg_m3=density_kg_m3, name=name,
                      thermal_conductivity_w_mk=thermal_conductivity_w_mk, expansion_coefficient_um_mk=expansion_coefficient_um_mk,
-                     specific_heat_j_kgk=specific_heat_j_kgk, yield_curve=yield_curve)
+                     specific_heat_j_kgk=specific_heat_j_kgk, yield_curve=yield_curve,
+                     parts=parts)
 
 
 @mcp.tool()
@@ -149,10 +151,11 @@ def fem_inspect(doc_name: DrawingName, analysis_name: FemAnalysisName) -> Contra
 @mcp.tool()
 def fem_create_mesh(
         doc_name: DrawingName, analysis_name: FemAnalysisName,
-        shape_name: Annotated[DrawingName, Field(description="Internal Name of the Part/PartDesign solid to mesh (not a FEM object); constraints should reference the same object.")],
         max_element_size_mm: Annotated[float, Field(strict=True, allow_inf_nan=False, gt=0, le=1e6, description="Maximum element edge length in mm; refused when about 500000 elements or more would result.")],
+        shape_name: Annotated[DrawingName | None, Field(description="Internal Name of the Part/PartDesign solid to mesh (not a FEM object); constraints should reference the same object.")] = None,
         min_element_size_mm: Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1e6, description="Optional minimum element size in mm, not above the maximum.")] = None,
         element_order: Annotated[Literal["1st", "2nd"], Field(description="1st: linear tetrahedra (Tet4); 2nd: quadratic (Tet10, default, recommended for bending).")] = "2nd",
+        shape_names: Annotated[list[DrawingName] | None, Field(min_length=2, max_length=20, description="Instead of shape_name: touching, not overlapping single solids that are glued ideally (shared nodes). Add constraints afterwards on the returned data.shape object; its face list also contains the glued faces, so pick by position.")] = None,
 ) -> ContractResponse:
     """Create or regenerate the Gmsh tetrahedral volume mesh of an analysis (one mesh per analysis).
 
@@ -162,7 +165,8 @@ def fem_create_mesh(
     Calling again updates the existing mesh (data.updated true).
     """
     return _fem_call("create_mesh", doc_name=doc_name, analysis_name=analysis_name, shape_name=shape_name,
-                     max_element_size_mm=max_element_size_mm, min_element_size_mm=min_element_size_mm, element_order=element_order)
+                     max_element_size_mm=max_element_size_mm, min_element_size_mm=min_element_size_mm, element_order=element_order,
+                     shape_names=shape_names)
 
 
 @mcp.tool()

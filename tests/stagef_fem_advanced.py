@@ -112,6 +112,85 @@ async def transient(mcp, doc):
     return out, analysis
 
 
+async def bonded(mcp, doc):
+    """Glued parts: two layers against one solid, steel and aluminium in series, a bimetal strip."""
+    out = {}
+
+    async def box(name, length, width, height, x=0, y=0, z=0):
+        return (await mcp.read("part_box", doc_name=doc, name=name, length=length, width=width, height=height, x=x, y=y, z=z))["name"]
+
+    async def new(label, **options):
+        return (await mcp.data("fem_create_analysis", doc_name=doc, name=label, **options))[0]["reference"]["object"]
+
+    async def material(analysis, preset, **options):
+        return (await mcp.data("fem_set_material", doc_name=doc, analysis_name=analysis, preset=preset, **options))[0]
+
+    async def mesh(analysis, size, **shapes):
+        data = (await mcp.data("fem_create_mesh", doc_name=doc, analysis_name=analysis, max_element_size_mm=size, **shapes))[0]
+        return data["shape"]["object"], data
+
+    async def faces(obj, *normals):
+        found = []
+        for normal in normals:   # one query: a selection is only valid for the current revision
+            data = await mcp.read("list_subelements", doc_name=doc, obj_name=obj, kind="face", filters={"normal": normal})
+            found += [item["selection"] for item in data["items"]]
+        return found
+
+    async def end(obj, x):     # the glued faces in the middle are listed too: pick the end face by position
+        data = await mcp.read("list_subelements", doc_name=doc, obj_name=obj, kind="face", filters={"geometry_type": "plane"})
+        return [item["selection"] for item in data["items"] if abs(item["position"][0] - x) < 1e-6]
+
+    async def cantilever(label, x, **shapes):
+        analysis = await new(label)
+        await material(analysis, "steel")
+        shape, data = await mesh(analysis, 3, **shapes)
+        await add(mcp, doc, analysis, "fixed", references=await faces(shape, [-1, 0, 0]))
+        await add(mcp, doc, analysis, "force", references=await faces(shape, [1, 0, 0]), force_n=1000,
+                  direction=(await faces(shape, [0, 0, 1]))[0], reverse=True)
+        return (await results(mcp, doc, analysis))["max_displacement_mm"]["value"], data
+
+    out["solid_mm"], _ = await cantilever("solid", 0, shape_name=await box("Solid", 100, 10, 10, y=100))
+    layers = [await box("Lower", 100, 10, 5, y=200), await box("Upper", 100, 10, 5, y=200, z=5)]
+    out["layers_mm"], data = await cantilever("layers", 0, shape_names=layers)
+    assert data["bonded_parts"] == layers, data
+    assert abs(out["layers_mm"] / out["solid_mm"] - 1) < 0.01 and abs(out["solid_mm"] - 1.905) < 0.05, out
+
+    series = [await box("SteelHalf", 50, 10, 10, y=300), await box("AluHalf", 50, 10, 10, x=50, y=300)]
+    analysis = await new("series")
+    shape, _ = await mesh(analysis, 4, shape_names=series)
+    await material(analysis, "steel", parts=[series[0]])
+    await add(mcp, doc, analysis, "fixed", references=await end(shape, 0))
+    await add(mcp, doc, analysis, "force", references=await end(shape, 100), force_n=10000)
+    check = (await mcp.data("fem_check", doc_name=doc, analysis_name=analysis))[0]
+    assert [item["code"] for item in check["problems"]] == ["material_missing"], check
+    assert (await material(analysis, "aluminium", parts=[series[1]]))["parts"] == [series[1]]
+    out["series_mm"] = (await results(mcp, doc, analysis))["max_displacement_mm"]["value"]
+    expected = 10000 / 100 * (50 / 210000 + 50 / 70000)
+    assert abs(out["series_mm"] / expected - 1) < 0.03, (out, expected)
+
+    strip = [await box("Steel", 100, 10, 1, y=400), await box("Alu", 100, 10, 1, y=400, z=1)]
+    analysis = await new("bimetal", analysis_type="thermomech", initial_temperature_c=20)
+    shape, _ = await mesh(analysis, 3, shape_names=strip)
+    await material(analysis, "steel")                       # everything that has no own material
+    await material(analysis, "aluminium", parts=[strip[1]])
+    await add(mcp, doc, analysis, "fixed", references=await faces(shape, [-1, 0, 0]))
+    await add(mcp, doc, analysis, "temperature", references=await faces(shape, [-1, 0, 0], [1, 0, 0]), temperature_c=120)
+    out["bimetal_mm"] = (await results(mcp, doc, analysis))["max_displacement_mm"]["value"]
+    # Timoshenko, equal thickness, E ratio 1/3: curvature 6 da dT 4 / (h (12 + 16/3)), tip = curvature L^2 / 2
+    expected = 6 * 11.4e-6 * 100 * 4 / (2 * (12 + 16 / 3)) * 100 ** 2 / 2
+    assert abs(out["bimetal_mm"] / expected - 1) < 0.05, (out, expected)
+
+    apart = [await box("Left", 10, 10, 10, y=500), await box("Right", 10, 10, 10, x=11, y=500)]
+    over = [await box("Big", 10, 10, 10, y=600), await box("Into", 10, 10, 10, x=5, y=600)]
+    refused_analysis = await new("refused")
+    for names in (apart, over):
+        assert await refused(mcp, "fem_create_mesh", doc_name=doc, analysis_name=refused_analysis, shape_names=names,
+                             max_element_size_mm=5) == "invalid_geometry"
+    assert await refused(mcp, "fem_set_material", doc_name=doc, analysis_name=refused_analysis, preset="steel",
+                         parts=["Left"]) == "precondition_failed"
+    return {key: round(value, 4) for key, value in out.items()}, analysis
+
+
 async def run(base):
     gui = ops.Gui("femadv", SimpleNamespace(addon=ROOT / "freecad_addon"), PORT, base)
     gui.start()
@@ -123,6 +202,7 @@ async def run(base):
             doc = (await mcp.read("create_document", name="Advanced"))["name"]
             out["plasticity"], plastic_analysis = await plasticity(mcp, doc)
             out["transient"], transient_analysis = await transient(mcp, doc)
+            out["bonded"], bonded_analysis = await bonded(mcp, doc)
 
             path = str(base / "advanced.FCStd")
             await mcp.ok("save_document_safe", doc_name=doc, path=path)
@@ -132,6 +212,9 @@ async def run(base):
             assert reopened["material"]["yield_curve"] == CURVE, reopened
             again = (await mcp.data("fem_get_results", doc_name=doc, analysis_name=transient_analysis))[0]
             assert len(again["history"]) == 30 and not again["stale"], again
+            glued = (await mcp.data("fem_inspect", doc_name=doc, analysis_name=bonded_analysis))[0]
+            assert glued["bonded_parts"] == ["Steel", "Alu"] and len(glued["materials"]) == 2, glued
+            assert not (await mcp.data("fem_get_results", doc_name=doc, analysis_name=bonded_analysis))[0]["stale"]
             out["ok"] = True
     finally:
         gui.kill()

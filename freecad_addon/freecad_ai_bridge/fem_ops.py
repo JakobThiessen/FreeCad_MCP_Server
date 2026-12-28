@@ -300,7 +300,9 @@ def _material_values(obj):
         return float(f"{float(FreeCAD.Units.Quantity(card[key]).getValueAs(unit)):.9g}") if key in card else None
 
     curve = _yield_curve(obj)
-    return {**({"yield_curve": curve} if curve else {}), "reference": _reference(obj), "label": obj.Label, "name": card.get("Name"),
+    parts = [ref.McpBondedParts[int(sub[len("Solid"):]) - 1] for ref, subs in obj.References for sub in subs
+             if "McpBondedParts" in ref.PropertiesList]
+    return {**({"parts": parts} if parts else {}), **({"yield_curve": curve} if curve else {}), "reference": _reference(obj), "label": obj.Label, "name": card.get("Name"),
             "youngs_modulus_mpa": quantity("YoungsModulus", "MPa"), "poisson_ratio": float(card["PoissonRatio"]) if "PoissonRatio" in card else None,
             "density_kg_m3": quantity("Density", "kg/m^3"),
             "thermal_conductivity_w_mk": quantity("ThermalConductivity", "W/m/K"),
@@ -356,6 +358,21 @@ def _sync_solver(analysis):
         if getattr(solver, "ThermoMechSteadyState", True) or str(solver.AnalysisType) != "thermomech":
             solver.TimeInitialIncrement = "0.1 s" if plastic else "1 s"
             solver.TimeMaximumIncrement = "0.2 s" if plastic else "1 s"
+
+
+def _default_material(analysis):
+    return next((item for item in _members(analysis, "material") if not item.References), None)
+
+
+def _material_solids(material):
+    """Indices (0-based) of the solids a per-part material covers."""
+    return sorted(int(sub[len("Solid"):]) - 1 for _obj, subs in material.References for sub in subs if sub.startswith("Solid"))
+
+
+def _bonded_shape(analysis):
+    mesh = _mesh_object(analysis)
+    shape = mesh.Shape if mesh is not None else None
+    return shape if shape is not None and "McpBondedParts" in shape.PropertiesList else None
 
 
 def _analysis_type(analysis):
@@ -436,7 +453,7 @@ def create_analysis(doc_name: str, name: str = "Analysis", analysis_type: str = 
 def set_material(doc_name: str, analysis_name: str, preset: str = None, youngs_modulus_mpa: float = None,
                  poisson_ratio: float = None, density_kg_m3: float = None, name: str = None,
                  thermal_conductivity_w_mk: float = None, expansion_coefficient_um_mk: float = None,
-                 specific_heat_j_kgk: float = None, yield_curve: list = None) -> dict:
+                 specific_heat_j_kgk: float = None, yield_curve: list = None, parts: list = None) -> dict:
     """Set the single solid material of an analysis from a preset or explicit values; an existing one is updated."""
     objects_fem = _fem()
     analysis = _analysis(doc_name, analysis_name)
@@ -473,14 +490,34 @@ def set_material(doc_name: str, analysis_name: str, preset: str = None, youngs_m
     start = _initial_temperature(analysis)
     if start is not None:   # without this ccx would measure thermal strain from 0 K
         card["ThermalExpansionReferenceTemperature"] = f"{start + _ZERO_C!r} K"
-    existing = _members(analysis, "material")
-    updated = bool(existing)
-    if existing:
-        material = existing[0]
+    solids, bonded = None, None
+    if parts is not None:
+        bonded = _bonded_shape(analysis)
+        if bonded is None:
+            raise BridgeError("precondition_failed", "parts needs a bonded mesh first: run fem_create_mesh with shape_names",
+                              [_reference(analysis)])
+        names = list(bonded.McpBondedParts)
+        if not isinstance(parts, list) or not parts or len(set(parts)) != len(parts) or any(item not in names for item in parts):
+            raise BridgeError("invalid_arguments", f"parts must name bonded parts of this analysis: {names}")
+        solids = sorted(names.index(item) for item in parts)
+        material = next((item for item in _members(analysis, "material") if item.References and _material_solids(item) == solids), None)
+        for other in _members(analysis, "material"):     # one material per part: take these solids away from the others
+            if other != material and other.References and set(_material_solids(other)) & set(solids):
+                rest = [index for index in _material_solids(other) if index not in solids]
+                if rest:
+                    other.References = [(bonded, tuple(f"Solid{index + 1}" for index in rest))]
+                else:
+                    _set_plasticity(objects_fem, analysis, other, [])
+                    other.Document.removeObject(other.Name)
     else:
+        material = _default_material(analysis)
+    updated = material is not None
+    if material is None:
         material = objects_fem.makeMaterialSolid(_document(doc_name), "Material")
         analysis.addObject(material)
     material.Material = card
+    if solids is not None:
+        material.References = [(bonded, tuple(f"Solid{index + 1}" for index in solids))]
     if name is not None:
         material.Label = _label(name, "Material")
     _set_plasticity(objects_fem, analysis, material, points)
@@ -614,7 +651,7 @@ def inspect_analysis(doc_name: str, analysis_name: str) -> dict:
     """Bounded read of an analysis: solver, material, constraints and setup warnings; no recompute."""
     analysis = _analysis(doc_name, analysis_name)
     solvers = _members(analysis, "solver")
-    materials = _members(analysis, "material")
+    materials = sorted(_members(analysis, "material"), key=lambda item: bool(item.References))
     meshes = _members(analysis, "mesh")
     constraints = [_constraint_summary(member, _kind(member)) for member in analysis.Group if _kind(member) in CONSTRAINT_KINDS]
     other = [{"reference": _reference(member), "type": member.TypeId} for member in analysis.Group
@@ -635,6 +672,8 @@ def inspect_analysis(doc_name: str, analysis_name: str) -> dict:
                        "nonlinear_geometry": _nonlinear(solvers[0]), "transient": _transient(analysis)} if solvers else None,
             "initial_temperature_c": _initial_temperature(analysis),
             "material": _material_values(materials[0]) if materials else None,
+            "materials": [_material_values(item) for item in materials],
+            "bonded_parts": list(_bonded_shape(analysis).McpBondedParts) if _bonded_shape(analysis) is not None else None,
             "mesh": _mesh_summary(meshes[0], quality=False) if meshes else None,
             "constraints": constraints, "other_members": other, "warnings": warnings}
 
@@ -721,12 +760,67 @@ def _run_gmsh(mesh):
         shutil.rmtree(directory, ignore_errors=True)
 
 
-def create_mesh(doc_name: str, analysis_name: str, shape_name: str, max_element_size_mm: float,
-                min_element_size_mm: float = None, element_order: str = "2nd") -> dict:
+def _bonded(document, analysis, names):
+    """One body with shared faces (and therefore shared mesh nodes) from touching solids: ideally glued parts."""
+    if not isinstance(names, list) or not 2 <= len(names) <= MAX_BONDED_PARTS or len(set(names)) != len(names):
+        raise BridgeError("invalid_arguments", f"shape_names takes 2..{MAX_BONDED_PARTS} different objects")
+    parts = [_object(document.Name, item) for item in names]
+    for part in parts:
+        if _kind(part) is not None or not hasattr(part, "Shape") or part.Shape.isNull() or len(part.Shape.Solids) != 1:
+            raise BridgeError("invalid_reference", f"'{part.Name}' must be a Part object with exactly one solid", [_reference(part)])
+        if not part.Shape.isValid() or "Invalid" in part.State:
+            raise BridgeError("geometry_not_ready", "The shape is not recomputed or not valid", [_reference(part)])
+    existing = _bonded_shape(analysis)
+    if existing is not None and list(existing.McpBondedParts) == names:
+        return existing
+    from BOPTools import SplitFeatures
+
+    from freecad_ai_bridge.draft_ops import _active
+
+    if FreeCAD.GuiUp:
+        with _active(document):
+            bonded = SplitFeatures.makeBooleanFragments(name="Bonded")
+    else:                                  # the helper creates in the active document
+        FreeCAD.setActiveDocument(document.Name)
+        bonded = SplitFeatures.makeBooleanFragments(name="Bonded")
+    bonded.Objects = parts
+    bonded.Mode = "CompSolid"
+    document.recompute()
+    solids = bonded.Shape.Solids
+    order = []
+    for solid in solids:
+        order.extend(part.Name for part in parts if abs(part.Shape.Volume - solid.Volume) <= 1e-6 * solid.Volume
+                     and (part.Shape.Solids[0].CenterOfMass - solid.CenterOfMass).Length <= 1e-6 * max(1.0, solid.BoundBox.DiagonalLength))
+    if len(solids) != len(parts) or sorted(order) != sorted(names):
+        raise BridgeError("invalid_geometry", "The parts overlap; bonded parts may only touch", [_reference(item) for item in parts])
+    joined, queue = {0}, [0]
+    while queue:
+        current = solids[queue.pop()]
+        for index, other in enumerate(solids):
+            if index not in joined and any(a.isSame(b) for a in current.Faces for b in other.Faces):
+                joined.add(index)
+                queue.append(index)
+    if len(joined) != len(solids):
+        loose = [order[index] for index in range(len(solids)) if index not in joined]
+        raise BridgeError("invalid_geometry", f"These parts share no face with the others: {loose}. Bonding needs touching faces, "
+                          "without any gap", [_reference(item) for item in parts])
+    bonded.addProperty("App::PropertyStringList", "McpBondedParts", "FEM", "Part names in solid order, written by the MCP server")
+    bonded.McpBondedParts = order
+    if FreeCAD.GuiUp:
+        for part in parts:
+            part.ViewObject.Visibility = False
+    document.recompute()     # the added property touched the object
+    return bonded
+
+
+def create_mesh(doc_name: str, analysis_name: str, shape_name: str = None, max_element_size_mm: float = None,
+                min_element_size_mm: float = None, element_order: str = "2nd", shape_names: list = None) -> dict:
     """Create or regenerate the Gmsh tetrahedral volume mesh of an analysis (one mesh per analysis)."""
     objects_fem = _fem()
     analysis = _analysis(doc_name, analysis_name)
-    shape_obj = _object(doc_name, shape_name)
+    if (shape_name is None) == (shape_names is None):
+        raise BridgeError("invalid_arguments", "Give shape_name (one solid) or shape_names (parts to bond), not both")
+    shape_obj = _bonded(_document(doc_name), analysis, shape_names) if shape_names is not None else _object(doc_name, shape_name)
     if _kind(shape_obj) is not None or not hasattr(shape_obj, "Shape") or shape_obj.Shape.isNull() or not shape_obj.Shape.Solids:
         raise BridgeError("invalid_reference", f"'{shape_name}' must be a Part solid, not a FEM object", [_reference(shape_obj)])
     if "Touched" in shape_obj.State or "Invalid" in shape_obj.State or not shape_obj.Shape.isValid():
@@ -757,11 +851,15 @@ def create_mesh(doc_name: str, analysis_name: str, shape_name: str, max_element_
         raise BridgeError("limit_exceeded", f"The mesh has {mesh.FemMesh.VolumeCount} elements; at most {MAX_MESH_ELEMENTS} are allowed",
                           [_reference(mesh)])
     warnings = [_DISCLAIMER]
+    if shape_names is not None:
+        warnings.append(f"The parts are ideally bonded (shared nodes, no glue layer, no failure of the joint). Select constraint "
+                        f"faces on '{shape_obj.Name}'.")
     foreign = sorted({item[0].Name for member in analysis.Group if _kind(member) in ("fixed", "force", "pressure")
                       for item in member.References if item[0] is not shape_obj})
     if foreign:
         warnings.append(f"Constraints reference other objects than the meshed shape: {foreign}")
-    return {**_mesh_summary(mesh), "updated": updated, "analysis": _reference(analysis), "warnings": warnings}
+    bonded = {"bonded_parts": list(shape_obj.McpBondedParts)} if "McpBondedParts" in shape_obj.PropertiesList else {}
+    return {**bonded, **_mesh_summary(mesh), "updated": updated, "analysis": _reference(analysis), "warnings": warnings}
 
 
 def mesh_info(doc_name: str, analysis_name: str) -> dict:
@@ -776,6 +874,7 @@ def mesh_info(doc_name: str, analysis_name: str) -> dict:
 # --- 15d: check and solver job; 15e: results ----------------------------------------------------------------------
 
 SOLVE_TIMEOUT_S = 600            # F2: ccx is killed after this
+MAX_BONDED_PARTS = 20
 MAX_TIME_STEPS = 100             # transient heat: one result object per step
 MAX_RUNNING_SOLVES = 2
 MAX_SOLVE_RECORDS = 64
@@ -799,8 +898,18 @@ def _problems(analysis):
     mesh = _mesh_object(analysis)
     if mesh is None or mesh.FemMesh.VolumeCount == 0:
         add("mesh_missing", "No volume mesh; run fem_create_mesh")
-    if not _members(analysis, "material"):
+    materials = _members(analysis, "material")
+    if not materials:
         add("material_missing", "No material; run fem_set_material")
+    part_materials = [item for item in materials if item.References]
+    if part_materials:
+        if any(ref is not (mesh.Shape if mesh is not None else None) and ref != (mesh.Shape if mesh is not None else None)
+               for item in part_materials for ref, _subs in item.References):
+            add("material_mismatch", "A part material belongs to another meshed shape; set the part materials again")
+        elif _default_material(analysis) is None:
+            covered = {index for item in part_materials for index in _material_solids(item)}
+            if len(covered) != len(mesh.Shape.Shape.Solids):
+                add("material_missing", "Not every bonded part has a material; give the rest one with parts or without parts for all")
     constraints = [(member, _kind(member)) for member in analysis.Group if _kind(member) in CONSTRAINT_KINDS]
     analysis_type = _analysis_type(analysis)
     # free vibration without supports is a legitimate question (rigid body modes come out near 0 Hz)
@@ -813,8 +922,7 @@ def _problems(analysis):
             referenced = any(kind in THERMAL_KINDS for _, kind in constraints)
         if not referenced:
             add("no_temperature", "No temperature or convection constraint: the stationary heat problem has no reference")
-        materials = _members(analysis, "material")
-        if materials and _material_values(materials[0])["thermal_conductivity_w_mk"] is None:
+        if any(_material_values(item)["thermal_conductivity_w_mk"] is None for item in materials):
             add("material_missing", "The material has no thermal values; run fem_set_material again with a preset or all three thermal values")
     elif analysis_type != "frequency" and not any(kind in ("force", "pressure", "gravity") for _, kind in constraints):
         add("no_load", "No load (force, pressure or self-weight)")
@@ -848,8 +956,11 @@ def _signature(analysis):
         return {key: value for key, value in values.items()
                 if key != "reference" and not (value is None and key.startswith(("thermal_", "expansion_", "specific_")))}
 
-    material = _members(analysis, "material")
-    parts = {"material": plain(_material_values(material[0])) if material else None,
+    default = _default_material(analysis)
+    per_part = sorted(json.dumps(plain(_material_values(item)), sort_keys=True, default=str)
+                      for item in _members(analysis, "material") if item.References)
+    parts = {**({"part_materials": per_part} if per_part else {}),
+             "material": plain(_material_values(default)) if default is not None else None,
              "constraints": sorted(json.dumps(plain(_constraint_summary(m, _kind(m))), sort_keys=True, default=str)
                                    for m in analysis.Group if _kind(m) in CONSTRAINT_KINDS)}
     if _analysis_type(analysis) != "static":

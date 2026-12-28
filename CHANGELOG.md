@@ -9,6 +9,14 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-28 - FEM: verklebte Teile
+
+- **Neu:** `fem_create_mesh(..., shape_names=[...])` vernetzt 2..20 beruehrende Koerper mit gemeinsamen Knoten (ideal verklebt, ohne
+  Klebschicht und ohne Versagen der Fuge); `fem_set_material(..., parts=[...])` gibt einzelnen Teilen ein eigenes Material.
+- **Hinweis:** Randbedingungen erst danach auf dem Objekt `data.shape` setzen; dessen Flaechenliste enthaelt auch die Klebeflaechen.
+- **Tests:** `tests/stagef_fem_advanced.py` 1.1.4 und 26.3.0: zwei Lagen = ein Stueck (1,9097 zu 1,9096 mm), Stahl+Alu in Reihe
+  0,0950 mm (Hand 0,0952), Bimetall 4,09 mm (Timoshenko 3,95); Luecke und Ueberlappung werden abgelehnt.
+
 ## 2026-12-28 - FEM: instationaere Waerme
 
 - **Neu:** `fem_create_analysis(..., duration_s, time_step_s)` rechnet thermomech instationaer (1..100 feste Schritte);
