@@ -261,10 +261,13 @@ def techdraw_set_layout(doc_name: DrawingName, page_name: DrawingName,
                         rotation: Annotated[float | None, Field(allow_inf_nan=False,
                         description="View rotation on paper in degrees; requires view_name.")] = None,
                         texts: Annotated[dict[str, str] | None, Field(description="Existing SVG editable-text keys to strings; null leaves unchanged.")] = None,
+                        hidden_lines: Annotated[bool | None, Field(description="Show (true) or remove hidden edges of a model view; null leaves unchanged. Set before dimensioning.")] = None,
+                        center_marks: Annotated[bool | None, Field(description="Draw (true) or remove dash-dot center marks on every full visible circle of a model view; null leaves unchanged.")] = None,
                         ) -> ContractResponse:
-    """Partially edit a view's position/custom scale/rotation or page scale and existing title-block fields."""
+    """Partially edit a view's position/custom scale/rotation, hidden edges and circle center marks, or page scale and title-block fields."""
     return _techdraw_call("set_layout", doc_name=doc_name, page_name=page_name, view_name=view_name,
-                         x=x, y=y, scale=scale, rotation=rotation, texts=texts)
+                         x=x, y=y, scale=scale, rotation=rotation, texts=texts,
+                         hidden_lines=hidden_lines, center_marks=center_marks)
 
 
 @mcp.tool()

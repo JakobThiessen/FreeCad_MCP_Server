@@ -8191,6 +8191,57 @@ class FreeCADIntegrationTests(unittest.TestCase):
         self.assertEqual(sheet["height"], 566)
         self.assertGreater(count(picture(sheet), lambda c: c.lightness() < 100), 100)  # frame and title block
 
+    def test_link_color_and_drawing_center_marks_and_hidden_lines(self):
+        from freecad_ai_bridge import view_ops
+        from freecad_ai_bridge.gui_executor import GuiExecutor
+        executor = GuiExecutor()
+
+        def call(function, **arguments):
+            return executor._execute_function("freecad_ai_bridge.techdraw_ops", function,
+                json.dumps(dict(doc_name=self.doc.Name, **arguments)))
+
+        plate = Part.makeBox(40, 30, 5)
+        for x, y, radius in ((8, 7, 3), (30, 22, 2)):
+            plate = plate.cut(Part.makeCylinder(radius, 5, FreeCAD.Vector(x, y, 0)))
+        source = self.doc.addObject("Part::Feature", "Plate")
+        source.Shape = plate
+        link = self.doc.addObject("App::Link", "Copy")
+        link.LinkedObject = source
+        self.doc.recompute()
+        view_ops.set_color("Copy", 1, 0, 0, self.doc.Name)
+        view_ops.set_transparency("Copy", 40, self.doc.Name)
+        self.assertTrue(link.ViewObject.OverrideMaterial)
+        look = (link.ViewObject.ShapeAppearance[0] if hasattr(link.ViewObject, "ShapeAppearance")
+                else link.ViewObject.ShapeMaterial)
+        self.assertEqual(tuple(look.DiffuseColor)[:3], (1.0, 0.0, 0.0))
+        self.assertAlmostEqual(look.Transparency, 0.4, places=5)
+
+        page = call("create_page", template="ISO/A4_Landscape_TD.svg")["name"]
+        top = call("create_view", page_name=page, source_names=["Plate"], direction=[0, 0, 1], x=80, y=100, scale=2)["name"]
+        front = call("create_view", page_name=page, source_names=["Plate"], direction=[0, -1, 0], x=200, y=100, scale=2)["name"]
+        view = self.doc.getObject(top)
+        before = len(view.getVisibleEdges())
+        call("set_layout", page_name=page, view_name=top, center_marks=True)
+        marks = view.getVisibleEdges()[before:]
+        self.assertEqual(len(marks), 4)
+        circles = [edge for edge in view.getVisibleEdges()[:before] if type(edge.Curve).__name__ == "Circle"]
+        centers = {(round(c.Curve.Center.x, 3), round(c.Curve.Center.y, 3)) for c in circles}
+        self.assertEqual({(round(m.BoundBox.Center.x, 3), round(m.BoundBox.Center.y, 3)) for m in marks}, centers)
+        call("set_layout", page_name=page, view_name=top, scale=1)
+        self.assertEqual(len(view.getVisibleEdges()), before + 4)
+        call("set_layout", page_name=page, view_name=top, center_marks=False)
+        self.assertEqual(len(view.getVisibleEdges()), before)
+
+        side = self.doc.getObject(front)
+        self.assertEqual(len(side.getHiddenEdges()), 0)
+        call("set_layout", page_name=page, view_name=front, hidden_lines=True)
+        self.assertGreater(len(side.getHiddenEdges()), 0)
+        call("set_layout", page_name=page, view_name=front, hidden_lines=False)
+        self.assertEqual(len(side.getHiddenEdges()), 0)
+        with self.assertRaises(ValueError):
+            call("set_layout", page_name=page, hidden_lines=True)
+        self.assertFalse(self.doc.HasPendingTransaction)
+
     def test_enclosure_follows_variables_and_screw_connection_drills_both_parts(self):
         from freecad_ai_bridge import assist_ops
 

@@ -9,6 +9,13 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-28 - Zeichnungen: verdeckte Kanten und Mittelkreuze; Farbe auf Baugruppen-Teilen; README gekuerzt
+
+- **Neu:** `techdraw_set_layout(hidden_lines=..., center_marks=...)`.
+- **Behoben:** `set_color`/`set_transparency` gingen nicht auf `App::Link` (Baugruppen-Komponenten); ganzzahlige Farbwerte wurden als 0..255 gelesen.
+- **Doku:** READMEs gekuerzt (Versionsverlauf und Stufenliste raus), Beispielauftrag ergaenzt.
+- **Geprueft:** gezielte native Tests auf FreeCAD 1.1.4 und 26.3.0 (Windows), Konsistenz- und API-Tests.
+
 ## 2026-12-27 - Anleitung fuer eine eigene Teilebibliothek
 
 - **Doku:** `docs/PART_LIBRARY.md`: vorhandene Teile einbauen (`.FCStd`, STEP), Schraube, Mutter und Scheibe mit vorhandenen Werkzeugen

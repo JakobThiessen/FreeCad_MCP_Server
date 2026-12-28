@@ -3,6 +3,22 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
+## Release-Pruefung (2026-12-28, Stand e4571f7)
+
+- Windows (1.1.4, 26.3.0) und Linux/WSL2 (beide): je 39 PASS (Host, nativ 144, 16 Gates, Stage12 66/66, Smoke); Ruff separat ohne Befund.
+- Danach (nur gezielt nativ auf Windows geprueft): `set_layout` hidden_lines/center_marks, Link-Farben, README gekuerzt.
+
+## Nachtauftrag (Benutzer, 2026-12-27 spaet) - ohne Rueckfragen abarbeiten
+
+1. Release-Pruefung Windows (1.1.4, 26.3.0) und Linux; committen, pushen.
+2. Kleine offene Punkte: TechDraw Mittellinien/verdeckte Kanten; `set_color` auf `App::Link`; README kuerzen (mit Beispiel).
+3. Release 2.2.0 (GitHub-Release ist vom Benutzer beauftragt; PyPI NICHT).
+4. Analyse-Tabelle "Noch nicht umgesetzt": alles "mittel" und "niedrig" und "Absichts-Tools", der Reihe nach, je testen, committen, pushen:
+   PartDesign (Helix, Grundkoerper, Gewinde), Betrieb ohne GUI, Blech (SheetMetal NUR mit ausdruecklichem "SheetMetal ok": fremder Code),
+   FEM, CAM (Gewindebohren, Simulation; echte Maschine geht nicht), BIM (IFC-Import), Mesh, Draft, Absichts-Tools (Lochbild auf Flaeche u.a.).
+   Nicht beauftragt: Getriebe/Bewegungssimulation (hoch), Auffindbarkeit, Wartbarkeit.
+5. Release 2.3.0, dann Demo-Vorschlaege. Keine `claude`-CLI-Laeufe. Analysedatei nie committen.
+
 ## Schritt 5 Normteile (2026-12-27)
 
 - Benutzerentscheidung: kein Modul und keine mitgelieferten Teile, nur Anleitung `docs/PART_LIBRARY.md` (eigene Bibliothek mit vorhandenen Tools).

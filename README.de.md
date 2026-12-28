@@ -40,7 +40,16 @@ Ein MCP Server der Claude (und andere AI-Assistenten) direkt mit einer laufenden
 - Kollisions- und Kontaktpruefungen sind statisch; es gibt keine kontinuierliche Kollisions- oder Sicherheitszusage. Gueltige CAD-Geometrie sagt nichts ueber Festigkeit oder Fertigbarkeit aus.
 - Freie Python-Ausfuehrung ist im Normalmodus deaktiviert.
 
-**Stand:** Version 2.1.0 (Bridge-API 1.0.0), Referenzlaufzeit FreeCAD 1.1.4; FreeCAD 26.3.0 ist ebenfalls geprueft (Windows und Linux/WSL2). Auf `main` nach 2.1.0 (nicht veroeffentlicht): Abstands-, Parallel- und Winkelgelenke, Schnitt- und Detailbilder, `partdesign_enclosure` und `partdesign_screw_connection` (221 Standard-Tools). Neu in 2.1.0: `fem_show_results`, `bim_create_specialist` und ein Fix fuer `list_objects` bei FEM-Netzen (siehe [Release-Text](docs/RELEASE_2.1.0.md)). Version 2.0.0 war ein **inkompatibles Release**: Jedes Tool, das an einem Dokument arbeitet, verlangt `doc_name`, und alle Tools antworten im selben Ergebnisformat (siehe [Umstieg von 1.x](#umstieg-von-1x) und [Release-Text](docs/RELEASE_2.0.0.md)). Behoben in 1.10.1: `sketch_set_constraint_value` meldet keinen Erfolg mehr, wenn der neue Wert ein spaeteres Feature ungueltig macht (siehe [Release-Text](docs/RELEASE_1.10.1.md)). Zuvor, 1.10.0: PartDesign-Ergebnisse nennen `volume_change` und `bounding_box`; `FREECAD_MCP_TOOLSETS=basic` laedt 44 Tools fuer normale Teile, und bei jeder verkleinerten Toolliste erfaehrt die KI, was fehlt; 219 Standard-Tools, keine geaenderten Aufrufe (siehe [Release-Notizen](docs/RELEASE_1.10.0.md)). Frueher, 1.9.0: `sketch_add_profile` legt ein vollstaendig bestimmtes Skizzenprofil mit benannten, an Variablen bindbaren Massen an (Rechteck, Langloch, Kreis, Lochraster, Lochkreis, Vieleck); ein komplettes PartDesign-Teil (Variablen, Skizzen, Features, Muster, Lofts, Verrundungen) entsteht in einem `execute_batch`-Aufruf mit einem Undo-Schritt; Fillet und Chamfer nehmen `edge_filter`, der die Kanten und ihre erwartete Anzahl beschreibt; auf FreeCAD 1.1.4 ueberstehen Verrundungen an senkrechten Kanten die erste spaetere Aenderung; 219 Standard-Tools. Zwei geaenderte Verhaltensweisen: siehe [Release-Notizen](docs/RELEASE_1.9.0.md). Frueher, 1.8.0: Part-Primitive `part_wedge`, `part_helix` und `part_shapestring`, der lesende `compare_document_state` (gespeicherte Datei gegen offenes Dokument), jedes Tool traegt MCP-Annotationen (Titel, Hinweise lesend/zerstoerend/idempotent), VarSet-Entwurfsvariablen (`create_varset`, `edit_varset`, `inspect_varset`), lesender Zugriff auf die Berichtsansicht (`get_console_log`) und 3MF/IGES in `exchange_export`/`exchange_import`; 218 Standard-Tools (vorher 210). Frueher, 1.7.0: mehrere Agenten auf einem Rechner (eine FreeCAD-Instanz je Agent über `FREECAD_MCP_HOST`/`FREECAD_MCP_PORT`, optionale Dokumentsperren und Aktivitätsprotokoll mit dem Toolset `coordination`, optionales Brücken-Token `FREECAD_MCP_TOKEN`), CAM-Waterline, Benutzerhandbuch, Plattformhinweise und ein deutlich schnellerer Stage-12-Lauf (paralleler Treiber, 56 Aufgaben in etwa 25-28 statt 90-160 Minuten); Standard bleibt bei 210 Tools. Frühere Version 1.6.0: Modell-Lint (`lint_document`), optionale Freigabedialoge in FreeCAD (`FREECAD_MCP_CONFIRM`, standardmäßig aus), Linux-Headless-Startskript (Xvfb), CI-Ergänzungen (Ruff-Lint, CodeQL, Dependabot) und eine Korrektur, nach der `get_status` aus einem anderen Worker-Thread nicht mehr fälschlich „nicht verbunden“ meldet; 210 Standard-Tools. Früher, 1.5.0: Massenkennwerte (`get_mass_properties`), Explosionsansicht (`assembly_create_exploded_view`, `assembly_update_exploded_view`), Parameterstudie (`run_parameter_study`), `part_surface`, `partdesign_shapebinder`, MCP-Prompts/Ressourcen, TechDraw-Stueckliste und Positionsnummern (`techdraw_create_bom_table`, `techdraw_create_balloons`, `techdraw_update_bom_annotations`), BOM-Export als XLSX und `bim_create_element` (opt-in `bim`). Zuvor 1.4.0: CAM-Fraesen als opt-in Toolset `cam` (13 `cam_*`-Tools: Job, Werkzeugcontroller, 2.5D-Operationen plus 3D-Oberflaeche, Dressups, G-Code-Export; Ziel GRBL; 200 Standard-Tools unveraendert). Seit 1.3.0: benutzerdefinierte Properties und Stueckliste (`add_properties`, `assembly_*_bom`, ...; opt-in Toolset `procurement`). BIM/Arch (Kern 14a-14e) und FEM (15b-15e: Analyse, Gmsh-Netz, CalculiX-Job, Ergebnisse; nur linear-statisch) sind als opt-in Toolsets verfuegbar. Addon und MCP-Paket gemeinsam aktualisieren und MCP neu starten; die Benutzerinstallation wird nicht automatisch geaendert.
+## Ausprobieren
+
+Nach dem Verbinden zum Beispiel:
+
+> Konstruiere ein Gehaeuse 100 x 70 x 40 mm mit verschraubtem Deckel (M3), setze ein 12-mm-Kabelloch in eine Seitenwand, zeige mir einen Schnitt und speichere es.
+
+Die KI nutzt `partdesign_enclosure`, eine Skizze mit Pocket, `capture_view` mit `section` und `save_document_safe`.
+Alle Masse bleiben in einem VarSet: "mach es 20 mm laenger" aendert Unterteil und Deckel gemeinsam.
+
+**Stand:** Version 2.1.0 (Bridge-API 1.0.0), Referenzlaufzeit FreeCAD 1.1.4; FreeCAD 26.3.0 ist ebenfalls geprueft (Windows und Linux/WSL2). Auf `main` nach 2.1.0 (nicht veroeffentlicht): Abstands-, Parallel- und Winkelgelenke, Schnitt- und Detailbilder, `partdesign_enclosure` und `partdesign_screw_connection` (221 Standard-Tools). Neu in 2.1.0: `fem_show_results`, `bim_create_specialist` und ein Fix fuer `list_objects` bei FEM-Netzen (siehe [Release-Text](docs/RELEASE_2.1.0.md)). Versionsverlauf: [CHANGELOG.md](CHANGELOG.md) und die Release-Texte in [docs](docs/); Umstieg von 1.x siehe [Umstieg von 1.x](#umstieg-von-1x).
 Details: [CHANGELOG.md](CHANGELOG.md), [docs/CONTRACTS.md](docs/CONTRACTS.md), [docs/COVERAGE.md](docs/COVERAGE.md), [memory.md](memory.md); verbleibende Grenzen: [Offene Punkte](#offene-punkte-und-roadmap).
 
 ## Umstieg von 1.x
@@ -633,74 +642,14 @@ Siehe [LICENSE](LICENSE) für den vollständigen Lizenztext.
 
 ## Offene Punkte und Roadmap
 
-Stand 2026-11-19. Verbindlich bleiben [AGENTS.md](AGENTS.md), [memory.md](memory.md)
-und [docs/COVERAGE.md](docs/COVERAGE.md). Stufen 1-11 sind im vereinbarten Umfang
-geprueft (seit W2 auf FreeCAD 1.1.4; frueher 1.1.1). Stufe 12 abgenommen und freigegeben (2026-11-19).
-Aenderungen je Schritt: [CHANGELOG.md](CHANGELOG.md).
+Stufen 1-12, BIM (14), FEM linear-statisch (15) und CAM Fraesen (13) sind umgesetzt; der Fortschritt steht in
+[CHANGELOG.md](CHANGELOG.md), Regeln und Verlauf in [AGENTS.md](AGENTS.md) und [memory.md](memory.md).
 
-### Wartungsplan (Details in [AGENTS.md](AGENTS.md), Fortschritt in [memory.md](memory.md))
+### Bekannte Luecken im umgesetzten Umfang
 
-- [x] **W1** MCP-SDK auf `>=1.30.0,<2` begrenzen und pruefen (2026-11-10: mcp 1.30.0,
-  194 Schemas identisch zu 1.27.1, 55/55 Hosttests, `--stage12-only` 30/30 auf FreeCAD 1.1.4;
-  Erstlauf auf frisch gestarteter 1.1.4-GUI SDK-unabhaengig instabil, Befund an W2)
-- [x] **W2** FreeCAD 1.1.4 als Referenzlaufzeit abnehmen, Capabilities anpassen (2026-11-11:
-  native 2x 60/60, `--stage12-only` 30/30 auf frischen 1.1.4-GUIs, Draft-Wire-Undo-Fix,
-  Aktivdokument als GUI-Zustand; nur noch 1.1.4 zugesagt, 1.1.1 frueher geprueft)
-- [x] **W3** Migration auf MCP-SDK 2.x (2026-11-19: mcp `>=2.3.0,<3`, geprueft mit 2.3.0: 68/68 Hosttests, 194 Schemas identisch zu 1.30.0, `--stage12-only` 50/50 auf FreeCAD 1.1.4)
-- [x] **W4** Kompatibilitaet FreeCAD 26.3 (finales Release 2026-12-03; geprueft auf 26.3.0 unter Windows und Linux/WSL2, Stage 12 66/66 und native Suite 139/139 mit 2.1.0; 1.1.4 bleibt Referenzlaufzeit)
-- [x] **W5** Toolumfang: optionale Toolsets per `FREECAD_MCP_TOOLSETS` (Standard unveraendert alle 194 Tools, keine Migration)
-
-### Stufe 12 (Gesamtabnahme und normaler Betriebsmodus)
-
-- [x] **12b Einzelvarianten-Audit** (bestanden 2026-11-17): jede Matrixfunktion/jeder Enum per echtem MCP-Transport
-  mit positivem, ungueltigem/Grenz- und Mutations-/Edit-/Rollback-Nachweis. Teilstufen:
-  - [x] 12b-1 Sketcher: alle Geometrien, Constraint-Varianten und Zeichenoperationen
-    (2026-11-11, `--stage12b-sketcher-only` 2x1153 Aufrufe, sieben Fixes, siehe CONTRACTS)
-  - [x] 12b-2a PartDesign Datum/Pad/Pocket/Revolution/Groove/Loft/Pipe (2026-11-11,
-    `--stage12b-partdesign-a-only` 2x3259 Aufrufe, Datum-Fix und Migration D1-D10, siehe CONTRACTS)
-  - [x] 12b-2b PartDesign Hole, Dress-ups, Muster/MultiTransform, Featurebearbeitung (2026-11-12,
-    `--stage12b-partdesign-b-only` 2x7018 Aufrufe, Thickness-Migration und sieben Fixes, siehe CONTRACTS)
-  - [x] 12b-3 Part: Primitive, Booleans, Dress-ups, Transformationen sowie Wire/Face/Extrusion/Revolution/Loft/Sweep/
-    Shell/Solid und Section/Split/Offset/Validierung/Refine/Reparatur/Sewing (2026-11-13,
-    `--stage12b-part-only` 2x5290 Aufrufe, Migration und sieben Fixes, siehe CONTRACTS)
-  - [x] 12b-4a Assembly: Gelenk-Offset-/Limit-/Referenzvarianten (2026-11-16, `--stage12b-assembly-only` 2x, `clear_limits`, siehe CONTRACTS)
-  - [x] 12b-4b Draft: Platzierung/Enums/Achsen/Grenzen (2026-11-17, `--stage12b-draft-only` 2x1767 Aufrufe, Wire-Placement-Fix, Grenzen, siehe CONTRACTS)
-  - [x] 12b-4c Mesh/Austausch: Grenzen, Triangulation, SVG-Einheiten, degenerierte Kanten (2026-11-17, `--stage12b-mesh-only` 2x772 Aufrufe, siehe CONTRACTS)
-  - [x] 12b-4d Altpfade (2026-11-17, `--stage12b-legacy-only` 2x, Migration save/close/screenshot, siehe CONTRACTS)  Altpfade (`close_document`, `save_document`, `screenshot`, `set_view`, `fit_view`, `cancel_job`, `techdraw_scrub_edges`)
-  - [x] 12b-5 (Teil) kriterienweise Zuordnung von N19/A5 und A1-A3 (2026-11-17, `--stage12b-techdraw-only` 2x, ACCEPTANCE-Zuordnungstabelle, siehe CONTRACTS)
-  - [x] 12b-5 Rest: kriterienweise Zuordnung A4 und N01-N07 (2026-11-17, `--stage12b-core-only` 2x, Migration siehe CONTRACTS)
-  - [x] 12b-Gates in `--stage12-only` aufgenommen, Gesamtlauf 50/50 (2026-11-17, 12b abgeschlossen)
-- [x] **12c Installation/Update/Betrieb** (2026-11-18, `tests/stage12c_operations.py` 2x PASS): nativer
-  Addon-Autoload-/Updatezyklus mit installiertem Host-/Addon-Paar (das Wheel enthaelt nur das Hostpaket), MCP-Neustart,
-  Versions-/Hash-Nachweis (`get_capabilities.bridge_install`/`compatibility`); kontrollierter Timeout-/Prozessverlust-/
-  Neustartnachweis ueber echten MCP (`FREECAD_MCP_TIMEOUT_SECONDS`). Migration alter Joint-ViewProvider nachtraeglich erledigt (2026-11-18, siehe CONTRACTS).
-- [x] **12d Gesamtfreigabe:** Kriterienaudit aller Pflichtkriterien bestanden; Benutzerfreigabe erteilt
-  2026-11-19 (`--stage12-only` 50/50, nativ 84/84), Stufe 12 abgeschlossen.
-- [x] Migration bereits gespeicherter Assembly-Gelenke, die vor dem Fix ohne nativen
-  ViewProvider erzeugt wurden (Fehler `redrawJointPlacements` nach Reopen).
-- [x] Eigene Test-GUIs verschwanden zwischen Laeufen: nicht reproduzierbar (2026-11-19, Benutzer: als abgeschlossen akzeptiert).
-
-### Bekannte Luecken im implementierten Umfang
-
-- Draft, Mesh, Austausch und TechDraw: Capabilities fuer FreeCAD 1.1.4 (zugesagt,
-  W2) und 1.1.1 (frueher geprueft); `techdraw_scrub_edges` nur 1.1.4. Andere
-  Patchversionen sind nicht zugesagt (siehe [FreeCAD-Versionen](#freecad-versionen)).
-- Austausch: per-Face-/Link-Override-Farben sind per MCP nicht erzeugbar und ungeprueft (Komponentenfarbpaletten sind geprueft), externe Linkidentitaet, Parametrik,
-  Constraints und Gelenke gehen verloren; STL/OBJ ohne Einheit, Material, Farbe, Struktur;
-  DXF/SVG ohne Splines, CSS, Text, Bilder und 3D.
-- Vereinbarte Grenzen (Benutzerentscheidung 2026-11-18, nicht Teil der Pflicht): Part-3D-Offset `tangent` (`unsupported_feature`),
-  Sketcher Trim gegen Achsen/Ellipsen-Equal/beliebige Spline-Bearbeitung, Assembly-Gelenklimits werden gespeichert, aber vom Solver
-  nicht erzwungen.
-- Mesh: Nonmanifold-, ungueltige und selbstschneidende Netze sind nicht reparierbar.
-- Part-Ableitungen sind statisch (kein parametrisches Nachrechnen der Quellen).
-- Jobs: Register prozesslokal, laufende CAD-Berechnungen nicht abbrechbar,
-  kein Lasttest mit 256 nativen Jobs.
-- Assembly: Bewegung diskret, Kollision statisch, exakte DoF nur fuer azyklische
-  Gelenkbaeume mit genau einer Fixierung.
-- Release: v1.0.0 (Paket 1.0.0, Bridge-API 0.11.0); keine automatische Benutzerinstallation.
-### Optionale spaetere Stufen (nur auf eigenen Auftrag)
-
-- [x] Stufe 13: CAM-Fraesen (13a-13l, opt-in Toolset `cam`, Ziel GRBL; 2026-12-10/11: Job/Aufspannungen, Werkzeugcontroller, 2.5D-Operationen, 3D-Oberflaeche, Dressups, Pruefung, G-Code-Export und -Analyse; geprueft auf FreeCAD 1.1.4 und 26.3.0 unter Windows und Linux/WSL2; Waterline, Tapping, Simulation und Pruefung an echter Maschine offen)
-- [x] Stufe 14: BIM/Arch-Kern 14a-14e (2026-12-03: opt-in Toolset `bim`, IFC4-Export/-Inspektion/-Import; Gelaender, Vorhangfassaden, Ausstattung und Spezialteile bleiben als 14x offen)
-- [x] Stufe 15: FEM (opt-in Toolset `fem`, nur linear-statisch, CalculiX + Gmsh): 15a-15e umgesetzt (2026-12-03/04), Stage-12-Gesamtlauf auf dem 15e-Stand 50/50 (2026-12-04), FA1-FA3 bestanden; Ergebnisfaerbung M41 nicht umgesetzt
-- [x] BOM/Properties M1/M2 plus Pruefung, Summen, Spreadsheet-Kopie, JSON-Export und Massen-Setzen (2026-12-08, opt-in Toolset `procurement`; geprueft auf FreeCAD 1.1.4/Windows: Host, native Suite, BOM-Gate, 14a/15a-15d; als 1.3.0 vorbereitet (Stage 12 50/50 auf 1.1.4; 26.3.0 Windows und Linux 1.1.4 Gates bestanden); M11 TechDraw-Stueckliste und XLSX nicht umgesetzt, siehe [docs/BOM.md](docs/BOM.md))
+- Austausch: Farben je Flaeche/Link sind ungetestet; externe Link-Identitaet, Parametrik, Constraints und Gelenke gehen verloren;
+  STL/OBJ ohne Einheit, Material, Farbe und Struktur; DXF/SVG ohne Splines, CSS, Text, Bilder und 3D.
+- Part-3D-Offset `tangent`, Sketcher-Trimmen gegen Achsen/Ellipsen und beliebige Spline-Bearbeitung werden nicht unterstuetzt.
+- Assembly-Gelenkgrenzen werden gespeichert, aber nicht vom Solver erzwungen; Bewegung ist diskret, Kollisionspruefung statisch.
+- Netze mit Nicht-Mannigfaltigkeit, Ungueltigkeit oder Selbstschnitt sind nicht reparierbar. Part-Ableitungen sind statisch.
+- Jobs sind prozesslokal; laufende CAD-Berechnungen koennen nicht abgebrochen werden.

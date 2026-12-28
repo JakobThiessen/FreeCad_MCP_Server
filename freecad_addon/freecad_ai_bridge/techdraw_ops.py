@@ -1178,7 +1178,7 @@ def update_page(doc_name: str, page_name: str) -> dict:
 
 def set_layout(doc_name: str, page_name: str, view_name: str = None, x: float = None,
                y: float = None, scale: float = None, rotation: float = None,
-               texts: dict = None) -> dict:
+               texts: dict = None, hidden_lines: bool = None, center_marks: bool = None) -> dict:
     page = _typed(doc_name, page_name, "TechDraw::DrawPage")
     _validate_page(page)
     view = _object(doc_name, view_name) if view_name is not None else None
@@ -1187,8 +1187,11 @@ def set_layout(doc_name: str, page_name: str, view_name: str = None, x: float = 
         raise BridgeError("invalid_reference", "Drawing item does not belong to the page", [_reference(view)])
     if view is None and any(value is not None for value in (x, y, rotation)):
         raise BridgeError("invalid_arguments", "Position/rotation require view_name")
-    if all(value is None for value in (x, y, scale, rotation, texts)):
+    if all(value is None for value in (x, y, scale, rotation, texts, hidden_lines, center_marks)):
         raise BridgeError("invalid_arguments", "At least one layout field is required")
+    if hidden_lines is not None or center_marks is not None:
+        if view is None or not view.isDerivedFrom("TechDraw::DrawViewPart"):
+            raise BridgeError("invalid_arguments", "hidden_lines/center_marks require view_name of a model view")
     if view is not None:
         current_x, current_y = _paper_position(view)
         x, y = _position(page, current_x if x is None else x, current_y if y is None else y)
@@ -1222,9 +1225,44 @@ def set_layout(doc_name: str, page_name: str, view_name: str = None, x: float = 
         target.Scale = scale
     if texts is not None:
         page.Template.EditableTexts = editable
+    if hidden_lines is not None:
+        view.HardHidden = bool(hidden_lines)
     page.Document.recompute()
     _finish_projection()
+    if center_marks is not None or (scale is not None and view is not None and "MCPCenterMarks" in view.PropertiesList
+                                    and view.MCPCenterMarks):
+        _center_marks(view, center_marks is not False)
+        page.Document.recompute()
+        _finish_projection()
     return inspect_page(doc_name, page_name)
+
+
+def _center_marks(view, wanted):
+    """Replace this tool's center marks: two dash-dot lines through every full visible circle."""
+    if "MCPCenterMarks" not in view.PropertiesList:
+        view.addProperty("App::PropertyStringList", "MCPCenterMarks", "MCP")
+        view.setEditorMode("MCPCenterMarks", 1)
+    for tag in view.MCPCenterMarks:
+        view.removeCosmeticEdge(tag)
+    view.MCPCenterMarks = []
+    if not wanted:
+        return
+    view.Document.recompute()
+    _finish_projection()
+    scale = float(view.Scale)
+    circles = {(round(edge.Curve.Center.x, 4), round(edge.Curve.Center.y, 4), round(edge.Curve.Radius, 4))
+               for edge in view.getVisibleEdges() if type(edge.Curve).__name__ == "Circle" and edge.isClosed()}
+    reach = {}
+    for x, y, radius in circles:  # concentric circles share one mark as long as the largest
+        reach[(x, y)] = max(radius, reach.get((x, y), 0.0))
+    tags = []
+    for (x, y), radius in sorted(reach.items()):
+        # projected edges are scaled with y pointing down; cosmetic lines take model units with y pointing up
+        cx, cy, half = x / scale, -y / scale, (radius + 2.0) / scale
+        for dx, dy in ((half, 0.0), (0.0, half)):
+            tags.append(view.makeCosmeticLine(FreeCAD.Vector(cx - dx, cy - dy, 0), FreeCAD.Vector(cx + dx, cy + dy, 0),
+                                              4, 0.18, (0.0, 0.0, 0.0)))
+    view.MCPCenterMarks = tags
 
 
 @contextmanager

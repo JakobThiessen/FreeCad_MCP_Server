@@ -166,6 +166,28 @@ def _require_view_property(obj, prop, operation):
                          "not on links, groups or spreadsheets - set it on the source object instead")
 
 
+def _set_link_appearance(obj, color=None, transparency=None):
+    """App::Link shows its own look only with a material override; False for objects with their own shape view.
+
+    FreeCAD 26.3 keeps it in ShapeAppearance (one material per entry), 1.1 in ShapeMaterial.
+    """
+    view = obj.ViewObject
+    if hasattr(view, "ShapeColor") or not hasattr(view, "OverrideMaterial"):
+        return False
+    modern = hasattr(view, "ShapeAppearance")
+    view.OverrideMaterial = True
+    material = view.ShapeAppearance[0] if modern else view.ShapeMaterial
+    if color is not None:
+        material.DiffuseColor = color
+    if transparency is not None:
+        material.Transparency = transparency
+    if modern:
+        view.ShapeAppearance = (material,)
+    else:
+        view.ShapeMaterial = material
+    return True
+
+
 def set_color(obj_name: str, r: float, g: float, b: float,
               doc_name: str = None) -> dict:
     """Set color of an object (RGB values 0.0-1.0)."""
@@ -174,8 +196,10 @@ def set_color(obj_name: str, r: float, g: float, b: float,
         raise ValueError("RGB channels must be finite numbers in 0..1")
     obj = _get_object(obj_name, doc_name)
     if obj.ViewObject:
-        _require_view_property(obj, "ShapeColor", "set_color")
-        obj.ViewObject.ShapeColor = (r, g, b)
+        color = (float(r), float(g), float(b))  # integers would be read as 0..255
+        if not _set_link_appearance(obj, color=color):
+            _require_view_property(obj, "ShapeColor", "set_color")
+            obj.ViewObject.ShapeColor = color
     FreeCADGui.updateGui()
     return {"name": obj_name, "color": [r, g, b]}
 
@@ -187,8 +211,9 @@ def set_transparency(obj_name: str, transparency: int, doc_name: str = None) -> 
     transparency = max(0, min(100, transparency))
     obj = _get_object(obj_name, doc_name)
     if obj.ViewObject:
-        _require_view_property(obj, "Transparency", "set_transparency")
-        obj.ViewObject.Transparency = transparency
+        if not _set_link_appearance(obj, transparency=transparency / 100.0):
+            _require_view_property(obj, "Transparency", "set_transparency")
+            obj.ViewObject.Transparency = transparency
     FreeCADGui.updateGui()
     return {"name": obj_name, "transparency": transparency}
 
