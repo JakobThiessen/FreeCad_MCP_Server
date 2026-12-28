@@ -12,6 +12,8 @@ markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 ## 2026-12-28 - Release 2.3.0
 
 - Version 2.3.0 (227 Standard-Tools): die Eintraege darunter seit 2.2.0. Release-Text: docs/RELEASE_2.3.0.md.
+- **Tests:** volle Release-Pruefung unter Windows und Linux/WSL2 (1.1.4, 26.3.0): Stage12 66/66, nativ 150/150, 17 Gates, Smoke 9/9, Host-Tests und
+  Ruff ohne Befund. Behoben: vier Gates erwarteten noch die Tool-Liste von 2.2.0 (nur Tests geaendert, 5df006a).
 
 ## 2026-12-28 - CAM: Gewindebohren (nur FreeCAD 1.1, LinuxCNC/Fanuc)
 

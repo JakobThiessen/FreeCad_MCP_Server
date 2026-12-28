@@ -3,6 +3,16 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
+## Release 2.3.0 (2026-12-28)
+
+- Nachtauftrag Punkt 4 erledigt und gepusht: Headless (a320d79), Absichts-Tools (360db0d), FEM Frequenz/Beulen (c41d1b2), Mesh/Draft (76acb97),
+  IFC-Einzelelemente (e318859), CAM-Gewindebohren (dd462db), Vorbereitung 6cebbc6. 227 Default-Tools.
+- Release-Pruefung (6cebbc6 + Testanpassung 5df006a): Windows und Linux/WSL2, je 1.1.4/26.3.0: Stage12 66/66, nativ 150/150, 17 Gates,
+  Smoke 9/9; Host-Tests und Ruff ohne Befund. Vier Gates hatten veraltete Tool-Zahlen.
+- Offen: Blech (braucht fremdes Addon SheetMetal, Zustimmung fehlt), CAM-Simulation und echte Maschine, FEM nichtlinear/thermisch/Kontakt,
+  IFC-Elemente nicht parametrisch, Gewindebohren auf 26.x gesperrt. PyPI nicht veroeffentlicht.
+- Gesehen, nicht geaendert: `create_job(post="linuxcnc")` wirft auf 26.3.0 ValueError; XZ-Skizze hat V nach globalem -Z.
+
 ## Release 2.2.0 (2026-12-28)
 
 - **Veroeffentlicht:** Tag `v2.2.0` (910aeb1), GitHub-Release mit Wheel, sdist, SHA256SUMS. Pakete aus `git archive` gebaut; sdist schliesst

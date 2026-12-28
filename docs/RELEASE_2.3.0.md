@@ -17,7 +17,18 @@ Update host package and addon together, then restart FreeCAD and the MCP client.
 
 ## Verification
 
-VERIFICATION
+Release checks on 2026-12-28:
+
+| Check | Windows 11, 1.1.4 and 26.3.0 | Ubuntu 24.04 (WSL2), 1.1.4 and 26.3.0 |
+|---|---|---|
+| Stage 12, both passes | 66/66 each | 66/66 each |
+| 17 opt-in, headless and multi-agent gates | 17/17 each | 17/17 each |
+| Native integration suite | 150/150 each | 150/150 each |
+| `freecad-smoke` (local) | 9/9 each | 9/9 each |
+
+In the first full run four gates failed on both platforms because they still expected the tool list of 2.2.0 (234 tools with `cam` or `fem`,
+tapping not offered). Only these tests were changed; then the four gates ran again on Windows and all 17 gates on Linux, all passing.
+Host tests and Ruff pass. Not run: the mouse gate `stagec7d_mouse`.
 
 ## Known limits
 
