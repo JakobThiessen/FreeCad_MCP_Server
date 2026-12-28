@@ -202,6 +202,8 @@ Schaedigung, richtungsabhaengiges Material, temperaturabhaengige Kurven. Fuer Um
 - Das Material braucht Waermeleitfaehigkeit, Waermedehnung und spezifische Waerme (Presets enthalten sie) und die Dichte.
 - `fem_get_results` liefert den letzten Zeitpunkt und `history`: je Schritt `time_s`, kleinste und groesste Temperatur,
   groesste Verschiebung und Vergleichsspannung.
+- Das Laden vieler Zeitschritte kann laenger als die 30 s Wartezeit dauern: `fem_solve_status` meldet dann `execution_timeout`,
+  FreeCAD laedt aber weiter. Dieselbe `job_id` erneut abfragen, den Lauf nicht neu starten.
 - Schrittweite pruefen: einmal mit halber Schrittweite rechnen. Aendert sich das Ergebnis deutlich, war der Schritt zu gross.
   Ein sehr kurzer erster Schritt bei grobem Netz kann ueberschwingen (Temperaturen ausserhalb der Randwerte).
 

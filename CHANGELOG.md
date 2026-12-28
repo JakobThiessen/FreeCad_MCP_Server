@@ -9,6 +9,16 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-28 - Release 2.4.0
+
+- Version 2.4.0, Release-Text `docs/RELEASE_2.4.0.md`.
+- **Doku:** `fem_solve_status` und `docs/FEM.md` sagen, dass nach `execution_timeout` (grosses Ergebnis wird noch geladen) dieselbe
+  `job_id` erneut abgefragt wird.
+- **Tests:** FEM-Gate fragt nach Zeitueberschreitung erneut ab; Toleranz des Frequenzpaars im nativen Test 0,1 % statt 0,01 Hz.
+  Release-Pruefung Windows und Linux/WSL2, je 1.1.4/26.3.0: Stage12 66/66, 20 Gates, nativ 152, Smoke 9/9, Host-Tests und Ruff
+  bestanden. Unter Linux liefen 7 Gates und 1 nativer Test erst im Einzellauf gruen (Zeitueberschreitungen bei zwei parallelen
+  Gesamtlaeufen, eine zu enge Toleranz).
+
 ## 2026-12-28 - Doku: Blech und FEM
 
 - Neu: `docs/SHEETMETAL.md` (Einrichtung, Werkzeuge, Masse, k-Faktor mit Formeln, Biegetabelle, Praegungen, Gepruefte/nicht gepruefte Faelle).

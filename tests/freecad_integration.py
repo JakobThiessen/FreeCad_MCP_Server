@@ -8509,7 +8509,8 @@ class FreeCADIntegrationTests(unittest.TestCase):
         self.assertEqual(len(result["modes"]), 4)
         self.assertAlmostEqual(result["modes"][0]["frequency_hz"], first, delta=0.02 * first)
         # a square section bends alike in both directions: equal frequencies, which FreeCAD's own import cannot load
-        self.assertAlmostEqual(result["modes"][1]["frequency_hz"], result["modes"][0]["frequency_hz"], delta=0.01)
+        self.assertAlmostEqual(result["modes"][1]["frequency_hz"], result["modes"][0]["frequency_hz"],
+                               delta=0.001 * result["modes"][0]["frequency_hz"])   # the mesh splits the pair slightly
         self.assertFalse(result["stale"])
         with self.assertRaises(ValueError):
             fem_ops.show_results(name, analysis)

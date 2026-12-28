@@ -27,9 +27,13 @@ CURVE = [[235, 0], [335, 0.1]]
 async def solve(mcp, doc, analysis):
     job = (await mcp.data("fem_solve", doc_name=doc, analysis_name=analysis))[0]["job_id"]
     for _ in range(600):
-        status = (await mcp.data("fem_solve_status", doc_name=doc, job_id=job))[0]
-        if status["status"] != "running":
-            break
+        response = await mcp.call("fem_solve_status", doc_name=doc, job_id=job)
+        if gate_client.failed(response):   # loading many time steps can outlast the GUI wait on a loaded machine: poll again
+            assert gate_client.envelope(response)["error"]["code"] == "execution_timeout", response.content
+        else:
+            status = gate_client.envelope(response)["data"]
+            if status["status"] != "running":
+                break
         await asyncio.sleep(1)
     return status
 

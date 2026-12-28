@@ -205,6 +205,7 @@ def fem_solve_status(doc_name: DrawingName, job_id: JobId) -> ContractResponse:
 
     Failures: solver_failed (ccx *ERROR or no result, with a hint for singular models), timeout, object_not_found. A failed job
     leaves previous results untouched. A succeeded poll creates the result object (Undo removes it); repeated polls are harmless.
+    execution_timeout here means FreeCAD is still loading a large result (many time steps): poll the same job_id again.
     """
     return _fem_call("solve_status", doc_name=doc_name, job_id=job_id)
 

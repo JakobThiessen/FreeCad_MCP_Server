@@ -51,7 +51,7 @@ All sizes stay in a VarSet, so "make it 20 mm longer" changes base and lid toget
 - Collision and contact checks are static; there is no continuous collision or safety guarantee. Valid CAD geometry is no statement about strength or manufacturability.
 - Free Python execution is disabled in normal mode.
 
-**Status:** Version 2.3.0 (Bridge API 1.0.0), reference runtime FreeCAD 1.1.4; FreeCAD 26.3.0 is also verified (Windows and Linux/WSL2). New in 2.3.0: running without a window (`freecad-mcp headless`), PartDesign helix, primitives and modelled threads, hole patterns and cut-outs on a face, FEM natural frequencies and buckling, mesh simplification, IFC import with separate elements, CAM tapping on FreeCAD 1.1 (227 default tools; see [release notes](docs/RELEASE_2.3.0.md)). Version history: [CHANGELOG.md](CHANGELOG.md) and the release notes in [docs](docs/); coming from 1.x see [Upgrading from 1.x](#upgrading-from-1x).
+**Status:** Version 2.4.0 (Bridge API 1.0.0), reference runtime FreeCAD 1.1.4; FreeCAD 26.3.0 is also verified (Windows and Linux/WSL2). New in 2.4.0: sheet metal (opt-in, needs the SheetMetal workbench), FEM large deflections, heat with thermal stress, plasticity and glued parts, one G-code file per tool for GRBL, toolpaths in pictures, runnable demos (227 default tools; see [release notes](docs/RELEASE_2.4.0.md)). Version history: [CHANGELOG.md](CHANGELOG.md) and the release notes in [docs](docs/); coming from 1.x see [Upgrading from 1.x](#upgrading-from-1x).
 Details: [CHANGELOG.md](CHANGELOG.md), [docs/CONTRACTS.md](docs/CONTRACTS.md), [docs/COVERAGE.md](docs/COVERAGE.md), [memory.md](memory.md); remaining limits: [Open items](#open-items-and-roadmap).
 
 ## Upgrading from 1.x
