@@ -84,7 +84,7 @@ class EnvelopeTests(unittest.TestCase):
         tools = self.every["tools"]
         optional = [t["name"] for t in tools if "doc_name" in t["inputSchema"].get("properties", {})
                     and "doc_name" not in t["inputSchema"].get("required", [])]
-        self.assertEqual((len(tools), optional), (285, []))
+        self.assertEqual((len(tools), optional), (284, []))
         self.assertEqual({t["name"] for t in tools if t.get("outputSchema") != contracts.OUTPUT_SCHEMA}, set())
 
     def test_default_tool_list_is_smaller_than_before(self):
@@ -113,7 +113,7 @@ class EnvelopeTests(unittest.TestCase):
                        "release_document", "get_document_locks", "get_activity_log"):
             getattr(bridge, method).side_effect = failure
         names = [t["name"] for t in self.every["tools"] if t["name"] != "connect"]
-        self.assertEqual(len(names), 284)
+        self.assertEqual(len(names), 283)
         for name in names:
             function = getattr(server, name)
             with self.subTest(tool=name), patch.object(app, "_conn", bridge):
@@ -209,7 +209,7 @@ class RequiredDocumentTests(unittest.TestCase):
     def test_only_these_tools_have_no_document_parameter(self):
         tools = registry("all,bim,fem,procurement,cam,coordination")["tools"]
         self.assertEqual({tool["name"] for tool in tools if "doc_name" not in tool["inputSchema"].get("properties", {})}, {
-            "connect", "get_status", "create_document", "open_document", "execute_python",  # session
+            "connect", "get_status", "create_document", "open_document",  # session
             "execute_batch", "start_batch_job", "get_job", "cancel_job",  # document per step
             "resolve_subelement", "measure_distance", "measure_angle", "check_interference",  # document in the selection
             "bim_inspect_ifc", "cam_analyze_gcode", "techdraw_list_templates",  # files

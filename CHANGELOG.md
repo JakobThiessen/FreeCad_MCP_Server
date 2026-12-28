@@ -9,6 +9,14 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-29 - Ausbauplan P2: Pruefschleife
+
+- **Neu:** `execute_batch`: `measure` (Volumen, Abmessungen, Koerperzahl) je Schritt, `expect` (Abweichung rollt alles zurueck,
+  Fehler `expectation_failed`), `dry_run` (wirklich rechnen, dann zurueckrollen), `capture` (Bild des fertigen Modells).
+- **Neu:** `lint_document` meldet sich durchdringende Koerper (`solids_overlap`) und Teile ohne Beruehrung (`part_disconnected`).
+- **Behoben:** Host-Tests, die seit P1 rot waren (Toolzahlen und `execute_python` in zwei Tests; P1 war damit gepusht worden).
+- **Tests:** neues Gate `tests/stagef_batch_check.py` gruen (1.1.4 Windows); Host-Tests gruen.
+
 ## 2026-12-29 - Ausbauplan P1: kleinere Toolliste ohne Funktionsverlust
 
 - **Geaendert:** Der gemeinsame Vertragsabsatz steht einmal in den Server-Instructions statt an jedem Tool. Beschreibungen plus

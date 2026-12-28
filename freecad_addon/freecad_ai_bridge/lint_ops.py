@@ -416,6 +416,46 @@ def compare_document_state(doc_name: str, path: str, object_names: list = None, 
             "truncated": len(differences) > limit or len(entries) > limit}
 
 
+MAX_PLAUSIBILITY_PARTS = 60
+CONTACT_TOLERANCE = 0.01  # mm
+OVERLAP_VOLUME = 1e-3  # mm^3
+
+
+def _bbox_gap(first, second):
+    return max(first.XMin - second.XMax, second.XMin - first.XMax, first.YMin - second.YMax, second.YMin - first.YMax,
+               first.ZMin - second.ZMax, second.ZMin - first.ZMax, 0.0)
+
+
+def _lint_parts(objects, findings):
+    """Plausibility of the finished parts against each other: solids that interpenetrate and parts that touch nothing."""
+    parts = [obj for obj in objects
+             if _is_result_object(obj) and (obj.TypeId == "PartDesign::Body" or not _consumers(obj))
+             and getattr(obj.ViewObject, "Visibility", True) and not obj.Shape.isNull() and obj.Shape.Solids]
+    if len(parts) < 2:
+        return
+    if len(parts) > MAX_PLAUSIBILITY_PARTS:
+        findings.add("info", "part_check_skipped", parts[0],
+                     f"Overlap check skipped: {len(parts)} parts exceed {MAX_PLAUSIBILITY_PARTS}; pass object_names")
+        return
+    shapes = [obj.Shape for obj in parts]
+    touching = [False] * len(parts)
+    for i, first in enumerate(shapes):
+        for j in range(i + 1, len(shapes)):
+            second = shapes[j]
+            if _bbox_gap(first.BoundBox, second.BoundBox) > CONTACT_TOLERANCE:
+                continue
+            if first.distToShape(second)[0] > CONTACT_TOLERANCE:
+                continue
+            touching[i] = touching[j] = True
+            volume = first.common(second).Volume
+            if volume > OVERLAP_VOLUME:
+                findings.add("warning", "solids_overlap", parts[i], f"Overlaps {parts[j].Name} by {volume:.3f} mm^3",
+                             other=parts[j].Name, volume_mm3=round(volume, 6))
+    for part, touches in zip(parts, touching):
+        if not touches:
+            findings.add("info", "part_disconnected", part, "Part touches no other part (floating or deliberately separate)")
+
+
 def lint_document(doc_name: str, object_names: list = None, limit: int = DEFAULT_LIMIT) -> dict:
     """Return structured model-quality findings for a document without modifying it."""
     from freecad_ai_bridge.document_ops import _document, _object
@@ -455,6 +495,7 @@ def lint_document(doc_name: str, object_names: list = None, limit: int = DEFAULT
                              tip=obj.Tip.Name if obj.Tip else None, last_feature=features[-1].Name)
         if _is_result_object(obj) and (obj.TypeId == "PartDesign::Body" or not _consumers(obj)):
             _lint_shape(obj, findings)
+    _lint_parts(objects, findings)
 
     return {"reference": {"document": doc_name},
             "summary": {**{f"{severity}s": findings.counts[severity] for severity in SEVERITIES},

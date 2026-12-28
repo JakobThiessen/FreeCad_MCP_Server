@@ -258,10 +258,94 @@ def _validate(steps, atomic):
     return planned
 
 
-def run_batch(steps, atomic=True, preview=False):
-    if type(preview) is not bool:
-        _invalid("preview must be boolean")
+class _DryRun(Exception):
+    """Raised at the end of a dry run so that the transaction is rolled back."""
+
+
+_EXPECT_KEYS = {"object", "volume_mm3", "size_mm", "solids", "relative_tolerance", "length_tolerance_mm"}
+
+
+def _number(value):
+    return type(value) in {int, float} and math.isfinite(value)
+
+
+def _validate_expect(expect, steps):
+    if expect is None:
+        return []
+    ids = {step["id"] for step in steps if step["operation"] != "delete_object"}
+    if not isinstance(expect, list) or not 1 <= len(expect) <= 50:
+        _invalid("expect takes 1..50 entries")
+    for item in expect:
+        if not isinstance(item, dict) or not set(item) <= _EXPECT_KEYS or "object" not in item:
+            _invalid(f"An expect entry takes object and any of {sorted(_EXPECT_KEYS - {'object'})}")
+        target = item["object"]
+        if isinstance(target, dict):
+            if set(target) != {"$ref"} or target["$ref"] not in ids:
+                _invalid("expect.object {'$ref': id} must name a step of this batch")
+        elif not isinstance(target, str) or not target.strip():
+            _invalid("expect.object is an object Name or {'$ref': 'step_id'}")
+        if not {"volume_mm3", "size_mm", "solids"} & set(item):
+            _invalid("An expect entry needs volume_mm3, size_mm or solids")
+        size = item.get("size_mm")
+        if size is not None and not (isinstance(size, list) and len(size) == 3 and all(_number(v) for v in size)):
+            _invalid("expect.size_mm is [x, y, z] in mm")
+        if "volume_mm3" in item and not _number(item["volume_mm3"]):
+            _invalid("expect.volume_mm3 must be a finite number")
+        if "solids" in item and type(item["solids"]) is not int:
+            _invalid("expect.solids must be an integer")
+        for key in ("relative_tolerance", "length_tolerance_mm"):
+            if key in item and not (_number(item[key]) and item[key] >= 0):
+                _invalid(f"expect.{key} must be a number >= 0")
+    return expect
+
+
+def _measure(obj):
+    """Volume, bounding box size and solid count of an object's shape, or None for objects without geometry."""
+    shape = getattr(obj, "Shape", None)
+    if shape is None or not hasattr(shape, "isNull") or shape.isNull() or not shape.BoundBox.isValid():
+        return None
+    box = shape.BoundBox
+    return {"volume_mm3": round(float(shape.Volume) if shape.Solids else 0.0, 6),
+            "size_mm": [round(box.XLength, 6), round(box.YLength, 6), round(box.ZLength, 6)], "solids": len(shape.Solids)}
+
+
+def _check_expect(doc, expect, outputs):
+    mismatches = []
+    for item in expect:
+        name = item["object"]
+        if isinstance(name, dict):
+            name = outputs[name["$ref"]]["name"]
+        obj = doc.getObject(name)
+        actual = _measure(obj) if obj is not None else None
+        if actual is None:
+            mismatches.append({"object": name, "problem": "no such object with geometry"})
+            continue
+        relative = item.get("relative_tolerance", 1e-3)
+        length = item.get("length_tolerance_mm", 0.01)
+        wrong = {}
+        if "volume_mm3" in item and abs(actual["volume_mm3"] - item["volume_mm3"]) > max(1e-6, relative * abs(item["volume_mm3"])):
+            wrong["volume_mm3"] = {"expected": item["volume_mm3"], "actual": actual["volume_mm3"]}
+        if "size_mm" in item and any(abs(a - e) > length for a, e in zip(actual["size_mm"], item["size_mm"])):
+            wrong["size_mm"] = {"expected": item["size_mm"], "actual": actual["size_mm"]}
+        if "solids" in item and actual["solids"] != item["solids"]:
+            wrong["solids"] = {"expected": item["solids"], "actual": actual["solids"]}
+        if wrong:
+            mismatches.append({"object": name, **wrong})
+    if mismatches:
+        text = "; ".join(f"{m['object']}: " + ", ".join(
+            f"{k} expected {v['expected']} got {v['actual']}" if isinstance(v, dict) else str(v) for k, v in m.items() if k != "object")
+            for m in mismatches)
+        raise BridgeError("expectation_failed", f"The result is not the expected one: {text}",
+                          [{"document": doc.Name}], {"mismatches": mismatches})
+
+
+def run_batch(steps, atomic=True, preview=False, dry_run=False, expect=None):
+    if type(preview) is not bool or type(dry_run) is not bool:
+        _invalid("preview and dry_run must be boolean")
+    if (dry_run or expect is not None) and (preview or not atomic):
+        _invalid("dry_run and expect need atomic=true and preview=false")
     planned = _validate(steps, atomic)
+    expect = _validate_expect(expect, steps)
     if preview:
         effects = []
         for step, module, function, arguments in planned:
@@ -301,6 +385,16 @@ def run_batch(steps, atomic=True, preview=False):
             name = data.get("name", data.get("deleted"))
             references = [{"document": step["doc_name"], "object": name}] if name else []
             results[current].update(status="succeeded", data=data, references=references)
+            obj = doc.getObject(name) if name else None
+            measure = _measure(obj) if obj is not None else None
+            if measure:
+                results[current]["measure"] = measure
+        if expect:
+            doc = FreeCAD.listDocuments()[steps[0]["doc_name"]]
+            doc.recompute()
+            _check_expect(doc, expect, outputs)
+        if dry_run:
+            raise _DryRun()
 
     try:
         if atomic:
@@ -310,6 +404,14 @@ def run_batch(steps, atomic=True, preview=False):
                 execute_steps()
         else:
             execute_steps()
+    except _DryRun as done:
+        if getattr(done, "bridge_state", None) != "rolled_back":
+            raise BridgeError("operation_failed", f"Dry run could not be rolled back: {getattr(done, 'rollback_error', '')}; "
+                              "inspect the document", [{"document": steps[0]["doc_name"]}]) from done
+        for result in results:
+            result.update(status="dry_run", references=[])
+        return {"status": "dry_run", "atomic": True, "steps": results,
+                "warnings": ["Dry run: everything was executed and rolled back; the document is unchanged."]}
     except Exception as error:
         failure = error_response(error)["error_details"]
         results[current].update(status="failed", error=failure, data=None, references=failure["references"])
@@ -317,6 +419,7 @@ def run_batch(steps, atomic=True, preview=False):
             for result in results:
                 if result["status"] == "succeeded":
                     result.update(status="rolled_back" if failure["state"] == "rolled_back" else "unknown", data=None, references=[])
+                    result.pop("measure", None)
         return {"status": "rolled_back" if atomic and failure["state"] == "rolled_back" else
                 "partial" if not atomic and outputs else "error", "atomic": atomic, "steps": results,
                 "error": failure, "warnings": []}

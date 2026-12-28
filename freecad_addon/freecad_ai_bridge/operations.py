@@ -13,11 +13,11 @@ from freecad_ai_bridge.contracts import BRIDGE_API_VERSION, CONTRACT_VERSION, Br
 TESTED_PATCH_VERSIONS = ("1.1.1", "1.1.4", "26.3.0")
 
 
-def execute_batch(steps: list, atomic: bool = True, preview: bool = False) -> dict:
+def execute_batch(steps: list, atomic: bool = True, preview: bool = False, dry_run: bool = False, expect: list = None) -> dict:
     """Validate/preview/execute a bounded allowlisted batch on the GUI thread."""
     from freecad_ai_bridge.batch import run_batch
 
-    return run_batch(steps, atomic, preview)
+    return run_batch(steps, atomic, preview, dry_run, expect)
 
 
 def _approval_capabilities() -> dict:

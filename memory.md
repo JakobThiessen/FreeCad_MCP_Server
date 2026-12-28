@@ -3,6 +3,11 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
+## Ausbauplan P1/P2 (2026-12-29)
+
+- P1 und P2 umgesetzt (CHANGELOG). Neues Gate `tests/stagef_batch_check.py` (in release_check).
+- Lehre: Testausgaben nicht kuerzen; P1 wurde mit roten Host-Tests gepusht, in P2 behoben.
+
 ## Ausbauplan P0 (2026-12-29)
 
 - Benutzerauftrag: Ausbauplan P0..P7 (ohne HTTP, FEM-Kontakt, CAM-Abtragsimulation), je Paket pushen, am Ende Gesamtlauf und Release vorbereiten.

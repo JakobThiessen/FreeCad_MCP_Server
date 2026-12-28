@@ -72,13 +72,28 @@ class BatchStep(BaseModel):
 # =============================================================================
 
 
+class Expectation(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    object: str | dict[str, str] = Field(description="Object Name or {'$ref': step id}.")
+    volume_mm3: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    size_mm: Vector3 | None = Field(default=None, description="Bounding box size [x, y, z] in mm.")
+    solids: int | None = Field(default=None, ge=0)
+    relative_tolerance: float | None = Field(default=None, ge=0, description="For volume_mm3; default 0.001.")
+    length_tolerance_mm: float | None = Field(default=None, ge=0, description="For size_mm; default 0.01.")
+
+
 @mcp.tool()
 def execute_batch(
     steps: Annotated[list[BatchStep], Field(min_length=1, max_length=100,
                                            description="Ordered 1..100 steps, max 65536 UTF-8 JSON bytes. All validated before mutation.")],
     atomic: Annotated[bool, Field(strict=True, description="True: one existing document, one Undo record and rollback. False: multiple documents, stop on first error.")] = True,
     preview: Annotated[bool, Field(strict=True, description="Validate and describe effects without executing geometry or mutating documents.")] = False,
-) -> ContractResponse:
+    dry_run: Annotated[bool, Field(strict=True, description="Really execute, report the measurements, then roll everything back. Needs atomic.")] = False,
+    expect: Annotated[list[Expectation] | None, Field(min_length=1, max_length=50,
+        description="Checked after the last step; any mismatch rolls the whole batch back. Needs atomic.")] = None,
+    capture: Annotated[Literal["isometric", "front", "back", "top", "bottom", "left", "right"] | None, Field(
+        description="Add a PNG of the finished model from this side (not with dry_run or preview).")] = None,
+) -> list[ContractResponse | Image]:
     """Execute or preview allowlisted CAD operations with explicit document ownership.
 
     A complete PartDesign part fits in one batch: create_varset, partdesign_body, create_sketch (body_name {'$ref': body step}),
@@ -86,6 +101,9 @@ def execute_batch(
     and patterns (feature_name or items of feature_names {'$ref': feature step}; axis_name, direction_name, plane_name {'$ref': datum
     step}). partdesign_fillet and partdesign_chamfer take base_name {'$ref': feature step} and edge_filter, evaluated when the step
     runs. No face or edge selections in these steps.
+
+    Check your work in the same call: every step that yields geometry reports measure (volume_mm3, size_mm, solids), expect states
+    what must come out, dry_run tries without changing anything, capture returns a picture.
 
     Atomic batches use one existing document and one Undo record. Nonatomic
     batches may span documents, stop at first error and retain earlier successes.
@@ -96,16 +114,27 @@ def execute_batch(
     Errors: invalid_batch, transaction_conflict, dependency_conflict and reference/
     kernel/transport errors. A timeout means unknown outcome, never automatic retry.
     """
+    if capture and (dry_run or preview):
+        return [contract_failure(ValueError("capture needs a batch that changes the model: not with dry_run or preview"))]
     try:
         result = _call("freecad_ai_bridge.operations", "execute_batch",
-                       steps=[step.model_dump() for step in steps], atomic=atomic, preview=preview)
-        success = result["status"] in {"succeeded", "preview"}
-        return ContractResponse(status="success" if success else "error", data=result,
-                                references=[reference for step in result["steps"] for reference in step.get("references", [])],
-                                warnings=result.get("warnings", []), error=None if success else ContractError(
-                                    **result["error"]))
+                       steps=[step.model_dump() for step in steps], atomic=atomic, preview=preview, dry_run=dry_run or None,
+                       expect=[item.model_dump(exclude_none=True, by_alias=True) for item in expect] if expect else None)
+        success = result["status"] in {"succeeded", "preview", "dry_run"}
+        response = ContractResponse(status="success" if success else "error", data=result,
+                                    references=[reference for step in result["steps"] for reference in step.get("references", [])],
+                                    warnings=result.get("warnings", []), error=None if success else ContractError(
+                                        **result["error"]))
     except (FreeCADRemoteError, OSError, xmlrpc.client.Error) as error:
-        return contract_failure(error)
+        return [contract_failure(error)]
+    if not (capture and success):
+        return [response]
+    try:   # the model is already committed: a failing picture is a warning, not an error
+        shot = _call("freecad_ai_bridge.geometry_ops", "capture_view", doc_name=steps[0].doc_name, view=capture, width=800, height=600)
+        return [response, Image(data=base64.b64decode(shot["image_base64"]), format="png")]
+    except (FreeCADRemoteError, OSError, xmlrpc.client.Error) as error:
+        response.warnings.append(f"The batch succeeded, the picture failed: {error}")
+        return [response]
 
 
 @mcp.tool()
@@ -516,7 +545,8 @@ def lint_document(doc_name: InternalName,
                                               description="Maximum number of findings returned (counts stay complete).")] = 200
                   ) -> ContractResponse:
     """Read-only model quality check: invalid or touched objects, open or isolated sketch geometry, solver
-    conflicts, under-constrained sketches, invalid/open/multi-solid shapes, empty Bodies and tip problems.
+    conflicts, under-constrained sketches, invalid/open/multi-solid shapes, empty Bodies, tip problems, parts that
+    interpenetrate and parts that touch nothing.
     Returns severity-ranked findings with object references; nothing is modified."""
     return _lint_call("lint_document", doc_name=doc_name, object_names=object_names, limit=limit)
 
