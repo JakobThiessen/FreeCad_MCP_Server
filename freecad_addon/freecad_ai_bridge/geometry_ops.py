@@ -758,7 +758,7 @@ def capture_view(doc_name: str, width: int = 800, height: int = 600, view: str =
         if direction is None:
             getattr(active_view, methods[view])()
         else:
-            active_view.setViewDirection(tuple(float(value) for value in direction))
+            active_view.setCameraOrientation(render.look_rotation(direction).Q)
         active_view.redraw()
         FreeCADGui.updateGui()
         active_view.fitAll()

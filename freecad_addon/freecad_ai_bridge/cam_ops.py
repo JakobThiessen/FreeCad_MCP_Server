@@ -361,8 +361,10 @@ def _warnings(job):
         warnings.append("The job has no tool controller; create one before adding operations.")
     if job.Stock is None:
         warnings.append("The job has no stock.")
-    if not str(job.PostProcessor):
+    if not _job_post(job):
         warnings.append("No postprocessor is set; set one before exporting G-code (13d).")
+    elif not str(job.PostProcessor):
+        warnings.append(f"FreeCAD's job dialog cannot show postprocessor '{_job_post(job)}' in this version; it is stored for MCP export.")
     for controller in _controllers(job):
         if float(controller.SpindleSpeed) <= 0.0 or float(controller.HorizFeed.getValueAs("mm/min")) <= 0.0 \
                 or float(controller.VertFeed.getValueAs("mm/min")) <= 0.0:
@@ -373,7 +375,7 @@ def _warnings(job):
 def _job_summary(job):
     models = [_reference(member) for member in job.Model.Group]
     return {"reference": _reference(job), "label": job.Label, "models": models, "stock": _stock_summary(job),
-            "postprocessor": str(job.PostProcessor), "fixtures": [str(item) for item in job.Fixtures], "order_output_by": str(job.OrderOutputBy),
+            "postprocessor": _job_post(job), "fixtures": [str(item) for item in job.Fixtures], "order_output_by": str(job.OrderOutputBy),
             "geometry_tolerance_mm": float(job.GeometryTolerance.getValueAs("mm")), **_heights(job),
             "tool_controllers": [_controller_summary(controller) for controller in _controllers(job)],
             "operations": [_entry_summary(op) for op in job.Operations.Group]}
@@ -384,6 +386,20 @@ def _check_post(name):
     if not isinstance(name, str) or name not in posts:
         raise BridgeError("invalid_arguments", f"post must be one of the postprocessors reported by get_capabilities.cam_runtime ({TARGET_POST} is the supported target)")
     return name
+
+
+def _job_post(job):
+    """Postprocessor of a job: FreeCAD's own field, else the one stored by this server (FreeCAD 26.x jobs only list legacy posts)."""
+    return str(job.PostProcessor) or str(getattr(job, "BridgePostProcessor", ""))
+
+
+def _set_job_post(job, post):
+    native = post in job.getEnumerationsOfProperty("PostProcessor")
+    if not native and not hasattr(job, "BridgePostProcessor"):
+        job.addProperty("App::PropertyString", "BridgePostProcessor", "MCP", "Postprocessor that FreeCAD's PostProcessor field cannot hold")
+    job.PostProcessor = post if native else ""
+    if hasattr(job, "BridgePostProcessor"):
+        job.BridgePostProcessor = "" if native else post
 
 
 def _stock_arguments(kind, margin_mm, length_mm, width_mm, height_mm, radius_mm, origin_mm):
@@ -502,7 +518,7 @@ def create_job(doc_name: str, model_names: list, name: str = "Job", post: str = 
         raise BridgeError("limit_exceeded", f"At most {MAX_JOBS} jobs per document")
     job = job_module.Create("Job", models, None)
     job.Label = label
-    job.PostProcessor = post
+    _set_job_post(job, post)
     if stock_kind != "from_base" or values["margin_mm"] != 1.0:   # the job's default stock is from-base with 1 mm margin
         _apply_stock(job, stock_kind, values)
     _set_heights(job, clearance_height_offset_mm, safe_height_offset_mm)
@@ -535,7 +551,7 @@ def edit_job(doc_name: str, job_name: str, name: str = None, post: str = None, s
     if label is not None:
         job.Label = label
     if post is not None:
-        job.PostProcessor = post
+        _set_job_post(job, post)
     if stock_kind is not None:
         _apply_stock(job, stock_kind, values)
     _set_heights(job, clearance_height_offset_mm, safe_height_offset_mm)
@@ -1524,8 +1540,8 @@ def check_job(doc_name: str, job_name: str) -> dict:
     if entries and active == 0:
         add("warning", "nothing_to_export", "No active operation would be exported")
     posts = _shipped_postprocessors()
-    if str(job.PostProcessor) not in posts:
-        add("error", "post_unavailable", f"Postprocessor '{job.PostProcessor}' is not available in this FreeCAD", job)
+    if _job_post(job) not in posts:
+        add("error", "post_unavailable", f"Postprocessor '{_job_post(job)}' is not available in this FreeCAD", job)
     errors = sum(1 for item in issues if item["severity"] == "error")
     return {"reference": _reference(job), "ok": errors == 0, "errors": errors,
             "warnings_count": sum(1 for item in issues if item["severity"] == "warning"), "issues": issues, "operations": len(entries),
@@ -1748,7 +1764,7 @@ def export_gcode(doc_name: str, job_name: str, path: str, overwrite: bool = Fals
     from pathlib import Path as FsPath
 
     job = _job(doc_name, job_name)
-    post_name = _check_post(post if post is not None else str(job.PostProcessor))
+    post_name = _check_post(post if post is not None else _job_post(job))
     target = _output_path(path, overwrite)
     verdict = check_job(doc_name, job_name)
     if verdict["errors"]:

@@ -3,6 +3,14 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
+## Vier Fehler aus dem Demobau (2026-12-28)
+
+- Benutzerauftrag: Ansichten verkippt, linuxcnc-Post 26.3, XZ-Skizze, Bahnen in Bildern beheben; committen und pushen, **Gesamtlauf und Release erst einmalig am Schluss**.
+- Umgesetzt und gezielt geprueft (siehe CHANGELOG). Kein Gesamtlauf, kein Linux.
+- Offen: Live-Fenster zeigt neue CAM-Bahnen nicht/teilweise (erst nach Speichern + Oeffnen; Neuzeichnen-Versuche wirkungslos).
+- Zurueckgestellt vom Benutzer: CAM-Abtragsimulation; Getriebe/Bewegung, Auffindbarkeit, Wartbarkeit (braucht erst mehr Kontext).
+- Zu entscheiden: GRBL-Werkzeugwechsel (erklaert, noch nicht umgesetzt), SheetMetal, FEM-Ausbau (welche Teile).
+
 ## Demos (2026-12-28)
 
 - `demos/01_enclosure` .. `05_vise`, Helfer `demos/_demo.py` (nur MCP-Tools, neue Dokumente, Ausgaben in temporaeren Ordner). Auf 1.1.4 und 26.3.0

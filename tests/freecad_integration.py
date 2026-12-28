@@ -20,6 +20,11 @@ from freecad_ai_bridge import view_ops as view
 from freecad_ai_bridge import part_ops as part
 
 
+class _Move:
+    def __init__(self, name, **parameters):
+        self.Name, self.Parameters = name, parameters
+
+
 class FreeCADIntegrationTests(unittest.TestCase):
     def test_stage11b_mesh_native(self):
         import Mesh  # noqa: F401  (imported for its side effects / availability check)
@@ -4501,6 +4506,38 @@ class FreeCADIntegrationTests(unittest.TestCase):
             result = sketcher.create_sketch("Offset" + plane, plane=plane, offset=7)
             self.assertEqual(tuple(self.doc.getObject(result["name"]).Placement.Base), expected)
 
+    def test_sketch_z_up_planes_match_freecad_origin(self):
+        for plane, u, v in [("XZ", (1, 0, 0), (0, 0, 1)), ("YZ", (0, 1, 0), (0, 0, 1))]:
+            result = sketcher.create_sketch("Up" + plane, plane=plane, offset=7, z_up=True)
+            placement = self.doc.getObject(result["name"]).Placement
+            for axis, expected in (((1, 0, 0), u), ((0, 1, 0), v)):
+                mapped = placement.Rotation.multVec(FreeCAD.Vector(*axis))
+                self.assertLess(mapped.distanceToPoint(FreeCAD.Vector(*expected)), 1e-9, (plane, axis))
+            self.assertAlmostEqual(placement.Base.Length, 7)
+
+    def test_view_rotation_has_no_roll_and_toolpaths_are_drawn(self):
+        from freecad_ai_bridge import cam_ops, render
+
+        for name, direction in render.DIRECTIONS.items():
+            rotation = render.look_rotation(direction)
+            forward = rotation.multVec(FreeCAD.Vector(0, 0, -1))
+            self.assertLess(forward.distanceToPoint(FreeCAD.Vector(*direction).normalize()), 1e-9, name)
+            up = rotation.multVec(FreeCAD.Vector(0, 1, 0))
+            self.assertAlmostEqual(rotation.multVec(FreeCAD.Vector(1, 0, 0)).z, 0, msg=name)
+            if name not in ("top", "bottom"):
+                self.assertGreater(up.z, 0, name)
+
+        box = self.doc.addObject("Part::Box", "PathBox")
+        self.doc.recompute()
+        job = cam_ops.create_job(self.doc.Name, [box.Name], post="linuxcnc")
+        self.assertEqual(job["job"]["postprocessor"], "linuxcnc")
+        moves = render._toolpath_points([_Move("G0", X=0, Y=0, Z=5), _Move("G1", Z=0), _Move("G2", X=10, Y=0, I=5, J=0),
+                                         _Move("G81", X=20, Y=0, Z=-2, R=3)])
+        self.assertEqual(len(moves[False]), 3)  # plunge, arc, drill stroke
+        self.assertEqual(len(moves[True]), 1)  # rapid to the hole
+        self.assertGreater(max(point[1] for point in moves[False][1]), 4.9)  # G2 from the left goes over the top
+
+
     def test_slot_is_closed_and_constrained(self):
         sketcher.create_sketch("Slot", body_name=self.body.Name)
         result = sketcher.add_slot("Slot", 0, 0, 20, 10, 3)
@@ -8150,7 +8187,7 @@ class FreeCADIntegrationTests(unittest.TestCase):
 
 
         def orange(c):
-            return c.red() > 140 and 60 < c.green() < 150 and c.blue() < 70
+            return c.red() > 100 and c.red() > 1.4 * c.green() and c.blue() < 70
 
         doc = self.doc
         hollow = doc.addObject("Part::Feature", "Hollow")

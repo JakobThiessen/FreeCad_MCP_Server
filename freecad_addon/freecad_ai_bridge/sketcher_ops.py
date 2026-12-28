@@ -147,7 +147,7 @@ def _constraint_mode(sketch, index: int, getter: str):
 
 
 def create_sketch(name: str = "Sketch", plane: str = "XY", offset: float = 0.0,
-                  body_name: str = None, doc_name: str = None) -> dict:
+                  body_name: str = None, doc_name: str = None, z_up: bool = False) -> dict:
     """Create a new sketch on a specified plane.
 
     Args:
@@ -156,6 +156,7 @@ def create_sketch(name: str = "Sketch", plane: str = "XY", offset: float = 0.0,
         offset: Offset from the plane
         body_name: If given, attach sketch to this PartDesign Body
         doc_name: Document name (uses active if None)
+        z_up: XZ/YZ only: oriented like FreeCAD's origin planes, local y = global +Z
     """
     doc = FreeCAD.getDocument(doc_name) if doc_name else FreeCAD.ActiveDocument
     if not doc:
@@ -169,11 +170,11 @@ def create_sketch(name: str = "Sketch", plane: str = "XY", offset: float = 0.0,
         ),
         "XZ": FreeCAD.Placement(
             Vector(0, offset, 0),
-            FreeCAD.Rotation(Vector(1, 0, 0), -90)
+            FreeCAD.Rotation(Vector(1, 0, 0), 90 if z_up else -90)
         ),
         "YZ": FreeCAD.Placement(
             Vector(offset, 0, 0),
-            FreeCAD.Rotation(Vector(0, 1, 0), 90)
+            FreeCAD.Rotation(0.5, 0.5, 0.5, 0.5) if z_up else FreeCAD.Rotation(Vector(0, 1, 0), 90)
         ),
     }
 

@@ -3,13 +3,13 @@
 ![Demo 3: milled plate to G-code](preview.png)
 
 A plate with four holes and a pocket. The script creates a CAM job with pocket, drilling and contour with holding tags,
-checks it, exports GRBL G-code and draws the cutting moves. Needs the `cam` tool group (the script switches it on).
+checks it, exports GRBL G-code and takes a picture of the toolpaths. Needs the `cam` tool group (the script switches it on).
 
 ```powershell
 python demos/03_cam_plate/run.py
 ```
 
-**Result files:** `plate.nc`, `toolpaths.svg` (top view drawn from the G-code; the drill holes are circles), `plate.png`, `plate.FCStd`.
+**Result files:** `plate.nc`, `toolpaths.png` (cutting moves green, rapid moves red), `plate.png`, `plate.FCStd`.
 
 **Try it with an AI assistant** (with the MCP server connected, instead of the script):
 

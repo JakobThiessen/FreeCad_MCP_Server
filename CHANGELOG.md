@@ -9,6 +9,19 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-28 - Bilder, XZ/YZ-Skizzen, Postprozessor auf 26.3
+
+- **Neu:** `create_sketch(z_up=true)`: XZ/YZ wie FreeCADs Ursprungsebenen (lokales y = globales +Z, XZ-Normale -Y). Default unveraendert, keine Migration.
+- **Neu:** `capture_view(objects=[...])` zeichnet bei CAM-Job oder -Operation den Werkzeugweg (gruen Vorschub, rot Eilgang), berechnet aus den Bahndaten.
+- **Behoben:** Ansichten einzelner Objekte/Schnitte und freie Blickrichtungen waren verkippt (Blickrichtung ohne Oben-Vektor gesetzt); global +Z ist jetzt oben.
+- **Behoben:** `cam_create_job`/`cam_edit_job` mit `post="linuxcnc"`, `fanuc` usw. brachen auf 26.3.0 mit ValueError ab (FreeCADs Job-Feld kennt dort nur
+  `*_legacy`-Posts). Der Server merkt sich solche Posts im Job (`BridgePostProcessor`), der Export nutzt sie; FreeCADs eigener Job-Dialog zeigt dann keinen Post.
+- **Geaendert:** Demo 3 macht das Werkzeugweg-Bild mit `capture_view` statt mit eigenem SVG.
+- **Tests:** Host 193 OK (2 skip); native Auswahl (Skizzen, Ansichten, CAM) 31/31 auf 1.1.4 und 26.3.0; Gates 13b, 13e, 13f auf beiden; Demos 1, 3, 5 auf beiden.
+  Kein Gesamtlauf, nicht unter Linux (folgt einmalig vor dem naechsten Release).
+- **Offen:** Im FreeCAD-Fenster selbst erscheinen neu erzeugte Bahnen auf 1.1.4 nicht, auf 26.3.0 nur teilweise, bis zum Speichern und erneuten Oeffnen.
+  GRBL-Werkzeugwechsel ist weiterhin nur ein Kommentar.
+
 ## 2026-12-28 - Demos
 
 - **Neu:** Ordner `demos/` mit fuenf ausfuehrbaren Beispielen (Gehaeuse, FEM-Vergleich, Fraesteil, BIM-Gartenhaus, Schraubstock), je Anleitung und

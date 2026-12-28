@@ -462,7 +462,8 @@ def capture_view(doc_name: InternalName,
                   direction: Annotated[list[Annotated[float, Field(allow_inf_nan=False)]] | None, Field(min_length=3, max_length=3,
                       description="Free viewing direction [x,y,z] the camera looks along; overrides view.")] = None,
                   objects: Annotated[list[InternalName] | None, Field(min_length=1, max_length=100,
-                      description="Draw only these objects (hidden ones too); null draws the visible model.")] = None,
+                      description="Draw only these objects (hidden ones too); null draws the visible model. A CAM job or operation draws its toolpath "
+                      "(green cutting, red rapid).")] = None,
                   section: Annotated[SectionPlane | None, Field(
                       description="Cut the model at an axis plane and colour the cut faces orange, to see the inside.")] = None,
                   page_name: Annotated[InternalName | None, Field(
@@ -900,14 +901,18 @@ def delete_objects(doc_name: InternalName,
 
 @mcp.tool()
 def create_sketch(doc_name: InternalName, name: str = "Sketch", plane: str = "XY", offset: float = 0.0,
-                  body_name: str = None) -> ContractResponse:
+                  body_name: str = None, z_up: bool = False) -> ContractResponse:
     """Create a new sketch on a plane (XY, XZ, or YZ).
+
+    Local axes by default: XY (x=+X, y=+Y, normal +Z), XZ (x=+X, y=-Z, normal +Y), YZ (x=-Z, y=+Y, normal +X).
+    z_up=true orients XZ and YZ like FreeCAD's origin planes: XZ (x=+X, y=+Z, normal -Y), YZ (x=+Y, y=+Z, normal +X).
+    offset is always along the positive global axis; a pad goes along the sketch normal.
 
     If body_name is specified, attaches the sketch to that PartDesign Body.
     Returns the sketch name and constraint status.
     """
     result = _call("freecad_ai_bridge.sketcher_ops", "create_sketch",
-                   name=name, plane=plane, offset=offset, body_name=body_name, doc_name=doc_name)
+                   name=name, plane=plane, offset=offset, body_name=body_name, doc_name=doc_name, z_up=z_up)
     return _created(result, doc_name)
 
 

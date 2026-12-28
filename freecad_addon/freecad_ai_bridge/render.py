@@ -5,6 +5,7 @@ user's document, visibility and camera stay untouched.
 """
 
 import base64
+import math
 import os
 import tempfile
 
@@ -17,6 +18,7 @@ DIRECTIONS = {"isometric": (-1, 1, -1), "front": (0, 1, 0), "back": (0, -1, 0), 
               "bottom": (0, 0, 1), "left": (1, 0, 0), "right": (-1, 0, 0)}
 _CAP_COLOR = (0.9, 0.45, 0.1)
 _DEFAULT_COLOR = (0.7, 0.72, 0.75)
+_FEED_COLOR, _RAPID_COLOR = (0.0, 0.6, 0.15), (0.9, 0.1, 0.1)
 _AXES = {"x": 0, "y": 1, "z": 2}
 
 
@@ -59,6 +61,57 @@ def _color(obj):
     return tuple(color[:3]) if color else _DEFAULT_COLOR
 
 
+def _toolpath_points(commands):
+    """Moves of a CAM path as ({rapid: [polyline, ...]}); arcs are drawn as short chords."""
+    moves = {False: [], True: []}
+    position = {"X": None, "Y": None, "Z": None}
+    for command in commands:
+        name, words = command.Name, command.Parameters
+        if name not in ("G0", "G00", "G1", "G01", "G2", "G02", "G3", "G03", "G73", "G81", "G82", "G83", "G84", "G85"):
+            continue
+        start = dict(position)
+        cycle = name in ("G73", "G81", "G82", "G83", "G84", "G85")
+        end = {key: words.get(key, start[key]) for key in "XYZ"}
+        position.update(end)
+        if None in start.values() or None in end.values():
+            continue
+        a, b = [start[key] for key in "XYZ"], [end[key] for key in "XYZ"]
+        if cycle:  # rapid above the hole, then down to the depth and back
+            retract = words.get("R", start["Z"])
+            above = [b[0], b[1], max(a[2], retract)]
+            moves[True].append([a, above])
+            moves[False].append([above, b])
+            position["Z"] = above[2]
+            continue
+        points = [a, b]
+        if name in ("G2", "G02", "G3", "G03"):
+            centre = (a[0] + words.get("I", 0.0), a[1] + words.get("J", 0.0))
+            first, last = (math.atan2(p[1] - centre[1], p[0] - centre[0]) for p in (a, b))
+            turn = (last - first) % math.tau if name in ("G3", "G03") else -((first - last) % math.tau)
+            turn = turn or (math.tau if name in ("G3", "G03") else -math.tau)
+            radius = math.hypot(a[0] - centre[0], a[1] - centre[1])
+            steps = max(2, int(abs(turn) / (math.pi / 36)) + 1)
+            points = [[centre[0] + radius * math.cos(first + turn * i / steps), centre[1] + radius * math.sin(first + turn * i / steps),
+                       a[2] + (b[2] - a[2]) * i / steps] for i in range(steps + 1)]
+        moves[name in ("G0", "G00")].append(points)
+    return moves
+
+
+def _toolpaths(obj):
+    """Line shapes of a CAM operation, dressup or job. Built from the path data, because FreeCAD's view does not redraw new paths."""
+    import Part
+
+    operations = list(obj.Operations.Group) if hasattr(obj, "Operations") else [obj]
+    commands = [c for op in operations if hasattr(op, "Path") and getattr(op, "Active", True) for c in op.Path.Commands]
+    parts = []
+    for rapid, polylines in _toolpath_points(commands).items():
+        edges = [Part.makeLine(FreeCAD.Vector(*a), FreeCAD.Vector(*b))
+                 for points in polylines for a, b in zip(points, points[1:]) if math.dist(a, b) > 1e-6]
+        if edges:
+            parts.append((obj.Name, Part.makeCompound(edges), _RAPID_COLOR if rapid else _FEED_COLOR))
+    return parts
+
+
 def _parts(doc, object_names):
     """(name, global shape, color) of the objects to draw."""
     if object_names is None:
@@ -72,6 +125,12 @@ def _parts(doc, object_names):
             objects.append(obj)
     parts, skipped = [], []
     for obj in objects:
+        if object_names is not None and (hasattr(obj, "Operations") or obj.TypeId.startswith("Path::")):
+            lines = _toolpaths(obj)
+            parts.extend(lines)
+            if not lines:
+                skipped.append(obj.Name)
+            continue
         shape = _global_shape(obj)
         # Origin and datum planes are infinite helpers, never part of the model.
         if shape is None or (object_names is None and (not shape.Faces or shape.BoundBox.DiagonalLength > 1e9)):
@@ -127,13 +186,22 @@ def _cut(parts, section, direction):
     return result, report, warnings
 
 
+def look_rotation(direction):
+    """Camera orientation for a viewing direction without roll: global +Z is up (top and bottom views: +Y and -Y)."""
+    forward = FreeCAD.Vector(*[float(value) for value in direction]).normalize()
+    up = FreeCAD.Vector(0, 0, 1) if abs(forward.z) < 0.999 else FreeCAD.Vector(0, 1 if forward.z < 0 else -1, 0)
+    back = forward * -1
+    up = (up - back * up.dot(back)).normalize()
+    return FreeCAD.Rotation(up.cross(back), up, back, "ZXY")
+
+
 def render_copy(doc, width, height, direction, object_names=None, section=None):
     """PNG of shape copies of the given or all visible objects, optionally sectioned."""
     parts, skipped = _parts(doc, object_names)
     warnings = [f"No displayable geometry: {', '.join(skipped)}"] if skipped else []
     report = None
     if section is None:
-        drawn = [(shape, [color] * len(shape.Faces)) for _, shape, color in parts]
+        drawn = [(shape, [color] * max(1, len(shape.Faces))) for _, shape, color in parts]
     else:
         drawn, report, more = _cut(parts, section, direction)
         warnings += more
@@ -147,11 +215,13 @@ def render_copy(doc, width, height, direction, object_names=None, section=None):
             provider = item.ViewObject
             provider.Visibility = True
             provider.DisplayMode = "Flat Lines" if shape.Faces else "Wireframe"
-            if colors:
+            if colors and shape.Faces:
                 provider.DiffuseColor = colors
+            elif colors:
+                provider.LineColor, provider.LineWidth, provider.PointSize = colors[0], 2, 1
         view = FreeCADGui.getDocument(scratch.Name).activeView()
         view.setAnimationEnabled(False)
-        view.setViewDirection(tuple(float(value) for value in direction))
+        view.setCameraOrientation(look_rotation(direction).Q)
         FreeCADGui.updateGui()
         view.fitAll()
         FreeCADGui.updateGui()

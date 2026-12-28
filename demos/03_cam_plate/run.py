@@ -3,40 +3,11 @@
 The G-code is not machine-checked. Verify tools, feeds, clamping and the toolpath before running it on a machine.
 """
 
-import math
-import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import _demo  # noqa: E402
-
-
-def toolpath_picture(gcode, target):
-    """Top view of the cutting moves (G1, G2, G3) of a G-code file as SVG. FreeCAD's picture export does not show toolpaths."""
-    position, lines = [0.0, 0.0], []
-    for line in gcode.read_text(encoding="utf-8").splitlines():
-        words = dict((letter, float(value)) for letter, value in re.findall(r"([GXYIJ])(-?[0-9.]+)", line.split("(")[0]))
-        if "X" not in words and "Y" not in words:
-            continue
-        end = [words.get("X", position[0]), words.get("Y", position[1])]
-        move, points = words.get("G"), [end]
-        if move in (2, 3):  # arc around (I, J) from the start point; G3 is counterclockwise
-            centre = [position[0] + words.get("I", 0), position[1] + words.get("J", 0)]
-            first, last = (math.atan2(point[1] - centre[1], point[0] - centre[0]) for point in (position, end))
-            sweep = (last - first) % math.tau if move == 3 else -((first - last) % math.tau)
-            radius = math.dist(position, centre)
-            points = [[centre[0] + radius * math.cos(first + sweep * step / 24),
-                       centre[1] + radius * math.sin(first + sweep * step / 24)] for step in range(1, 25)]
-        if move in (1, 2, 3):
-            lines.append([position, *points])
-        position = end
-    holes = re.findall(r"\(G8[13] X(-?[0-9.]+) Y(-?[0-9.]+)", gcode.read_text(encoding="utf-8"))  # drill cycles
-    drawn = "".join('<polyline points="%s"/>' % " ".join(f"{x:.2f},{-y:.2f}" for x, y in line) for line in lines)
-    drawn += "".join(f'<circle cx="{float(x):.2f}" cy="{-float(y):.2f}" r="3"/>' for x, y in holes)
-    target.write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="-60 -40 120 80" width="900" height="600">'
-                      '<rect x="-60" y="-40" width="120" height="80" fill="white"/>'
-                      f'<g fill="none" stroke="#1f5fbf" stroke-width="0.25">{drawn}</g></svg>', encoding="utf-8")
 
 
 async def demo(cad):
@@ -90,7 +61,7 @@ async def demo(cad):
         raise _demo.DemoError(f"cam_check: {checked}")
     analysis = (await cad("cam_export_gcode", doc_name=doc, job_name=job, path=cad.path("plate.nc")))["analysis"]
     await cad("recompute_document", doc_name=doc)
-    toolpath_picture(cad.out / "plate.nc", cad.out / "toolpaths.svg")
+    await cad.picture(doc, "toolpaths.png", view="isometric", objects=[body, job])
     await cad("save_document_safe", doc_name=doc, path=cad.path("plate.FCStd"))
 
     low, high = analysis["cutting_bounding_box_mm"]["min"], analysis["cutting_bounding_box_mm"]["max"]

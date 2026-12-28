@@ -20,6 +20,7 @@ DESCRIPTIONS = {
     "path": "File path on the FreeCAD host; FCStd/STEP/STL/OBJ as selected by this tool. File I/O is not undoable.",
     "host": "Trusted local bridge host; default IPv4 loopback. No remote security or authentication promised.",
     "port": "XML-RPC TCP port; default 9875, isolated tests may use another port.",
+    "z_up": "XZ/YZ sketch with local y = global +Z, like FreeCAD's origin planes (XZ normal is then -Y).",
     "plane": "Plane XY, XZ or YZ; sketch plane is relative to its container, PartDesign mirror uses Body origin.",
     "plane_name": "Required neutral plane for draft: internal datum name or Object.FaceN in the same document.",
     "axis": "V/H/N sketch-local axes for revolution/groove; X/Y/Z Body-origin axes for polar pattern.",

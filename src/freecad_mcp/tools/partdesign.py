@@ -487,7 +487,7 @@ def partdesign_helix(
 
     Give exactly two of pitch, height and turns. The profile sketch must contain the helix axis in its plane, lie beside the
     axis without crossing it, and be smaller than the pitch so that turns do not overlap. The helix advances along the sketch
-    axis (reversed flips it); note that the V axis of an XZ sketch from create_sketch points to global -Z. For ISO screw threads use
+    axis (reversed flips it); note that the V axis of an XZ sketch from create_sketch points to global -Z unless z_up=true. For ISO screw threads use
     partdesign_external_thread or partdesign_hole with modeled_thread instead.
     """
     result = _call("freecad_ai_bridge.partdesign_ops", "helix", sketch_name=sketch_name, pitch=pitch, height=height,

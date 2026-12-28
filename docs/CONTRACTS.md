@@ -1575,3 +1575,11 @@ entstehen nicht.
 
 Flaechenkoordinaten: Ursprung in der Mitte der Flaeche, x = globales +X (bei Flaechen mit Normale in X: globales +Y), y = Normale (aus dem Material) x x.
 Die Skizze haengt an der Flaeche und folgt spaeteren Aenderungen; die Ergebnisse nennen `face.origin`, `x_axis`, `y_axis`, `size`.
+
+## Ergaenzung 2026-12-28: Skizzenebenen, Bilder, Postprozessor
+
+- `create_sketch(z_up=false)`: Default unveraendert (XZ lokal x=+X, y=-Z, Normale +Y; YZ x=-Z, y=+Y, Normale +X). `z_up=true`: XZ x=+X, y=+Z,
+  Normale -Y; YZ x=+Y, y=+Z, Normale +X. Offset immer entlang der positiven globalen Achse.
+- `capture_view`: mit `objects`/`section`/`direction` ist global +Z oben (Draufsicht +Y, Untersicht -Y). CAM-Job/-Operation in `objects` zeigt den Werkzeugweg;
+  mit `section` werden Bahnen nicht gezeichnet.
+- CAM-Jobs: `post` darf jeder mitgelieferte Postprozessor sein; kann FreeCADs Feld ihn nicht halten (26.x), steht er in `BridgePostProcessor`.
