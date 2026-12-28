@@ -1,0 +1,114 @@
+# Blech (opt-in Toolset `sheetmetal`)
+
+13 Werkzeuge fuer Blechteile: anlegen, biegen, ausschneiden, praegen, Biegetabelle und Abwicklung mit DXF.
+Ergebnisse sind CAD-Geometrie, keine Fertigungsfreigabe.
+
+## Einrichtung
+
+1. In FreeCAD **einmal** die Workbench [SheetMetal](https://github.com/shaise/FreeCAD_SheetMetal) (LGPL-2.1) installieren:
+   Werkzeuge > Addon-Manager > SheetMetal, dann FreeCAD neu starten. Der MCP-Server laedt nichts selbst herunter.
+   Fehlt sie, melden die Werkzeuge `unsupported_feature`.
+2. Toolset einschalten: `FREECAD_MCP_TOOLSETS=all,sheetmetal` (240 Werkzeuge).
+
+Geprueft mit SheetMetal 0.8.31. Die Ergebnisse bleiben in FreeCAD als SheetMetal-Features bearbeitbar. Ein gespeichertes
+Dokument braucht die Workbench auch zum Neuberechnen.
+
+## Werkzeuge
+
+| Werkzeug | Zweck |
+|---|---|
+| `sheetmetal_create_base` | Grundblech aus geschlossener Skizze oder Kantprofil aus offenem Linienzug |
+| `sheetmetal_create_shape` | fertige Form `Flat`, `L-Shape`, `U-Shape`, `Tub`, `Hat`, `Box` (Aussenmasse) |
+| `sheetmetal_from_solid` | Volumenkoerper zu Blechteil: gewaehlte Flaechen entfallen, gewaehlte Kanten werden aufgetrennt |
+| `sheetmetal_rip` | Ecken eines duennwandigen Koerpers aufschneiden |
+| `sheetmetal_add_flange` | Lasche an Kanten, mit Winkel, Radius, Gehrung und Freischnitt |
+| `sheetmetal_add_hem` | Umschlag `Flat`, `Open`, `Teardrop`, `Rolled` |
+| `sheetmetal_fold` | ebenes Blech an einer Skizzenlinie biegen |
+| `sheetmetal_corner_relief` | Eckfreischnitt, wo zwei Biegungen zusammentreffen |
+| `sheetmetal_cutout` | Loecher und Ausschnitte, auch ueber die Biegung |
+| `sheetmetal_add_forming` | Praegung mit einem Werkzeugkoerper |
+| `sheetmetal_bend_table` | alle Biegungen mit Richtung, Winkel, Radius, Laenge, Zuschlag; CSV |
+| `sheetmetal_unfold` | Abwicklung mit Zuschnittmass und DXF |
+
+Nach jedem Schritt aendern sich Kanten- und Flaechennummern: neu auswaehlen (`list_subelements`, `select_subelement`).
+In einem PartDesign Body gilt die Auswahl am Tip.
+
+## Typischer Ablauf
+
+1. Form anlegen (`create_shape`, `create_base` oder `from_solid`).
+2. Laschen, Umschlaege, Ausschnitte, Praegungen.
+3. `sheetmetal_bend_table` mit der Flaeche, die oben liegt, und dem k-Faktor des Biegebetriebs.
+4. `sheetmetal_unfold` mit derselben Basisflaeche, `dxf_path` fuer den Zuschnitt.
+
+## Masse
+
+- `create_shape`: `length_mm`, `width_mm`, `height_mm` sind Aussenmasse. Jede Biegung braucht Radius + Dicke an Platz.
+- `add_flange`: `length_spec` legt fest, was `length_mm` misst. `Leg` (Vorgabe) ist nur das gerade Stueck hinter der Biegung,
+  `Outer Sharp` und `Inner Sharp` messen bis zum theoretischen Schnittpunkt der Aussen- bzw. Innenflaechen.
+- `radius_mm` ist immer der **Innenradius**.
+
+## k-Faktor und Zuschnitt
+
+Die neutrale Faser liegt bei `k * Dicke` ueber der Innenseite. Je Biegung (Winkel in Bogenmass):
+
+```text
+Zuschlag (bend allowance)  = (Radius + k * Dicke) * Winkel
+Abzug (bend deduction)     = 2 * (Radius + Dicke) * tan(Winkel / 2) - Zuschlag
+Zuschnitt                  = Summe der Aussenmasse - Summe der Abzuege
+```
+
+Beispiel: Dicke 1, Radius 2, 90 Grad, k = 0,4: Zuschlag 3,77 mm, Abzug 2,23 mm. Ein Winkel mit 50 und 30 mm Aussenmass
+braucht damit 77,77 mm Zuschnitt.
+
+- k liegt oft zwischen 0,3 und 0,5 und haengt von Werkstoff, Dicke, Radius und Werkzeug ab. **Beim Biegebetrieb erfragen**
+  oder mit einer Probebiegung bestimmen.
+- Statt `k_factor` geht eine Materialtabelle (`material_sheet`): Spreadsheet mit A1 genau `Radius / Thickness`,
+  B1 `K-factor (ANSI)` oder `K-factor (DIN)`, darunter aufsteigend Radius/Dicke in Spalte A und k in Spalte B.
+  DIN-Werte sind doppelt so gross wie ANSI-Werte; die Biegetabelle gibt immer ANSI aus.
+- Zwischen zwei Tabellenzeilen wird nur mit installiertem `networkx` interpoliert. FreeCAD unter Windows bringt es nicht mit,
+  dann gilt die naechsthoehere Zeile. Das Ergebnis nennt die Regel als `table_rule`.
+
+## Biegetabelle
+
+`direction` ist `up` oder `down`, gesehen mit der gewaehlten Flaeche oben. `pieces` > 1 heisst: eine Biegelinie ist durch
+Ausschnitte unterbrochen. Die Tabelle wird aus der Geometrie gelesen und aendert nichts. CSV mit Semikolon.
+
+**Keine Biegereihenfolge und keine Kollisionspruefung mit der Presse.** Dafuer braucht es die Masse von Stempel, Matrize und
+Maschine; die kennt der Server nicht. Ob sich ein Teil wirklich biegen laesst (kurze Schenkel, Loecher nahe der Biegung,
+Kollision mit dem Werkzeug), muss der Biegebetrieb beurteilen.
+
+## Praegungen
+
+Werkzeug = eigener Volumenkoerper. `tool_selections`: zuerst seine ebene Auflageflaeche, danach Flaechen, die in der Praegung
+offen bleiben sollen (z. B. Lueftungsschlitz). Position: Versatz von der Flaechenmitte oder eine Skizze mit Punkten
+bzw. Kreisen (ein Stempel je Stelle), `angle_deg` dreht das Werkzeug.
+
+**Was das CAD-Modell nicht zeigt:** im Modell bleibt die Blechdicke in der Praegung gleich. Wirkliches Blech behaelt sein
+Volumen und wird dort duenner. Deshalb liefert das Werkzeug
+
+- `stretch_percent`: mittlere Streckung = zusaetzliches Volumen / (Dicke * Auflageflaeche des Werkzeugs),
+- `mean_thickness_mm`: geschaetzte mittlere Restdicke = Dicke / (1 + Streckung),
+- eine Warnung ab 25 % Streckung.
+
+Das ist ein **Mittelwert**, keine Umformsimulation: oertlich, etwa an scharfen Kanten, ist das Blech deutlich duenner. Eine
+Praegung ohne Warnung kann trotzdem reissen. Werkzeuge ausrunden, mit der Bruchdehnung des Werkstoffs vergleichen und ein
+Muster praegen lassen.
+
+Die Abwicklung eines Teils mit Praegung zeigt den **glatten Zuschnitt** (die Praegung entsteht durch Strecken) und warnt je
+Praegung. Rueckfederung und Verzug sind nicht beruecksichtigt.
+
+## Geprueft
+
+`tests/stagef_sheetmetal.py` auf FreeCAD 1.1.4 und 26.3.0, Windows und Linux/WSL2, SheetMetal 0.8.31:
+
+- Grundformen mit den angegebenen Aussenmassen; Biegerichtungen an L, Wanne, Hut und Kasten; Winkel 45 und 135 Grad.
+- U-Profil: Abwicklung 115,54 x 100 mm, auch mit Ausschnitt; Biegezuschlag 3,77 mm.
+- Materialtabelle nach DIN, Tropfenumschlag, zwei Praegestempel.
+- Praegen mit gerundetem und rundem Werkzeug, offener Flaeche, um 90 Grad gedreht und versetzt; ein gebogenes und
+  gepraegtes Teil ergibt denselben Zuschnitt 100 x 84,084 mm wie ohne Praegung.
+
+**Nicht geprueft:** Abwicklung eines aufgerissenen Teils (`rip`), Abwicklung von `Hat` und `Box`, andere Eckfreischnitte als
+`Circle`, konische Biegungen, sehr kleine Radien. Kein Zuschnitt wurde an einem gebogenen Werkstueck nachgemessen.
+
+Ausfuehren: `SHEETMETAL_DIR=<Ordner des Addons> python tests/stagef_sheetmetal.py`. Ohne die Variable prueft das Gate
+(auch im Release-Check) nur die Meldung bei fehlender Workbench.

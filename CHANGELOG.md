@@ -9,6 +9,13 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-28 - Doku: Blech und FEM
+
+- Neu: `docs/SHEETMETAL.md` (Einrichtung, Werkzeuge, Masse, k-Faktor mit Formeln, Biegetabelle, Praegungen, Gepruefte/nicht gepruefte Faelle).
+- `docs/FEM.md`: Anleitung zu Plastizitaet (Fliesskurve, Umrechnung aus dem Zugversuch, Ergebnisse, Grenzen), instationaerer Waerme und
+  verklebten Teilen; veraltete Aussagen "keine Plastizitaet" und "nicht instationaer" korrigiert.
+- Keine Code-Aenderung.
+
 ## 2026-12-28 - Blech: Grenzen geklaert, Gates im Release-Check
 
 - **Neu:** `sheetmetal_add_forming` liefert `stretch_percent` und `mean_thickness_mm` (Schaetzung aus dem Volumenkoerper) und warnt ueber

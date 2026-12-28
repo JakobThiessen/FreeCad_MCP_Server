@@ -114,14 +114,14 @@ Naechster Einstieg: keiner offen; `fem` bleibt dauerhaft opt-in (F1, 2026-12-04)
 
 ## Grosse Verformungen, Waerme und Waermespannung (2026-12-28, auf Benutzerauftrag ueber "nur linear-statisch" hinaus)
 
-- `nonlinear_geometry=true` (static, thermomech): CalculiX `NLGEOM`. Material bleibt linear-elastisch; keine Plastizitaet, kein Kontakt.
+- `nonlinear_geometry=true` (static, thermomech): CalculiX `NLGEOM`. Das Material bleibt dabei linear-elastisch, solange keine `yield_curve` gesetzt ist (siehe Plastizitaet unten). Kein Kontakt.
 - `analysis_type="thermomech"`: stationaer, gekoppelt. `initial_temperature_c` (Default 20) ist die spannungsfreie Ausgangstemperatur und zugleich
   Bezugstemperatur der Waermedehnung im Material. Mechanische Lasten sind zusaetzlich moeglich, aber nicht noetig.
 - Randbedingungen nur in thermomech: `temperature` (`temperature_c`), `heat_flux` (`heat_flux_w_m2`, positiv ins Bauteil), `convection`
   (`film_coefficient_w_m2k`, `ambient_temperature_c`). Mindestens `temperature` oder `convection` und ein `fixed` sind Pflicht.
 - Material: Presets enthalten die thermischen Werte; eigene Werte nur alle drei zusammen. Nach einem Addon-Update muss das Material einer alten
   Analyse fuer thermomech nicht geaendert werden, eine neue thermomech-Analyse braucht aber `fem_set_material`.
-- Nicht umgesetzt: instationaer, Strahlung, Waermequelle im Volumen.
+- Instationaer siehe unten. Nicht umgesetzt: Strahlung, Waermequelle im Volumen.
 - Gepruefte Referenzen (`tests/stagef_fem_thermal.py`, 1.1.4 und 26.3.0, Windows): Kragblech 200x10x1 mm mit 8 N: 97,34 mm (Elastica 97,82 mm,
   linear 121,1 mm); Stab 100x10x10 mm, +100 K: freie Dehnung 0,12 mm, beidseitig gehalten 25,99 kN (einachsig E*alpha*dT*A = 25,2 kN, Querdehnung
   an den Enden behindert); Waermestrom 10 kW/m^2: 40,0 Grad; Konvektion 500 W/(m^2 K): 60,0 Grad.
@@ -137,22 +137,106 @@ Naechster Einstieg: keiner offen; `fem` bleibt dauerhaft opt-in (F1, 2026-12-04)
 
 ## Plastizitaet, instationaere Waerme, verklebte Teile (2026-12-28, auf Benutzerauftrag)
 
-**Plastizitaet** (`fem_set_material(..., yield_curve=[[Spannung_MPa, plastische Dehnung], ...])`, static/thermomech)
-- Isotrope Verfestigung; erster Punkt = Streckgrenze bei Dehnung 0. Werte aus den Daten des Werkstoffs nehmen; Presets haben keine.
-- Ergebnis: `max_equivalent_plastic_strain`, `yielded`. Ueberlast -> `solver_failed` (kein Gleichgewicht).
-- Grenzen: nur Belastung (keine Entlastung, Rueckfederung, Ermuedung); jenseits des letzten Punkts bleibt die Spannung konstant.
-  Kurve als wahre Spannung ueber plastischer Dehnung angeben; grosse Dehnungen zusaetzlich mit `nonlinear_geometry` rechnen.
+Drei Erweiterungen ohne neue Werkzeuge, nur neue Parameter. Alle Ergebnisse sind Solver-Beobachtungen, keine Festigkeitsfreigabe.
 
-**Instationaere Waerme** (`fem_create_analysis(..., analysis_type="thermomech", duration_s, time_step_s)`)
-- 1..100 feste Zeitschritte, ein Ergebnis je Schritt; Randbedingungen gelten ab t=0 konstant (keine Zeitkurven).
-- Grenzen: keine Strahlung, keine Volumenquelle, keine Traegheit in der Mechanik; Genauigkeit haengt von Netz und Schrittweite ab.
+### Plastizitaet
 
-**Verklebte Teile** (`fem_create_mesh(..., shape_names=[...])`, `fem_set_material(..., parts=[...])`)
-- Die Koerper werden zu einem mit gemeinsamen Flaechen und Knoten (ideale Verbindung). Sie muessen sich flaechig beruehren und duerfen
-  sich nicht ueberlappen. Randbedingungen danach auf `data.shape`; die Flaechenliste enthaelt auch die Klebeflaechen.
-- Grenzen: keine Klebschicht-Nachgiebigkeit (sonst Schicht als eigenen Koerper modellieren), kein Versagen oder Ablosen der Fuge, kein
-  Kontakt; Spannungen an der Grenze zweier Materialien werden an den Knoten gemittelt und sind dort nicht belastbar.
+`fem_set_material(..., yield_curve=[[Spannung_MPa, plastische Dehnung], ...])` in Analysen `static` und `thermomech`.
 
-**Gepruefte Referenzen** (`tests/stagef_fem_advanced.py`, 1.1.4 und 26.3.0, Windows und Linux/WSL2): Zugstab 275 MPa 4,0 mm (einachsig 4,13);
-Wuerfel-Abkuehlung nach 60 s 50,4..50,9 Grad C (analytisch 50,15); zwei Lagen = ein Stueck; Stahl+Alu 0,0950 mm (0,0952); Bimetall 4,09 mm
-(Timoshenko 3,95). Nicht geprueft: Kombination Plastizitaet + instationaer, Plastizitaet mit verklebten Teilen.
+**Die Kurve**
+
+- 1 bis 20 Punkte. Der erste Punkt ist die Streckgrenze bei plastischer Dehnung 0. Dehnungen steigen, Spannungen fallen nicht.
+- Spannung = wahre Spannung in MPa, Dehnung = **plastische** logarithmische Dehnung (ohne den elastischen Anteil), als Zahl, nicht in Prozent.
+- Die Presets `steel` und `aluminium` enthalten keine Fliesskurve. Die Werte kommen aus dem Werkstoffzeugnis oder der Norm.
+  Normwerte sind Mindestwerte; das Ergebnis ist damit nicht "das Verhalten dieses Bauteils".
+- Ein Punkt `[[235, 0]]` rechnet ideal plastisch (ohne Verfestigung). Das findet schlecht ein Gleichgewicht, sobald ein ganzer
+  Querschnitt fliesst; eine flache Verfestigung ist meist die bessere Eingabe.
+- Jeder Aufruf von `fem_set_material` beschreibt das Material vollstaendig: **ohne `yield_curve` wird die Kurve wieder entfernt.**
+
+**Umrechnung aus einem Zugversuch** (technische Werte `s`, `e`; gilt nur bis zur Einschnuerung, also bis zur Gleichmassdehnung):
+
+```text
+wahre Spannung        = s * (1 + e)
+plastische Dehnung    = ln(1 + e) - wahre Spannung / E
+```
+
+Rechenbeispiel mit angenommenen Werten (Streckgrenze 235, Zugfestigkeit 360 MPa bei 18 % Gleichmassdehnung, E = 210000):
+wahre Spannung 360 * 1,18 = 425 MPa, plastische Dehnung ln(1,18) - 425/210000 = 0,163, also `[[235, 0], [425, 0.163]]`.
+Die Bruchdehnung A aus dem Datenblatt ist **nicht** die Gleichmassdehnung und gehoert nicht in diese Formel.
+
+**Aufruf**
+
+```text
+fem_set_material(doc, analysis, preset="steel", yield_curve=[[235, 0], [335, 0.1]])
+fem_solve(...)  ->  fem_solve_status(...)  ->  fem_get_results(...)
+```
+
+**Ergebnis lesen**
+
+| Feld | Bedeutung |
+|---|---|
+| `yielded` | `true`, sobald irgendwo plastische Dehnung auftritt |
+| `max_equivalent_plastic_strain` | groesste plastische Vergleichsdehnung mit Knoten und Ort |
+| `max_von_mises_mpa` | nahe an der Fliesskurve; sie ist keine Sicherheit mehr |
+| `max_displacement_mm` | Verschiebung **unter Last**, nicht die bleibende Verformung |
+
+- Ist die Last groesser als das, was das Material tragen kann, endet der Lauf mit `solver_failed` (kein Gleichgewicht). Das ist eine
+  Aussage zur Eingabe (Last, Kurve, Lagerung), kein gemessenes Bruchverhalten.
+- Die Last wird in Schritten aufgebracht; gespeichert wird nur der Zustand bei voller Last. Die Rechnung dauert laenger als linear.
+- An scharfen Innenecken und an festen Lagern waechst die plastische Dehnung mit feinerem Netz weiter. Ecken ausrunden, mit zwei
+  Netzgroessen vergleichen und den Spitzenwert dort nicht als Ergebnis nehmen.
+- Biegung braucht Elemente 2. Ordnung (Vorgabe) und mehrere Elemente ueber die Dicke, sonst wird das Fliessen der Randfaser verfehlt.
+- Grosse Verformungen zusaetzlich mit `nonlinear_geometry=true` rechnen.
+
+**Nicht enthalten:** Entlastung, Rueckfederung, Eigenspannungen nach der Last, Wechselbelastung, Ermuedung, Kriechen, Bruch oder
+Schaedigung, richtungsabhaengiges Material, temperaturabhaengige Kurven. Fuer Umformen (Biegen, Praegen) ist die Rechnung nicht gedacht.
+
+### Instationaere Waerme
+
+`fem_create_analysis(..., analysis_type="thermomech", initial_temperature_c, duration_s, time_step_s)`
+
+- `duration_s` und `time_step_s` immer zusammen; `duration_s` muss 1 bis 100 ganze Schritte ergeben. Feste Schrittweite.
+- `initial_temperature_c` ist die Temperatur bei t = 0 und zugleich die spannungsfreie Temperatur.
+- Randbedingungen wie stationaer (`temperature`, `heat_flux`, `convection`); sie gelten ab t = 0 konstant, ohne Zeitkurven.
+  Instationaer genuegt auch ein Waermestrom allein.
+- Das Material braucht Waermeleitfaehigkeit, Waermedehnung und spezifische Waerme (Presets enthalten sie) und die Dichte.
+- `fem_get_results` liefert den letzten Zeitpunkt und `history`: je Schritt `time_s`, kleinste und groesste Temperatur,
+  groesste Verschiebung und Vergleichsspannung.
+- Schrittweite pruefen: einmal mit halber Schrittweite rechnen. Aendert sich das Ergebnis deutlich, war der Schritt zu gross.
+  Ein sehr kurzer erster Schritt bei grobem Netz kann ueberschwingen (Temperaturen ausserhalb der Randwerte).
+
+**Nicht enthalten:** Strahlung, Waermequelle im Volumen, Zeitkurven fuer Randbedingungen, temperaturabhaengige Werkstoffwerte,
+Massentraegheit in der Mechanik. Mechanische Lasten in einer instationaeren Rechnung sind nicht geprueft.
+
+### Verklebte Teile
+
+`fem_create_mesh(..., shape_names=["TeilA", "TeilB"], max_element_size_mm=...)`, dann `fem_set_material(..., parts=["TeilB"])`
+
+1. 2 bis 20 Objekte mit je genau einem Volumenkoerper. Sie muessen sich **flaechig beruehren** (kein Spalt) und duerfen sich nicht
+   ueberlappen, sonst `invalid_geometry`. Alle Teile muessen zusammenhaengen.
+2. Daraus entsteht ein Objekt `Bonded` mit gemeinsamen Flaechen und Netzknoten. **Lager und Lasten danach auf `data.shape` legen.**
+   Seine Flaechenliste enthaelt auch die Klebeflaechen: Endflaechen nach ihrer Position auswaehlen, nicht nur nach der Normalen.
+3. `fem_set_material` ohne `parts` ist das Material aller Teile ohne eigenes; mit `parts` nur fuer die genannten.
+   `fem_check` meldet `material_missing`, wenn ein Teil keines hat.
+
+**Was "verklebt" hier heisst:** die Teile sind ideal starr verbunden. Die Fuge gibt nicht nach, hat keine Festigkeit und kann sich
+nicht loesen, egal ob Klebung, Schweissnaht oder Pressung gemeint ist. Eine nachgiebige Klebschicht als eigenen duennen Koerper mit
+eigenem Material modellieren (dann noetige Netzfeinheit beachten). Spannungen direkt an der Grenze zweier Materialien werden an den
+Knoten gemittelt und sind dort nicht belastbar. Teile, die nur aufliegen oder gleiten, brauchen Kontakt; den gibt es nicht.
+
+### Gepruefte Referenzen
+
+`tests/stagef_fem_advanced.py` auf FreeCAD 1.1.4 und 26.3.0, Windows und Linux/WSL2:
+
+| Fall | Ergebnis | Vergleich |
+|---|---|---|
+| Zugstab 100x10x10, 200 MPa | 0,0949 mm, `yielded=false` | 0,0952 mm (elastisch) |
+| Zugstab, 275 MPa, Kurve `[[235,0],[335,0.1]]` | 4,00 mm | 4,13 mm (einachsig, die Einspannung behindert die Querdehnung) |
+| Zugstab, 400 MPa | `solver_failed` | Kurve endet bei 335 MPa |
+| Stahlwuerfel 10 mm, 100 Grad, Konvektion, nach 60 s | 50,4 bis 50,9 Grad C | 50,15 Grad C (Blockkapazitaet) |
+| Kragbalken aus zwei verklebten Lagen | wie aus einem Stueck (1,91 mm) | Abweichung unter 1 % |
+| Zugstab halb Stahl, halb Aluminium | 0,0950 mm | 0,0952 mm |
+| Bimetallstreifen +100 K | 4,09 mm | 3,95 mm (Timoshenko) |
+
+**Nicht geprueft:** Plastizitaet zusammen mit Waermespannung, instationaerer Waerme oder verklebten Teilen; Plastizitaet unter Biegung
+gegen eine Handrechnung.
