@@ -9,6 +9,12 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-28 - Release 2.2.0 (Tag `v2.2.0`)
+
+- **Inhalt:** die folgenden Eintraege seit 2.1.0: Gelenke, `capture_view`, Absichts-Tools, Zeichnungsoptionen, Teilebibliothek, Fehlerbehebungen.
+- **Tests (Release):** Windows und Linux/WSL2, je FreeCAD 1.1.4 und 26.3.0: Stage 12 66/66 und 16 Gates (Stand e4571f7); nach den Zeichnungs-/Farb-Aenderungen
+  erneut Host, nativ 145, Smoke (beide Plattformen) und Stage 12 ein Durchlauf 33/33 (Windows). Ein veralteter Test (Farbe auf `App::Link`) wurde angepasst.
+
 ## 2026-12-28 - Zeichnungen: verdeckte Kanten und Mittelkreuze; Farbe auf Baugruppen-Teilen; README gekuerzt
 
 - **Neu:** `techdraw_set_layout(hidden_lines=..., center_marks=...)`.
@@ -47,13 +53,13 @@ markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 - **Neu:** `scripts/task_eval.py` mit 14 Aufgaben (`scripts/task_defs.py`, `docs/TASKS.md`); Referenzloesungen bestehen die Pruefungen auf beiden
   Versionen. Erster KI-Lauf: 14/14, Befunde in `docs/TASKS.md`.
 
-## 2026-12-27 - capture_view: Schnitt, freier Blickwinkel, Zeichnungsblatt (noch nicht veroeffentlicht)
+## 2026-12-27 - capture_view: Schnitt, freier Blickwinkel, Zeichnungsblatt
 
 - **Neu:** `capture_view` mit `direction` (freie Blickrichtung), `section` (Schnitt an einer Achsebene, Schnittflaechen orange), `objects` (nur diese
   Objekte) und `page_name` (Bild einer TechDraw-Seite mit Rahmen und Schriftfeld). Keine neuen Tools, bestehende Aufrufe unveraendert.
 - **Tests:** nativer Test auf FreeCAD 1.1.4 und 26.3.0, Schema-Test, Aufruf ueber den echten MCP-Transport auf 1.1.4.
 
-## 2026-12-27 - Lesefehler bei FEM-Netzen, Release-Skript, Aufteilung von server.py (noch nicht veroeffentlicht)
+## 2026-12-27 - Lesefehler bei FEM-Netzen, Release-Skript, Aufteilung von server.py
 
 - **Doku:** Empfehlung fuer `FREECAD_MCP_TOOLSETS=basic` in README, README.de und Benutzerhandbuch; Standard unveraendert. `.gitattributes`: LF fuer `*.sh`.
 - **Behoben:** `list_subelements`, `get_mass_properties`, `measure_object`, `capture_view` und die Exporte aller sichtbaren Objekte brachen mit

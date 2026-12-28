@@ -7,8 +7,8 @@ macOS-Pfad `~/Library/Application Support/FreeCAD/v1-1`); dass FreeCAD dort das 
 
 | Plattform | Status | Nachweis / Luecke |
 |---|---|---|
-| Windows 11, FreeCAD 1.1.4 und 26.3.0 | geprueft (Referenz) | Stage 12 (66/66), native Suite 139/139, 16 Opt-in-/Agenten-Gates, `freecad-smoke` lokal (Stand 2.1.0, 2026-12-27) |
-| Ubuntu 24.04 unter WSL2, AppImage 1.1.4 und 26.3.0, Xvfb/WSLg | geprueft | Stage 12 66/66, native Suite 139/139, 16 Opt-in-/Agenten-Gates (Stand 2.1.0, 2026-12-27); Skripte `scripts/` und README "Linux" |
+| Windows 11, FreeCAD 1.1.4 und 26.3.0 | geprueft (Referenz) | Stage 12 (66/66), native Suite 145/145, 16 Opt-in-/Agenten-Gates, `freecad-smoke` lokal (Stand 2.2.0, 2026-12-28) |
+| Ubuntu 24.04 unter WSL2, AppImage 1.1.4 und 26.3.0, Xvfb/WSLg | geprueft | Stage 12 66/66, native Suite 145/145, 16 Opt-in-/Agenten-Gates (Stand 2.2.0, 2026-12-28); Skripte `scripts/` und README "Linux" |
 | Natives Linux (Wayland/X11, Distribution-Pakete, andere Python-Version) | nicht geprueft | Ablauf unten |
 | Flatpak (`org.freecad.FreeCAD`) | nicht geprueft | Sandbox: Addon-Pfad und Loopback-Port aus dem Host pruefen |
 | macOS (Apple Silicon/Intel) | nicht geprueft | Pfade, Gatekeeper beim App-Start, `AppRun` gibt es nicht (Start ueber `FreeCAD.app/Contents/MacOS/FreeCAD`) |

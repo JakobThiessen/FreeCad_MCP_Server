@@ -3,6 +3,11 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
+## Release 2.2.0 (2026-12-28)
+
+- Version 2.2.0, Release-Text `docs/RELEASE_2.2.0.md`. Nachpruefung nach 3212fb1: Host, nativ 145, Smoke (Windows/Linux), Stage12 1 Durchlauf 33/33 (Windows);
+  veralteter Test (Farbe auf `App::Link`) angepasst (9fc2023). Gates nicht erneut gelaufen.
+
 ## Release-Pruefung (2026-12-28, Stand e4571f7)
 
 - Windows (1.1.4, 26.3.0) und Linux/WSL2 (beide): je 39 PASS (Host, nativ 144, 16 Gates, Stage12 66/66, Smoke); Ruff separat ohne Befund.

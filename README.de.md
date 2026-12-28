@@ -49,7 +49,7 @@ Nach dem Verbinden zum Beispiel:
 Die KI nutzt `partdesign_enclosure`, eine Skizze mit Pocket, `capture_view` mit `section` und `save_document_safe`.
 Alle Masse bleiben in einem VarSet: "mach es 20 mm laenger" aendert Unterteil und Deckel gemeinsam.
 
-**Stand:** Version 2.1.0 (Bridge-API 1.0.0), Referenzlaufzeit FreeCAD 1.1.4; FreeCAD 26.3.0 ist ebenfalls geprueft (Windows und Linux/WSL2). Auf `main` nach 2.1.0 (nicht veroeffentlicht): Abstands-, Parallel- und Winkelgelenke, Schnitt- und Detailbilder, `partdesign_enclosure` und `partdesign_screw_connection` (221 Standard-Tools). Neu in 2.1.0: `fem_show_results`, `bim_create_specialist` und ein Fix fuer `list_objects` bei FEM-Netzen (siehe [Release-Text](docs/RELEASE_2.1.0.md)). Versionsverlauf: [CHANGELOG.md](CHANGELOG.md) und die Release-Texte in [docs](docs/); Umstieg von 1.x siehe [Umstieg von 1.x](#umstieg-von-1x).
+**Stand:** Version 2.2.0 (Bridge-API 1.0.0), Referenzlaufzeit FreeCAD 1.1.4; FreeCAD 26.3.0 ist ebenfalls geprueft (Windows und Linux/WSL2). Neu in 2.2.0: Abstands-, Parallel- und Winkelgelenke, Schnitt- und Detailbilder, `partdesign_enclosure`, `partdesign_screw_connection` (221 Standard-Tools), verdeckte Kanten und Mittelkreuze in Zeichnungen sowie Fehlerbehebungen (siehe [Release-Text](docs/RELEASE_2.2.0.md)). Versionsverlauf: [CHANGELOG.md](CHANGELOG.md) und die Release-Texte in [docs](docs/); Umstieg von 1.x siehe [Umstieg von 1.x](#umstieg-von-1x).
 Details: [CHANGELOG.md](CHANGELOG.md), [docs/CONTRACTS.md](docs/CONTRACTS.md), [docs/COVERAGE.md](docs/COVERAGE.md), [memory.md](memory.md); verbleibende Grenzen: [Offene Punkte](#offene-punkte-und-roadmap).
 
 ## Umstieg von 1.x
@@ -63,7 +63,7 @@ Einzelheiten und Felder je Tool: [docs/V2_CONTRACT.md](docs/V2_CONTRACT.md).
 
 ## FreeCAD-Versionen
 
-**FreeCAD 26.3.0 (finales Release 2026-12-03) ist seit 1.2.0 ebenfalls geprueft:** mit 2.1.0 besteht der parallele Stage-12-Lauf 66/66 und die native Suite 139/139 auf 26.3.0 und 1.1.4, jeweils unter Windows und Linux (WSL2); BIM-/FEM-/CAM-Gates und Vertraege bestehen auf beiden. Patch-Releases wie 26.3.1 sind erst nach eigener Pruefung abgedeckt.
+**FreeCAD 26.3.0 (finales Release 2026-12-03) ist seit 1.2.0 ebenfalls geprueft:** mit 2.2.0 besteht der parallele Stage-12-Lauf 66/66 und die native Suite 145/145 auf 26.3.0 und 1.1.4, jeweils unter Windows und Linux (WSL2); BIM-/FEM-/CAM-Gates und Vertraege bestehen auf beiden. Patch-Releases wie 26.3.1 sind erst nach eigener Pruefung abgedeckt.
 
 Referenz- und Ziel-Laufzeit ist **FreeCAD 1.1.4** (Sicherheitsfixes fuer
 FCStd-Dateien); seit Wartungsschritt W2 (2026-11-11) ist dies die einzige
@@ -220,7 +220,7 @@ freecad-mcp print-config             # gibt den Eintrag für claude_desktop_conf
 ```
 
 > **PyPI-Stand:** Das Paket ist noch nicht veröffentlicht. Bis dahin aus einem Klon oder gebauten Wheel installieren:
-> `pipx install .` (Repo-Root) oder `pipx install <Pfad zu freecad_mcp_server-2.1.0-py3-none-any.whl>`.
+> `pipx install .` (Repo-Root) oder `pipx install <Pfad zu freecad_mcp_server-2.2.0-py3-none-any.whl>`.
 
 - `install-addon` schreibt nach `%APPDATA%\FreeCAD\v1-1\Mod\FreecadAIBridge` (Windows, FreeCAD 1.1); unter Linux nach `~/.local/share/FreeCAD/v1-1/Mod/FreecadAIBridge`, wenn genau ein Ordner `FreeCAD/v1-1` existiert (mit dem AppImage geprüft, siehe [Linux](#linux); macOS-Pfade ungeprüft), sonst `--target` angeben. Mit `--target <Mod-Ordner>` anderer Ort, `--dry-run` zeigt nur an, `--force` installiert eine identische Kopie neu oder ersetzt einen fremden Ordner. Eine vorhandene Kopie wird ersetzt; SHA-256 von alter und neuer Kopie werden gemeldet und die Kopie geprüft. Läuft FreeCAD, erscheint eine Warnung; danach FreeCAD neu starten.
 - `doctor` vergleicht das mitgelieferte Addon, die installierte Kopie und (bei laufendem FreeCAD) die geladene Bridge (`get_capabilities.bridge_install`) und meldet Bridge-API 1.0.0, `mcp`-SDK und FreeCAD-Version. Optionen: `--target`, `--host`, `--port`, `--json`. Exit-Code 1 bei Abweichung oder fehlendem Addon; fehlende Bridge-Verbindung ist nur eine Warnung.

@@ -49,7 +49,7 @@ All sizes stay in a VarSet, so "make it 20 mm longer" changes base and lid toget
 - Collision and contact checks are static; there is no continuous collision or safety guarantee. Valid CAD geometry is no statement about strength or manufacturability.
 - Free Python execution is disabled in normal mode.
 
-**Status:** Version 2.1.0 (Bridge API 1.0.0), reference runtime FreeCAD 1.1.4; FreeCAD 26.3.0 is also verified (Windows and Linux/WSL2). On `main` after 2.1.0 (not released): distance, parallel and angle joints, section and close-up pictures, `partdesign_enclosure` and `partdesign_screw_connection` (221 default tools). New in 2.1.0: `fem_show_results`, `bim_create_specialist` and a fix for `list_objects` with FEM meshes (see [release notes](docs/RELEASE_2.1.0.md)). Version history: [CHANGELOG.md](CHANGELOG.md) and the release notes in [docs](docs/); coming from 1.x see [Upgrading from 1.x](#upgrading-from-1x).
+**Status:** Version 2.2.0 (Bridge API 1.0.0), reference runtime FreeCAD 1.1.4; FreeCAD 26.3.0 is also verified (Windows and Linux/WSL2). New in 2.2.0: distance, parallel and angle joints, section and close-up pictures, `partdesign_enclosure`, `partdesign_screw_connection` (221 default tools), hidden edges and center marks in drawings, and fixes (see [release notes](docs/RELEASE_2.2.0.md)). Version history: [CHANGELOG.md](CHANGELOG.md) and the release notes in [docs](docs/); coming from 1.x see [Upgrading from 1.x](#upgrading-from-1x).
 Details: [CHANGELOG.md](CHANGELOG.md), [docs/CONTRACTS.md](docs/CONTRACTS.md), [docs/COVERAGE.md](docs/COVERAGE.md), [memory.md](memory.md); remaining limits: [Open items](#open-items-and-roadmap).
 
 ## Upgrading from 1.x
@@ -63,7 +63,7 @@ Details and per-tool fields: [docs/V2_CONTRACT.md](docs/V2_CONTRACT.md).
 
 ## FreeCAD versions
 
-**FreeCAD 26.3.0 (final release 2026-12-03) is verified as well, since 1.2.0:** with 2.1.0 the parallel Stage 12 run passes 66/66 and the native suite 139/139 on both 26.3.0 and 1.1.4, on Windows and on Linux (WSL2); BIM/FEM/CAM gates and contracts pass on both. Patch releases such as 26.3.1 are not covered until they are tested. 1.1.4 stays the reference runtime (see [Linux](#linux)).
+**FreeCAD 26.3.0 (final release 2026-12-03) is verified as well, since 1.2.0:** with 2.2.0 the parallel Stage 12 run passes 66/66 and the native suite 145/145 on both 26.3.0 and 1.1.4, on Windows and on Linux (WSL2); BIM/FEM/CAM gates and contracts pass on both. Patch releases such as 26.3.1 are not covered until they are tested. 1.1.4 stays the reference runtime (see [Linux](#linux)).
 
 Reference and target runtime is **FreeCAD 1.1.4** (security fixes for
 FCStd files); since maintenance step W2 (2026-11-11) this is the only
@@ -224,7 +224,7 @@ freecad-mcp print-config             # prints the claude_desktop_config.json ent
 ```
 
 > **PyPI status:** the package is not published yet. Until it is, install from a clone or a built wheel:
-> `pipx install .` (repository root) or `pipx install <path to freecad_mcp_server-2.1.0-py3-none-any.whl>`.
+> `pipx install .` (repository root) or `pipx install <path to freecad_mcp_server-2.2.0-py3-none-any.whl>`.
 
 - `install-addon` writes to `%APPDATA%\FreeCAD\v1-1\Mod\FreecadAIBridge` (Windows, FreeCAD 1.1); on Linux it uses `~/.local/share/FreeCAD/v1-1/Mod/FreecadAIBridge` if exactly one existing FreeCAD `v1-1` folder is found (verified with the AppImage, see [Linux](#linux); macOS paths are unverified), otherwise pass `--target`. Use `--target <Mod folder>` for another location, `--dry-run` to preview, `--force` to reinstall an identical copy or replace a foreign folder. An existing copy is replaced; the SHA-256 of the old and new addon is reported and the copy is verified. It warns if FreeCAD is running; restart FreeCAD afterwards.
 - `doctor` compares the packaged addon, the installed copy and (if FreeCAD is running) the loaded bridge (`get_capabilities.bridge_install`), and reports Bridge API 1.0.0, the `mcp` SDK and the FreeCAD version. Options: `--target`, `--host`, `--port`, `--json`. Exit code 1 on mismatch or missing addon; a missing bridge connection is only a warning.
