@@ -9,6 +9,12 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-28 - Mesh vereinfachen/glaetten; Draft Polygon, Ellipse, Pfad-Array
+
+- **Neu:** `mesh_modify` (decimate, smooth), 227 Standard-Tools. `draft_create_element` kennt `polygon` und `ellipse`,
+  `draft_create_array` kennt `path_array`. Neues Addon noetig.
+- **Tests:** nativer Test, FreeCAD 1.1.4 und 26.3.0.
+
 ## 2026-12-28 - FEM: Eigenfrequenzen und lineares Beulen
 
 - **Neu:** `fem_create_analysis(analysis_type=static|frequency|buckling, mode_count)`; keine neuen Tools. Neues Addon noetig.

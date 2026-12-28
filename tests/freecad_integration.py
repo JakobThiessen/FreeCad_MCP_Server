@@ -8318,6 +8318,44 @@ class FreeCADIntegrationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             design.hole(sketch, 6.8, 20, modeled_thread=True, doc_name=self.doc.Name)
 
+    def test_mesh_modify_and_draft_additions(self):
+        from freecad_ai_bridge import draft_ops, mesh_ops
+
+        name = self.doc.Name
+        ball = self.doc.addObject("Part::Sphere", "Ball")
+        ball.Radius = 20
+        self.doc.recompute()
+        mesh = mesh_ops.from_shape(name, "Ball", 0.02, 0.1)["name"]
+        result = mesh_ops.modify_mesh(name, mesh, "decimate", 0.8, 0.1)
+        self.assertLess(result["after"]["facets"], 0.3 * result["before"]["facets"])
+        self.assertTrue(result["after"]["closed"])
+        self.assertAlmostEqual(result["after"]["volume_mm3"], result["before"]["volume_mm3"],
+                               delta=0.01 * result["before"]["volume_mm3"])
+        smoothed = mesh_ops.modify_mesh(name, mesh, "smooth", iterations=2)
+        self.assertLess(smoothed["after"]["volume_mm3"], smoothed["before"]["volume_mm3"])
+        with self.assertRaises(ValueError):
+            mesh_ops.modify_mesh(name, mesh, "remesh")
+
+        polygon = draft_ops.create_element(name, {"kind": "polygon", "sides": 6, "radius": 10})
+        self.assertAlmostEqual(polygon["length_mm"], 60, delta=1e-6)
+        polygon = draft_ops.edit_element(name, polygon["name"], {"kind": "polygon", "sides": 4, "radius": 10})
+        self.assertAlmostEqual(polygon["length_mm"], 4 * 10 * math.sqrt(2), delta=1e-6)
+        ellipse = draft_ops.create_element(name, {"kind": "ellipse", "major_radius": 20, "minor_radius": 10})
+        self.assertAlmostEqual(ellipse["bbox_mm"]["max"][0], 20, delta=1e-6)
+        self.assertAlmostEqual(ellipse["bbox_mm"]["max"][1], 10, delta=1e-6)
+
+        path = draft_ops.create_element(name, {"kind": "line", "points": [[0, 0, 0], [100, 0, 0]]})["name"]
+        cube = self.doc.addObject("Part::Box", "Cube")
+        cube.Length = cube.Width = cube.Height = 5
+        self.doc.recompute()
+        array = draft_ops.create_array(name, "Cube", {"kind": "path_array", "path_name": path, "count": 5})
+        self.assertEqual(array["instances"], 5)
+        self.assertAlmostEqual(array["bbox_mm"]["max"][0], 105, delta=1e-6)
+        array = draft_ops.edit_array(name, array["name"], {"kind": "path_array", "path_name": path, "count": 3, "align": True})
+        self.assertEqual(len(self.doc.getObject(array["name"]).Shape.Solids), 3)
+        with self.assertRaises(ValueError):
+            draft_ops.create_array(name, "Cube", {"kind": "path_array", "path_name": "Cube", "count": 3})
+
     def test_fem_frequency_and_buckling(self):
         import time
         from freecad_ai_bridge import fem_ops, geometry_ops as geometry

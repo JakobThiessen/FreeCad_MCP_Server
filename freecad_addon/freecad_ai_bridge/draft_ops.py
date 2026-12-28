@@ -15,6 +15,7 @@ MAX_COORDINATE = 1e9  # mm; beyond this OCC loses precision (1e12 circles report
 MAX_LENGTH = 1e8      # mm; a 1e9 mm circle already reports an open wire
 MIN_LENGTH = 1e-6     # mm; below the kernel tolerance radii/sizes collapse to zero geometry
 MAX_TEXT_SIZE = 1e6
+ARRAY_KINDS = ("ortho_array", "polar_array", "path_array")
 MIN_ARC_SWEEP = 1e-3  # degrees; smaller sweeps became a zero-length edge or a full circle
 
 
@@ -76,7 +77,8 @@ def _element_spec(spec):
     fields = {"line": {"points"}, "wire": {"points", "closed"},
               "rectangle": {"length", "width"}, "circle": {"radius"},
               "arc": {"radius", "start_angle", "end_angle"},
-              "text": {"text", "size"}, "label": {"text", "size", "target_point"}}
+              "text": {"text", "size"}, "label": {"text", "size", "target_point"},
+              "polygon": {"sides", "radius"}, "ellipse": {"major_radius", "minor_radius"}}
     if kind not in fields or set(spec) - fields[kind] - {"kind", "position", "quaternion"}:
         raise BridgeError("invalid_arguments", "Unsupported Draft kind or fields")
     placement = _placement(spec)
@@ -97,6 +99,15 @@ def _element_spec(spec):
         values["closed"] = closed
     elif kind == "rectangle":
         values = {key: _length(spec.get(key), key) for key in ("length", "width")}
+    elif kind == "polygon":
+        sides = spec.get("sides")
+        if type(sides) is not int or not 3 <= sides <= 64:
+            raise BridgeError("invalid_arguments", "sides must be an integer in 3..64")
+        values = {"sides": sides, "radius": _length(spec.get("radius"), "radius")}
+    elif kind == "ellipse":
+        values = {key: _length(spec.get(key), key) for key in ("major_radius", "minor_radius")}
+        if values["minor_radius"] > values["major_radius"]:
+            raise BridgeError("invalid_arguments", "minor_radius must not exceed major_radius")
     elif kind in {"circle", "arc"}:
         values["radius"] = _length(spec.get("radius"), "radius")
         if kind == "arc":
@@ -130,7 +141,9 @@ def _typed(doc_name, obj_name):
 
 
 def _check(obj):
-    if obj.MCPDraftKind in {"ortho_array", "polar_array"}:
+    if obj.MCPDraftKind == "path_array" and (obj.PathObject is None or obj.PathObject.Name != obj.MCPDraftPath):
+        raise BridgeError("draft_reference_lost", "Array path was removed or replaced", [_reference(obj)])
+    if obj.MCPDraftKind in ARRAY_KINDS:
         if obj.Base is None or obj.Base.Name != obj.MCPDraftSource or obj.Base.Document is not obj.Document:
             raise BridgeError("draft_reference_lost", "Array source was removed or replaced", [_reference(obj)])
         if not hasattr(obj.Base, "Shape") or obj.Base.Shape.isNull() or not obj.Base.Shape.isValid():
@@ -166,6 +179,10 @@ def create_element(doc_name: str, spec: dict, name: str = "DraftElement") -> dic
         elif kind in {"circle", "arc"}:
             obj = Draft.make_circle(values["radius"], placement=placement, face=False,
                 startangle=values.get("start_angle"), endangle=values.get("end_angle"))
+        elif kind == "polygon":
+            obj = Draft.make_polygon(values["sides"], values["radius"], inscribed=True, placement=placement, face=False)
+        elif kind == "ellipse":
+            obj = Draft.make_ellipse(values["major_radius"], values["minor_radius"], placement=placement, face=False)
         elif kind == "text":
             obj = Draft.make_text(values["text"], placement=placement, height=values["size"])
         else:
@@ -198,6 +215,10 @@ def edit_element(doc_name: str, obj_name: str, spec: dict) -> dict:
         obj.Radius = values["radius"]
         if kind == "arc":
             obj.FirstAngle, obj.LastAngle = values["start_angle"], values["end_angle"]
+    elif kind == "polygon":
+        obj.FacesNumber, obj.Radius = values["sides"], values["radius"]
+    elif kind == "ellipse":
+        obj.MajorRadius, obj.MinorRadius = values["major_radius"], values["minor_radius"]
     elif kind == "text":
         obj.Text = values["text"]
         if obj.ViewObject:
@@ -218,9 +239,15 @@ def edit_element(doc_name: str, obj_name: str, spec: dict) -> dict:
 
 
 def _array_spec(spec):
-    if not isinstance(spec, dict) or spec.get("kind") not in {"ortho_array", "polar_array"}:
-        raise BridgeError("invalid_arguments", "An ortho_array or polar_array spec is required")
+    if not isinstance(spec, dict) or spec.get("kind") not in ARRAY_KINDS:
+        raise BridgeError("invalid_arguments", "An ortho_array, polar_array or path_array spec is required")
     kind = spec["kind"]
+    if kind == "path_array":
+        count, align, path = spec.get("count"), spec.get("align", False), spec.get("path_name")
+        if set(spec) - {"kind", "path_name", "count", "align"} or type(count) is not int or not 2 <= count <= 1000 \
+                or type(align) is not bool or not isinstance(path, str):
+            raise BridgeError("invalid_arguments", "path_array requires path_name, count 2..1000 and a boolean align")
+        return kind, {"path_name": path, "count": count, "align": align}
     allowed = {"kind", "counts", "spacing"} if kind == "ortho_array" else {"kind", "count", "angle", "center", "axis"}
     if set(spec) - allowed:
         raise BridgeError("invalid_arguments", "Unsupported array fields")
@@ -244,7 +271,9 @@ def _array_spec(spec):
 
 def _set_array(obj, kind, values):
     obj.Fuse = False
-    if kind == "ortho_array":
+    if kind == "path_array":
+        obj.Count, obj.Align = values["count"], values["align"]
+    elif kind == "ortho_array":
         obj.NumberX, obj.NumberY, obj.NumberZ = values["counts"]
         spacing = values["spacing"]
         obj.IntervalX, obj.IntervalY, obj.IntervalZ = (FreeCAD.Vector(spacing.x, 0, 0),
@@ -263,9 +292,16 @@ def create_array(doc_name: str, base_name: str, spec: dict, name: str = "DraftAr
         raise BridgeError("invalid_geometry", "Array source requires valid nonempty shape", [_reference(base)])
     if "Touched" in base.State:
         raise BridgeError("geometry_not_ready", "Recompute source before creating an array", [_reference(base)])
+    path = None
+    if kind == "path_array":
+        path = _object(doc_name, values["path_name"])
+        if path == base or not hasattr(path, "Shape") or path.Shape.isNull() or len(path.Shape.Wires) != 1 and len(path.Shape.Edges) != 1:
+            raise BridgeError("invalid_geometry", "The path must be another object with one wire or one edge", [_reference(path)])
     source_visibility = base.ViewObject.Visibility if base.ViewObject else base.Visibility
     with _active(base.Document):
-        if kind == "ortho_array":
+        if kind == "path_array":
+            obj = Draft.make_path_array(base, path, count=values["count"], align=values["align"], use_link=False)
+        elif kind == "ortho_array":
             obj = Draft.make_ortho_array(base, use_link=False)
         else:
             obj = Draft.make_polar_array(base, use_link=False)
@@ -279,6 +315,10 @@ def create_array(doc_name: str, base_name: str, spec: dict, name: str = "DraftAr
     obj.addProperty("App::PropertyString", "MCPDraftSource", "MCP")
     obj.MCPDraftSource = base.Name
     obj.setEditorMode("MCPDraftSource", 1)
+    if path is not None:
+        obj.addProperty("App::PropertyString", "MCPDraftPath", "MCP")
+        obj.MCPDraftPath = path.Name
+        obj.setEditorMode("MCPDraftPath", 1)
     obj.Document.recompute()
     _check(obj)
     return inspect_element(doc_name, obj.Name)
@@ -290,6 +330,8 @@ def edit_array(doc_name: str, obj_name: str, spec: dict) -> dict:
     kind, values = _array_spec(spec)
     if kind != obj.MCPDraftKind:
         raise BridgeError("invalid_arguments", "Array kind cannot change", [_reference(obj)])
+    if kind == "path_array" and values["path_name"] != obj.MCPDraftPath:
+        raise BridgeError("invalid_arguments", "The path of an array cannot change; create a new array", [_reference(obj)])
     _set_array(obj, kind, values)
     obj.Document.recompute()
     _check(obj)
@@ -322,13 +364,20 @@ def inspect_element(doc_name: str, obj_name: str) -> dict:
                        "closed": all(wire.isClosed() for wire in shape.Wires) if shape.Wires else shape.isClosed(),
                        "bbox_mm": {"min": [bounds.XMin, bounds.YMin, bounds.ZMin],
                                    "max": [bounds.XMax, bounds.YMax, bounds.ZMax]}})
+        if kind == "polygon":
+            result["sides"], result["radius_mm"] = int(obj.FacesNumber), float(obj.Radius)
+        if kind == "ellipse":
+            result["radii_mm"] = [float(obj.MajorRadius), float(obj.MinorRadius)]
         if kind in {"circle", "arc"}:
             result["radius_mm"] = float(obj.Radius)
         if kind == "arc":
             first, last = float(obj.FirstAngle), float(obj.LastAngle)
             result["angles_deg"] = [first, 360.0 if last == 0 and first > 0 else last]  # native wraps 360 to 0
-        if kind in {"ortho_array", "polar_array"}:
+        if kind in ARRAY_KINDS:
             result["source"] = _reference(obj.Base)
-            result["instances"] = obj.NumberX * obj.NumberY * obj.NumberZ if kind == "ortho_array" else obj.NumberPolar
+            if kind == "path_array":
+                result["path"], result["instances"] = _reference(obj.PathObject), int(obj.Count)
+            else:
+                result["instances"] = obj.NumberX * obj.NumberY * obj.NumberZ if kind == "ortho_array" else obj.NumberPolar
             result["fused"] = bool(obj.Fuse)
     return result

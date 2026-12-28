@@ -63,6 +63,20 @@ def mesh_repair(doc_name: DrawingName, obj_name: DrawingName,
 
 
 @mcp.tool()
+def mesh_modify(doc_name: DrawingName, obj_name: DrawingName,
+                operation: Annotated[Literal["decimate", "smooth"], Field(description="decimate: fewer triangles; smooth: Laplace smoothing.")],
+                reduction: Annotated[float, Field(strict=True, ge=0.01, le=0.99, description="decimate: share of triangles to remove at most.")] = 0.5,
+                tolerance: Annotated[float, Field(strict=True, allow_inf_nan=False, gt=0, le=1e6, description="decimate: largest allowed surface error in mm.")] = 0.1,
+                iterations: Annotated[int, Field(strict=True, ge=1, le=100, description="smooth: passes.")] = 3) -> ContractResponse:
+    """Simplify or smooth a mesh in place (one Undo step); reports statistics before and after.
+
+    A closed mesh that would no longer be closed is refused.
+    """
+    return _mesh_call("modify_mesh", doc_name=doc_name, obj_name=obj_name, operation=operation, reduction=reduction,
+                      tolerance=tolerance, iterations=iterations)
+
+
+@mcp.tool()
 def mesh_to_shape(doc_name: DrawingName, obj_name: DrawingName,
                   target: Annotated[Literal["shape", "solid"], Field(description="Faceted BRep target; solid requires one closed outward-oriented component.")] = "solid",
                   tolerance: MeshSewing = 0.01, name: DrawingName = "MeshShape") -> ContractResponse:

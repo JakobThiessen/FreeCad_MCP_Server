@@ -9,10 +9,13 @@ from freecad_mcp import app
 from freecad_mcp.app import (
     DraftArc,
     DraftCircle,
+    DraftEllipse,
     DraftLabel,
     DraftLine,
     DraftOrthoArray,
+    DraftPathArray,
     DraftPolarArray,
+    DraftPolygon,
     DraftRectangle,
     DraftTextElement,
     DraftWire,
@@ -21,11 +24,12 @@ from freecad_mcp.app import (
 )
 
 
-DraftElementSpec = Annotated[DraftLine | DraftWire | DraftRectangle | DraftCircle | DraftArc | DraftTextElement | DraftLabel,
+DraftElementSpec = Annotated[DraftLine | DraftWire | DraftRectangle | DraftCircle | DraftArc | DraftTextElement | DraftLabel
+                             | DraftPolygon | DraftEllipse,
                              Field(discriminator="kind", description="Native Draft element variant; no scripts or arbitrary properties.")]
 
 
-DraftArraySpec = Annotated[DraftOrthoArray | DraftPolarArray, Field(discriminator="kind", description="Nonfused native parametric array.")]
+DraftArraySpec = Annotated[DraftOrthoArray | DraftPolarArray | DraftPathArray, Field(discriminator="kind", description="Nonfused native parametric array.")]
 
 
 def _draft_call(function: str, **arguments) -> ContractResponse:
@@ -40,7 +44,7 @@ def _draft_call(function: str, **arguments) -> ContractResponse:
 @mcp.tool()
 def draft_create_element(doc_name: DrawingName, spec: DraftElementSpec,
                          name: DrawingName = "DraftElement") -> ContractResponse:
-    """Create a native parametric Draft line/wire/rectangle/circle/arc/text/custom label in an explicit document.
+    """Create a native parametric Draft line/wire/rectangle/circle/arc/polygon/ellipse/text/custom label in an explicit document.
 
     Element coordinates are local mm transformed by position/quaternion. Name sets Label;
     use returned internal name for follow-up. Sources and other active documents remain unchanged.
@@ -61,7 +65,7 @@ def draft_edit_element(doc_name: DrawingName, obj_name: DrawingName, spec: Draft
 @mcp.tool()
 def draft_create_array(doc_name: DrawingName, base_name: DrawingName, spec: DraftArraySpec,
                        name: DrawingName = "DraftArray") -> ContractResponse:
-    """Create a nonfused native rectangular or polar array of a valid same-document Shape source.
+    """Create a nonfused native rectangular, polar or path array of a valid same-document Shape source.
 
     Includes source instance, at most 1000 copies; keeps source visibility and reports its reference.
     """

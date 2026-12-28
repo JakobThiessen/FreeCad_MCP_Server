@@ -204,6 +204,32 @@ def repair_mesh(doc_name, obj_name, remove_duplicates=True, remove_degenerate=Tr
             "area_tolerance_mm2": area, "warnings": ["No general healing, remeshing or self-intersection repair is promised."]}
 
 
+def modify_mesh(doc_name, obj_name, operation, reduction=0.5, tolerance=0.1, iterations=3):
+    """Simplify (fewer facets) or smooth a mesh in place."""
+    if operation not in ("decimate", "smooth"):
+        raise BridgeError("invalid_arguments", "operation must be decimate or smooth")
+    reduction = _number(reduction, "reduction", minimum=0.01, maximum=0.99)
+    tolerance = _number(tolerance, "tolerance", minimum=1e-6, maximum=MAX_COORDINATE)
+    if type(iterations) is not int or not 1 <= iterations <= 100:
+        raise BridgeError("invalid_arguments", "iterations must be an integer in 1..100")
+    obj = _mesh(doc_name, obj_name)
+    mesh = obj.Mesh.copy()
+    before = _stats(_global_mesh(obj, mesh))
+    if operation == "decimate":
+        mesh.decimate(tolerance, reduction)
+    else:
+        mesh.smooth("Laplace", iterations)
+    after = _stats(_global_mesh(obj, mesh))
+    if not mesh.CountFacets or mesh.hasInvalidPoints() or (before["closed"] and not after["closed"]):
+        raise BridgeError("invalid_mesh", "The result would be empty or no longer closed; use a smaller reduction or tolerance",
+                          [_reference(obj)], {"before": before, "after": after})
+    obj.Mesh = mesh
+    obj.Document.recompute()
+    warning = ("Simplification changes the surface; check volume and bounding box." if operation == "decimate"
+               else "Laplace smoothing shrinks the body and rounds edges; check the volume.")
+    return {"reference": _reference(obj), "operation": operation, "before": before, "after": after, "warnings": [warning]}
+
+
 def to_shape(doc_name, obj_name, target="solid", tolerance=0.01, name="MeshShape"):
     tolerance = _number(tolerance, "tolerance", minimum=MIN_SEWING_TOLERANCE, maximum=MAX_SEWING_TOLERANCE)
     if target not in {"shape", "solid"}:

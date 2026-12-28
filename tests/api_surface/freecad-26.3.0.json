@@ -19,10 +19,13 @@
    "used": [
     "get_type",
     "make_circle",
+    "make_ellipse",
     "make_label",
     "make_line",
     "make_ortho_array",
+    "make_path_array",
     "make_polar_array",
+    "make_polygon",
     "make_rectangle",
     "make_shapestring",
     "make_text",

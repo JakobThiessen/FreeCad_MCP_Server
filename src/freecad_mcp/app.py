@@ -265,6 +265,26 @@ class DraftLabel(DraftPlacement):
     target_point: DraftPoint = Field(description="Document-global leader target in mm; custom text, no implicit object binding.")
 
 
+class DraftPolygon(DraftPlacement):
+    kind: Literal["polygon"]
+    sides: int = Field(ge=3, le=64, description="Number of sides.")
+    radius: DraftLength
+
+
+class DraftEllipse(DraftPlacement):
+    kind: Literal["ellipse"]
+    major_radius: DraftLength
+    minor_radius: DraftLength
+
+
+class DraftPathArray(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    kind: Literal["path_array"]
+    path_name: DrawingName = Field(description="Internal Name of the path object (one wire or edge) in the same document.")
+    count: int = Field(ge=2, le=1000, description="Instances spread evenly along the path, ends included.")
+    align: bool = Field(default=False, description="Turn each instance to follow the path direction.")
+
+
 class DraftOrthoArray(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     kind: Literal["ortho_array"]
