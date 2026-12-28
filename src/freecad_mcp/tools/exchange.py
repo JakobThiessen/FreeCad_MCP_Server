@@ -8,17 +8,19 @@ from freecad_mcp.contracts import ContractResponse, contract_failure
 from freecad_mcp import app
 from freecad_mcp.app import (
     DrawingName,
+    GlbExchange,
     IgesExchange,
     ObjExchange,
     PlanarExchange,
     StepExchange,
     StlExchange,
     ThreeMfExchange,
+    Vector3,
     mcp,
 )
 
 
-ExchangeOptions = Annotated[StepExchange | StlExchange | ObjExchange | ThreeMfExchange | IgesExchange | PlanarExchange,
+ExchangeOptions = Annotated[StepExchange | StlExchange | ObjExchange | ThreeMfExchange | IgesExchange | PlanarExchange | GlbExchange,
                             Field(discriminator="format", description="Explicit format-specific options; no native-default schema fallback.")]
 
 
@@ -45,7 +47,10 @@ def exchange_export(doc_name: DrawingName,
 @mcp.tool()
 def exchange_import(doc_name: DrawingName,
                     path: Annotated[str, Field(strict=True, description="Absolute matching nonempty input file, at most 64 MiB.")],
-                    format: Annotated[Literal["step", "stl", "obj", "3mf", "iges", "dxf", "svg"], Field(description="Explicit native input format; extension must match (.3mf, .iges/.igs).")],
-                    units: Annotated[Literal["mm"], Field(description="Explicit mm convention; STL/OBJ have no reliable intrinsic units.")] = "mm") -> ContractResponse:
+                    format: Annotated[Literal["step", "stl", "obj", "3mf", "iges", "dxf", "svg", "fcstd"], Field(description="Explicit native input format; extension must match (.3mf, .iges/.igs). fcstd copies the finished solids of a part-library file.")],
+                    units: Annotated[Literal["mm"], Field(description="Explicit mm convention; STL/OBJ have no reliable intrinsic units.")] = "mm",
+                    position: Annotated[Vector3 | None, Field(description="Put the imported parts there (x, y, z mm).")] = None,
+                    rotation: Annotated[Vector3 | None, Field(description="XYZ Euler rotation in degrees, applied with position.")] = None) -> ContractResponse:
     """Import static geometry transactionally with metadata and loss diagnostics; malformed or unsupported geometry rolls back."""
-    return _exchange_call("import_model", doc_name=doc_name, path=path, format=format, units=units)
+    extra = {key: value for key, value in (("position", position), ("rotation", rotation)) if value is not None}
+    return _exchange_call("import_model", doc_name=doc_name, path=path, format=format, units=units, **extra)

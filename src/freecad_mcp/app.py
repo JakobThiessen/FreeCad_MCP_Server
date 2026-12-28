@@ -368,6 +368,11 @@ class IgesExchange(BaseModel):
     format: Literal["iges"] = Field(description="Native IGES BRep geometry in millimeter (.iges/.igs); colors and structure are not guaranteed.")
 
 
+class GlbExchange(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    format: Literal["glb"] = Field(description="Binary glTF for web and rendering (triangles with colors); needs the FreeCAD GUI.")
+
+
 class PlanarExchange(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     format: Literal["dxf", "svg"] = Field(description="Native planar lines/polylines/circles/arcs in global XY at Z=0, mm.")

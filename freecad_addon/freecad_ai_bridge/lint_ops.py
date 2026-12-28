@@ -496,6 +496,14 @@ def lint_document(doc_name: str, object_names: list = None, limit: int = DEFAULT
         if _is_result_object(obj) and (obj.TypeId == "PartDesign::Body" or not _consumers(obj)):
             _lint_shape(obj, findings)
     _lint_parts(objects, findings)
+    for page in (obj for obj in objects if obj.TypeId == "TechDraw::DrawPage"):
+        from freecad_ai_bridge.techdraw_ops import lint_page
+
+        try:
+            for code, severity, obj, message in lint_page(page):
+                findings.add(severity, code, obj, message)
+        except BridgeError as error:
+            findings.add("warning", "drawing_problem", page, str(error))
 
     return {"reference": {"document": doc_name},
             "summary": {**{f"{severity}s": findings.counts[severity] for severity in SEVERITIES},

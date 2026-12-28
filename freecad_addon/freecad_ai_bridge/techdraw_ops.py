@@ -1179,7 +1179,7 @@ def update_page(doc_name: str, page_name: str) -> dict:
 
 def set_layout(doc_name: str, page_name: str, view_name: str = None, x: float = None,
                y: float = None, scale: float = None, rotation: float = None,
-               texts: dict = None, hidden_lines: bool = None, center_marks: bool = None) -> dict:
+               texts: dict = None, hidden_lines: bool = None, center_marks: bool = None, center_lines: list = None) -> dict:
     page = _typed(doc_name, page_name, "TechDraw::DrawPage")
     _validate_page(page)
     view = _object(doc_name, view_name) if view_name is not None else None
@@ -1188,11 +1188,14 @@ def set_layout(doc_name: str, page_name: str, view_name: str = None, x: float = 
         raise BridgeError("invalid_reference", "Drawing item does not belong to the page", [_reference(view)])
     if view is None and any(value is not None for value in (x, y, rotation)):
         raise BridgeError("invalid_arguments", "Position/rotation require view_name")
-    if all(value is None for value in (x, y, scale, rotation, texts, hidden_lines, center_marks)):
+    if center_lines is not None and (not isinstance(center_lines, list) or len(set(center_lines)) != len(center_lines)
+                                     or set(center_lines) - {"horizontal", "vertical"}):
+        raise BridgeError("invalid_arguments", "center_lines is a list of horizontal and/or vertical; [] removes them")
+    if all(value is None for value in (x, y, scale, rotation, texts, hidden_lines, center_marks, center_lines)):
         raise BridgeError("invalid_arguments", "At least one layout field is required")
-    if hidden_lines is not None or center_marks is not None:
+    if hidden_lines is not None or center_marks is not None or center_lines is not None:
         if view is None or not view.isDerivedFrom("TechDraw::DrawViewPart"):
-            raise BridgeError("invalid_arguments", "hidden_lines/center_marks require view_name of a model view")
+            raise BridgeError("invalid_arguments", "hidden_lines/center_marks/center_lines require view_name of a model view")
     if view is not None:
         current_x, current_y = _paper_position(view)
         x, y = _position(page, current_x if x is None else x, current_y if y is None else y)
@@ -1235,7 +1238,67 @@ def set_layout(doc_name: str, page_name: str, view_name: str = None, x: float = 
         _center_marks(view, center_marks is not False)
         page.Document.recompute()
         _finish_projection()
+    if center_lines is not None:
+        _center_lines(view, center_lines)
+        page.Document.recompute()
+        _finish_projection()
     return inspect_page(doc_name, page_name)
+
+
+def _center_lines(view, directions):
+    """Replace this tool's centre lines: dash-dot lines through the middle of the whole view."""
+    if "MCPCenterLines" not in view.PropertiesList:
+        view.addProperty("App::PropertyStringList", "MCPCenterLines", "MCP")
+        view.setEditorMode("MCPCenterLines", 1)
+    for tag in view.MCPCenterLines:
+        view.removeCosmeticEdge(tag)
+    view.MCPCenterLines = []
+    if not directions:
+        return
+    view.Document.recompute()
+    _finish_projection()
+    scale = float(view.Scale)
+    box = Part.makeCompound([edge for edge in view.getVisibleEdges()]).BoundBox
+    # projected edges are scaled with y pointing down; cosmetic lines take model units with y pointing up
+    cx, cy = box.Center.x / scale, -box.Center.y / scale
+    tags = []
+    for direction in directions:
+        half = ((box.XLength if direction == "horizontal" else box.YLength) / 2 + 3.0) / scale
+        dx, dy = (half, 0.0) if direction == "horizontal" else (0.0, half)
+        tags.append(view.makeCosmeticLine(FreeCAD.Vector(cx - dx, cy - dy, 0), FreeCAD.Vector(cx + dx, cy + dy, 0),
+                                          4, 0.18, (0.0, 0.0, 0.0)))
+    view.MCPCenterLines = tags
+
+
+def lint_page(page):
+    """(code, severity, object, message) findings of one drawing page; never changes it."""
+    found = []
+    paper = _paper(page)
+    views = _model_views(page)
+    for view in views:
+        x, y = _paper_position(view)
+        box = Part.makeCompound(view.getVisibleEdges()).BoundBox
+        if (x - box.XLength / 2 < -1 or x + box.XLength / 2 > paper[0] + 1
+                or y - box.YLength / 2 < -1 or y + box.YLength / 2 > paper[1] + 1):
+            found.append(("view_off_sheet", "warning", view, "View reaches beyond the sheet; move it or reduce its scale"))
+    dimensions = [item for item in page.Views if item.TypeId == "TechDraw::DrawViewDimension"]
+    if views and not dimensions:
+        found.append(("drawing_without_dimensions", "warning", page, "The page has views but no dimension"))
+        return found
+    measured = set()
+    for dimension in dimensions:
+        if dimension.Type in ("Radius", "Diameter"):
+            value = float(dimension.getRawValue())
+            measured.add(round(value / 2 if dimension.Type == "Diameter" else value, 3))
+    for view in views:
+        scale = float(view.Scale)
+        radii = {round(edge.Curve.Radius / scale, 3) for edge in view.getVisibleEdges()
+                 if type(edge.Curve).__name__ == "Circle" and edge.isClosed()}
+        missing = sorted(radius for radius in radii if all(abs(radius - other) > 0.01 for other in measured))
+        if missing:
+            found.append(("circle_without_dimension", "info", view,
+                          "No radius or diameter dimension for diameters " + ", ".join(f"{2 * radius:g}" for radius in missing) + " mm"))
+    return found
 
 
 def _center_marks(view, wanted):
@@ -1302,8 +1365,8 @@ def export_page(doc_name: str, page_name: str, path: str, format: str, overwrite
     _validate_page(page)
     if not page.Views:
         raise BridgeError("drawing_not_ready", "Cannot export a page without model views", [_reference(page)])
-    if format not in {"pdf", "svg"} or type(overwrite) is not bool or not isinstance(path, str):
-        raise BridgeError("invalid_arguments", "Expected pdf/svg format, absolute path and boolean overwrite")
+    if format not in {"pdf", "svg", "dxf"} or type(overwrite) is not bool or not isinstance(path, str):
+        raise BridgeError("invalid_arguments", "Expected pdf/svg/dxf format, absolute path and boolean overwrite")
     target = Path(path)
     if not target.is_absolute() or target.suffix.lower() != "." + format or not target.parent.is_dir():
         raise BridgeError("invalid_arguments", "Expected an absolute format-matching output path with an existing parent")
@@ -1312,7 +1375,12 @@ def export_page(doc_name: str, page_name: str, path: str, format: str, overwrite
         raise BridgeError("invalid_arguments", "Output must be a regular file")
     if target.exists() and not overwrite:
         raise BridgeError("file_exists", "Existing output requires overwrite=true")
-    exporter = getattr(TechDrawGui, "exportPageAsPdf" if format == "pdf" else "exportPageAsSvg", None)
+    if format == "dxf":
+        import TechDraw
+
+        exporter = getattr(TechDraw, "writeDXFPage", None)
+    else:
+        exporter = getattr(TechDrawGui, "exportPageAsPdf" if format == "pdf" else "exportPageAsSvg", None)
     if not callable(exporter):
         raise BridgeError("unsupported_feature", "Native TechDraw GUI exporter is unavailable")
     try:
@@ -1326,6 +1394,9 @@ def export_page(doc_name: str, page_name: str, path: str, format: str, overwrite
             if format == "svg":
                 if ET.fromstring(content).tag != "{http://www.w3.org/2000/svg}svg":
                     raise ValueError("Invalid SVG output")
+            elif format == "dxf":
+                if b"ENTITIES" not in content or not content.rstrip().endswith(b"EOF"):
+                    raise ValueError("Incomplete DXF output")
             elif not content.startswith(b"%PDF-") or b"%%EOF" not in content[-1024:]:
                 raise ValueError("Incomplete PDF output")
             if overwrite:

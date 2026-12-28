@@ -263,18 +263,20 @@ def techdraw_set_layout(doc_name: DrawingName, page_name: DrawingName,
                         texts: Annotated[dict[str, str] | None, Field(description="Existing SVG editable-text keys to strings; null leaves unchanged.")] = None,
                         hidden_lines: Annotated[bool | None, Field(description="Show (true) or remove hidden edges of a model view; null leaves unchanged. Set before dimensioning.")] = None,
                         center_marks: Annotated[bool | None, Field(description="Draw (true) or remove dash-dot center marks on every full visible circle of a model view; null leaves unchanged.")] = None,
+                        center_lines: Annotated[list[Literal["horizontal", "vertical"]] | None, Field(max_length=2,
+                        description="Dash-dot lines through the middle of a model view (symmetry, turned parts); [] removes them.")] = None,
                         ) -> ContractResponse:
     """Partially edit a view's position/custom scale/rotation, hidden edges and circle center marks, or page scale and title-block fields."""
     return _techdraw_call("set_layout", doc_name=doc_name, page_name=page_name, view_name=view_name,
                          x=x, y=y, scale=scale, rotation=rotation, texts=texts,
-                         hidden_lines=hidden_lines, center_marks=center_marks)
+                         hidden_lines=hidden_lines, center_marks=center_marks, center_lines=center_lines)
 
 
 @mcp.tool()
 def techdraw_export_page(doc_name: DrawingName, page_name: DrawingName,
                          path: Annotated[str, Field(strict=True, min_length=1,
                          description="Absolute output path matching format; parent must exist.")],
-                         format: Annotated[Literal["pdf", "svg"], Field(description="Native drawing output format.")],
+                         format: Annotated[Literal["pdf", "svg", "dxf"], Field(description="Native drawing output format.")],
                          overwrite: Annotated[bool, Field(strict=True,
                          description="Explicitly permit replacement of an existing file.")] = False) -> ContractResponse:
     """Export current native drawings through TechDrawGui, stage/validate output, and protect existing files.

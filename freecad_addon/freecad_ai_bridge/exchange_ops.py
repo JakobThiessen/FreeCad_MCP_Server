@@ -18,7 +18,7 @@ from freecad_ai_bridge.mesh_ops import _check_extent, _deflections, _global_mesh
 
 
 _SUFFIXES = {"step": {".step", ".stp"}, "stl": {".stl"}, "obj": {".obj"}, "3mf": {".3mf"}, "iges": {".iges", ".igs"},
-             "dxf": {".dxf"}, "svg": {".svg"}}
+             "dxf": {".dxf"}, "svg": {".svg"}, "glb": {".glb"}, "fcstd": {".fcstd"}}
 
 
 @contextmanager
@@ -60,7 +60,7 @@ def _options(options):
     format = options.get("format")
     allowed = {"step": {"format", "step_schema"}, "stl": {"format", "encoding", "linear_deflection", "angular_deflection"},
                "obj": {"format", "linear_deflection", "angular_deflection"}, "dxf": {"format"}, "svg": {"format"},
-               "3mf": {"format", "linear_deflection", "angular_deflection"}, "iges": {"format"}}
+               "3mf": {"format", "linear_deflection", "angular_deflection"}, "iges": {"format"}, "glb": {"format"}}
     if format not in allowed or set(options) - allowed[format]:
         raise BridgeError("invalid_arguments", "Unsupported format option")
     result = dict(options)
@@ -247,6 +247,13 @@ def export_model(doc_name, obj_names, path, options, overwrite=False):
                     if not re.search(r"FILE_SCHEMA\s*\(.*" + expected, header, re.DOTALL):
                         raise BridgeError("unsupported_feature", "Native exporter did not honor requested STEP schema")
                     warnings.append("Linked components become static labeled colored components; external link identity is not retained.")
+                elif format == "glb":
+                    if not FreeCAD.GuiUp:
+                        raise BridgeError("unsupported_feature", "glTF export needs a FreeCAD with GUI")
+                    step.export(roots, str(staged))
+                    if staged.read_bytes()[:4] != b"glTF":
+                        raise BridgeError("unsupported_feature", "This FreeCAD build cannot write binary glTF")
+                    warnings.append("glTF is a triangle view for web and rendering: no exact geometry, tolerances or history.")
                 elif format == "iges":
                     with _settings([("Part/IGES", "Unit", "Int", 0)]):
                         try:
@@ -292,7 +299,31 @@ def export_model(doc_name, obj_names, path, options, overwrite=False):
             "options": options, "units": "mm", "bytes": target.stat().st_size, "warnings": warnings}
 
 
-def import_model(doc_name, path, format, units="mm"):
+def _insert_fcstd(document, path):
+    """Static copies of the finished solids of an FCStd file (a part library); the file is not changed."""
+    opened = [doc for doc in FreeCAD.listDocuments().values() if doc.FileName and Path(doc.FileName) == path]
+    source = opened[0] if opened else FreeCAD.openDocument(str(path), hidden=True)
+    try:
+        results = []
+        for obj in source.Objects:
+            shape = getattr(obj, "Shape", None)
+            if shape is None or obj.isDerivedFrom("App::Origin") or obj.getParentGeoFeatureGroup() is not None \
+                    or obj.isDerivedFrom("App::Part") or shape.isNull() or not shape.Solids:
+                continue
+            if any(hasattr(user, "Shape") and not user.isDerivedFrom("App::Part") for user in obj.InList):
+                continue  # input of another feature, not a finished part
+            results.append(obj)
+        for obj in results:
+            copy = document.addObject("Part::Feature", obj.Name)
+            copy.Label = obj.Label
+            copy.Shape = obj.Shape.copy()
+    finally:
+        if not opened:
+            FreeCAD.closeDocument(source.Name)
+            FreeCAD.setActiveDocument(document.Name)
+
+
+def import_model(doc_name, path, format, units="mm", position=None, rotation=None):
     import Import
     import importSVG
 
@@ -302,6 +333,10 @@ def import_model(doc_name, path, format, units="mm"):
     path = _path(path, format)
     if units != "mm":
         raise BridgeError("invalid_arguments", "Only explicit mm imports are supported")
+    for label, value in (("position", position), ("rotation", rotation)):
+        if value is not None and (not isinstance(value, list) or len(value) != 3
+                                  or any(type(item) not in (int, float) or not -1e7 <= item <= 1e7 for item in value)):
+            raise BridgeError("invalid_arguments", f"{label} takes three finite numbers")
     original = {obj.Name for obj in document.Objects}
     iges_note = None
     if format == "iges":
@@ -327,6 +362,10 @@ def import_model(doc_name, path, format, units="mm"):
                 iges_note = "IGES faces could not be sewn into one shell; imported as separate faces."
         obj = document.addObject("Part::Feature", path.stem)
         obj.Shape = shape
+    elif format == "fcstd":
+        _insert_fcstd(document, path)
+    elif format == "glb":
+        raise BridgeError("unsupported_feature", "glTF can only be exported")
     elif format == "step":
         step.insert(str(path), document.Name, importHidden=False, merge=False, useLinkGroup=False)
     elif format in {"stl", "obj", "3mf"}:
@@ -366,6 +405,13 @@ def import_model(doc_name, path, format, units="mm"):
     geometries = [obj for obj in created if obj.isDerivedFrom("Part::Feature") or hasattr(obj, "Mesh")]
     if not geometries:
         raise BridgeError("empty_import", "No supported geometry imported")
+    if position is not None or rotation is not None:
+        angles = rotation or [0, 0, 0]
+        move = FreeCAD.Placement(FreeCAD.Vector(*(position or [0, 0, 0])), FreeCAD.Rotation(angles[2], angles[1], angles[0]))
+        for obj in created:
+            if obj.getParentGeoFeatureGroup() is None and hasattr(obj, "Placement"):
+                obj.Placement = move.multiply(obj.Placement)
+        document.recompute()
     if format in {"dxf", "svg"}:
         for obj in geometries:
             _planar(_shape(doc_name, obj.Name)[2])
