@@ -16,12 +16,17 @@ from xmlrpc.server import SimpleXMLRPCServer, SimpleXMLRPCRequestHandler
 import FreeCAD
 
 from freecad_ai_bridge import activity, auth, locks
-from freecad_ai_bridge.gui_executor import GuiExecutor
+from freecad_ai_bridge.gui_executor import GuiExecutor, default_gui_timeout
 from freecad_ai_bridge.contracts import BridgeError, error_response
 from freecad_ai_bridge.security import check_command, check_module, raw_python_enabled
 
 _server = None
 _server_thread = None
+# Calls that load solver results can exceed the normal GUI limit; the host waits equally long (connection.LONG_CALLS).
+LONG_CALL_TIMEOUT_SECONDS = 600.0
+LONG_CALLS = frozenset({("freecad_ai_bridge.fem_ops", "solve_status"), ("freecad_ai_bridge.fem_ops", "get_results"),
+                        ("freecad_ai_bridge.fem_ops", "show_results")})
+
 _executor = None
 _jobs = OrderedDict()
 _jobs_lock = threading.Lock()
@@ -77,7 +82,8 @@ class FreecadRPCService:
         agent = locks.current_agent()
         try:
             locks.enforce(module, function, args_json)
-            result = _executor.run_function(module, function, args_json)
+            timeout = max(default_gui_timeout(), LONG_CALL_TIMEOUT_SECONDS) if (module, function) in LONG_CALLS else None
+            result = _executor.run_function(module, function, args_json, timeout)
             activity.record(agent, module, function, args_json, "ok")
             return json.dumps({"result": result})
         except Exception as e:

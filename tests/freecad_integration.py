@@ -5154,6 +5154,12 @@ class FreeCADIntegrationTests(unittest.TestCase):
         placement = self.part_call("set_placement", obj_name="XBox", x=1, y=2, z=3, rz=90)
         self.assertEqual(placement["position"], [1.0, 2.0, 3.0])
         self.assertAlmostEqual(placement["quaternion"][2], math.sqrt(0.5), places=9)
+        moved = self.part_call("set_placement", obj_name="XBox", y=7)
+        self.assertEqual((moved["position"], moved["quaternion"]), ([1.0, 7.0, 3.0], placement["quaternion"]))
+        turned = self.part_call("set_placement", obj_name="XBox", rx=90)   # keeps position and the rz of before
+        self.assertEqual(turned["position"], [1.0, 7.0, 3.0])
+        for value, expected in zip(turned["quaternion"], (0.5, 0.5, 0.5, 0.5)):
+            self.assertAlmostEqual(value, expected, places=9)
 
     def test_stage12b_part_sweep_transitions_loft_closed_shell_and_degenerate_results(self):
         def source(name, shape):

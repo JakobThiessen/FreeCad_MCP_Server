@@ -240,5 +240,7 @@ Knoten gemittelt und sind dort nicht belastbar. Teile, die nur aufliegen oder gl
 | Zugstab halb Stahl, halb Aluminium | 0,0950 mm | 0,0952 mm |
 | Bimetallstreifen +100 K | 4,09 mm | 3,95 mm (Timoshenko) |
 
-**Nicht geprueft:** Plastizitaet zusammen mit Waermespannung, instationaerer Waerme oder verklebten Teilen; Plastizitaet unter Biegung
+**Kombinationen (2026-12-29):** Plastizitaet mit verklebten Teilen ist geprueft. Plastizitaet in einer instationaeren Waermerechnung
+wird mit `unsupported_feature` abgelehnt (CalculiX konvergiert nicht, auch bei elastischer Last).
+**Nicht geprueft:** Plastizitaet zusammen mit Waermespannung; Plastizitaet unter Biegung
 gegen eine Handrechnung.

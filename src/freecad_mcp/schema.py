@@ -1,5 +1,6 @@
 """Parameter metadata shared by legacy MCP registrations."""
 
+import difflib
 import functools
 import inspect
 import os
@@ -11,7 +12,7 @@ from mcp.shared.exceptions import MCPError
 from pydantic import Field
 
 from freecad_mcp.annotations import tool_annotations
-from freecad_mcp.contracts import ToolResult, contract_failure, tool_result
+from freecad_mcp.contracts import ContractError, ContractResponse, ToolResult, contract_failure, tool_result
 
 
 DESCRIPTIONS = {
@@ -258,8 +259,31 @@ def toolsets_report():
     return report
 
 
+def unknown_arguments(tool_name, arguments, known):
+    """Envelope naming the arguments a tool does not have, or None when all of them exist."""
+    unknown = sorted(set(arguments) - set(known))
+    if not unknown:
+        return None
+    hints = []
+    for name in unknown:
+        close = difflib.get_close_matches(name, known, n=1)
+        hints.append(f"'{name}'" + (f" (did you mean '{close[0]}'?)" if close else ""))
+    message = f"{tool_name} has no argument {', '.join(hints)}. Arguments: {', '.join(known) or 'none'}. Nothing was changed."
+    failure = ContractError(code="invalid_arguments", message=message, cause="UnknownArgument", state="unchanged")
+    return ContractResponse(status="error", error=failure)
+
+
 class SchemaMCP(MCPServer):
     """Add field-level legacy metadata before MCPServer builds its input models."""
+
+    async def call_tool(self, name, arguments, context=None):
+        """Reject arguments a tool does not have; the SDK would drop them and report success."""
+        tool = self._tool_manager.get_tool(name)
+        if tool is not None:
+            rejected = unknown_arguments(name, arguments or {}, tool.parameters.get("properties", {}))
+            if rejected is not None:
+                return tool_result(rejected)
+        return await super().call_tool(name, arguments, context)
 
     def tool(self, *args, **kwargs):
         def decorate(function):

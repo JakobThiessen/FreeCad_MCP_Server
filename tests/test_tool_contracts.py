@@ -728,8 +728,10 @@ class ToolContractTests(unittest.TestCase):
                                 ("save_document", {"doc_name": ""}), ("close_document", {"doc_name": ""}),
                                 ("close_document", {"doc_name": "Doc", "discard_changes": "yes"}), ("close_document", {"name": "Doc"}), ("save_document", {"name": "Doc"})):
             with self.subTest(tool=tool, arguments=arguments), patch.object(server, "_call") as call:
-                with self.assertRaises(Exception):
-                    asyncio.run(server.mcp.call_tool(tool, arguments))
+                try:   # invalid values raise; an argument the tool does not have comes back as an error result
+                    self.assertTrue(asyncio.run(server.mcp.call_tool(tool, arguments)).is_error)
+                except Exception:  # noqa: BLE001
+                    pass
                 call.assert_not_called()
         schemas = {tool.name: tool.input_schema for tool in asyncio.run(server.mcp.list_tools())}
         self.assertEqual(schemas["screenshot"]["properties"]["width"]["maximum"], 4096)

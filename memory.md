@@ -3,6 +3,13 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
+## Ausbauplan P0 (2026-12-29)
+
+- Benutzerauftrag: Ausbauplan P0..P7 (ohne HTTP, FEM-Kontakt, CAM-Abtragsimulation), je Paket pushen, am Ende Gesamtlauf und Release vorbereiten.
+- P0: unbekannte Argumente abgelehnt, `set_placement` behaelt Werte, 600 s fuer FEM-Ergebnisaufrufe, Fliesskurve instationaer abgelehnt.
+- Geprueft: Host 195 OK, `stagef_fem_advanced` 1.1.4 Windows. Nativer Test `set_placement` erweitert, laeuft erst im Gesamtlauf.
+  Ladezeit grosser FEM-Ergebnisse ohne Last weiterhin nicht gemessen (Limit angehoben statt gemessen).
+
 ## FEM Verformung und Waerme (2026-12-28)
 
 - Umgesetzt ohne neue Tools: `nonlinear_geometry`, `analysis_type="thermomech"` mit `temperature`/`heat_flux`/`convection` und thermischem Material.

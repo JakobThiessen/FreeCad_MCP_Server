@@ -9,6 +9,17 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-29 - Ausbauplan P0: Verlaesslichkeit
+
+- **Geaendert (Migration):** Argumente, die ein Tool nicht hat, werden mit `invalid_arguments` (`state: unchanged`) und Hinweis auf
+  den richtigen Namen abgelehnt. Bisher wurden sie still verworfen und der Aufruf meldete Erfolg.
+- **Geaendert (Migration):** `set_placement`: nicht genannte Werte behalten den bisherigen Stand (bisher 0).
+- **Geaendert:** `fem_solve_status`, `fem_get_results`, `fem_show_results` duerfen 600 s dauern (Host und Addon), sonst weiter 30 s.
+- **Geaendert:** `fem_set_material` lehnt `yield_curve` in instationaeren Analysen ab (CalculiX konvergiert nicht).
+- **Behoben:** Zwei FEM-Gates schickten ein Argument mit, das es nicht gibt (`unsaved_policy`).
+- Die GRBL-Werkzeugwechsel-Frage war bereits mit 2.4.0 geloest (ein Programm je Werkzeug).
+- **Tests:** Host 195 OK (2 skip); `stagef_fem_advanced` gruen (Plastizitaet mit verklebten Lagen: 4,03 mm). Voller Lauf am Ende des Plans.
+
 ## 2026-12-28 - Release 2.4.0
 
 - Version 2.4.0, Release-Text `docs/RELEASE_2.4.0.md`. Tag `v2.4.0` (ca92636), GitHub-Release; `test`, `codeql`, `freecad-smoke` erfolgreich.

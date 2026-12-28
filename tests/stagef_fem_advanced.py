@@ -195,6 +195,36 @@ async def bonded(mcp, doc):
     return {key: round(value, 4) for key, value in out.items()}, analysis
 
 
+async def combined(mcp, doc):
+    """Plasticity with bonded layers gives the hand value of the plain bar (275 MPa); with transient heat it is refused."""
+    out = {}
+
+    async def box(name, height, y, z=0):
+        return (await mcp.read("part_box", doc_name=doc, name=name, length=100, width=10, height=height, y=y, z=z))["name"]
+
+    async def pull(label, shapes):
+        analysis = (await mcp.data("fem_create_analysis", doc_name=doc, name=label))[0]["reference"]["object"]
+        await mcp.data("fem_set_material", doc_name=doc, analysis_name=analysis, preset="steel", yield_curve=CURVE)
+        shape = (await mcp.data("fem_create_mesh", doc_name=doc, analysis_name=analysis, max_element_size_mm=5, **shapes))[0]["shape"]["object"]
+        async def end(x):   # a selection is only valid for the current revision: query before every use
+            data = await mcp.read("list_subelements", doc_name=doc, obj_name=shape, kind="face", filters={"geometry_type": "plane"})
+            return [item["selection"] for item in data["items"] if abs(item["position"][0] - x) < 1e-6]
+
+        await add(mcp, doc, analysis, "fixed", references=await end(0))
+        await add(mcp, doc, analysis, "force", references=await end(100), force_n=27500)
+        result = await results(mcp, doc, analysis)
+        out[label] = {"mm": round(result["max_displacement_mm"]["value"], 4), "yielded": result["yielded"],
+                      "peeq": round(result["max_equivalent_plastic_strain"]["value"], 4)}
+        assert result["yielded"] and abs(out[label]["mm"] - 4.131) < 0.25 and 0.035 < out[label]["peeq"] < 0.06, out
+
+    await pull("plastic_bonded", {"shape_names": [await box("PLower", 5, 700), await box("PUpper", 5, 700, 5)]})
+    transient = (await mcp.data("fem_create_analysis", doc_name=doc, name="plastic_transient", analysis_type="thermomech",
+                                duration_s=4, time_step_s=1))[0]["reference"]["object"]
+    assert await refused(mcp, "fem_set_material", doc_name=doc, analysis_name=transient, preset="steel",
+                         yield_curve=CURVE) == "unsupported_feature"
+    return out
+
+
 async def run(base):
     gui = ops.Gui("femadv", SimpleNamespace(addon=ROOT / "freecad_addon"), PORT, base)
     gui.start()
@@ -207,10 +237,11 @@ async def run(base):
             out["plasticity"], plastic_analysis = await plasticity(mcp, doc)
             out["transient"], transient_analysis = await transient(mcp, doc)
             out["bonded"], bonded_analysis = await bonded(mcp, doc)
+            out["combined"] = await combined(mcp, doc)
 
             path = str(base / "advanced.FCStd")
             await mcp.ok("save_document_safe", doc_name=doc, path=path)
-            await mcp.ok("close_document_safe", doc_name=doc, unsaved_policy="require_saved")
+            await mcp.ok("close_document_safe", doc_name=doc)
             doc = (await mcp.read("open_document", path=path))["name"]
             reopened = (await mcp.data("fem_inspect", doc_name=doc, analysis_name=plastic_analysis))[0]
             assert reopened["material"]["yield_curve"] == CURVE, reopened

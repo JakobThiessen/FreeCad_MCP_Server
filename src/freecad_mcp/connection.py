@@ -30,6 +30,12 @@ def default_timeout() -> float:
     return value
 
 
+# Calls that load solver results can exceed the normal limit; the addon waits equally long (rpc_server.LONG_CALLS).
+LONG_CALL_TIMEOUT_SECONDS = 600.0
+LONG_CALLS = frozenset({("freecad_ai_bridge.fem_ops", "solve_status"), ("freecad_ai_bridge.fem_ops", "get_results"),
+                        ("freecad_ai_bridge.fem_ops", "show_results")})
+
+
 class FreeCADRemoteError(RuntimeError):
     """Bridge failure with machine-readable details and legacy compatibility."""
 
@@ -195,7 +201,11 @@ class FreeCADConnection:
         """
         self.ensure_connected()
         args_json = json.dumps(kwargs)
-        response = self._proxy.execute_function(module, function, args_json)
+        proxy = self._proxy
+        if (module, function) in LONG_CALLS:
+            proxy = xmlrpc.client.ServerProxy(self.url, allow_none=True, transport=_TimeoutTransport(
+                max(self.timeout, LONG_CALL_TIMEOUT_SECONDS)))
+        response = proxy.execute_function(module, function, args_json)
         return self._parse_response(response)
 
     def claim_document(self, document: str, ttl_seconds: int) -> dict:

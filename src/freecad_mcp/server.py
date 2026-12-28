@@ -922,9 +922,9 @@ def create_sketch(doc_name: InternalName, name: str = "Sketch", plane: str = "XY
 
 
 @mcp.tool()
-def set_placement(doc_name: InternalName, obj_name: str, x: float = 0, y: float = 0, z: float = 0,
-                  rx: float = 0, ry: float = 0, rz: float = 0) -> ContractResponse:
-    """Set position and X/Y/Z rotations in degrees, applied X then Y then Z."""
+def set_placement(doc_name: InternalName, obj_name: str, x: float = None, y: float = None, z: float = None,
+                  rx: float = None, ry: float = None, rz: float = None) -> ContractResponse:
+    """Set position and X/Y/Z rotations in degrees, applied X then Y then Z. Omitted values keep the current ones."""
     result = _call("freecad_ai_bridge.part_ops", "set_placement",
                    obj_name=obj_name, x=x, y=y, z=z, rx=rx, ry=ry, rz=rz, doc_name=doc_name)
     return success(result, doc_name, obj_name)

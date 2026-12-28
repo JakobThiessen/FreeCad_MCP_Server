@@ -195,9 +195,15 @@ class RequiredDocumentTests(unittest.TestCase):
         with patch.object(app, "_conn", MagicMock()) as bridge:
             for name in with_document:
                 for arguments in ({}, {"doc_name": None}, {"doc_name": ""}, {"doc_name": "  "}, {"name": "Doc"}):
-                    with self.subTest(tool=name, arguments=arguments), self.assertRaises(Exception) as caught:
-                        call(name, **arguments)
-                    self.assertRegex(str(caught.exception), r"doc_name\n")  # the document is what the message complains about
+                    with self.subTest(tool=name, arguments=arguments):
+                        if "name" in arguments and "name" not in tools[name]["properties"]:   # refused as unknown argument
+                            error = call(name, **arguments).structured_content["error"]
+                            self.assertEqual(error["code"], "invalid_arguments")
+                            self.assertIn("doc_name", error["message"])
+                        else:
+                            with self.assertRaises(Exception) as caught:
+                                call(name, **arguments)
+                            self.assertRegex(str(caught.exception), r"doc_name\n")  # the document is what the message complains about
             self.assertEqual(bridge.mock_calls, [])
 
     def test_only_these_tools_have_no_document_parameter(self):
@@ -221,6 +227,22 @@ class RequiredDocumentTests(unittest.TestCase):
         self.assertEqual(response.data["contract_version"], "2.0")
         self.assertEqual(response.data["compatibility"]["status"], "mismatch")
         self.assertIn("0.12.0", response.warnings[0])
+
+
+class UnknownArgumentTest(unittest.TestCase):
+    def test_unknown_argument_is_refused_with_a_hint_and_reaches_no_bridge(self):
+        with patch.object(app._conn, "call_function") as bridge:
+            result = call("set_placement", doc_name="Doc", obj_name="Box", ryy=90)
+        error = result.structured_content["error"]
+        self.assertTrue(result.is_error)
+        self.assertEqual((error["code"], error["state"]), ("invalid_arguments", "unchanged"))
+        self.assertIn("did you mean 'ry'", error["message"])
+        bridge.assert_not_called()
+
+    def test_omitted_placement_values_are_not_sent(self):
+        with patch.object(app._conn, "call_function", return_value={"name": "Box"}) as bridge:
+            call("set_placement", doc_name="Doc", obj_name="Box", ry=90)
+        self.assertEqual(bridge.call_args.kwargs, {"doc_name": "Doc", "obj_name": "Box", "ry": 90.0})
 
 
 if __name__ == "__main__":

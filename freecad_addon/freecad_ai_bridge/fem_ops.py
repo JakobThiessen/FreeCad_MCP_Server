@@ -483,6 +483,9 @@ def set_material(doc_name: str, analysis_name: str, preset: str = None, youngs_m
     points = _check_yield_curve(yield_curve) if yield_curve is not None else []
     if points and _analysis_type(analysis) not in ("static", "thermomech"):
         raise BridgeError("invalid_arguments", "yield_curve applies to static and thermomech analyses")
+    if points and _transient(analysis):
+        raise BridgeError("unsupported_feature", "yield_curve cannot be combined with a transient heat analysis (CalculiX does "
+                          "not converge); use a stationary thermomech or a static analysis")
     card = {"Name": card_name, "YoungsModulus": f"{modulus!r} MPa", "PoissonRatio": repr(poisson), "Density": f"{density!r} kg/m^3"}
     if thermal[0] is not None:
         card.update({"ThermalConductivity": f"{thermal[0]!r} W/m/K", "ThermalExpansionCoefficient": f"{thermal[1]!r} um/m/K",

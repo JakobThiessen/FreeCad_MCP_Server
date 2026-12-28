@@ -1082,23 +1082,27 @@ def _placement_state(obj):
             "quaternion": [float(value) for value in placement.Rotation.Q]}
 
 
-def set_placement(obj_name: str, x: float = 0, y: float = 0, z: float = 0,
-                  rx: float = 0, ry: float = 0, rz: float = 0,
+def set_placement(obj_name: str, x: float = None, y: float = None, z: float = None,
+                  rx: float = None, ry: float = None, rz: float = None,
                   doc_name: str = None) -> dict:
-    """Set position and rotation of an object.
+    """Set position and rotation of an object; omitted values keep their current value.
 
     Args:
         rx, ry, rz: X/Y/Z rotation angles in degrees, applied X then Y then Z
     """
-    values = [_finite(label, value) for label, value in
+    values = [None if value is None else _finite(label, value) for label, value in
               (("x", x), ("y", y), ("z", z), ("rx", rx), ("ry", ry), ("rz", rz))]
     doc = _get_doc(doc_name)
     obj = _get_object(obj_name, doc_name)
 
-    obj.Placement = Placement(
-        Vector(*values[:3]),
-        Rotation(values[5], values[4], values[3])
-    )
+    base = obj.Placement.Base
+    position = [old if new is None else new for new, old in zip(values[:3], (base.x, base.y, base.z))]
+    rotation = obj.Placement.Rotation
+    if any(value is not None for value in values[3:]):
+        yaw, pitch, roll = rotation.toEuler()
+        rx, ry, rz = (old if new is None else new for new, old in zip(values[3:], (roll, pitch, yaw)))
+        rotation = Rotation(rz, ry, rx)
+    obj.Placement = Placement(Vector(*position), rotation)
     doc.recompute()
     return {"name": obj.Name, "placement": str(obj.Placement), **_placement_state(obj)}
 

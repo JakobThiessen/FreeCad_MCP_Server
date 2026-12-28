@@ -142,7 +142,7 @@ async def run(base):
             # save and reopen: kinds, values and the thermal results survive
             path = str(base / "thermal.FCStd")
             await mcp.ok("save_document_safe", doc_name=doc, path=path)
-            await mcp.ok("close_document_safe", doc_name=doc, unsaved_policy="require_saved")
+            await mcp.ok("close_document_safe", doc_name=doc)
             doc = (await mcp.read("open_document", path=path))["name"]
             reopened = (await mcp.data("fem_inspect", doc_name=doc, analysis_name=analysis))[0]
             assert reopened["initial_temperature_c"] == 20 and reopened["solver"]["analysis_type"] == "thermomech", reopened
