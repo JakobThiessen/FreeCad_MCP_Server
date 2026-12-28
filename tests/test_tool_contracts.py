@@ -1255,7 +1255,8 @@ class ToolsetTests(unittest.TestCase):
         with patch.object(app._conn, "call_function", return_value={"reference": {"document": "D", "object": "A"}}) as call:
             server.fem_create_analysis("D", "A")
             call.assert_called_with("freecad_ai_bridge.fem_ops", "create_analysis", doc_name="D", name="A", analysis_type="static",
-                                    mode_count=None, nonlinear_geometry=False, initial_temperature_c=None)
+                                    mode_count=None, nonlinear_geometry=False, initial_temperature_c=None,
+                                    duration_s=None, time_step_s=None)
             server.fem_add_constraint("D", "A", "convection", references=[server.SubelementSelection(**selection)],
                                       film_coefficient_w_m2k=10.0, ambient_temperature_c=20.0)
             sent = call.call_args.kwargs

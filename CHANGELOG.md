@@ -9,6 +9,13 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-28 - FEM: instationaere Waerme
+
+- **Neu:** `fem_create_analysis(..., duration_s, time_step_s)` rechnet thermomech instationaer (1..100 feste Schritte);
+  `fem_get_results` liefert den letzten Schritt plus `history` (Zeit, Temperaturen, Verformung, Spannung).
+- **Tests:** `tests/stagef_fem_advanced.py` 1.1.4 und 26.3.0: abkuehlender Stahlwuerfel 10 mm, nach 60 s 50,4..50,9 Grad C
+  (analytisch 50,15), nach 20 s 78,4 (77,8).
+
 ## 2026-12-28 - FEM: Plastizitaet
 
 - **Neu:** `fem_set_material` nimmt `yield_curve` (Fliesskurve, isotrope Verfestigung, static/thermomech); `fem_get_results` liefert dann

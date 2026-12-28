@@ -50,16 +50,19 @@ def fem_create_analysis(
         mode_count: Annotated[int | None, Field(strict=True, ge=1, le=50, description="frequency (default 6) or buckling (default 3): number of modes.")] = None,
         nonlinear_geometry: Annotated[bool, Field(strict=True, description="Large deflections (static or thermomech): stiffness follows the deformed shape; use when deflection is not small against thickness.")] = False,
         initial_temperature_c: Annotated[float | None, Field(strict=True, allow_inf_nan=False, ge=-273.15, le=5000, description="thermomech: stress-free start temperature in degC (default 20).")] = None,
+        duration_s: Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1e7, description="thermomech: makes the heat problem transient, simulated time in s (with time_step_s).")] = None,
+        time_step_s: Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1e7, description="Fixed time step in s; duration_s must be 1..100 whole steps. One result per step.")] = None,
 ) -> ContractResponse:
     """Create a FEM analysis with a CalculiX solver (units mm/N/MPa/degC): static (optionally large deflection), natural
-    frequencies, linear buckling, or stationary heat with thermal stress. Materials are linear elastic unless
+    frequencies, linear buckling, or heat (stationary, or transient with duration_s) with thermal stress. Materials are linear elastic unless
     fem_set_material gets a yield_curve; no contact.
 
     Setup only: no mesh and no solver run yet. Name sets the Label; use the returned internal names for follow-up calls.
     Results of a later solve are solver observations, not a strength approval.
     """
     return _fem_call("create_analysis", doc_name=doc_name, name=name, analysis_type=analysis_type, mode_count=mode_count,
-                     nonlinear_geometry=nonlinear_geometry, initial_temperature_c=initial_temperature_c)
+                     nonlinear_geometry=nonlinear_geometry, initial_temperature_c=initial_temperature_c,
+                     duration_s=duration_s, time_step_s=time_step_s)
 
 
 @mcp.tool()
@@ -211,6 +214,8 @@ def fem_cancel_solve(doc_name: DrawingName, job_id: JobId) -> ContractResponse:
 @mcp.tool()
 def fem_get_results(doc_name: DrawingName, analysis_name: FemAnalysisName) -> ContractResponse:
     """Read the latest solve result: peak displacement (mm) and von Mises stress (MPa) with node location, reaction forces (N).
+
+    Transient heat analyses return the last time step plus history (time_s, temperatures, displacement, stress per step).
 
     Frequency analyses return modes with frequency_hz (near 0 = unsupported rigid body motion); buckling analyses return
     buckling_factors (multiple of the applied loads at which the ideal part buckles). Neither has pictures or stresses.

@@ -5,6 +5,7 @@ Other runtime: set FREECAD_TEST_EXE. Needs CalculiX and Gmsh; isolated FreeCAD G
 """
 import asyncio
 import json
+import math
 import os
 import sys
 import tempfile
@@ -84,6 +85,33 @@ async def plasticity(mcp, doc):
     return out, analysis
 
 
+async def transient(mcp, doc):
+    """Steel cube 10 mm cooling by convection: T(t) = 20 + 80 exp(-t / tau), tau = m c / (h A) = 61.49 s."""
+    cube = await beam(mcp, doc, "Cube", 10, 10, 10)
+    analysis = await setup(mcp, doc, cube, 4, name="cooling", analysis_type="thermomech", initial_temperature_c=100,
+                           duration_s=60, time_step_s=2)
+
+    async def faces(*normals):
+        return [await face(mcp, doc, cube, normal) for normal in normals]
+
+    await add(mcp, doc, analysis, "fixed", references=await faces([-1, 0, 0]))
+    await add(mcp, doc, analysis, "convection", references=await faces([-1, 0, 0], [1, 0, 0], [0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1]),
+              film_coefficient_w_m2k=100, ambient_temperature_c=20)
+    data = await results(mcp, doc, analysis)
+    history = data["history"]
+    tau = 7850e-9 * 1000 * 470 / (100 * 600e-6)
+    out = {"steps": len(history), "end_c": data["temperature_c"], "time_s": data["time_s"],
+           "at_20s": history[9]["temperature_max_c"], "expected_20s": round(20 + 80 * math.exp(-20 / tau), 3),
+           "expected_60s": round(20 + 80 * math.exp(-60 / tau), 3)}
+    assert out["steps"] == 30 and abs(out["time_s"] - 60) < 1e-6 and abs(history[9]["time_s"] - 20) < 1e-6, out
+    assert abs(out["end_c"]["max"] - out["expected_60s"]) < 1.0 and abs(out["at_20s"] - out["expected_20s"]) < 1.0, out
+    assert all(a["temperature_max_c"] > b["temperature_max_c"] for a, b in zip(history, history[1:])), out
+    assert await refused(mcp, "fem_create_analysis", doc_name=doc, analysis_type="thermomech", duration_s=60) == "invalid_arguments"
+    assert await refused(mcp, "fem_create_analysis", doc_name=doc, analysis_type="thermomech", duration_s=60,
+                         time_step_s=0.1) == "invalid_arguments"
+    return out, analysis
+
+
 async def run(base):
     gui = ops.Gui("femadv", SimpleNamespace(addon=ROOT / "freecad_addon"), PORT, base)
     gui.start()
@@ -94,6 +122,7 @@ async def run(base):
             await mcp.ok("connect", port=PORT)
             doc = (await mcp.read("create_document", name="Advanced"))["name"]
             out["plasticity"], plastic_analysis = await plasticity(mcp, doc)
+            out["transient"], transient_analysis = await transient(mcp, doc)
 
             path = str(base / "advanced.FCStd")
             await mcp.ok("save_document_safe", doc_name=doc, path=path)
@@ -101,6 +130,8 @@ async def run(base):
             doc = (await mcp.read("open_document", path=path))["name"]
             reopened = (await mcp.data("fem_inspect", doc_name=doc, analysis_name=plastic_analysis))[0]
             assert reopened["material"]["yield_curve"] == CURVE, reopened
+            again = (await mcp.data("fem_get_results", doc_name=doc, analysis_name=transient_analysis))[0]
+            assert len(again["history"]) == 30 and not again["stale"], again
             out["ok"] = True
     finally:
         gui.kill()

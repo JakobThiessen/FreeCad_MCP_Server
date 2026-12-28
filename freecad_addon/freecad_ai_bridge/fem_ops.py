@@ -363,8 +363,18 @@ def _analysis_type(analysis):
     return str(solvers[0].AnalysisType) if solvers else "static"
 
 
+def _transient(analysis):
+    """{duration_s, time_step_s} of a transient heat analysis, else None."""
+    solvers = _members(analysis, "solver")
+    if not solvers or str(solvers[0].AnalysisType) != "thermomech" or solvers[0].ThermoMechSteadyState:
+        return None
+    return {"duration_s": float(solvers[0].TimePeriod.getValueAs("s")),
+            "time_step_s": float(solvers[0].TimeMaximumIncrement.getValueAs("s"))}
+
+
 def create_analysis(doc_name: str, name: str = "Analysis", analysis_type: str = "static", mode_count: int = None,
-                    nonlinear_geometry: bool = False, initial_temperature_c: float = None) -> dict:
+                    nonlinear_geometry: bool = False, initial_temperature_c: float = None, duration_s: float = None,
+                    time_step_s: float = None) -> dict:
     """Create a FEM analysis with a CalculiX (ccxtools) solver: static (optionally large deflection), natural frequencies, linear
     buckling or stationary heat conduction with thermal stress (thermomech)."""
     if analysis_type not in ANALYSIS_TYPES:
@@ -375,6 +385,16 @@ def create_analysis(doc_name: str, name: str = "Analysis", analysis_type: str = 
         if analysis_type != "thermomech":
             raise BridgeError("invalid_arguments", "initial_temperature_c applies to thermomech analyses")
         initial_temperature_c = _number(initial_temperature_c, "initial_temperature_c", -_ZERO_C, 5000.0)
+    if (duration_s is None) != (time_step_s is None):
+        raise BridgeError("invalid_arguments", "Give duration_s and time_step_s together (transient) or neither (stationary)")
+    if duration_s is not None:
+        if analysis_type != "thermomech":
+            raise BridgeError("invalid_arguments", "duration_s applies to thermomech analyses")
+        duration_s = _positive(duration_s, "duration_s", 1e7)
+        time_step_s = _positive(time_step_s, "time_step_s", 1e7)
+        steps = duration_s / time_step_s
+        if not 1 - 1e-9 <= steps <= MAX_TIME_STEPS + 1e-9 or abs(steps - round(steps)) > 1e-6:
+            raise BridgeError("invalid_arguments", f"duration_s must be 1..{MAX_TIME_STEPS} whole steps of time_step_s")
     if mode_count is not None:
         if analysis_type not in ("frequency", "buckling") or isinstance(mode_count, bool) or not isinstance(mode_count, int) or not 1 <= mode_count <= 50:
             raise BridgeError("invalid_arguments", "mode_count is 1..50 and only used by frequency and buckling")
@@ -395,14 +415,20 @@ def create_analysis(doc_name: str, name: str = "Analysis", analysis_type: str = 
     if nonlinear_geometry:
         solver.GeometricalNonlinearity = True if isinstance(solver.GeometricalNonlinearity, bool) else "nonlinear"
     if analysis_type == "thermomech":
-        solver.ThermoMechSteadyState = True
+        solver.ThermoMechSteadyState = duration_s is None
         solver.ThermoMechType = "coupled"
+        if duration_s is not None:   # fixed increments: one result per time step
+            solver.AutomaticIncrementation = False
+            solver.TimePeriod = f"{duration_s!r} s"
+            solver.TimeInitialIncrement = f"{time_step_s!r} s"
+            solver.TimeMaximumIncrement = f"{time_step_s!r} s"
+            solver.TimeMinimumIncrement = f"{min(1e-5, time_step_s)!r} s"
         initial = objects_fem.makeConstraintInitialTemperature(document, "InitialTemperature")
         analysis.addObject(initial)
         name_ = "initialTemperature" if "initialTemperature" in initial.PropertiesList else "InitialTemperature"
         start = 20.0 if initial_temperature_c is None else initial_temperature_c
         setattr(initial, name_, f"{start + _ZERO_C!r} K")
-    return {"nonlinear_geometry": _nonlinear(solver), "initial_temperature_c": _initial_temperature(analysis),
+    return {"transient": _transient(analysis), "nonlinear_geometry": _nonlinear(solver), "initial_temperature_c": _initial_temperature(analysis),
             "reference": _reference(analysis), "label": analysis.Label, "solver": _reference(solver),
             "analysis_type": str(solver.AnalysisType), "warnings": [_DISCLAIMER]}
 
@@ -600,13 +626,13 @@ def inspect_analysis(doc_name: str, analysis_name: str) -> dict:
     if not any(item["kind"] == "fixed" for item in constraints):
         warnings.append("No fixed constraint: a static solve would be singular.")
     if _analysis_type(analysis) == "thermomech":
-        if not any(item["kind"] in ("temperature", "convection") for item in constraints):
+        if _transient(analysis) is None and not any(item["kind"] in ("temperature", "convection") for item in constraints):
             warnings.append("No temperature or convection constraint: the heat problem has no reference.")
     elif not any(item["kind"] in ("force", "pressure", "gravity") for item in constraints):
         warnings.append("No load constraint (force, pressure or gravity).")
     return {"reference": _reference(analysis), "label": analysis.Label,
             "solver": {"reference": _reference(solvers[0]), "analysis_type": str(solvers[0].AnalysisType),
-                       "nonlinear_geometry": _nonlinear(solvers[0])} if solvers else None,
+                       "nonlinear_geometry": _nonlinear(solvers[0]), "transient": _transient(analysis)} if solvers else None,
             "initial_temperature_c": _initial_temperature(analysis),
             "material": _material_values(materials[0]) if materials else None,
             "mesh": _mesh_summary(meshes[0], quality=False) if meshes else None,
@@ -750,6 +776,7 @@ def mesh_info(doc_name: str, analysis_name: str) -> dict:
 # --- 15d: check and solver job; 15e: results ----------------------------------------------------------------------
 
 SOLVE_TIMEOUT_S = 600            # F2: ccx is killed after this
+MAX_TIME_STEPS = 100             # transient heat: one result object per step
 MAX_RUNNING_SOLVES = 2
 MAX_SOLVE_RECORDS = 64
 _SOLVES: dict = {}               # job id -> record; process-local, lost when FreeCAD restarts
@@ -780,7 +807,11 @@ def _problems(analysis):
     if analysis_type != "frequency" and not any(kind == "fixed" for _, kind in constraints):
         add("no_fixed_constraint", "No fixed constraint: the static problem is singular; add one with fem_add_constraint")
     if analysis_type == "thermomech":
-        if not any(kind in ("temperature", "convection") for _, kind in constraints):
+        if _transient(analysis) is None:
+            referenced = any(kind in ("temperature", "convection") for _, kind in constraints)
+        else:   # over time a heat flux alone is a valid problem
+            referenced = any(kind in THERMAL_KINDS for _, kind in constraints)
+        if not referenced:
             add("no_temperature", "No temperature or convection constraint: the stationary heat problem has no reference")
         materials = _members(analysis, "material")
         if materials and _material_values(materials[0])["thermal_conductivity_w_mk"] is None:
@@ -823,6 +854,8 @@ def _signature(analysis):
                                    for m in analysis.Group if _kind(m) in CONSTRAINT_KINDS)}
     if _analysis_type(analysis) != "static":
         parts["type"] = _analysis_type(analysis)
+    if _transient(analysis) is not None:
+        parts["transient"] = _transient(analysis)
     solvers = _members(analysis, "solver")
     if solvers and _nonlinear(solvers[0]):
         parts["nonlinear"] = True
@@ -985,7 +1018,10 @@ def _load_results(record, analysis):
             raise BridgeError("solver_failed", "ccx finished but no result object could be read", [_reference(analysis)])
         info = {"signature": record["signature"], "reactions": reactions, "solve_seconds": round(time.monotonic() - record["started"], 2),
                 "ccx_version": _probe_runtime()["ccx"]["version"]}
-        _drop_increments(analysis, results)
+        if _transient(analysis) is None:
+            _drop_increments(analysis, results)
+        else:
+            results.sort(key=lambda item: item.Time)
         results[-1].addProperty("App::PropertyString", "McpSolveInfo", "FEM", "Solve metadata written by the MCP server")
         results[-1].McpSolveInfo = json.dumps(info)
         document.recompute()
@@ -1075,6 +1111,8 @@ def get_results(doc_name: str, analysis_name: str) -> dict:
     results = [m for m in analysis.Group if m.isDerivedFrom("Fem::FemResultObject")]
     if not results or not results[-1].NodeNumbers:
         raise BridgeError("results_missing", "The analysis has no result; run fem_solve and poll fem_solve_status", [_reference(analysis)])
+    if _transient(analysis) is not None:
+        results.sort(key=lambda item: item.Time)
     result = results[-1]
     info = json.loads(result.McpSolveInfo) if "McpSolveInfo" in result.PropertiesList and result.McpSolveInfo else {}
     nodes = result.Mesh.FemMesh.Nodes
@@ -1098,11 +1136,23 @@ def get_results(doc_name: str, analysis_name: str) -> dict:
         extra["max_equivalent_plastic_strain"] = peeq
         extra["yielded"] = peeq["value"] > 1e-6
         warnings.append("Plasticity is computed for loading only (isotropic hardening): no unloading, springback or fatigue.")
+    if _transient(analysis) is not None:
+        extra["time_s"] = float(result.Time)
+        extra["history"] = [_history_row(item) for item in results]
     return {**extra, "reference": _reference(result), "analysis": _reference(analysis), "stale": stale,
             "max_displacement_mm": displacement,
             "max_von_mises_mpa": _peak(list(result.vonMises), numbers, nodes) if result.vonMises else None,
             "reaction_forces": reactions, "reaction_sum_n": total, "applied_force_constraints_n": applied,
             "solve_seconds": info.get("solve_seconds"), "ccx_version": info.get("ccx_version"), "warnings": warnings}
+
+
+def _history_row(result):
+    kelvin = list(result.Temperature)
+    return {"time_s": round(float(result.Time), 6),
+            "temperature_min_c": round(min(kelvin) - _ZERO_C, 4) if kelvin else None,
+            "temperature_max_c": round(max(kelvin) - _ZERO_C, 4) if kelvin else None,
+            "max_displacement_mm": float(max(result.DisplacementLengths)) if result.DisplacementLengths else None,
+            "max_von_mises_mpa": float(max(result.vonMises)) if result.vonMises else None}
 
 
 def _mode_results(analysis):
@@ -1150,7 +1200,7 @@ def show_results(doc_name: str, analysis_name: str, field: str = "von_mises", de
     if field == "temperature" and _analysis_type(analysis) != "thermomech":
         raise BridgeError("invalid_arguments", "field temperature needs a thermomech analysis")
     results = [m for m in analysis.Group if m.isDerivedFrom("Fem::FemResultObject")]
-    result = results[-1] if results else None
+    result = max(results, key=lambda item: item.Time) if results else None
     if result is None or not result.NodeNumbers or result.Mesh is None:
         raise BridgeError("results_missing", "The analysis has no result; run fem_solve and poll fem_solve_status", [_reference(analysis)])
     if field == "temperature":
