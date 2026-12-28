@@ -1369,6 +1369,18 @@ class FreeCADIntegrationTests(unittest.TestCase):
                 self.assertEqual(caught.exception.code, "invalid_ifc")
             finally:
                 FreeCAD.closeDocument(other.Name)
+            split = FreeCAD.newDocument("IfcElements")
+            try:
+                imported = call("import_ifc", doc=split.Name, path=target, separate_elements=True)
+                self.assertEqual(imported["element_objects"], inspected["element_count"], imported)
+                walls = [item for item in imported["elements"] if item["ifc_class"].startswith("IfcWall")]
+                self.assertEqual(len(walls), inspected["element_types"]["IfcWall"])
+                self.assertTrue(all(item["level"] for item in imported["elements"]), imported["elements"])
+                self.assertEqual([item["ifc_class"] for item in imported["elements"] if item["volume_mm3"] is None], ["IfcWindow"])
+                self.assertAlmostEqual(sum(item["volume_mm3"] or 0 for item in imported["elements"]), inspected["total_volume_mm3"],
+                                       delta=inspected["total_volume_mm3"] * 0.005)
+            finally:
+                FreeCAD.closeDocument(split.Name)
         caps = executor._execute_function("freecad_ai_bridge.operations", "get_capabilities", "{}")["options"]["bim"]
         self.assertIn("bim_export_ifc", caps["operations"])
         self.assertEqual(caps["ifc"]["schema"], "IFC4")

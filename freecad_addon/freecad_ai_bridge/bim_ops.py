@@ -1620,13 +1620,19 @@ def export_ifc(doc_name: str, objects: list, path: str, overwrite: bool = False)
             "references": [_reference(root) for root in roots], "units": "mm (volumes in mm^3)", "warnings": warnings}
 
 
-def import_ifc(doc_name: str, path: str) -> dict:
-    """Import an IFC file with the NativeIFC importer (the legacy importer is broken on FreeCAD 1.1.4). The result is one
+def import_ifc(doc_name: str, path: str, separate_elements: bool = False) -> dict:
+    """With separate_elements every IFC element becomes its own object below building and storey containers.
+
+    Import an IFC file with the NativeIFC importer (the legacy importer is broken on FreeCAD 1.1.4). The result is one
     geometry-only IFC project object; the geometry volume is compared with the IFC file read by IfcOpenShell."""
     document = _document(doc_name)
+    if type(separate_elements) is not bool:
+        raise BridgeError("invalid_arguments", "separate_elements must be boolean")
     target = _ifc_path(path)
     summary = _ifc_summary(target)
     summary.pop("_all_elements")
+    if separate_elements and summary["element_count"] > IFC_MAX_ELEMENTS:
+        raise BridgeError("limit_exceeded", f"separate_elements is limited to {IFC_MAX_ELEMENTS} elements")
     try:
         from nativeifc import ifc_import
     except ImportError as error:
@@ -1635,7 +1641,7 @@ def import_ifc(doc_name: str, path: str) -> dict:
     try:
         # silent + explicit options: the interactive option dialog of NativeIFC must never open (it would block the GUI);
         # singledoc=False adds an IFC project object instead of converting/locking the whole document
-        ifc_import.insert(str(target), document.Name, strategy=0, shapemode=0, switchwb=False, silent=True, singledoc=False)
+        ifc_import.insert(str(target), document.Name, strategy=2 if separate_elements else 0, shapemode=0, switchwb=False, silent=True, singledoc=False)
     except Exception as error:
         raise BridgeError("operation_failed", f"NativeIFC import failed: {error}") from error
     document.recompute()
@@ -1649,11 +1655,29 @@ def import_ifc(doc_name: str, path: str) -> dict:
     warnings = list(IFC_IMPORT_LOSSES) + summary["warnings"]
     if deviation > IFC_VOLUME_TOLERANCE:
         warnings.append(f"Imported volume deviates {deviation:.2%} from the IFC geometry")
-    return {"reference": _reference(solids[0]), "references": [_reference(obj) for obj in created[:MAX_LISTED]],
+    result = {"reference": _reference(solids[0]), "references": [_reference(obj) for obj in created[:MAX_LISTED]],
             "file_name": str(target), "schema": summary["schema"], "element_count": summary["element_count"],
             "element_types": summary["element_types"], "volume_mm3": volume, "ifc_volume_mm3": expected,
             "deviation": deviation, "verified": deviation <= IFC_VOLUME_TOLERANCE, "units": "mm (volumes in mm^3)",
             "losses": list(IFC_IMPORT_LOSSES), "warnings": warnings}
+    if separate_elements:
+        losses = ["Elements are NativeIFC objects (own geometry, IFC class, level), not parametric Arch walls or windows",
+                  "bim_edit_element/bim_set_* do not apply to the imported objects"]
+        result["losses"], result["warnings"] = losses, losses + warnings[len(IFC_IMPORT_LOSSES):]
+        # everything with faces except containers and axis annotations; windows arrive as faces without a solid
+        elements = [obj for obj in created if getattr(obj, "IfcClass", "") not in ("IfcProject", "IfcAnnotation")
+                    and hasattr(obj, "Shape") and not obj.Shape.isNull() and obj.Shape.Faces]
+        result["elements"] = []
+        for obj in elements[:MAX_LISTED]:
+            parent = next((item for item in obj.InList if getattr(item, "IfcType", "") == "Building Storey"
+                           or getattr(item, "IfcClass", "") == "IfcBuildingStorey"), None)
+            result["elements"].append({"reference": _reference(obj), "label": obj.Label,
+                                       "ifc_class": getattr(obj, "IfcClass", None),
+                                       "volume_mm3": obj.Shape.Volume if obj.Shape.Solids else None,
+                                       "level": parent.Label if parent else None})
+        result["listed_elements"] = len(result["elements"])
+        result["element_objects"] = len(elements)
+    return result
 
 
 ELEMENT_KINDS = ("panel", "curtain_wall", "frame", "equipment", "railing")

@@ -505,11 +505,14 @@ def bim_inspect_ifc(path: IfcPath) -> ContractResponse:
 
 
 @mcp.tool()
-def bim_import_ifc(doc_name: DrawingName, path: IfcPath) -> ContractResponse:
-    """Import an IFC file with the NativeIFC importer (B42) as one geometry-only IFC project object.
+def bim_import_ifc(
+        doc_name: DrawingName, path: IfcPath,
+        separate_elements: Annotated[bool, Field(strict=True, description="true: one object per IFC element below its storey, with IFC class and volume; false: one project object.")] = False,
+) -> ContractResponse:
+    """Import an IFC file with the NativeIFC importer (B42), as one project object or with separate elements.
 
-    Documented loss: walls, levels, openings, materials and properties are not recreated as editable bim_* objects. The
+    Documented loss: elements are not recreated as parametric bim_* walls, windows etc. The
     imported solid volume is compared with the IFC geometry (deviation, verified). The legacy IFC importer is broken on
     FreeCAD 1.1.4 and is not used.
     """
-    return _bim_call("import_ifc", doc_name=doc_name, path=path)
+    return _bim_call("import_ifc", doc_name=doc_name, path=path, separate_elements=separate_elements)

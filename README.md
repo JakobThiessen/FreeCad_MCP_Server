@@ -180,7 +180,7 @@ instructions and in `get_capabilities` (`host_toolsets.not_loaded`) what is miss
 Opt-in toolsets are never part of the default or of `all`; name them explicitly: `FREECAD_MCP_TOOLSETS=all,bim` adds the
 25 BIM/Arch tools on top of the 227 (252 in total; `bim` alone = 105 tools; `bim_` prefix: structure, walls, openings, roof, stairs, axes/grid, spaces,
 quantities, schedule, section plane/view, IFC type/properties, materials, IFC4 export/inspect/import; most creators also available as `execute_batch` steps;
-IFC import is geometry only; `bim_create_element` adds curtain walls, railings, panels, frames and equipment, `bim_create_specialist` fences, trusses, pipes, rebar and sheet parts). The same
+IFC import yields geometry, not parametric walls; `bim_create_element` adds curtain walls, railings, panels, frames and equipment, `bim_create_specialist` fences, trusses, pipes, rebar and sheet parts). The same
 mechanism carries further optional domains as separate sets. Details and acceptance: [docs/BIM.md](docs/BIM.md).
 `FREECAD_MCP_TOOLSETS=all,fem` adds 13 FEM tools (240 in total; `all,bim,fem` = 265): analysis setup, Gmsh meshing, CalculiX solve job and result reading for linear static, natural frequency and linear buckling analyses (stages 15b-15e, FreeCAD FEM, units mm/N/MPa).
 Results are solver observations, not a strength approval. Details and acceptance: [docs/FEM.md](docs/FEM.md).
@@ -422,7 +422,7 @@ no raw Python.
   `bim_create_roof`, `bim_create_stairs`, `bim_create_element` (panel, curtain wall, frame, equipment, stair railing), `bim_create_specialist` (fence, truss, pipe and connector, rebar, structural system, panel cut and sheet), `bim_create_axes`, `bim_create_axis_system`, `bim_create_grid`, `bim_create_space`,
   `bim_edit_element`, `bim_set_containment`, `bim_set_hosting`, `bim_set_material`, `bim_set_ifc`
 - Evaluation: `bim_inspect`, `bim_quantities`, `bim_create_schedule`, `bim_create_section_plane`, `bim_create_section_view`
-- IFC4: `bim_export_ifc`, `bim_inspect_ifc`, `bim_import_ifc` (import geometry only)
+- IFC4: `bim_export_ifc`, `bim_inspect_ifc`, `bim_import_ifc` (one geometry object, or with `separate_elements` one object per element with IFC class and level; not parametric)
 
 ### Jobs and document overview
 

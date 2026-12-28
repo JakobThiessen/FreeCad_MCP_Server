@@ -1308,7 +1308,8 @@ class ToolsetTests(unittest.TestCase):
             server.bim_inspect_ifc("C:/x/a.ifc")
             call.assert_called_with("freecad_ai_bridge.bim_ops", "inspect_ifc", path="C:/x/a.ifc")
             server.bim_import_ifc("D", "C:/x/a.ifc")
-            call.assert_called_with("freecad_ai_bridge.bim_ops", "import_ifc", doc_name="D", path="C:/x/a.ifc")
+            call.assert_called_with("freecad_ai_bridge.bim_ops", "import_ifc", doc_name="D", path="C:/x/a.ifc",
+                                    separate_elements=False)
 
     def test_bim_set_containment_forwarded(self):
         with patch.object(app._conn, "call_function", return_value={"reference": {"document": "D", "object": "W"}}) as call:
