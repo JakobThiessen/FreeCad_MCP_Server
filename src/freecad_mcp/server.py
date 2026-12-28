@@ -7,6 +7,7 @@ Uses MCPServer (mcp SDK 2.x) with stdio transport.
 import base64
 import json
 import xmlrpc.client
+from importlib.resources import files
 from typing import Annotated, Any, Literal
 from mcp.server.mcpserver import Image
 from pydantic import BaseModel, ConfigDict, Field
@@ -496,7 +497,11 @@ def capture_view(doc_name: InternalName,
                   section: Annotated[SectionPlane | None, Field(
                       description="Cut the model at an axis plane and colour the cut faces orange, to see the inside.")] = None,
                   page_name: Annotated[InternalName | None, Field(
-                      description="Picture of this TechDraw page with frame and title block; use width about 1600. Height follows the paper.")] = None
+                      description="Picture of this TechDraw page with frame and title block; use width about 1600. Height follows the paper.")] = None,
+                  perspective: Annotated[bool, Field(strict=True, description="Perspective instead of parallel projection.")] = False,
+                  edges: Annotated[bool, Field(strict=True, description="Draw the black edge lines; false shows the surfaces only.")] = True,
+                  views: Annotated[list[Literal["isometric", "front", "back", "top", "bottom", "left", "right"]] | None, Field(
+                      min_length=2, max_length=4, description="Two to four sides in one picture, row by row; replaces view.")] = None
                   ) -> list[ContractResponse | Image]:
     """PNG of the 3D model or of a TechDraw page, plus the result envelope. Use it to check your work: section shows walls and holes
     inside, direction any viewing angle, objects isolates parts, page_name the drawing. No recompute; stale geometry fails.
@@ -505,7 +510,8 @@ def capture_view(doc_name: InternalName,
         result = _call("freecad_ai_bridge.geometry_ops", "capture_view", doc_name=doc_name, width=width, height=height,
                        view=view, selections=[selection.model_dump() for selection in selections] if selections is not None else None,
                        direction=direction, objects=objects, page_name=page_name,
-                       section=section.model_dump() if section else None)
+                       section=section.model_dump() if section else None, views=views,
+                       perspective=perspective or None, edges=None if edges else False)
         image = Image(data=base64.b64decode(result.pop("image_base64")), format="png")
         response = ContractResponse(status="success", data=result, references=[result["reference"]], warnings=result.get("warnings", []))
         return [response, image]
@@ -1095,10 +1101,13 @@ def set_visibility(doc_name: InternalName, obj_name: str, visible: bool) -> Cont
 
 
 @mcp.tool()
-def set_color(doc_name: InternalName, obj_name: str, r: float, g: float, b: float) -> ContractResponse:
-    """Set object color (RGB values 0.0-1.0)."""
+def set_color(doc_name: InternalName, obj_name: str, r: float, g: float, b: float,
+              faces: Annotated[list[str] | None, Field(min_length=1, max_length=500,
+                  description="Colour only these faces (Face1, Face2, ... from list_subelements); omit for the whole object.")] = None
+              ) -> ContractResponse:
+    """Set object or face color (RGB values 0.0-1.0)."""
     result = _call("freecad_ai_bridge.view_ops", "set_color",
-                   obj_name=obj_name, r=r, g=g, b=b, doc_name=doc_name)
+                   obj_name=obj_name, r=r, g=g, b=b, doc_name=doc_name, faces=faces)
     return success(result, doc_name, obj_name)
 
 
@@ -1292,10 +1301,17 @@ _ERROR_GUIDE = (
     "a mutating call; never blindly duplicate it.")
 
 
+def _skill(name: str) -> str:
+    """Text of a shipped skill without its front matter."""
+    text = (files("freecad_mcp") / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
+    return text.split("---", 2)[2].strip()
+
+
 @mcp.prompt()
-def freecad_workflow(topic: Literal["modeling", "assembly", "drawing"] = "modeling") -> str:
-    """Step-by-step workflow with the structured FreeCAD tools for modeling, assemblies or technical drawings."""
-    return _WORKFLOW_GUIDES[topic]
+def freecad_workflow(topic: Literal["modeling", "assembly", "drawing", "changing", "checking", "design"] = "modeling") -> str:
+    """Step-by-step workflow: modeling, assembly, drawing, changing an existing model, checking a result, or design detail."""
+    text = _WORKFLOW_GUIDES.get(topic)
+    return _skill(topic) if text is None else text
 
 
 @mcp.prompt()

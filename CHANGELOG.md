@@ -9,6 +9,15 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-29 - Ausbauplan P4: Entwurfsqualitaet
+
+- **Neu:** `bim_create_roof(gable_walls=...)` schliesst die Giebel; `bim_create_opening(sill_board=...)` baut die Fensterbank aussen.
+- **Neu:** `set_color(faces=[...])` faerbt einzelne Flaechen.
+- **Neu:** `capture_view` mit `perspective`, `edges=false` und `views` (2-4 Ansichten in einem Bild).
+- **Neu:** vier Skills (`src/freecad_mcp/skills`: modeling, changing, checking, design), auch als Themen des Prompts `freecad_workflow`.
+- **Geaendert:** Gartenhaus-Demo mit geschlossenen Giebeln, Fenstern auf allen Seiten, Stufen, Rinnen, Kamin und Garten.
+- **Tests:** `tests/stagef_batch_check.py` prueft Giebel, Fensterbank, Flaechenfarbe und Bildoptionen; Demo 4 gelaufen (1.1.4 Windows).
+
 ## 2026-12-29 - Ausbauplan P2: Pruefschleife
 
 - **Neu:** `execute_batch`: `measure` (Volumen, Abmessungen, Koerperzahl) je Schritt, `expect` (Abweichung rollt alles zurueck,

@@ -195,13 +195,50 @@ def look_rotation(direction):
     return FreeCAD.Rotation(up.cross(back), up, back, "ZXY")
 
 
-def render_copy(doc, width, height, direction, object_names=None, section=None):
+def _face_colors(obj):
+    """Per-face colours of the view if the object has them, else one colour for every face."""
+    shape = getattr(obj, "Shape", None)
+    colors = getattr(obj.ViewObject, "DiffuseColor", None) if obj.ViewObject else None
+    if shape is not None and colors and len(colors) == len(shape.Faces) and len(colors) > 1:
+        return [tuple(color[:3]) for color in colors]
+    return None
+
+
+def render_grid(images, width, height):
+    """Two columns of equally sized PNGs (base64) as one PNG (base64)."""
+    try:
+        from PySide import QtCore, QtGui
+    except ImportError:
+        from PySide2 import QtCore, QtGui
+
+    columns, rows = 2, (len(images) + 1) // 2
+    picture = QtGui.QImage(width, height, QtGui.QImage.Format_ARGB32)
+    picture.fill(QtCore.Qt.white)
+    painter = QtGui.QPainter(picture)
+    for index, data in enumerate(images):
+        tile = QtGui.QImage.fromData(base64.b64decode(data), "PNG")
+        x, y = (index % columns) * (width // columns), (index // columns) * (height // rows)
+        painter.drawImage(x, y, tile)
+    painter.end()
+    buffer = QtCore.QBuffer()
+    buffer.open(QtCore.QIODevice.WriteOnly)
+    picture.save(buffer, "PNG")
+    return base64.b64encode(bytes(buffer.data())).decode("ascii")
+
+
+def render_copy(doc, width, height, direction, object_names=None, section=None, perspective=False, edges=True):
     """PNG of shape copies of the given or all visible objects, optionally sectioned."""
     parts, skipped = _parts(doc, object_names)
     warnings = [f"No displayable geometry: {', '.join(skipped)}"] if skipped else []
     report = None
     if section is None:
-        drawn = [(shape, [color] * max(1, len(shape.Faces))) for _, shape, color in parts]
+        drawn = []
+        for name, shape, color in parts:
+            obj = doc.getObject(name)
+            colors = _face_colors(obj) if obj is not None else None
+            if colors is None or len(colors) != len(shape.Faces):
+                colors = [color] * max(1, len(shape.Faces))
+            drawn.append((shape, colors))
     else:
         drawn, report, more = _cut(parts, section, direction)
         warnings += more
@@ -214,13 +251,15 @@ def render_copy(doc, width, height, direction, object_names=None, section=None):
             item.Shape = shape
             provider = item.ViewObject
             provider.Visibility = True
-            provider.DisplayMode = "Flat Lines" if shape.Faces else "Wireframe"
+            provider.DisplayMode = ("Flat Lines" if edges else "Shaded") if shape.Faces else "Wireframe"
             if colors and shape.Faces:
                 provider.DiffuseColor = colors
             elif colors:
                 provider.LineColor, provider.LineWidth, provider.PointSize = colors[0], 2, 1
         view = FreeCADGui.getDocument(scratch.Name).activeView()
         view.setAnimationEnabled(False)
+        if perspective:
+            view.setCameraType("Perspective")
         view.setCameraOrientation(look_rotation(direction).Q)
         FreeCADGui.updateGui()
         view.fitAll()

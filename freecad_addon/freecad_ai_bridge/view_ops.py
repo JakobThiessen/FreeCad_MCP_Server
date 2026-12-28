@@ -191,19 +191,34 @@ def _set_link_appearance(obj, color=None, transparency=None):
 
 
 def set_color(obj_name: str, r: float, g: float, b: float,
-              doc_name: str = None) -> dict:
+              doc_name: str = None, faces: list = None) -> dict:
     """Set color of an object (RGB values 0.0-1.0)."""
     if any(isinstance(channel, bool) or not isinstance(channel, (float, int)) or not math.isfinite(channel)
            or not 0 <= channel <= 1 for channel in (r, g, b)):
         raise ValueError("RGB channels must be finite numbers in 0..1")
     obj = _get_object(obj_name, doc_name)
-    if obj.ViewObject:
+    if faces is not None:
+        import re
+
+        shape = getattr(obj, "Shape", None)
+        count = len(shape.Faces) if shape is not None else 0
+        indices = [int(item[4:]) for item in faces if isinstance(item, str) and re.fullmatch(r"Face[1-9][0-9]*", item)]
+        if not faces or len(indices) != len(faces) or max(indices, default=0) > count:
+            raise ValueError(f"faces takes Face1..Face{count} of the object")
+        _require_view_property(obj, "DiffuseColor", "set_color")
+        colors = list(obj.ViewObject.DiffuseColor)
+        if len(colors) != count:
+            colors = [tuple(obj.ViewObject.ShapeColor)] * count
+        for index in indices:
+            colors[index - 1] = (float(r), float(g), float(b), colors[index - 1][3] if len(colors[index - 1]) > 3 else 1.0)
+        obj.ViewObject.DiffuseColor = colors
+    elif obj.ViewObject:
         color = (float(r), float(g), float(b))  # integers would be read as 0..255
         if not _set_link_appearance(obj, color=color):
             _require_view_property(obj, "ShapeColor", "set_color")
             obj.ViewObject.ShapeColor = color
     FreeCADGui.updateGui()
-    return {"name": obj_name, "color": [r, g, b]}
+    return {"name": obj_name, "color": [r, g, b], **({"faces": faces} if faces is not None else {})}
 
 
 def set_transparency(obj_name: str, transparency: int, doc_name: str = None) -> dict:

@@ -194,6 +194,22 @@ def bim_create_specialist(
                      name=name, level=level)
 
 
+class BimSillBoard(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    projection_mm: BimLength = Field(description="How far the board sticks out of the outer wall face.")
+    thickness_mm: BimLength | None = Field(default=None, description="Default 40; needs a sill at least this high.")
+    overlap_mm: float | None = Field(default=None, ge=0, le=1e6, description="Extra length on each side; default 40.")
+    side: Literal["auto", "left", "right"] | None = Field(default=None,
+        description="Outer side seen along the wall base; default auto = away from the middle of all walls.")
+
+
+class BimGableWalls(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    thickness_mm: BimLength
+    offset_mm: float | None = Field(default=None, allow_inf_nan=False,
+        description="Shift from centred on the base edge towards the inside of the wire; default 0.")
+
+
 @mcp.tool()
 def bim_create_opening(
         doc_name: DrawingName,
@@ -204,6 +220,7 @@ def bim_create_opening(
         sill: Annotated[float, Field(strict=True, allow_inf_nan=False, ge=0, le=1e8, description="Height in mm of the opening bottom above the wall base.")] = 0.0,
         name: DrawingName = "Opening",
         level: Annotated[DrawingName | None, Field(description="Optional Level Name; default is the host wall's level.")] = None,
+        sill_board: Annotated[BimSillBoard | None, Field(description="Also build the sill board under the opening.")] = None,
 ) -> ContractResponse:
     """Create a native window or door in a wall: the wall volume is reduced by width x height x wall thickness.
 
@@ -212,7 +229,8 @@ def bim_create_opening(
     Reports void_volume_mm3 and the host volume before/after. Door presets set IfcType Door.
     """
     return _bim_call("create_opening", doc_name=doc_name, host=host, preset=preset, width=width, height=height,
-                     offset=offset, sill=sill, name=name, level=level)
+                     offset=offset, sill=sill, name=name, level=level,
+                     sill_board=None if sill_board is None else sill_board.model_dump(exclude_none=True))
 
 
 @mcp.tool()
@@ -244,6 +262,7 @@ def bim_create_roof(
         overhang: Annotated[float, Field(strict=True, allow_inf_nan=False, ge=0, le=1e8, description="Eave overhang in mm.")] = 0.0,
         name: DrawingName = "Roof",
         level: Annotated[DrawingName | None, Field(description="Optional Level Name that will contain the roof.")] = None,
+        gable_walls: Annotated[BimGableWalls | None, Field(description="Also wall up the triangle under every 90 degree edge.")] = None,
 ) -> ContractResponse:
     """Create a native Arch roof from a closed wire: one slope for all edges (angle, run) or per edge (edges).
 
@@ -253,7 +272,8 @@ def bim_create_roof(
     """
     fields = None if edges is None else [item.model_dump(exclude_none=True) for item in edges]
     return _bim_call("create_roof", doc_name=doc_name, base=base, thickness=thickness, angle=angle, run=run, edges=fields,
-                     overhang=overhang, name=name, level=level)
+                     overhang=overhang, name=name, level=level,
+                     gable_walls=None if gable_walls is None else gable_walls.model_dump(exclude_none=True))
 
 
 @mcp.tool()

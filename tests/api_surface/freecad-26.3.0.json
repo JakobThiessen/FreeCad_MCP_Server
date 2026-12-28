@@ -121,6 +121,7 @@
     "makeLine",
     "makeLoft",
     "makePlane",
+    "makePolygon",
     "makeShell",
     "makeSolid",
     "read",

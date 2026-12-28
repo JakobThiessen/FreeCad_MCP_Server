@@ -510,8 +510,49 @@ def _host_volume(host):
     return float(host.Shape.Volume)
 
 
+def _sill_board(document, wall, spec, start, direction, local, width, sill, name, container):
+    """Board under an opening, projecting from the outer wall face."""
+    import Part
+
+    if not isinstance(spec, dict) or set(spec) - {"projection_mm", "thickness_mm", "overlap_mm", "side"} or "projection_mm" not in spec:
+        raise BridgeError("invalid_arguments", "sill_board takes projection_mm and optionally thickness_mm, overlap_mm, side")
+    projection = _length(spec["projection_mm"], "projection_mm")
+    thickness = _length(spec.get("thickness_mm", 40.0), "thickness_mm")
+    overlap = _number(spec.get("overlap_mm", 40.0), "overlap_mm")
+    side = spec.get("side", "auto")
+    if side not in ("auto", "left", "right"):
+        raise BridgeError("invalid_arguments", "sill_board.side is auto, left or right (seen along the wall base)")
+    if sill < thickness or overlap < 0:
+        raise BridgeError("invalid_arguments", "sill_board needs a sill at least as high as its thickness and overlap_mm >= 0")
+    normal = FreeCAD.Vector(-direction.y, direction.x, 0)   # left of the wall direction
+    probe = start + direction * (local + width / 2) + FreeCAD.Vector(0, 0, sill - 1.0)
+    reach = 2 * _mm(wall.Width) + 1.0
+    cut = wall.Shape.common(Part.makeLine(probe - normal * reach, probe + normal * reach))
+    offsets = [(vertex.Point - probe).dot(normal) for vertex in cut.Vertexes]
+    if not offsets:
+        raise BridgeError("invalid_geometry", "No wall below the opening to carry a sill board", [_reference(wall)])
+    if side == "auto":   # away from the middle of all walls
+        middles = [item.Shape.BoundBox.Center for item in document.Objects if _kind(item) == "wall" and not item.Shape.isNull()]
+        middle = FreeCAD.Vector()
+        for point in middles:
+            middle = middle + point
+        middle.multiply(1.0 / len(middles))
+        side = "left" if (middle - probe).dot(normal) < -1e-6 else "right"
+    outward = normal if side == "left" else normal * -1
+    face = max(offsets) if side == "left" else -min(offsets)
+    origin = start + direction * (local - overlap) + outward * face + FreeCAD.Vector(0, 0, sill - thickness)
+    corners = [origin, origin + direction * (width + 2 * overlap), origin + direction * (width + 2 * overlap) + outward * projection,
+               origin + outward * projection]
+    board = document.addObject("Part::Feature", f"{name}Sill")
+    board.Shape = Part.Face(Part.makePolygon(corners + [corners[0]])).extrude(FreeCAD.Vector(0, 0, thickness))
+    if container is not None:
+        container.addObject(board)
+    document.recompute()
+    return board, side
+
+
 def create_opening(doc_name: str, host: str, preset: str, width: float, height: float, offset: float,
-                   sill: float = 0.0, name: str = "Opening", level: str = None) -> dict:
+                   sill: float = 0.0, name: str = "Opening", level: str = None, sill_board: dict = None) -> dict:
     """Window or door (native preset) hosted in a straight wall segment; offset is measured along the wall base."""
     document = _document(doc_name)
     _name(name)
@@ -564,6 +605,9 @@ def create_opening(doc_name: str, host: str, preset: str, width: float, height: 
     result = inspect(doc_name, window.Name)
     result["void_volume_mm3"] = void
     result["host_volume_mm3"] = {"before": before, "after": _host_volume(wall)}
+    if sill_board is not None:
+        board, side = _sill_board(document, wall, sill_board, start, direction, local, width, sill, name, container)
+        result["sill_board"] = {"name": board.Name, "side": side}
     return result
 
 
@@ -613,8 +657,67 @@ def _check_solid(obj, what):
         raise BridgeError("invalid_geometry", f"Native Arch produced an invalid or empty {what}", [_reference(obj)])
 
 
+def _gable_profile(length, before, after):
+    """Points (distance along the gable edge, height) under the two neighbouring roof slopes; before/after are (angle, run)."""
+    (a, run_a), (b, run_b) = before, after
+    slope_a, slope_b = math.tan(math.radians(a)), math.tan(math.radians(b))
+
+    def height(d):
+        return min(min(d, run_a) * slope_a, min(length - d, run_b) * slope_b)
+
+    steps = {0.0, length, min(run_a, length), max(length - run_b, 0.0), length * slope_b / (slope_a + slope_b)}
+    points = [(d, height(d)) for d in sorted(steps)]
+    return [points[0]] + [p for p, q in zip(points[1:], points) if p[0] - q[0] > 1e-6]
+
+
+def _gable_walls(document, wire, angles, runs, spec, name, container):
+    """One wall in the triangle under every vertical (90 degree) edge of the roof."""
+    import Part
+
+    if not isinstance(spec, dict) or set(spec) - {"thickness_mm", "offset_mm"} or "thickness_mm" not in spec:
+        raise BridgeError("invalid_arguments", "gable_walls takes thickness_mm and optionally offset_mm")
+    thickness = _length(spec["thickness_mm"], "thickness_mm")
+    offset = _number(spec.get("offset_mm", 0.0), "offset_mm")
+    if 90 not in angles:
+        raise BridgeError("invalid_arguments", "gable_walls needs at least one edge with angle 90")
+    points = [vertex.Point for vertex in wire.OrderedVertexes]
+    center = FreeCAD.Vector()
+    for point in points:
+        center = center + point
+    center.multiply(1.0 / len(points))
+    count, walls = len(points), []
+    for index, angle in enumerate(angles):
+        if angle != 90:
+            continue
+        first, last = points[index], points[(index + 1) % count]
+        previous, following = (index - 1) % count, (index + 1) % count
+        if angles[previous] == 90 or angles[following] == 90:
+            raise BridgeError("invalid_arguments", "A gable wall needs a sloped edge on both sides")
+        along = last - first
+        length = along.Length
+        along.normalize()
+        normal = FreeCAD.Vector(-along.y, along.x, 0)
+        if (center - first).dot(normal) < 0:
+            normal = normal * -1
+        profile = _gable_profile(length, (angles[previous], runs[previous]), (angles[following], runs[following]))
+        start = first + normal * (offset - thickness / 2)
+        corners = [start + along * d + FreeCAD.Vector(0, 0, h) for d, h in profile]
+        corners = [p for i, p in enumerate(corners) if i == 0 or (p - corners[i - 1]).Length > 1e-6]
+        face = Part.Face(Part.makePolygon(corners + [corners[0]]))
+        base = document.addObject("Part::Feature", f"{name}GableProfile")
+        base.Shape = face.extrude(normal * thickness)
+        wall = _arch().makeWall(base)
+        wall.Label = f"{name}Gable"
+        _place_in_level(container, wall)
+        _mark(wall, "wall")
+        document.recompute()
+        _check_solid(wall, "gable wall")
+        walls.append(wall)
+    return walls
+
+
 def create_roof(doc_name: str, base: str, thickness: float, angle: float = None, run: float = None, edges: list = None,
-                overhang: float = 0.0, name: str = "Roof", level: str = None) -> dict:
+                overhang: float = 0.0, name: str = "Roof", level: str = None, gable_walls: dict = None) -> dict:
     """Pitched roof on a closed planar wire object. Either one slope for every edge (`angle` degrees from horizontal
     and horizontal `run` mm; rise = run * tan(angle)) or `edges`: one {angle, run} per base edge in wire order,
     where angle 90 makes a vertical gable edge (run ignored)."""
@@ -669,6 +772,9 @@ def create_roof(doc_name: str, base: str, thickness: float, angle: float = None,
     result["roof_height_mm"] = result["quantities"]["bbox_mm"]["max"][2] - result["quantities"]["bbox_mm"]["min"][2]
     result["edges"] = [{"angle_deg": a, "run_mm": r} for a, r in zip(angles, runs)]
     result["thickness_mm"] = thickness
+    if gable_walls is not None:
+        walls = _gable_walls(document, shape.Wires[0], angles, runs, gable_walls, name, container)
+        result["gable_walls"] = [wall.Name for wall in walls]
     return result
 
 

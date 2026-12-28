@@ -698,7 +698,7 @@ def get_view_state(doc_name: str, obj_names: list) -> dict:
 
 def capture_view(doc_name: str, width: int = 800, height: int = 600, view: str = "isometric",
                  selections: list = None, direction: list = None, objects: list = None, section: dict = None,
-                 page_name: str = None) -> dict:
+                 page_name: str = None, perspective: bool = False, edges: bool = True, views: list = None) -> dict:
     """Capture an explicit document without recompute, preserving geometry revision; replace highlight only when supplied.
 
     objects/section draw shape copies (user view untouched); page_name draws a TechDraw page instead of the 3D model."""
@@ -724,6 +724,14 @@ def capture_view(doc_name: str, width: int = 800, height: int = 600, view: str =
         _fail("invalid_arguments", "selections cannot be highlighted in an objects/section image", doc_name)
     if any("Touched" in obj.State or "Invalid" in obj.State for obj in doc.Objects):
         _fail("geometry_not_ready", "Explicitly recompute before capturing a current image", doc_name)
+    if type(perspective) is not bool or type(edges) is not bool:
+        _fail("invalid_arguments", "perspective and edges must be boolean", doc_name)
+    if views is not None and (not isinstance(views, list) or not 2 <= len(views) <= 4 or any(item not in methods for item in views)
+                              or direction is not None):
+        _fail("invalid_arguments", "views takes 2..4 presets and replaces view and direction", doc_name)
+    styled = perspective or not edges or views is not None
+    if styled and (selections is not None or page_name is not None):
+        _fail("invalid_arguments", "perspective, edges and views cannot be combined with selections or page_name", doc_name)
     look = direction if direction is not None else render.DIRECTIONS[view]
     label = "custom" if direction is not None else view
     if page_name is not None:
@@ -731,8 +739,15 @@ def capture_view(doc_name: str, width: int = 800, height: int = 600, view: str =
         return {"reference": {"document": doc.Name, "object": page_name}, "revision": _revisions.token(doc),
                 "image_base64": image, "format": "png", "width": width, "height": height, "paper_mm": paper,
                 "warnings": warnings}
-    if objects is not None or section is not None:
-        image, quaternion, report, warnings = render.render_copy(doc, width, height, look, objects, section)
+    if views is not None:
+        rows = (len(views) + 1) // 2
+        shots = [render.render_copy(doc, width // 2, height // rows, render.DIRECTIONS[item], objects, section, perspective, edges)
+                 for item in views]
+        return {"reference": {"document": doc.Name}, "revision": _revisions.token(doc), "views": views,
+                "image_base64": render.render_grid([shot[0] for shot in shots], width, height), "format": "png",
+                "width": width, "height": height, "objects": objects, "warnings": shots[0][3]}
+    if objects is not None or section is not None or styled:
+        image, quaternion, report, warnings = render.render_copy(doc, width, height, look, objects, section, perspective, edges)
         return {"reference": {"document": doc.Name}, "revision": _revisions.token(doc), "view": label,
                 "image_base64": image, "format": "png", "width": width, "height": height,
                 "camera_quaternion": quaternion, "objects": objects, "section": report, "warnings": warnings}
