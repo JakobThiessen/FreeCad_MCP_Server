@@ -24,6 +24,7 @@ markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
   vom Benutzer ueber den Addon-Manager installiert); fehlt sie, kommt `unsupported_feature` mit Anleitung. Nichts wird nachgeladen.
 - **Tests:** `tests/stagef_sheetmetal.py` auf 1.1.4 und 26.3.0 mit SheetMetal 0.8.31 (Commit e0812b2) und ohne Addon: Volumen und Zuschnitt
   108,357 x 100 mm wie von Hand gerechnet, Undo/Redo, DXF, Speichern/Oeffnen. Kein echtes Biegen geprueft.
+  Linux/WSL2 mit beiden Runtimes, mit und ohne Addon: ebenfalls gruen, gleiche Werte.
 
 ## 2026-12-28 - G-Code-Export: eine Datei je Werkzeug
 

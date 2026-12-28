@@ -14,7 +14,8 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 
 - Benutzer: "SheetMetal ok" (Download fuer Entwicklung/Tests). Klon liegt ausserhalb des Repos (Scratchpad `smdl/SheetMetal`, 0.8.31, e0812b2);
   Gate braucht `SHEETMETAL_DIR`. Benutzer-Mod-Ordner nicht veraendert. Nicht in release_check.py aufgenommen.
-- Offen: nur drei Werkzeuge (kein Fold/Sketch-on-Bend/Relief-Optionen, keine k-Faktor-Tabelle); Linux ungeprueft.
+- Offen: nur drei Werkzeuge (kein Fold/Sketch-on-Bend/Relief-Optionen, keine k-Faktor-Tabelle).
+- Linux/WSL2 (2026-12-28): `tests/stagef_sheetmetal.py` mit und ohne Addon auf 1.1.4 und 26.3.0 gruen, gleiche Werte wie Windows.
 
 ## Vier Fehler aus dem Demobau (2026-12-28)
 
