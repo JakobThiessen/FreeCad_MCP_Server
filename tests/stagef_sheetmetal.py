@@ -252,6 +252,102 @@ async def stage_two(mcp, doc):
     return out
 
 
+async def stage_three(mcp, doc, base_dir):
+    """Bend table of known shapes and a stamped forming."""
+    out = {}
+
+    async def shape(kind, label):
+        made, _ = await mcp.data("sheetmetal_create_shape", doc_name=doc, shape_type=kind, thickness_mm=1, radius_mm=2,
+                                 length_mm=100, width_mm=80, height_mm=20, flange_width_mm=10, name=label)
+        return made["reference"]["object"]
+
+    async def table(part, **options):
+        face = await one_face(mcp, doc, part, geometry_type="plane", normal=[0, 0, 1], area={"min": 3000})
+        data, _ = await mcp.data("sheetmetal_bend_table", doc_name=doc, selection=face, **options)
+        return data
+
+    csv_path = str(base_dir / "bends.csv")
+    u = await table(await shape("U-Shape", "TableU"), k_factor=0.4, csv_path=csv_path)
+    assert u["bend_count"] == 2 and u["thickness_mm"] == 1, u
+    allowance = 2.4 * math.pi / 2
+    for bend in u["bends"]:
+        assert (bend["direction"], bend["angle_deg"], bend["inner_radius_mm"], bend["length_mm"]) == ("up", 90, 2, 100), u
+        assert abs(bend["allowance_mm"] - allowance) < 1e-3 and abs(bend["deduction_mm"] - (6 - allowance)) < 1e-3, u
+    lines = Path(csv_path).read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 3 and lines[0].startswith("number;direction;angle_deg"), lines
+    for kind, expected in (("L-Shape", {"up": 1}), ("Tub", {"up": 4}), ("Hat", {"up": 4, "down": 4}), ("Box", {"up": 8})):
+        data = await table(await shape(kind, "Table" + kind[0]))
+        counted = {key: sum(1 for bend in data["bends"] if bend["direction"] == key) for key in ("up", "down")}
+        out[kind] = {key: value for key, value in counted.items() if value}
+        assert out[kind] == expected and all(bend["angle_deg"] == 90 for bend in data["bends"]), (kind, data)
+        assert "allowance_mm" not in data["bends"][0], data
+    flat = await shape("Flat", "TableFlat0")
+    face = await one_face(mcp, doc, flat, geometry_type="plane", normal=[0, 0, 1])
+    none = await failed(mcp, "sheetmetal_bend_table", doc_name=doc, selection=face)
+    assert none["code"] == "unsupported_geometry", none
+
+    # other angles, a material sheet and a hem
+    for label, shift, maker, extra in (("A45", 1600, "flange", {"angle_deg": 45}), ("A135", 1800, "flange", {"angle_deg": 135}),
+                                      ("Hem", 2000, "hem", {"hem_type": "Teardrop", "width_mm": 12})):
+        _, item = await plate_body(mcp, doc, label, shift)
+        tool = "sheetmetal_add_flange" if maker == "flange" else "sheetmetal_add_hem"
+        if maker == "flange":
+            extra = dict(extra, length_mm=20)
+        made, _ = await mcp.data(tool, doc_name=doc, selections=await long_edge(mcp, doc, item), radius_mm=2, **extra)
+        face = await one_face(mcp, doc, made["reference"]["object"], geometry_type="plane", normal=[0, 0, 1], area={"min": 3000})
+        data, _ = await mcp.data("sheetmetal_bend_table", doc_name=doc, selection=face, k_factor=0.4)
+        assert data["bend_count"] == 1, data
+        out[label] = data["bends"][0]
+        if label == "A45":
+            sheet = (await mcp.read("create_spreadsheet", doc_name=doc, name="material_bend"))["name"]
+            await mcp.read("set_spreadsheet_cells", doc_name=doc, obj_name=sheet, cells={
+                "A1": "Radius / Thickness", "B1": "K-factor (DIN)", "A2": "1", "B2": "0.60", "A3": "2", "B3": "0.80"})
+            face = await one_face(mcp, doc, made["reference"]["object"], geometry_type="plane", normal=[0, 0, 1], area={"min": 3000})
+            data, _ = await mcp.data("sheetmetal_bend_table", doc_name=doc, selection=face, material_sheet=sheet)
+            # r/t 1.333: next higher row (no networkx), DIN halves it
+            assert data["bends"][0]["k_factor_ansi"] in (0.4, round((0.6 + 0.2 / 3) / 2, 4)), data
+    for label, angle in (("A45", 45), ("A135", 135)):
+        bend = out[label]
+        assert bend["direction"] == "up" and abs(bend["angle_deg"] - angle) < 0.01 and bend["inner_radius_mm"] == 2, out
+        assert abs(bend["allowance_mm"] - 2.6 * math.radians(angle)) < 1e-3, out
+    assert out["Hem"]["angle_deg"] > 180 and out["Hem"]["deduction_mm"] is None, out
+
+    # forming: a 20 x 10 x 4 block stamped into a plate, once centred and at two sketch points
+    body, plate = await plate_body(mcp, doc, "Stamp", 1400)
+    await mcp.read("part_box", doc_name=doc, name="Punch", length=20, width=10, height=4, x=1400, y=200, z=0)
+    marks = (await mcp.read("create_sketch", doc_name=doc, name="Marks", body_name=body, offset=1.5))["name"]
+    for x in (1425, 1475):
+        await mcp.read("sketch_add_point", doc_name=doc, sketch_name=marks, x=x, y=30)
+
+    async def stamp(**options):
+        top = await one_face(mcp, doc, plate, geometry_type="plane", normal=[0, 0, 1])
+        mount = await one_face(mcp, doc, "Punch", geometry_type="plane", normal=[0, 0, -1])
+        made, _ = await mcp.data("sheetmetal_add_forming", doc_name=doc, selection=top, tool_selections=[mount], **options)
+        await mcp.read("undo", doc_name=doc)
+        return {"volume": round(made["volume_mm3"], 2), "size": [round(v, 3) for v in made["size_mm"]]}
+
+    out["stamp"] = await stamp()
+    out["stamps"] = await stamp(sketch_name=marks)
+    assert out["stamp"]["size"][:2] == [100, 60] and out["stamp"]["size"][2] > 4, out
+    assert abs((out["stamps"]["volume"] - 9000) - 2 * (out["stamp"]["volume"] - 9000)) < 0.5, out
+
+    # keep one stamped part: does the workbench unfold it?
+    top = await one_face(mcp, doc, plate, geometry_type="plane", normal=[0, 0, 1])
+    mount = await one_face(mcp, doc, "Punch", geometry_type="plane", normal=[0, 0, -1])
+    made, _ = await mcp.data("sheetmetal_add_forming", doc_name=doc, selection=top, tool_selections=[mount], sketch_name=marks)
+    part = made["reference"]["object"]
+    if os.environ.get("SHEET_PICTURE3"):
+        import base64
+        response = await mcp.call("capture_view", doc_name=doc, view="isometric", width=900, height=500, objects=[part])
+        image = next(item for item in response.content if item.type == "image")
+        Path(os.environ["SHEET_PICTURE3"]).write_bytes(base64.b64decode(image.data))
+    face = await one_face(mcp, doc, part, geometry_type="plane", normal=[0, 0, 1], area={"min": 3000})
+    response = await mcp.call("sheetmetal_unfold", doc_name=doc, selection=face, k_factor=0.4, name="StampFlat")
+    out["unfold_formed"] = gate_client.envelope(response)["error"]["code"] if gate_client.failed(response) else (
+        gate_client.envelope(response)["data"]["flat_size_mm"])
+    return out
+
+
 async def run(base):
     gui = ops.Gui("sheet", SimpleNamespace(addon=ROOT / "freecad_addon"), PORT, base)
     gui.start()
@@ -310,6 +406,8 @@ async def run(base):
 
             stage2 = await stage_two(mcp, doc)
 
+            stage3 = await stage_three(mcp, doc, base)
+
             saved = str(base / "sheet.FCStd")
             await mcp.data("save_document_safe", doc_name=doc, path=saved)
             await mcp.data("close_document_safe", doc_name=doc)
@@ -317,7 +415,7 @@ async def run(base):
             again = await mcp.read("inspect_object", doc_name=opened["name"], obj_name=flange)
             assert abs(again["shape"]["volume"] - flanged["volume_mm3"]) < 0.5, again["shape"]
             outcome = {"ok": True, "flange_volume_mm3": flanged["volume_mm3"], "flat_size_mm": flat["flat_size_mm"],
-                       "expected_flat_mm": expected, "stage1": stage1, "stage2": stage2, "wall_volume_mm3": wall["volume_mm3"], "stale_code": stale["code"]}
+                       "expected_flat_mm": expected, "stage1": stage1, "stage2": stage2, "stage3": stage3, "wall_volume_mm3": wall["volume_mm3"], "stale_code": stale["code"]}
     finally:
         gui.kill()
     return outcome

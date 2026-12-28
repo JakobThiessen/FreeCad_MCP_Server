@@ -172,6 +172,37 @@ def sheetmetal_cutout(
 
 
 @mcp.tool()
+def sheetmetal_add_forming(
+        doc_name: DrawingName,
+        selection: Annotated[SubelementSelection, Field(description="Planar sheet face to stamp into (select it last, after tool and sketch exist).")],
+        tool_selections: Annotated[list[SubelementSelection], Field(min_length=1, max_length=16, description="Faces of a separate tool solid: first the planar mounting face, then faces to leave open in the stamp.")],
+        sketch_name: Annotated[DrawingName | None, Field(description="Sketch on the sheet face; one stamp at every point or circle centre. Without it one stamp at the face centre plus offset.")] = None,
+        offset_x_mm: Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-10000, le=10000, description="Global X offset from the face centre, mm.")] = 0.0,
+        offset_y_mm: Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-10000, le=10000, description="Global Y offset from the face centre, mm.")] = 0.0,
+        angle_deg: Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-360, le=360, description="Turn of the tool about the face normal.")] = 0.0,
+        name: Annotated[DrawingName, Field(description="Label of the new feature.")] = "Forming",
+) -> ContractResponse:
+    """Emboss the shape of a tool solid into the sheet; it protrudes on the side opposite the selected face."""
+    return _sheet_call("add_forming", doc_name=doc_name, selection=selection.model_dump(),
+                       tool_selections=[item.model_dump() for item in tool_selections], sketch_name=sketch_name,
+                       offset_x_mm=offset_x_mm, offset_y_mm=offset_y_mm, angle_deg=angle_deg, name=name)
+
+
+@mcp.tool()
+def sheetmetal_bend_table(
+        doc_name: DrawingName,
+        selection: Annotated[SubelementSelection, Field(description="Planar reference face; up/down is seen with this face on top.")],
+        k_factor: Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, lt=1, description="ANSI k-factor for allowance and deduction; or give material_sheet; without both only geometry.")] = None,
+        material_sheet: Annotated[DrawingName | None, Field(description="Material spreadsheet as for sheetmetal_unfold.")] = None,
+        csv_path: Annotated[str | None, Field(max_length=1024, description="Also write the table to this absolute .csv path (semicolon separated) on the FreeCAD host.")] = None,
+        overwrite: Annotated[bool, Field(strict=True, description="Replace an existing CSV file.")] = False,
+) -> ContractResponse:
+    """List every bend of a sheet part: direction, angle, inner radius, length, allowance and deduction. Changes nothing."""
+    return _sheet_call("bend_table", doc_name=doc_name, selection=selection.model_dump(), k_factor=k_factor,
+                       material_sheet=material_sheet, csv_path=csv_path, overwrite=overwrite)
+
+
+@mcp.tool()
 def sheetmetal_unfold(
         doc_name: DrawingName,
         selection: Annotated[SubelementSelection, Field(description="Planar face of the part that stays in place while the bends open.")],

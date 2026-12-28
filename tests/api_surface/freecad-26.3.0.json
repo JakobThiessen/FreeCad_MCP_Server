@@ -156,11 +156,15 @@
   "Surface": {
    "importable": true,
    "missing": [
+    "Axis",
+    "Position",
     "Radius",
     "TypeId",
     "parameter"
    ],
    "used": [
+    "Axis",
+    "Position",
     "Radius",
     "TypeId",
     "__class__",

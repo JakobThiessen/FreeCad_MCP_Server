@@ -9,6 +9,15 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-28 - Blech Stufe 3: Praegung und Biegetabelle
+
+- **Neu:** `sheetmetal_add_forming` (Praegung aus einem Werkzeugkoerper, einmal oder an Skizzenpunkten) und `sheetmetal_bend_table`
+  (Richtung, Winkel, Innenradius, Laenge, Zuschlag, Abzug, optional CSV; aus der Geometrie gelesen, aendert nichts). `all,sheetmetal` = 240 Tools.
+- **Hinweis:** Die Abwicklung eines gepraegten Teils liefert den ebenen Umriss; die Materialstreckung ist nicht beruecksichtigt.
+- **Tests:** `tests/stagef_sheetmetal.py` auf 1.1.4 und 26.3.0, Windows und Linux/WSL2: U-Zuschlag 3,77 mm wie gerechnet, Richtungen
+  L/Wanne/Hut/Kasten (Hut 4 hoch, 4 runter), Winkel 45 und 135 Grad, Materialtabelle (DIN), Tropfenumschlag, zwei Praegungen =
+  doppelter Volumenzuwachs einer. Nicht geprueft: Praegewerkzeuge mit Rundungen oder offenen Flaechen, Drehwinkel.
+
 ## 2026-12-28 - Blech Stufe 2: Grundformen, Volumen zu Blech, Aufreissen, Eckfreischnitt, Ausschnitt
 
 - **Neu:** `sheetmetal_create_shape` (Flat, L, U, Wanne, Hut, Kasten), `sheetmetal_from_solid`, `sheetmetal_rip`,

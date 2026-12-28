@@ -3,6 +3,8 @@
 Nothing of the workbench is copied or downloaded here; its feature classes are called, so the results stay editable in FreeCAD.
 """
 
+import csv
+import math
 import os
 
 import FreeCAD
@@ -288,6 +290,188 @@ def cutout(doc_name: str, selection: dict, sketch_name: str, outside: bool = Fal
     if obj.Shape.Volume >= before - 1e-6:
         raise BridgeError("invalid_geometry", "The sketch does not cut the sheet", [{"document": doc.Name}])
     return _summary(doc, obj)
+
+
+def add_forming(doc_name: str, selection: dict, tool_selections: list, sketch_name: str = None, offset_x_mm: float = 0.0,
+                offset_y_mm: float = 0.0, angle_deg: float = 0.0, name: str = "Forming") -> dict:
+    """Stamp the shape of a tool solid into a planar sheet face, once at an offset from the face centre or at every sketch point."""
+    from freecad_ai_bridge import geometry_ops
+
+    doc = _document(doc_name)
+    owner_doc, source, face, kind = geometry_ops._resolve(selection)
+    if owner_doc is not doc or kind != "face" or face.Surface.TypeId != "Part::GeomPlane":
+        raise BridgeError("invalid_arguments", "selection must be a planar face of the sheet metal part in this document")
+    _require_tip(doc, source)
+    tool, tool_faces = None, []
+    for item in tool_selections:
+        owner_doc, owner, tool_face, kind = geometry_ops._resolve(item)
+        if owner_doc is not doc or kind != "face" or (tool is not None and owner != tool):
+            raise BridgeError("invalid_arguments", "tool_selections must be faces of one tool solid in this document")
+        tool = owner
+        tool_faces.append(item["subelement"])
+    if tool == source or not tool.Shape.Solids or tool.Shape.getElement(tool_faces[0]).Surface.TypeId != "Part::GeomPlane":
+        raise BridgeError("invalid_arguments", "The tool must be another solid and its first face (the mounting face) must be planar")
+    sketch = None
+    if sketch_name is not None:
+        sketch = doc.getObject(sketch_name)
+        if sketch is None or not sketch.isDerivedFrom("Sketcher::SketchObject"):
+            raise BridgeError("object_not_found", f"'{sketch_name}' is not a sketch of this document", [{"document": doc.Name}])
+        # the workbench measures 3D offsets from the face centre: points off the face plane would lift the stamp
+        points = [vertex.Point for vertex in sketch.Shape.Vertexes if not sketch.Shape.ancestorsOfType(vertex, _part().Edge)]
+        points += [edge.Curve.Center for edge in sketch.Shape.Edges if hasattr(edge.Curve, "Center")]
+        if not points:
+            raise BridgeError("invalid_geometry", "The sketch needs points or circles that mark the positions", [{"document": doc.Name}])
+        if any(abs(face.Surface.Axis.dot(point - face.Surface.Position)) > 1e-5 for point in points):
+            raise BridgeError("invalid_geometry", "The position sketch must lie in the plane of the selected face", [{"document": doc.Name}])
+    commands, = _modules("SheetMetalFormingCmd")
+    obj, body = _new_feature(doc, source, name)
+    commands.SMBendWall(obj, source, [selection["subelement"]], tool, tool_faces)
+    obj.Label = name
+    obj.OffsetX, obj.OffsetY, obj.angle = offset_x_mm, offset_y_mm, angle_deg
+    if sketch is not None:
+        obj.Sketch = sketch
+    if FreeCAD.GuiUp:
+        tool.ViewObject.Visibility = False
+    before = source.Shape.Volume
+    _finish(doc, obj, body, source, lambda view: commands.SMFormingVP(view))
+    if len(obj.Shape.Solids) != 1 or abs(obj.Shape.Volume - before) < 1e-6:
+        raise BridgeError("invalid_geometry", "The tool did not form the sheet; check the mounting face and the position",
+                          [{"document": doc.Name}])
+    result = _summary(doc, obj)
+    result["warnings"] = ["An unfold of a formed part keeps the plain outline; material stretched by the forming is not accounted for."]
+    return result
+
+
+def _part():
+    import Part
+
+    return Part
+
+
+def _normal(face, point):
+    return face.normalAt(*face.Surface.parameter(point))
+
+
+def _bend_faces(shape, start):
+    """Cylindrical faces reached from the start face over tangent edges: the bends seen on that skin of the sheet."""
+    faces = shape.Faces
+    seen, queue, found = {start}, [start], []
+    while queue:
+        index = queue.pop()
+        for edge in faces[index].Edges:
+            point = edge.valueAt((edge.FirstParameter + edge.LastParameter) / 2.0)
+            for other in shape.ancestorsOfType(edge, _part().Face):
+                number = next(i for i, item in enumerate(faces) if item.isSame(other))
+                if number in seen or type(other.Surface).__name__ not in ("Plane", "Cylinder"):
+                    continue
+                if _normal(faces[index], point).dot(_normal(other, point)) < 0.9999:
+                    continue
+                seen.add(number)
+                queue.append(number)
+                if type(other.Surface).__name__ == "Cylinder":
+                    found.append(other)
+    return found
+
+
+def _same_axis(a, b):
+    return a.Axis.cross(b.Axis).Length < 1e-6 and (b.Center - a.Center).cross(a.Axis).Length < 1e-5
+
+
+def bend_table(doc_name: str, selection: dict, k_factor: float = None, material_sheet: str = None, csv_path: str = None,
+               overwrite: bool = False) -> dict:
+    """Angle, inner radius, direction, length and allowance of every bend, seen from a planar reference face. Read-only."""
+    from freecad_ai_bridge import geometry_ops
+
+    doc = _document(doc_name)
+    owner_doc, source, face, kind = geometry_ops._resolve(selection)
+    if owner_doc is not doc or kind != "face" or face.Surface.TypeId != "Part::GeomPlane":
+        raise BridgeError("invalid_arguments", "selection must be a planar face of the sheet metal part in this document")
+    if k_factor is not None and material_sheet is not None:
+        raise BridgeError("invalid_arguments", "Give k_factor or material_sheet, not both")
+    rows, standard = [], "ansi"
+    if material_sheet is not None:
+        sheet, standard = _material_sheet(doc, material_sheet)
+        row = 2
+        while sheet.getContents(f"A{row}"):
+            rows.append((float(sheet.get(f"A{row}")), float(sheet.get(f"B{row}"))))
+            row += 1
+    target = None
+    if csv_path is not None:
+        target = os.path.abspath(csv_path)
+        if not os.path.isabs(csv_path) or not target.lower().endswith(".csv") or not os.path.isdir(os.path.dirname(target)):
+            raise BridgeError("invalid_arguments", "csv_path must be an absolute .csv path in an existing folder")
+        if os.path.exists(target) and not overwrite:
+            raise BridgeError("file_exists", "Existing output requires overwrite=true")
+    shape = source.Shape
+    start = int(selection["subelement"][len("Face"):]) - 1
+    cylinders = [item for item in shape.Faces if type(item.Surface).__name__ == "Cylinder"]
+    groups = []
+    for item in _bend_faces(shape, start):
+        surface = item.Surface
+        partners = [abs(other.Surface.Radius - surface.Radius) for other in cylinders
+                    if _same_axis(surface, other.Surface) and abs(other.Surface.Radius - surface.Radius) > 1e-6]
+        if not partners:
+            continue                                    # tangent rounding without a second skin: not a bend
+        u0, u1, v0, v1 = item.ParameterRange
+        point = item.valueAt((u0 + u1) / 2.0, (v0 + v1) / 2.0)
+        radial = point - surface.Center - surface.Axis * (point - surface.Center).dot(surface.Axis)
+        concave = item.normalAt((u0 + u1) / 2.0, (v0 + v1) / 2.0).dot(radial) < 0
+        thickness = min(partners)
+        inner = surface.Radius if concave else surface.Radius - thickness
+        axis = surface.Axis if (surface.Axis.x, surface.Axis.y, surface.Axis.z) > (0, 0, 0) else surface.Axis * -1
+        ends = sorted(vertex.Point.dot(axis) for vertex in item.Vertexes)
+        for group in groups:
+            if group["concave"] == concave and abs(group["radius"] - surface.Radius) < 1e-6 and _same_axis(group["surface"], surface):
+                group["low"], group["high"] = min(group["low"], ends[0]), max(group["high"], ends[-1])
+                group["angle"] = max(group["angle"], u1 - u0)
+                group["pieces"] += 1
+                break
+        else:
+            groups.append({"surface": surface, "radius": surface.Radius, "concave": concave, "inner": inner, "thickness": thickness,
+                           "angle": u1 - u0, "low": ends[0], "high": ends[-1], "pieces": 1})
+    linear = False
+    if rows:
+        commands, = _modules("SheetMetalUnfoldCmd")
+        linear = getattr(commands, "NewUnfolderAvailable", False) and not _modules("SheetMetalTools")[0].use_old_unfolder()
+    bends = []
+    for group in groups:
+        radius, thickness, angle = group["inner"], group["thickness"], group["angle"]
+        bend = {"direction": "up" if group["concave"] else "down", "angle_deg": round(math.degrees(angle), 3),
+                "inner_radius_mm": round(radius, 4), "length_mm": round(group["high"] - group["low"], 3),
+                "pieces": group["pieces"]}
+        k = k_factor
+        if rows:
+            ratio = radius / thickness
+            above = next((i for i, row in enumerate(rows) if row[0] >= ratio), len(rows) - 1)
+            k = rows[above][1]
+            if linear and 0 < above and ratio < rows[above][0]:
+                (r0, k0), (r1, k1) = rows[above - 1], rows[above]
+                k = k0 + (k1 - k0) * (ratio - r0) / (r1 - r0)
+            if standard == "din":
+                k /= 2.0
+        if k is not None:
+            allowance = (radius + k * thickness) * angle
+            bend.update(k_factor_ansi=round(k, 4), allowance_mm=round(allowance, 4),
+                        deduction_mm=round(2 * (radius + thickness) * math.tan(angle / 2.0) - allowance, 4)
+                        if angle < math.radians(175) else None)
+        bends.append(bend)
+    if not bends:
+        raise BridgeError("unsupported_geometry", "No bend is connected to this face", [{"document": doc.Name}])
+    bends.sort(key=lambda item: (item["direction"], -item["length_mm"], item["angle_deg"]))
+    for number, bend in enumerate(bends, 1):
+        bend["number"] = number
+    result = {"reference": {"document": doc.Name, "object": source.Name}, "thickness_mm": round(min(g["thickness"] for g in groups), 4),
+              "bend_count": len(bends), "bends": bends,
+              "warnings": ["Read from the solid's geometry; up/down is seen with the selected face on top. No bend order and no "
+                           "collision check with the press."]}
+    if target is not None:
+        columns = ["number", "direction", "angle_deg", "inner_radius_mm", "length_mm", "k_factor_ansi", "allowance_mm", "deduction_mm"]
+        with open(target, "w", newline="", encoding="utf-8") as handle:
+            writer = csv.DictWriter(handle, columns, extrasaction="ignore", delimiter=";")
+            writer.writeheader()
+            writer.writerows(bends)
+        result["csv_path"] = target
+    return result
 
 
 def _material_sheet(doc, name):

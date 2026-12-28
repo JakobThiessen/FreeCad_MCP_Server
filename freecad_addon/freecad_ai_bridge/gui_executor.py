@@ -212,7 +212,7 @@ class GuiExecutor:
             module in {"freecad_ai_bridge.part_ops", "freecad_ai_bridge.partdesign_ops",
                        "freecad_ai_bridge.sketcher_ops", "freecad_ai_bridge.assembly_ops",
                        "freecad_ai_bridge.assist_ops", "freecad_ai_bridge.sheetmetal_ops"}
-            and function not in {"get_sketch_info", "validate_shape"}
+            and function not in {"get_sketch_info", "validate_shape", "bend_table"}
         ) or function in {"delete_object", "set_visibility", "set_color", "set_transparency", "import_step", "import_stl"}
         if module == "freecad_ai_bridge.assembly_ops":
             mutates = function not in {"inspect_assembly", "check_collisions", "get_bom", "export_bom", "check_bom", "summarize_bom",
