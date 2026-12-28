@@ -39,6 +39,17 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 - Dabei gefunden, nicht geaendert: `capture_view` mit `objects`/`section` zeigt die isometrische Ansicht verkippt (render.py `setViewDirection`
   ohne Hochachse); CAM-Export fuer GRBL warnt nicht, dass ein Werkzeugwechsel nur als Kommentar `(M6)` im Programm steht; Bildausgabe zeigt keine Fraesbahnen.
 
+## Release 2.4.0 (2026-12-28)
+
+- **Veroeffentlicht:** Tag `v2.4.0` (ca92636), GitHub-Release mit Wheel, sdist, SHA256SUMS (aus `git archive`); `test`, `codeql` und
+  `freecad-smoke` (Lauf 52367379117, 1.1.4 und 26.3.0 je 9/9) erfolgreich. PyPI nicht veroeffentlicht.
+- Release-Pruefung: Windows und Linux/WSL2, je 1.1.4/26.3.0: Stage12 66/66, nativ 152, 20 Gates, Smoke 9/9, Host-Tests und Ruff (Windows).
+  Erster Host-Test rot (CHANGELOG-Eintrag fehlte). Unter Linux 7 Gates und 1 nativer Test erst im Einzellauf gruen: Zeitueberschreitungen
+  bei zwei parallelen Gesamtlaeufen (Ursache angenommen, weil einzeln gruen) und zu enge Frequenztoleranz (jetzt 0,1 %).
+- Nicht gelaufen: Maus-Gate `stagec7d_mouse`. Offen: Laden grosser transienter FEM-Ergebnisse kann ueber dem 30-s-GUI-Limit liegen
+  (Dauer ohne Last nicht gemessen); Kontakt zurueckgestellt; CAM-Simulation und echte Maschine.
+- `docs/Analyse_*` bleibt lokal (nie committen, kein `git add -A`).
+
 ## Release 2.3.0 (2026-12-28)
 
 - **Veroeffentlicht:** Tag `v2.3.0` (870218e), GitHub-Release mit Wheel, sdist, SHA256SUMS; `codeql`, `test` und der

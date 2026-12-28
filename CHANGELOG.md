@@ -11,7 +11,7 @@ markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
 ## 2026-12-28 - Release 2.4.0
 
-- Version 2.4.0, Release-Text `docs/RELEASE_2.4.0.md`.
+- Version 2.4.0, Release-Text `docs/RELEASE_2.4.0.md`. Tag `v2.4.0` (ca92636), GitHub-Release; `test`, `codeql`, `freecad-smoke` erfolgreich.
 - **Doku:** `fem_solve_status` und `docs/FEM.md` sagen, dass nach `execution_timeout` (grosses Ergebnis wird noch geladen) dieselbe
   `job_id` erneut abgefragt wird.
 - **Tests:** FEM-Gate fragt nach Zeitueberschreitung erneut ab; Toleranz des Frequenzpaars im nativen Test 0,1 % statt 0,01 Hz.
