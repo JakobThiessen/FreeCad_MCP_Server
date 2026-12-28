@@ -52,7 +52,8 @@ def fem_create_analysis(
         initial_temperature_c: Annotated[float | None, Field(strict=True, allow_inf_nan=False, ge=-273.15, le=5000, description="thermomech: stress-free start temperature in degC (default 20).")] = None,
 ) -> ContractResponse:
     """Create a FEM analysis with a CalculiX solver (units mm/N/MPa/degC): static (optionally large deflection), natural
-    frequencies, linear buckling, or stationary heat with thermal stress. Materials stay linear elastic; no contact.
+    frequencies, linear buckling, or stationary heat with thermal stress. Materials are linear elastic unless
+    fem_set_material gets a yield_curve; no contact.
 
     Setup only: no mesh and no solver run yet. Name sets the Label; use the returned internal names for follow-up calls.
     Results of a later solve are solver observations, not a strength approval.
@@ -72,16 +73,18 @@ def fem_set_material(
         thermal_conductivity_w_mk: Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1e4, description="W/(m K); thermomech, with the two other thermal values when no preset (steel 50, aluminium 167).")] = None,
         expansion_coefficient_um_mk: Annotated[float | None, Field(strict=True, allow_inf_nan=False, ge=0, le=1e3, description="Thermal expansion in um/(m K) (steel 12, aluminium 23.4).")] = None,
         specific_heat_j_kgk: Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1e5, description="J/(kg K) (steel 470, aluminium 900).")] = None,
+        yield_curve: Annotated[list[Annotated[list[float], Field(min_length=2, max_length=2)]] | None, Field(max_length=20, description="Plasticity (static/thermomech): [stress_mpa, plastic_strain] points, first at strain 0 = yield strength, e.g. [[235, 0], [360, 0.2]]. Take the values from the material's data; omitted means linear elastic.")] = None,
 ) -> ContractResponse:
     """Set the single isotropic solid material of an analysis from a preset or explicit E, nu and density.
 
-    The material applies to the whole model; calling again updates the existing material (data.updated true).
+    The material applies to the whole model; calling again replaces the definition (data.updated true), so a yield_curve
+    that is not given again is removed.
     Invalid values (E <= 0, nu <= 0 or >= 0.5, density <= 0) are rejected before any change.
     """
     return _fem_call("set_material", doc_name=doc_name, analysis_name=analysis_name, preset=preset,
                      youngs_modulus_mpa=youngs_modulus_mpa, poisson_ratio=poisson_ratio, density_kg_m3=density_kg_m3, name=name,
                      thermal_conductivity_w_mk=thermal_conductivity_w_mk, expansion_coefficient_um_mk=expansion_coefficient_um_mk,
-                     specific_heat_j_kgk=specific_heat_j_kgk)
+                     specific_heat_j_kgk=specific_heat_j_kgk, yield_curve=yield_curve)
 
 
 @mcp.tool()

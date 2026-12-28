@@ -181,6 +181,8 @@ def _kind(obj):
         return "mesh"
     if obj.TypeId == "App::MaterialObjectPython":
         return "material"
+    if getattr(getattr(obj, "Proxy", None), "Type", None) == "Fem::MaterialMechanicalNonlinear":
+        return "plasticity"
     if obj.TypeId == "Fem::ConstraintHeatflux":
         return "convection" if str(obj.ConstraintType) == "Convection" else "heat_flux"
     if obj.TypeId == "Fem::ConstraintPython":  # self-weight is a Python feature; its identity is the proxy type
@@ -297,12 +299,63 @@ def _material_values(obj):
         # unit conversion through FreeCAD base units adds float noise (7850.000000000001); report 9 significant digits
         return float(f"{float(FreeCAD.Units.Quantity(card[key]).getValueAs(unit)):.9g}") if key in card else None
 
-    return {"reference": _reference(obj), "label": obj.Label, "name": card.get("Name"),
+    curve = _yield_curve(obj)
+    return {**({"yield_curve": curve} if curve else {}), "reference": _reference(obj), "label": obj.Label, "name": card.get("Name"),
             "youngs_modulus_mpa": quantity("YoungsModulus", "MPa"), "poisson_ratio": float(card["PoissonRatio"]) if "PoissonRatio" in card else None,
             "density_kg_m3": quantity("Density", "kg/m^3"),
             "thermal_conductivity_w_mk": quantity("ThermalConductivity", "W/m/K"),
             "expansion_coefficient_um_mk": quantity("ThermalExpansionCoefficient", "um/m/K"),
             "specific_heat_j_kgk": quantity("SpecificHeat", "J/kg/K")}
+
+
+def _plasticity(material):
+    """The plasticity object of a material: a link on the material (26.x) or a link to it (1.1)."""
+    linked = getattr(material, "Nonlinear", None)
+    return linked or next((item for item in material.InList if _kind(item) == "plasticity"), None)
+
+
+def _yield_curve(material):
+    plasticity = _plasticity(material)
+    if plasticity is None:
+        return None
+    return [[float(part) for part in str(point).split(",")] for point in plasticity.YieldPoints]
+
+
+def _check_yield_curve(points):
+    if not isinstance(points, list) or len(points) > 20 or any(not isinstance(item, (list, tuple)) or len(item) != 2 for item in points):
+        raise BridgeError("invalid_arguments", "yield_curve is a list of up to 20 [stress_mpa, plastic_strain] pairs")
+    values = [(_positive(item[0], "yield_curve stress", 1e6), _number(item[1], "yield_curve plastic strain", 0.0, 10.0)) for item in points]
+    if values and values[0][1] != 0.0:
+        raise BridgeError("invalid_arguments", "The first yield_curve point is the yield strength at plastic strain 0")
+    if any(b[0] < a[0] or b[1] <= a[1] for a, b in zip(values, values[1:])):
+        raise BridgeError("invalid_arguments", "yield_curve needs increasing plastic strains and stresses that do not fall")
+    return values
+
+
+def _set_plasticity(objects_fem, analysis, material, points):
+    plasticity = _plasticity(material)
+    if not points:
+        if plasticity is not None:
+            if "Nonlinear" in material.PropertiesList:
+                material.Nonlinear = None
+            material.Document.removeObject(plasticity.Name)
+    else:
+        if plasticity is None:
+            plasticity = objects_fem.makeMaterialMechanicalNonlinear(material.Document, material, "Plasticity")
+            analysis.addObject(plasticity)
+        plasticity.MaterialModelNonlinearity = "isotropic hardening"
+        plasticity.YieldPoints = [f"{stress!r}, {strain!r}" for stress, strain in points]
+
+
+def _sync_solver(analysis):
+    """Material nonlinearity and load increments of the solver follow the materials of the analysis."""
+    plastic = any(_plasticity(item) is not None for item in _members(analysis, "material"))
+    for solver in _members(analysis, "solver"):
+        boolean = isinstance(solver.MaterialNonlinearity, bool)   # enum on FreeCAD 1.1, bool on 26.x
+        solver.MaterialNonlinearity = plastic if boolean else ("nonlinear" if plastic else "linear")
+        if getattr(solver, "ThermoMechSteadyState", True) or str(solver.AnalysisType) != "thermomech":
+            solver.TimeInitialIncrement = "0.1 s" if plastic else "1 s"
+            solver.TimeMaximumIncrement = "0.2 s" if plastic else "1 s"
 
 
 def _analysis_type(analysis):
@@ -357,7 +410,7 @@ def create_analysis(doc_name: str, name: str = "Analysis", analysis_type: str = 
 def set_material(doc_name: str, analysis_name: str, preset: str = None, youngs_modulus_mpa: float = None,
                  poisson_ratio: float = None, density_kg_m3: float = None, name: str = None,
                  thermal_conductivity_w_mk: float = None, expansion_coefficient_um_mk: float = None,
-                 specific_heat_j_kgk: float = None) -> dict:
+                 specific_heat_j_kgk: float = None, yield_curve: list = None) -> dict:
     """Set the single solid material of an analysis from a preset or explicit values; an existing one is updated."""
     objects_fem = _fem()
     analysis = _analysis(doc_name, analysis_name)
@@ -384,6 +437,9 @@ def set_material(doc_name: str, analysis_name: str, preset: str = None, youngs_m
         if thermal[0] is not None:
             thermal = (_positive(thermal[0], "thermal_conductivity_w_mk", 1e4), _number(thermal[1], "expansion_coefficient_um_mk", 0.0, 1e3),
                        _positive(thermal[2], "specific_heat_j_kgk", 1e5))
+    points = _check_yield_curve(yield_curve) if yield_curve is not None else []
+    if points and _analysis_type(analysis) not in ("static", "thermomech"):
+        raise BridgeError("invalid_arguments", "yield_curve applies to static and thermomech analyses")
     card = {"Name": card_name, "YoungsModulus": f"{modulus!r} MPa", "PoissonRatio": repr(poisson), "Density": f"{density!r} kg/m^3"}
     if thermal[0] is not None:
         card.update({"ThermalConductivity": f"{thermal[0]!r} W/m/K", "ThermalExpansionCoefficient": f"{thermal[1]!r} um/m/K",
@@ -401,6 +457,8 @@ def set_material(doc_name: str, analysis_name: str, preset: str = None, youngs_m
     material.Material = card
     if name is not None:
         material.Label = _label(name, "Material")
+    _set_plasticity(objects_fem, analysis, material, points)
+    _sync_solver(analysis)
     return {**_material_values(material), "updated": updated, "analysis": _reference(analysis), "warnings": [_DISCLAIMER]}
 
 
@@ -534,7 +592,7 @@ def inspect_analysis(doc_name: str, analysis_name: str) -> dict:
     meshes = _members(analysis, "mesh")
     constraints = [_constraint_summary(member, _kind(member)) for member in analysis.Group if _kind(member) in CONSTRAINT_KINDS]
     other = [{"reference": _reference(member), "type": member.TypeId} for member in analysis.Group
-             if _kind(member) not in ("solver", "material", "mesh", *CONSTRAINT_KINDS)
+             if _kind(member) not in ("solver", "material", "plasticity", "mesh", *CONSTRAINT_KINDS)
              and member.TypeId != "Fem::ConstraintInitialTemperature"][:MAX_CONSTRAINTS]
     warnings = [_DISCLAIMER]
     if not materials:
@@ -897,6 +955,17 @@ def _load_modes(record, analysis, kind):
     return analysis
 
 
+def _drop_increments(analysis, results):
+    """Load increments are not time: keep only the result at full load."""
+    document = analysis.Document
+    for result in results[:-1]:
+        mesh = result.Mesh
+        document.removeObject(result.Name)
+        if mesh is not None:
+            document.removeObject(mesh.Name)
+    del results[:-1]
+
+
 def _load_results(record, analysis):
     from femtools import ccxtools
 
@@ -916,6 +985,7 @@ def _load_results(record, analysis):
             raise BridgeError("solver_failed", "ccx finished but no result object could be read", [_reference(analysis)])
         info = {"signature": record["signature"], "reactions": reactions, "solve_seconds": round(time.monotonic() - record["started"], 2),
                 "ccx_version": _probe_runtime()["ccx"]["version"]}
+        _drop_increments(analysis, results)
         results[-1].addProperty("App::PropertyString", "McpSolveInfo", "FEM", "Solve metadata written by the MCP server")
         results[-1].McpSolveInfo = json.dumps(info)
         document.recompute()
@@ -927,10 +997,12 @@ def _load_results(record, analysis):
 
 
 def _solver_error(log):
-    errors = [line.strip() for line in log.splitlines() if "*ERROR" in line][:3]
+    errors = [line.strip() for line in log.splitlines() if "*ERROR" in line or "too many cutbacks" in line.lower()][:3]
     singular = any(word in log.lower() for word in ("zero pivot", "singular", "negative pivot"))
     detail = "; ".join(errors) if errors else "no *ERROR line, see exit code"
     hint = " Likely cause: missing or insufficient fixed constraints (rigid body motion)." if singular else ""
+    if "cutbacks" in log.lower() or "increment size smaller" in log.lower():
+        hint += " The solver found no equilibrium: with a yield_curve the load is probably above what the material can carry."
     return detail[:500] + hint
 
 
@@ -1021,6 +1093,11 @@ def get_results(doc_name: str, analysis_name: str) -> dict:
     if _analysis_type(analysis) == "thermomech" and result.Temperature:
         kelvin = list(result.Temperature)
         extra["temperature_c"] = {"min": round(min(kelvin) - _ZERO_C, 4), "max": round(max(kelvin) - _ZERO_C, 4)}
+    if any(_plasticity(item) is not None for item in _members(analysis, "material")) and result.Peeq:
+        peeq = _peak(list(result.Peeq), numbers, nodes)
+        extra["max_equivalent_plastic_strain"] = peeq
+        extra["yielded"] = peeq["value"] > 1e-6
+        warnings.append("Plasticity is computed for loading only (isotropic hardening): no unloading, springback or fatigue.")
     return {**extra, "reference": _reference(result), "analysis": _reference(analysis), "stale": stale,
             "max_displacement_mm": displacement,
             "max_von_mises_mpa": _peak(list(result.vonMises), numbers, nodes) if result.vonMises else None,

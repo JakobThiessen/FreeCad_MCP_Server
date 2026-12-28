@@ -9,6 +9,15 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-28 - FEM: Plastizitaet
+
+- **Neu:** `fem_set_material` nimmt `yield_curve` (Fliesskurve, isotrope Verfestigung, static/thermomech); `fem_get_results` liefert dann
+  `max_equivalent_plastic_strain` und `yielded`. Nur Belastung: keine Entlastung, Rueckfederung oder Ermuedung.
+- **Geaendert:** Jeder Aufruf definiert das Material ganz; ohne `yield_curve` wird die Plastizitaet entfernt. Von den Laststufen bleibt
+  nur das Ergebnis bei voller Last.
+- **Tests:** `tests/stagef_fem_advanced.py` 1.1.4 und 26.3.0: Zugstab unter Fliessgrenze 0,095 mm ohne plastische Dehnung; bei 275 MPa
+  4,0 mm (Handwert einachsig 4,13, Einspannung behindert die Querkontraktion); Ueberlast liefert `solver_failed` mit Hinweis.
+
 ## 2026-12-28 - Blech Stufe 3: Praegung und Biegetabelle
 
 - **Neu:** `sheetmetal_add_forming` (Praegung aus einem Werkzeugkoerper, einmal oder an Skizzenpunkten) und `sheetmetal_bend_table`

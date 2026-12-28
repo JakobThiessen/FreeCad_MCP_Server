@@ -587,6 +587,10 @@
     "WorkingDirectory": "App::PropertyPath"
    }
   },
+  "Fem::MaterialMechanicalNonlinear": {
+   "error": "TypeError: Document::addObject: 'Fem::MaterialMechanicalNonlinear' is not a document object type",
+   "exists": false
+  },
   "Mesh::Feature": {
    "exists": true,
    "properties": {
