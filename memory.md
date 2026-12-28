@@ -5,6 +5,8 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 
 ## Release 2.2.0 (2026-12-28)
 
+- **Veroeffentlicht:** Tag `v2.2.0` (910aeb1), GitHub-Release mit Wheel, sdist, SHA256SUMS. Pakete aus `git archive` gebaut; sdist schliesst
+  `docs/Analyse_*` aus (lokale Datei). PyPI nicht veroeffentlicht.
 - Version 2.2.0, Release-Text `docs/RELEASE_2.2.0.md`. Nachpruefung nach 3212fb1: Host, nativ 145, Smoke (Windows/Linux), Stage12 1 Durchlauf 33/33 (Windows);
   veralteter Test (Farbe auf `App::Link`) angepasst (9fc2023). Gates nicht erneut gelaufen.
 
