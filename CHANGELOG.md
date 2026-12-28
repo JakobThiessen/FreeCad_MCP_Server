@@ -9,6 +9,10 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-28 - Release 2.3.0
+
+- Version 2.3.0 (227 Standard-Tools): die Eintraege darunter seit 2.2.0. Release-Text: docs/RELEASE_2.3.0.md.
+
 ## 2026-12-28 - CAM: Gewindebohren (nur FreeCAD 1.1, LinuxCNC/Fanuc)
 
 - **Neu:** Werkzeug `tap` (`pitch_mm`) und Operation `tapping`; keine neuen Tools. Export nur mit `linuxcnc`/`fanuc`, G84-Vorschub
