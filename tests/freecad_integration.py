@@ -2279,7 +2279,7 @@ class FreeCADIntegrationTests(unittest.TestCase):
         base = [{"object": part.Name, "subelements": ["Face%d" % (i + 1) for i in range(len(dome.Faces))]}]
         failure("invalid_arguments", "create_operation", job_name=job, kind="surface", base=base, controller_name=ball, sample_interval_mm=0.01)
         failure("invalid_arguments", "create_operation", job_name=job, kind="pocket", base=base, sample_interval_mm=1.0)
-        failure("invalid_arguments", "create_operation", job_name=job, kind="tapping", base=base)
+        failure("invalid_arguments", "create_operation", job_name=job, kind="boring", base=base)
         created = call("create_operation", job_name=job, kind="surface", base=base, controller_name=ball, step_over_percent=40, sample_interval_mm=1.0)
         operation = created["operation"]
         self.assertEqual((operation["kind"], operation["step_over_percent"], operation["sample_interval_mm"]), ("surface", 40.0, 1.0))
@@ -8367,6 +8367,56 @@ class FreeCADIntegrationTests(unittest.TestCase):
         self.assertEqual(len(self.doc.getObject(array["name"]).Shape.Solids), 3)
         with self.assertRaises(ValueError):
             draft_ops.create_array(name, "Cube", {"kind": "path_array", "path_name": "Cube", "count": 3})
+
+    def test_cam_tapping(self):
+        import tempfile
+        from freecad_ai_bridge import cam_ops
+
+        name = self.doc.Name
+        plate = self.doc.addObject("Part::Box", "Plate")
+        plate.Length, plate.Width, plate.Height = 40, 30, 12
+        hole = self.doc.addObject("Part::Cylinder", "Hole")
+        hole.Radius, hole.Height, hole.Placement.Base = 2.5, 12, FreeCAD.Vector(20, 15, 0)
+        part = self.doc.addObject("Part::Cut", "Tapped")
+        part.Base, part.Tool = plate, hole
+        self.doc.recompute()
+        job = cam_ops.create_job(name, ["Tapped"])["reference"]["object"]
+        with self.assertRaises(ValueError):
+            cam_ops.create_tool_controller(name, job, "tap", 6.0)
+        with self.assertRaises(ValueError):
+            cam_ops.create_tool_controller(name, job, "endmill", 6.0, pitch_mm=1.0)
+        tap = cam_ops.create_tool_controller(name, job, "tap", 6.0, spindle_speed_rpm=500, spindle_direction="Forward",
+                                             pitch_mm=1.0)["reference"]["object"]
+        wide = cam_ops.create_tool_controller(name, job, "tap", 10.0, spindle_speed_rpm=500, spindle_direction="Forward",
+                                              pitch_mm=1.5)["reference"]["object"]
+        clone = self.doc.getObject(job).Model.Group[0]
+        face = next(i for i, f in enumerate(clone.Shape.Faces, 1) if type(f.Surface).__name__ == "Cylinder")
+        base = [{"object": "Tapped", "subelements": [f"Face{face}"]}]
+        if int(FreeCAD.Version()[0]) >= 26:   # wrong feed in the 26.3.0 posts: refused
+            with self.assertRaises(ValueError) as raised:
+                cam_ops.create_operation(name, job, "tapping", base, controller_name=tap)
+            self.assertEqual(raised.exception.code, "unsupported_feature")
+            return
+        with self.assertRaises(ValueError) as raised:
+            cam_ops.create_operation(name, job, "tapping", base, controller_name=wide)
+        self.assertIn("core hole", str(raised.exception))
+        cam_ops.create_operation(name, job, "tapping", base, controller_name=tap)
+        with tempfile.TemporaryDirectory() as directory:
+            for post in ("linuxcnc", "fanuc"):
+                path = os.path.join(directory, post + ".nc")
+                cam_ops.export_gcode(name, job, path, post=post)
+                with open(path) as handle:
+                    lines = [line.split() for line in handle]
+                cycles = [words for words in lines if "G84" in words]
+                self.assertEqual(len(cycles), 1, post)
+                self.assertIn("F500.000", cycles[0], post)
+                self.assertIn("Z0.000", cycles[0], post)
+            for post in ("grbl", "mach3_mach4"):
+                path = os.path.join(directory, post + ".nc")
+                with self.assertRaises(ValueError) as raised:
+                    cam_ops.export_gcode(name, job, path, post=post)
+                self.assertIn("Tapping", str(raised.exception))
+                self.assertFalse(os.path.exists(path))
 
     def test_fem_frequency_and_buckling(self):
         import time

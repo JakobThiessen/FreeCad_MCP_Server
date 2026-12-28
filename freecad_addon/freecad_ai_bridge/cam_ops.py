@@ -23,7 +23,7 @@ OPERATIONS = ("cam_create_job", "cam_inspect", "cam_edit_job", "cam_create_tool_
               "cam_create_operation", "cam_edit_operation", "cam_add_dressup", "cam_edit_dressup",
               "cam_check", "cam_export_gcode", "cam_analyze_gcode")
 STOCK_KINDS = ("from_base", "box", "cylinder")
-TOOL_TYPES = ("endmill", "ballend", "bullnose", "drill", "chamfer", "v-bit", "thread-mill")   # shape id "vbit" fails on 1.1.4 (Flutes None); "v-bit" (90 deg) and "chamfer" (60 deg) work on both
+TOOL_TYPES = ("endmill", "ballend", "bullnose", "drill", "chamfer", "v-bit", "thread-mill", "tap")   # shape id "vbit" fails on 1.1.4 (Flutes None); "v-bit" (90 deg) and "chamfer" (60 deg) work on both
 SPINDLE_DIRECTIONS = ("Forward", "Reverse", "None")
 MAX_JOBS = 16
 MAX_MODELS = 16
@@ -33,8 +33,10 @@ MAX_GCODE_BYTES = 8 * 1024 * 1024
 GCODE_SUFFIXES = (".nc", ".gcode", ".ngc", ".tap", ".cnc", ".txt")
 MAX_BASE_ENTRIES = 16
 MAX_SUBELEMENTS = 64
-OPERATION_KINDS = ("profile", "pocket", "face", "drilling", "engrave", "helix", "adaptive", "slot", "vcarve", "deburr", "thread_mill", "surface", "waterline")
-_HOLE_KINDS = ("drilling", "helix", "thread_mill")
+OPERATION_KINDS = ("profile", "pocket", "face", "drilling", "engrave", "helix", "adaptive", "slot", "vcarve", "deburr", "thread_mill", "surface", "waterline", "tapping")
+_HOLE_KINDS = ("drilling", "helix", "thread_mill", "tapping")
+# posts whose G84 carries the correct feed (pitch x spindle speed); mach3_mach4 writes a wrong F, GRBL has no canned cycles
+TAPPING_POSTS = ("linuxcnc", "fanuc")
 _SIDE_KINDS = ("profile", "adaptive")
 _DIRECTION_KINDS = ("profile", "pocket", "face", "helix", "deburr")
 _STEP_OVER_KINDS = ("pocket", "face", "adaptive", "surface")
@@ -591,7 +593,7 @@ def _bit_from_dict(attrs, diameter_mm, flutes):
 def create_tool_controller(doc_name: str, job_name: str, tool_type: str = "endmill", diameter_mm: float = 6.0, flutes: int = None,
                            name: str = None, tool_number: int = None, spindle_speed_rpm: float = None,
                            spindle_direction: str = None, horizontal_feed_mm_min: float = None,
-                           vertical_feed_mm_min: float = None) -> dict:
+                           vertical_feed_mm_min: float = None, pitch_mm: float = None) -> dict:
     """Create a tool bit and a tool controller for it and add the controller to the job."""
     _job_module, _stock_module, controller_module, toolbit_module = _path()
     job = _job(doc_name, job_name)
@@ -609,6 +611,10 @@ def create_tool_controller(doc_name: str, job_name: str, tool_type: str = "endmi
     vertical = _feed(vertical_feed_mm_min, "vertical_feed_mm_min") if vertical_feed_mm_min is not None else None
     _check_spindle(spindle_speed_rpm, spindle_direction)
     _check_tool_values(diameter_mm, flutes)
+    if (tool_type == "tap") != (pitch_mm is not None):
+        raise BridgeError("invalid_arguments", "pitch_mm is required for a tap and only used by it")
+    if pitch_mm is not None:
+        _number(pitch_mm, "pitch_mm", 0, 20)
     label = _label(name, None) if name is not None else None
     document = job.Document
     try:
@@ -618,6 +624,8 @@ def create_tool_controller(doc_name: str, job_name: str, tool_type: str = "endmi
     if diameter_mm is not None or flutes is not None:
         bit = _bit_from_dict(bit.to_dict(), diameter_mm, flutes)
     tool = bit.attach_to_doc(document)
+    if pitch_mm is not None:
+        tool.Pitch = pitch_mm
     label = label or (f"TC: {float(tool.Diameter.getValueAs('mm')):g}mm {tool_type}" if hasattr(tool, "Diameter") else f"TC: {tool_type}")
     controller = controller_module.Create(label, tool, number, False)
     _spindle(controller, spindle_speed_rpm, spindle_direction)
@@ -804,7 +812,7 @@ def delete(doc_name: str, obj_name: str, confirmed_objects: list) -> dict:
 _KIND_MODULES = {"profile": "Path.Op.Profile", "pocket": "Path.Op.Pocket", "face": "Path.Op.MillFace", "drilling": "Path.Op.Drilling", "engrave": "Path.Op.Engrave",
                  "helix": "Path.Op.Helix", "adaptive": "Path.Op.Adaptive", "slot": "Path.Op.Slot",
                  "vcarve": "Path.Op.Vcarve", "deburr": "Path.Op.Deburr", "thread_mill": "Path.Op.ThreadMilling", "surface": "Path.Op.Surface",
-                 "waterline": "Path.Op.Waterline"}
+                 "waterline": "Path.Op.Waterline", "tapping": "Path.Op.Tapping"}
 
 
 def _kind_of(operation):
@@ -995,8 +1003,8 @@ def _check_operation_values(kind, side, direction, step_down_mm, start_depth_mm,
         raise BridgeError("invalid_arguments", f"direction must be one of {list(PROFILE_DIRECTIONS)} (profile, pocket, face, helix)")
     if step_down_mm is not None:
         _number(step_down_mm, "step_down_mm", 0, 1000)
-        if kind == "drilling":
-            raise BridgeError("invalid_arguments", "step_down_mm does not apply to drilling; use peck_depth_mm")
+        if kind in ("drilling", "tapping"):
+            raise BridgeError("invalid_arguments", "step_down_mm does not apply to drilling or tapping; use peck_depth_mm for drilling")
     for label, value in (("start_depth_mm", start_depth_mm), ("final_depth_mm", final_depth_mm)):
         if value is not None:
             _number(value, label, -100000, 100000, inclusive_low=True)
@@ -1091,6 +1099,8 @@ def create_operation(doc_name: str, job_name: str, kind: str, base: list, contro
     if kind == "vcarve" and not hasattr(controller.Tool, "CuttingEdgeAngle"):
         raise BridgeError("precondition_failed", "vcarve needs a V-bit or chamfer tool (tool_type 'v-bit' or 'chamfer')", [_reference(controller)])
     resolved = _resolve_base(job, kind, base)
+    if kind == "tapping":
+        _check_tap(controller, resolved)
     if kind == "thread_mill":
         if not hasattr(controller.Tool, "Crest"):
             raise BridgeError("precondition_failed", "thread_mill needs a thread mill tool (tool_type 'thread-mill')", [_reference(controller)])
@@ -1133,6 +1143,47 @@ def create_operation(doc_name: str, job_name: str, kind: str, base: list, contro
         _discard(operation)
         raise BridgeError("operation_failed", f"The {kind} operation produced no toolpath for the given faces and depths", [_reference(job)])
     return {"reference": _reference(operation), "operation": _operation_summary(operation), "warnings": [_DISCLAIMER]}
+
+
+def _check_tap(controller, resolved):
+    if int(FreeCAD.Version()[0]) >= 26:   # 26.3.0 posts write F = 60 x pitch whatever the spindle speed
+        raise BridgeError("unsupported_feature", "Tapping is not available on FreeCAD 26.x: its posts write a wrong G84 feed; "
+                          "use FreeCAD 1.1 or a thread_mill operation", [_reference(controller)])
+    tool = controller.Tool
+    if str(getattr(tool, "ShapeType", "")).lower() != "tap" or float(tool.Pitch.getValueAs("mm")) <= 0:
+        raise BridgeError("precondition_failed", "tapping needs a tap (tool_type 'tap' with pitch_mm)", [_reference(controller)])
+    if float(controller.SpindleSpeed) <= 0 or str(controller.SpindleDir) != "Forward":
+        raise BridgeError("precondition_failed", "tapping needs a spindle speed and direction Forward (right-hand threads)",
+                          [_reference(controller)])
+    size, pitch = float(tool.Diameter.getValueAs("mm")), float(tool.Pitch.getValueAs("mm"))
+    for clone, subs in resolved:
+        for sub in subs:
+            hole = 2.0 * float(clone.Shape.Faces[int(sub[4:]) - 1].Surface.Radius)
+            if not size - 2 * pitch <= hole < size:
+                raise BridgeError("invalid_arguments", f"A {size:g} x {pitch:g} tap needs a core hole of about {size - pitch:g} mm, "
+                                  f"the hole has {hole:g} mm", [_reference(controller)])
+
+
+def _check_tapping_export(job, post_name, text):
+    """A wrong tapping feed breaks the tool: only checked posts, and every G84 must carry pitch x spindle speed."""
+    feeds = []
+    for entry in job.Operations.Group:
+        if _is_operation(entry) and bool(getattr(entry, "Active", True)) and _kind_of(entry) == "tapping":
+            controller = entry.ToolController
+            feeds.append(float(controller.Tool.Pitch.getValueAs("mm")) * float(controller.SpindleSpeed))
+    if not feeds:
+        return
+    if post_name not in TAPPING_POSTS:
+        raise BridgeError("unsupported_feature", f"Tapping can only be exported with the posts {list(TAPPING_POSTS)}; "
+                          f"'{post_name}' has no correct G84 cycle", [_reference(job)])
+    written = []
+    for line in text.splitlines():
+        words = line.split()
+        if "G84" in words:
+            written += [float(word[1:]) for word in words if word.startswith("F")] or [0.0]
+    if not written or any(not any(abs(value - feed) <= 0.01 for feed in feeds) for value in written):
+        raise BridgeError("operation_failed", f"The tapping feed in the G-code {written} does not match pitch x speed {feeds}; "
+                          "nothing was written", [_reference(job)])
 
 
 def _discard(operation):
@@ -1709,7 +1760,8 @@ def export_gcode(doc_name: str, job_name: str, path: str, overwrite: bool = Fals
         raise
     except Exception as error:   # noqa: BLE001 - postprocessor scripts raise arbitrary errors
         raise BridgeError("operation_failed", f"Postprocessor '{post_name}' failed: {error}", [_reference(job)]) from error
-    if not any(token in text for token in ("G1", "G01", "G2", "G3", "G81", "G83")):
+    _check_tapping_export(job, post_name, text)
+    if not any(token in text for token in ("G1", "G01", "G2", "G3", "G81", "G83", "G84")):
         raise BridgeError("operation_failed", "The postprocessor produced no cutting moves", [_reference(job)])
     analysis = _analyze_text(text)
     try:

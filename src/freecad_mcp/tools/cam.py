@@ -29,8 +29,8 @@ CamDiameter = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt
 CamFlutes = Annotated[int | None, Field(strict=True, ge=1, le=32, description="Number of flutes 1..32.")]
 CamOrigin = Annotated[list[float] | None, Field(min_length=3, max_length=3, description="[x, y, z] in mm, global document coordinates.")]
 CamOperationName = Annotated[DrawingName, Field(description="Internal Name of a CAM operation returned by cam_create_operation or cam_inspect.")]
-CamOperationKind = Annotated[Literal["profile", "pocket", "face", "drilling", "engrave", "helix", "adaptive", "slot", "vcarve", "deburr", "thread_mill", "surface", "waterline"], Field(
-    description="profile: contour of faces/edges (side Outside/Inside); pocket: clear planar faces; face: face-mill planar faces; drilling: cylindrical hole faces; engrave: follow Edge<n> subelements; helix: helical-mill cylindrical hole faces; adaptive: adaptive clearing of planar faces (constant tool load, Clearing only); slot: one planar face (cut along its longest direction) or one Edge<n>; vcarve: engrave planar faces with a V-bit/chamfer tool (depth from the tool angle); deburr: chamfer the edges/faces' outline with width_mm (V-bit or chamfer tool); thread_mill: internal thread in cylindrical hole faces with a thread-mill tool (pitch_mm required); surface: 3D raster finishing of any (freeform) faces, use a ball-end tool; waterline: 3D finishing along constant-Z contours (one per step_down_mm layer) of any faces, use a ball-end tool.")]
+CamOperationKind = Annotated[Literal["profile", "pocket", "face", "drilling", "engrave", "helix", "adaptive", "slot", "vcarve", "deburr", "thread_mill", "surface", "waterline", "tapping"], Field(
+    description="profile: contour of faces/edges (side Outside/Inside); pocket: clear planar faces; face: face-mill planar faces; drilling: cylindrical hole faces; engrave: follow Edge<n> subelements; helix: helical-mill cylindrical hole faces; adaptive: adaptive clearing of planar faces (constant tool load, Clearing only); slot: one planar face (cut along its longest direction) or one Edge<n>; vcarve: engrave planar faces with a V-bit/chamfer tool (depth from the tool angle); deburr: chamfer the edges/faces' outline with width_mm (V-bit or chamfer tool); thread_mill: internal thread in cylindrical hole faces with a thread-mill tool (pitch_mm required); surface: 3D raster finishing of any (freeform) faces, use a ball-end tool; waterline: 3D finishing along constant-Z contours (one per step_down_mm layer) of any faces, use a ball-end tool; tapping: right-hand thread in cylindrical core holes with a tap (G84; export only with post linuxcnc or fanuc).")]
 CamBaseEntry = Annotated[dict[str, Any], Field(description='{"object": "<model object name>", "subelements": ["Face5", ...]}; subelements as returned by list_subelements/select_subelement (profile also accepts Edge<n>).')]
 CamDepth = Annotated[float | None, Field(strict=True, allow_inf_nan=False, ge=-100000, le=100000, description="Absolute Z in mm (document coordinates). Replaces the stock/face-derived default.")]
 CamStepDown = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1000, description="Step-down in mm per pass (>0, <=1000); not for drilling (use peck_depth_mm).")]
@@ -114,10 +114,11 @@ def cam_edit_job(
 @mcp.tool()
 def cam_create_tool_controller(
         doc_name: DrawingName, job_name: CamJobName,
-        tool_type: Annotated[Literal["endmill", "ballend", "bullnose", "drill", "chamfer", "v-bit", "thread-mill"], Field(description="Tool bit shape (chamfer 60 deg and v-bit 90 deg for vcarve/deburr, thread-mill for thread_mill); the tool lives in the document (no tool library file is read or written).")] = "endmill",
+        tool_type: Annotated[Literal["endmill", "ballend", "bullnose", "drill", "chamfer", "v-bit", "thread-mill", "tap"], Field(description="Tool bit shape (tap needs pitch_mm; chamfer 60 deg and v-bit 90 deg for vcarve/deburr, thread-mill for thread_mill); the tool lives in the document (no tool library file is read or written).")] = "endmill",
         diameter_mm: CamDiameter = 6.0, flutes: CamFlutes = None, name: Annotated[DrawingName | None, Field(description="Label of the controller (default 'TC: <diameter>mm <type>').")] = None,
         tool_number: CamToolNumber = None, spindle_speed_rpm: CamSpindleSpeed = None, spindle_direction: CamSpindleDirection = None,
         horizontal_feed_mm_min: CamFeed = None, vertical_feed_mm_min: CamFeed = None,
+        pitch_mm: Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=20, description="Thread pitch in mm of a tap (required for tool_type 'tap').")] = None,
 ) -> ContractResponse:
     """Create a tool bit and a tool controller (tool number, spindle speed, feeds) and add it to a job.
 
@@ -127,7 +128,7 @@ def cam_create_tool_controller(
     return _cam_call("create_tool_controller", doc_name=doc_name, job_name=job_name, tool_type=tool_type, diameter_mm=diameter_mm,
                      flutes=flutes, name=name, tool_number=tool_number, spindle_speed_rpm=spindle_speed_rpm,
                      spindle_direction=spindle_direction, horizontal_feed_mm_min=horizontal_feed_mm_min,
-                     vertical_feed_mm_min=vertical_feed_mm_min)
+                     vertical_feed_mm_min=vertical_feed_mm_min, pitch_mm=pitch_mm)
 
 
 @mcp.tool()

@@ -9,6 +9,13 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-28 - CAM: Gewindebohren (nur FreeCAD 1.1, LinuxCNC/Fanuc)
+
+- **Neu:** Werkzeug `tap` (`pitch_mm`) und Operation `tapping`; keine neuen Tools. Export nur mit `linuxcnc`/`fanuc`, G84-Vorschub
+  wird vor dem Schreiben geprueft. Auf 26.3.0 abgelehnt (FreeCAD-Posts schreiben dort einen falschen Vorschub). Neues Addon noetig.
+- **Grenze:** nicht an einer Maschine erprobt.
+- **Tests:** native CAM-Tests, FreeCAD 1.1.4 und 26.3.0.
+
 ## 2026-12-28 - BIM: IFC-Import mit einzelnen Elementen
 
 - **Neu:** `bim_import_ifc(separate_elements=true)` legt je IFC-Element ein Objekt unter Gebaeude/Geschoss an und listet
