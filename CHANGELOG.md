@@ -9,6 +9,16 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-29 - Gesamtlauf Windows und Linux, Test fuer Masslage und Blattwarnung
+
+- **Tests:** `stagef_options` prueft zusaetzlich: Durchmessermass ohne `x`/`y` liegt ausserhalb der Ansicht, `distance_x` ohne
+  `x`/`y` wird abgelehnt, Projektionsgruppe neben dem Blatt meldet eine Warnung.
+- **Tests:** Release-Check mit beiden Durchgaengen (Stand b9acc4a plus dieser Test), FreeCAD 1.1.4 und 26.3.0: Windows 55 PASS,
+  0 FAIL; Linux/WSL2 54 PASS, 1 FAIL (`stagea3_token` 26.3.0: Verbindung abgelehnt), das Gate danach zweimal einzeln PASS.
+  Darin je nativ 154 und Stage 12 66/66. Ruff ueber `src freecad_addon tests scripts` sauber (im Release-Check uebersprungen).
+- **Offen:** Ruff meldet in `demos/07_cycloidal_drive/drawings.py` dreimal E731 (Ordner wird in CI nicht geprueft).
+  Maus-Gate nicht gelaufen.
+
 ## 2026-12-29 - Test fuer den Lochkreis mit Variablen
 
 - **Tests:** Neu `test_bolt_circle_follows_variables` (nativ: Lage, Volumen, Senkung, dickere Platte, Datei neu geoeffnet, acht

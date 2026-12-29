@@ -3,6 +3,13 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
+## Gesamtlauf auf Stand b9acc4a (2026-12-29)
+
+- Release-Check `--passes 2` mit 1.1.4 und 26.3.0: Windows 55 PASS; Linux/WSL2 54 PASS, `stagea3_token` 26.3.0 nur im Gesamtlauf
+  rot (Errno 111, bekannt wackelig unter WSL), zweimal einzeln gruen. Ruff (CI-Ordner) sauber. Das schliesst die "nicht gelaufen"
+  Punkte zu Passungen/Demo 7 (native Suite, Stage 12, Linux, Ruff).
+- Kein Release: PyPI bleibt 2.6.0 ohne die Aenderungen seit 21b24e9.
+
 ## Passungen und Demo 7 Zykloidgetriebe (2026-12-29)
 
 - Umgesetzt laut CHANGELOG. Zweimal unabhaengig gegengelesen (nur Unterlagen); gefundene Montagefehler behoben. Die Kollisionspruefung sah

@@ -123,10 +123,29 @@ async def drawing(mcp, call, doc):
         framed = await call("techdraw_create_leader", doc_name=doc, page_name=page, view_name=view, points=points, gdt=gdt)
         assert framed["gdt_symbol"], framed
     await tolerances(mcp, call, doc, page, view)
+    await placement(mcp, call, doc, page, view, holes, template)
     picture = await mcp.call("capture_view", doc_name=doc, page_name=page, width=1400, height=1000)
     assert not picture.is_error, picture.content
     image = next(item for item in picture.content if item.type == "image")
     Path(os.environ.get("FREECAD_OPTIONS_PICTURE", os.devnull)).write_bytes(__import__("base64").b64decode(image.data))
+
+
+async def placement(mcp, call, doc, page, view, holes, template):
+    """A diameter without x/y is placed outside the view; a projection group beside the sheet is reported."""
+    listed = await mcp.read("techdraw_list_geometry", doc_name=doc, page_name=page, view_name=view)
+    hole = next(item["selection"] for item in listed["edges"] if abs((item.get("radius_mm") or 0) - 2) < 1e-6)
+    made = await call("techdraw_create_dimension", doc_name=doc, page_name=page, kind="diameter", selections=[hole])
+    x, y = made["position_mm"]
+    assert abs(x - 150) > 60 or abs(y - 110) > 20, ("the text belongs outside the 120 x 40 mm view", made)
+    refused = await mcp.call("techdraw_create_dimension", doc_name=doc, page_name=page, kind="distance_x", selections=[hole])
+    assert refused.is_error, "a distance needs x and y"
+    other = (await call("techdraw_create_page", doc_name=doc, template=template))["name"]
+    inside = await call("techdraw_create_projection_group", doc_name=doc, page_name=other, source_names=[holes],
+                        direction=[0, 0, 1], x=90, y=100, name="Inside")
+    assert not inside.get("warnings"), inside
+    beside = await call("techdraw_create_projection_group", doc_name=doc, page_name=other, source_names=[holes],
+                        direction=[0, 0, 1], x=285, y=100, name="Beside")
+    assert any("beyond the sheet" in text for text in beside["warnings"]), beside
 
 
 async def tolerances(mcp, call, doc, page, view):
