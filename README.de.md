@@ -51,7 +51,7 @@ Alle Masse bleiben in einem VarSet: "mach es 20 mm laenger" aendert Unterteil un
 
 **Demos:** fünf ausführbare Beispiele (Gehäuse, FEM-Vergleich, Fräsen, BIM, Schraubstock) liegen in [demos](demos/README.de.md).
 
-**Stand:** Version 2.4.0 (Bridge-API 1.0.0), Referenzlaufzeit FreeCAD 1.1.4; FreeCAD 26.3.0 ist ebenfalls geprueft (Windows und Linux/WSL2). Neu in 2.4.0: Blech (opt-in, braucht die SheetMetal-Workbench), FEM mit grossen Verformungen, Waerme mit Waermespannung, Plastizitaet und verklebten Teilen, je Werkzeug eine G-Code-Datei bei GRBL, Werkzeugwege in Bildern, ausfuehrbare Demos (226 Standard-Tools; siehe [Release-Text](docs/RELEASE_2.4.0.md)). Versionsverlauf: [CHANGELOG.md](CHANGELOG.md) und die Release-Texte in [docs](docs/); Umstieg von 1.x siehe [Umstieg von 1.x](#umstieg-von-1x).
+**Stand:** Version 2.5.0 (Bridge-API 1.0.0), Referenzlaufzeit FreeCAD 1.1.4; FreeCAD 26.3.0 ist ebenfalls geprueft (Windows und Linux/WSL2). Neu in 2.5.0: geprüfte Stapel (Probelauf, Sollwerte, Bilder), Entwurfshilfen und Skills, Suchmodus, Kopplungsgelenke und Bewegungsprüfung, DXF/glTF, `setup`-Befehl (226 Standard-Tools; siehe [Release-Text](docs/RELEASE_2.5.0.md)). Versionsverlauf: [CHANGELOG.md](CHANGELOG.md) und die Release-Texte in [docs](docs/); Umstieg von 1.x siehe [Umstieg von 1.x](#umstieg-von-1x).
 Details: [CHANGELOG.md](CHANGELOG.md), [docs/CONTRACTS.md](docs/CONTRACTS.md), [docs/COVERAGE.md](docs/COVERAGE.md), [memory.md](memory.md); verbleibende Grenzen: [Offene Punkte](#offene-punkte-und-roadmap).
 
 ## Umstieg von 1.x

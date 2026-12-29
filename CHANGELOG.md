@@ -9,6 +9,10 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-29 - Release 2.5.0 (vorbereitet, nicht veroeffentlicht)
+
+- Ausbauplan P0-P7 (ohne 27c, 32, 33); Release-Text `docs/RELEASE_2.5.0.md`.
+
 ## 2026-12-29 - Ausbauplan P7: Wartbarkeit (Teil)
 
 - **Geaendert (ohne Verhaltensaenderung):** G-Code-Lesen nach `cam_gcode.py`, IFC-Lesen nach `bim_ifc.py`. `bim_ops.py` und
