@@ -9,6 +9,14 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-29 - Ausbauplan P6: Einstieg und Auffindbarkeit
+
+- **Neu:** `freecad-mcp setup claude-desktop|claude-code|cursor|vscode` traegt den Server ein (Sicherung `.bak`, `--dry-run`, `--force`).
+- **Neu:** `package.xml`: das Addon laesst sich im FreeCAD-Addon-Manager als eigenes Repository einbinden (per `-M` mit FreeCAD 1.1.4
+  geprueft; die Installation ueber die Oberflaeche des Addon-Managers selbst nicht).
+- **Neu:** `server.json` und `mcp-name` in der README fuer die offizielle MCP-Registry; noch nicht eingereicht (braucht PyPI).
+- **Tests:** Host-Test fuer `setup`; Versionsgleichheit von `package.xml` und `server.json` im Konsistenztest.
+
 ## 2026-12-29 - Ausbauplan P5: Bewegung, Zeichnung, Austausch
 
 - **Neu:** Gelenktypen `gears`, `belt`, `rack_pinion`, `screw` (mit `distance`, `distance2`). Sie werden als native Gelenke gespeichert;

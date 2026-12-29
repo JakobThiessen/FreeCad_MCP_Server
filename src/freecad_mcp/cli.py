@@ -1,4 +1,4 @@
-"""Command line entry point: ``freecad-mcp`` (stdio server) plus install-addon, doctor and print-config.
+"""Command line entry point: ``freecad-mcp`` (stdio server) plus install-addon, setup, doctor and print-config.
 
 Without arguments (or with ``serve``) the stdio MCP server starts exactly as before. The other
 sub-commands never import the server module, so they stay fast and need no FreeCAD connection.
@@ -267,6 +267,75 @@ def print_config(uvx: bool, command: str | None) -> dict:
     return {"mcpServers": {"freecad": entry}}
 
 
+SETUP_CLIENTS = ("claude-desktop", "claude-code", "cursor", "vscode")
+
+
+def client_config(client: str) -> tuple[Path, str]:
+    """(user configuration file of an MCP client, name of its server table)."""
+    home = Path(os.path.expanduser("~"))
+    if sys.platform == "win32":
+        base = Path(os.environ.get("APPDATA") or home / "AppData" / "Roaming")
+    elif sys.platform == "darwin":
+        base = home / "Library" / "Application Support"
+    else:
+        base = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
+    if client == "claude-desktop":
+        if sys.platform == "win32":  # the Store/MSIX build keeps its own roaming folder
+            packages = Path(os.environ.get("LOCALAPPDATA") or home / "AppData" / "Local") / "Packages"
+            for folder in sorted(packages.glob("Claude_*")):
+                if (folder / "LocalCache" / "Roaming" / "Claude").is_dir():
+                    return folder / "LocalCache" / "Roaming" / "Claude" / "claude_desktop_config.json", "mcpServers"
+        return base / "Claude" / "claude_desktop_config.json", "mcpServers"
+    if client == "cursor":
+        return home / ".cursor" / "mcp.json", "mcpServers"
+    return base / "Code" / "User" / "mcp.json", "servers"
+
+
+def setup_client(client: str, config: str | None, command: str | None, uvx: bool, dry_run: bool, force: bool) -> dict:
+    """Write the freecad server entry into a client's configuration; other entries stay, the old file is kept as .bak."""
+    if client == "claude-code":  # Claude Code rewrites its own file while running: use its command instead of editing it
+        entry = print_config(uvx, command)["mcpServers"]["freecad"]
+        run = ["claude", "mcp", "add", "--scope", "user", "freecad", "--", entry["command"], *entry["args"]]
+        return {"client": client, "action": "run_this_command", "command": subprocess.list2cmdline(run)}
+    path, table = client_config(client)
+    if config:
+        path = Path(config).expanduser()
+    entry = print_config(uvx, command)["mcpServers"]["freecad"]
+    if client == "vscode":
+        entry = {"type": "stdio", **entry}
+    report = {"client": client, "config": str(path), "entry": entry, "dry_run": dry_run}
+    data = {}
+    if path.is_file():
+        text = path.read_text(encoding="utf-8-sig")
+        try:
+            data = json.loads(text) if text.strip() else {}
+        except json.JSONDecodeError as error:
+            raise SystemExit(f"{path} is not plain JSON ({error}); add the entry by hand (freecad-mcp print-config).")
+    servers = data.setdefault(table, {}) if isinstance(data, dict) else None
+    if not isinstance(servers, dict):
+        raise SystemExit(f"{path} has an unexpected structure; add the entry by hand (freecad-mcp print-config).")
+    existing = servers.get("freecad")
+    if existing == entry:
+        report["action"] = "up_to_date"
+        return report
+    if existing is not None and not force and not dry_run:
+        raise SystemExit(f"{path} already has a different 'freecad' server: {json.dumps(existing)}. Use --force to replace it.")
+    report["action"] = ("would_" if dry_run else "") + ("replace" if existing is not None else "add")
+    if existing is not None:
+        report["previous"] = existing
+    if dry_run:
+        return report
+    servers["freecad"] = entry
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.is_file():
+        report["backup"] = str(path) + ".bak"
+        shutil.copy2(path, report["backup"])
+    staged = path.with_name(path.name + ".new")
+    staged.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    os.replace(staged, path)
+    return report
+
+
 def find_freecadcmd(path: str | None) -> Path:
     """The console FreeCAD: the given one, one on PATH, or the standard Windows installation."""
     candidates = [path] if path else [shutil.which("freecadcmd"), shutil.which("FreeCADCmd")]
@@ -325,6 +394,13 @@ def main(argv: list[str] | None = None) -> int:
     p_cfg = sub.add_parser("print-config", help="print an mcpServers entry for claude_desktop_config.json")
     p_cfg.add_argument("--uvx", action="store_true", help="use uvx instead of the installed executable")
     p_cfg.add_argument("--exe", help="explicit executable path")
+    p_set = sub.add_parser("setup", help="enter this server into the configuration of an MCP client")
+    p_set.add_argument("client", choices=SETUP_CLIENTS)
+    p_set.add_argument("--config", help="configuration file to change instead of the client's default")
+    p_set.add_argument("--uvx", action="store_true", help="use uvx instead of the installed executable")
+    p_set.add_argument("--exe", help="explicit executable path")
+    p_set.add_argument("--dry-run", action="store_true", help="report what would happen, change nothing")
+    p_set.add_argument("--force", action="store_true", help="replace an existing, different 'freecad' entry")
     args = parser.parse_args(args_in)
 
     if args.command == "serve":
@@ -346,6 +422,11 @@ def main(argv: list[str] | None = None) -> int:
             for item in result["checks"]:
                 print(f"[{item['status'].upper():7}] {item['check']}: {item['detail']}")
         return code
+    if args.command == "setup":
+        report = setup_client(args.client, args.config, args.exe, args.uvx, args.dry_run, args.force)
+        print(json.dumps(report, indent=2))
+        print("Restart the client; then run freecad-mcp doctor to check addon and bridge.", file=sys.stderr)
+        return 0
     if args.command == "print-config":
         print(json.dumps(print_config(args.uvx, args.exe), indent=2))
         return 0

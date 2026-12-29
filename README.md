@@ -1,5 +1,7 @@
 # FreeCAD MCP Server
 
+<!-- mcp-name: io.github.JakobThiessen/freecad-mcp-server -->
+
 <p align="center">
   <a href="https://x.com/JakobThiessen"><img src="https://img.shields.io/badge/X-Follow-000000?style=for-the-badge&logo=x&logoColor=white" alt="X"></a>
   <a href="https://www.linkedin.com/in/jakob-thie%C3%9Fen-06369038a"><img src="https://img.shields.io/badge/LinkedIn-Profile-blue?style=for-the-badge" alt="LinkedIn"></a>
@@ -244,15 +246,18 @@ Requires Python 3.10+ and [pipx](https://pipx.pypa.io/) (or [uv](https://docs.as
 pipx install freecad-mcp-server      # installs the host (stdio MCP server)
 freecad-mcp install-addon            # copies the FreeCAD addon into the Mod folder
 freecad-mcp doctor                   # checks addon hash, versions and the bridge connection
-freecad-mcp print-config             # prints the claude_desktop_config.json entry
+freecad-mcp setup claude-desktop     # enters the server into the client (also: claude-code, cursor, vscode)
+freecad-mcp print-config             # or print the entry and add it by hand
 ```
 
 > **PyPI status:** the package is not published yet. Until it is, install from a clone or a built wheel:
-> `pipx install .` (repository root) or `pipx install <path to freecad_mcp_server-2.2.0-py3-none-any.whl>`.
+> `pipx install .` (repository root) or `pipx install <path to freecad_mcp_server-<version>-py3-none-any.whl>`.
 
 - `install-addon` writes to `%APPDATA%\FreeCAD\v1-1\Mod\FreecadAIBridge` (Windows, FreeCAD 1.1); on Linux it uses `~/.local/share/FreeCAD/v1-1/Mod/FreecadAIBridge` if exactly one existing FreeCAD `v1-1` folder is found (verified with the AppImage, see [Linux](#linux); macOS paths are unverified), otherwise pass `--target`. Use `--target <Mod folder>` for another location, `--dry-run` to preview, `--force` to reinstall an identical copy or replace a foreign folder. An existing copy is replaced; the SHA-256 of the old and new addon is reported and the copy is verified. It warns if FreeCAD is running; restart FreeCAD afterwards.
 - `doctor` compares the packaged addon, the installed copy and (if FreeCAD is running) the loaded bridge (`get_capabilities.bridge_install`), and reports Bridge API 1.0.0, the `mcp` SDK and the FreeCAD version. Options: `--target`, `--host`, `--port`, `--json`. Exit code 1 on mismatch or missing addon; a missing bridge connection is only a warning.
 - `print-config` prints the MCP client entry using the installed launcher; `print-config --uvx` prints a `uvx --from freecad-mcp-server freecad-mcp` entry instead (the addon is then installed with `uvx --from freecad-mcp-server freecad-mcp install-addon`).
+- `setup <client>` writes the `freecad` entry into the user configuration of Claude Desktop, Cursor or VS Code (other entries stay, the old file is kept as `.bak`, a different existing entry needs `--force`, `--dry-run` previews). For Claude Code it prints the `claude mcp add` command to run.
+- **Addon without the host package:** the repository contains a `package.xml`, so it can be added as a custom repository in FreeCAD's Addon Manager (Edit > Preferences > Addon Manager > Custom repositories, branch `main`). Use either this or `install-addon`, not both.
 - `freecad-mcp` without arguments (or `freecad-mcp serve`) starts the stdio server exactly as before.
 - Update: `pipx upgrade freecad-mcp-server`, then `freecad-mcp install-addon`, then restart FreeCAD and the MCP client. Host and addon must be updated together.
 

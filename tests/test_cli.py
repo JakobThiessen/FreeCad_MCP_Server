@@ -86,6 +86,25 @@ class CliTests(unittest.TestCase):
         (self.mod / cli.ADDON_DIR_NAME / "freecad_ai_bridge" / "security.py").write_text("# old\n", encoding="utf-8")
         self.assertEqual(run_cli("doctor", "--target", str(self.mod), "--port", "9", "--json")[0], 1)
 
+    def test_setup_keeps_other_servers_and_backs_up(self):
+        with tempfile.TemporaryDirectory() as folder:
+            config = Path(folder) / "claude_desktop_config.json"
+            config.write_text(json.dumps({"mcpServers": {"other": {"command": "x"}}, "theme": 1}), encoding="utf-8")
+            self.assertEqual(cli.setup_client("claude-desktop", str(config), "srv", False, True, False)["action"], "would_add")
+            self.assertNotIn("freecad", config.read_text(encoding="utf-8"))
+            report = cli.setup_client("claude-desktop", str(config), "srv", False, False, False)
+            data = json.loads(config.read_text(encoding="utf-8"))
+            self.assertEqual((report["action"], data["theme"], sorted(data["mcpServers"])), ("add", 1, ["freecad", "other"]))
+            self.assertTrue(Path(report["backup"]).is_file())
+            self.assertEqual(cli.setup_client("claude-desktop", str(config), "srv", False, False, False)["action"], "up_to_date")
+            with self.assertRaises(SystemExit):
+                cli.setup_client("claude-desktop", str(config), "different", False, False, False)
+            self.assertEqual(cli.setup_client("vscode", str(Path(folder) / "mcp.json"), "srv", False, False, False)["entry"]["type"], "stdio")
+            config.write_text("{ not json", encoding="utf-8")
+            with self.assertRaises(SystemExit):
+                cli.setup_client("cursor", str(config), "srv", False, False, False)
+        self.assertIn("claude mcp add", cli.setup_client("claude-code", None, "srv", False, False, False)["command"])
+
     def test_print_config(self):
         _, out, _ = run_cli("print-config", "--uvx")
         entry = json.loads(out)["mcpServers"]["freecad"]

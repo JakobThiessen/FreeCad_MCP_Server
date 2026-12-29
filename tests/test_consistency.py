@@ -39,6 +39,9 @@ class VersionConsistencyTests(unittest.TestCase):
         self.assertRegex(_read("README.de.md"), rf"\*\*Stand:\*\* Version {re.escape(version)} \(Bridge-API ")
         self.assertRegex(_read("CHANGELOG.md"), rf"Release {re.escape(version)}\b")
         self.assertTrue((ROOT / "docs" / f"RELEASE_{version}.md").is_file(), f"docs/RELEASE_{version}.md missing")
+        self.assertIn(f"<version>{version}</version>", _read("package.xml"))  # FreeCAD Addon Manager
+        self.assertEqual(_read("server.json").count(f'"version": "{version}"'), 2)  # MCP registry
+        self.assertIn("mcp-name: io.github.JakobThiessen/freecad-mcp-server", _read("README.md"))
 
     def test_bridge_api_version_is_identical_in_host_addon_and_readmes(self):
         from freecad_mcp import server

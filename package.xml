@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<package format="1" xmlns="https://wiki.freecad.org/Package_Metadata">
+  <name>FreecadAIBridge</name>
+  <description>Bridge that lets an AI assistant model in FreeCAD through the freecad-mcp server (Model Context Protocol).</description>
+  <version>2.4.0</version>
+  <date>2026-12-29</date>
+  <maintainer email="noreply@github.com">JakobThiessen</maintainer>
+  <license file="LICENSE">MIT</license>
+  <url type="repository" branch="main">https://github.com/JakobThiessen/FreeCad_MCP_Server</url>
+  <url type="readme">https://github.com/JakobThiessen/FreeCad_MCP_Server/blob/main/README.md</url>
+  <url type="bugtracker">https://github.com/JakobThiessen/FreeCad_MCP_Server/issues</url>
+  <content>
+    <workbench>
+      <name>FreecadAIBridge</name>
+      <description>Local XML-RPC bridge for the freecad-mcp server; starts with FreeCAD.</description>
+      <classname>FreecadAIBridge</classname>
+      <subdirectory>./freecad_addon</subdirectory>
+      <freecadmin>1.1.0</freecadmin>
+    </workbench>
+  </content>
+</package>
