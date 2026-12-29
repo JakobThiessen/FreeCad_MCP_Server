@@ -40,7 +40,8 @@ Release checks on 2026-12-29:
 | `freecad-smoke` (local) | 9/9 each | 9/9 each |
 
 Host tests and Ruff (Windows) pass. In the Linux run three gates failed on 26.3.0 (refused connections, one 30 s timeout) and passed
-when run one after another. Not run: the mouse gate `stagec7d_mouse`.
+when run one after another. The mouse gate `stagec7d_mouse` passed on Windows with 1.1.4 (both dialog
+answers clicked by the assistant through screen control).
 
 ## Known limits
 

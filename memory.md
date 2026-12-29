@@ -12,7 +12,9 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 - Gesamtlauf (Release-Stand): Windows 52 PASS + `stage12c` einzeln auf beiden Versionen; Linux/WSL2 50 PASS, 3 Gates (26.3.0:
   a2_locks, a3_token, sheetmetal) erst im Einzellauf gruen (Verbindung abgelehnt / 30-s-Timeout). Stage12 je 66/66, nativ 152.
 - Alte SDK-Umgebung fuer `stage12c`: WSL `~/venv-old`; Windows nur eine venv im Temp-Ordner einer alten Sitzung (kann verschwinden).
-- Offen: Maus-Gate `stagec7d_mouse`; Release veroeffentlichen/taggen nur auf Auftrag (nichts davon getan).
+- Maus-Gate `stagec7d_mouse` PASS (Windows 1.1.4, 2026-12-29, Klicks per Computer-Use; Hintergrundklick geht bei Qt-Dialogen nicht,
+  Vollbildsteuerung noetig; `FREECAD_TEST_VISIBLE=1`).
+- Offen: Release veroeffentlichen/taggen nur auf Auftrag (nichts davon getan).
 
 ## Ausbauplan P1/P2 (2026-12-29)
 
