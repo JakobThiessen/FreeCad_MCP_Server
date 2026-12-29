@@ -54,7 +54,7 @@ async def checks(mcp):
     gears = await call("assembly_create_joint", doc_name=doc, assembly_name=assembly, joint_type="gears", component1=big,
                        component2=small, offset1_position=local_of(60), offset2_position=local_of(80), distance=20, distance2=10)
     assert gears["joint_type"] == "Gears", gears
-    before = await inspect()
+    await inspect()
     await call("assembly_set_component_pose", doc_name=doc, assembly_name=assembly, component_name=big,
                position=[60.0, -31.961524, 5.0], rotation=[0, 0, 30])
     after = await inspect()

@@ -26,6 +26,7 @@ from freecad_mcp.app import (
     InternalName,
     JobId,
     SubelementSelection,
+    Vector3,
     _assembly_call,
     _call,
     _created,
