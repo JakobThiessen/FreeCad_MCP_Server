@@ -1,6 +1,6 @@
 # Demos
 
-Six small examples. Each script talks to FreeCAD only through the MCP tools, the same way an AI assistant does. German version: [README.de.md](README.de.md).
+Six small examples and one large one. Each script talks to FreeCAD only through the MCP tools, the same way an AI assistant does. German version: [README.de.md](README.de.md).
 
 | # | Demo | Shows | Extra tool group |
 |---|---|---|---|
@@ -10,6 +10,7 @@ Six small examples. Each script talks to FreeCAD only through the MCP tools, the
 | 4 | [Garden house](04_bim_room/) | BIM elements, IFC export and import | `bim` |
 | 5 | [Vise](05_vise/) | assembly, joints, moving jaw, collisions, parts list | none |
 | 6 | [Flange step by step](06_step_by_step/) | one picture per modelling step, animation | none |
+| 7 | [Cycloidal drive 19:1](07_cycloidal_drive/) | 71 components, fits, drawings, parts list, exploded view, milling, FEM | `cam`, `fem` (only for `cam.py`, `fem.py`) |
 
 ## Run
 

@@ -41,6 +41,13 @@ def check(spec):
         raise BridgeError("invalid_arguments", "gdt.value is the tolerance in mm (0..1000)")
 
 
+def _decimal(value):
+    """The number with the decimal sign FreeCAD uses for the dimensions on the same sheet."""
+    from PySide import QtCore
+
+    return f"{value:g}".replace(".", str(QtCore.QLocale().decimalPoint()))
+
+
 def svg(spec):
     """(svg text, width mm, height mm) of the frame or datum label."""
 
@@ -52,7 +59,7 @@ def svg(spec):
         width = CELL
         body = f'<rect x="0" y="0" width="{CELL:g}" height="{CELL:g}"/>' + text(0, CELL, spec["datum"].upper())
     else:
-        value = f'{"Ø " if spec.get("diameter") else ""}{spec["value"]:g}'
+        value = f'{"Ø " if spec.get("diameter") else ""}{_decimal(spec["value"])}'
         cells = [CELL, max(CELL, 2.3 * len(value) + 3)] + [CELL] * len(spec.get("datums") or [])
         width = sum(cells)
         body = f'<rect x="0" y="0" width="{width:g}" height="{CELL:g}"/>'

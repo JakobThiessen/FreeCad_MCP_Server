@@ -3,10 +3,24 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
+## Passungen und Demo 7 Zykloidgetriebe (2026-12-29)
+
+- Umgesetzt laut CHANGELOG. Zweimal unabhaengig gegengelesen (nur Unterlagen); gefundene Montagefehler behoben. Die Kollisionspruefung sah
+  nur die Endlage, deshalb prueft die Demo auch die Montagewege (`assembly.py`, `blocked_ways`).
+- Letzte Laeufe: `run.py` komplett Exit 0 (Motor 9/47/200 Grad ohne Ueberschneidung, 10 Montageschritte frei); CAM Platte/Ring/Scheibe
+  ohne Befund; Flansch-FEM Betrieb 0,0212 mm / 118 MPa, Huellfall 0,0266 mm / 159 MPa (keine Festigkeitsfreigabe).
+- Tests: siehe CHANGELOG. Auf dem Endstand 1.1.4 und 26.3.0 je 24 native Tests und vier Gates PASS.
+- Maengel im Server (offen): `cam_create_operation(kind="helix", direction)` wirkt nicht (nur StartSide); kein Aufmassfeld fuer
+  Profil/Helix; Helix mit OffsetExtra fehlerhaft (FreeCAD); `fem_get_results` ohne Spannung je Teil, `fem_create_mesh` ohne
+  lokale Verfeinerung; Einzelheit ohne Schraffur; Abmasse sehr klein gedruckt; vereinzelt `stale_selection`/`geometry_not_ready`.
+- Mit committet, aber schon vor Demo 7 entstanden: parametrischer Lochkreis (`assist_ops.py`, `partdesign.py`), freie Lage der
+  Durchmessermasse und Blattrand-Warnung (`techdraw_ops.py`, `techdraw.py`). `docs/Analyse_*` nie committen.
+- Naechster Einstieg: Push nur auf Auftrag; vor einem Release Release-Check und `freecad-smoke` (neue Tool-Optionen).
+
 ## Demos, Vergleichslauf, Registry (2026-12-29)
 
 - Demo 5 (Bewegung) und 6 (Schritte) auf 1.1.4 gelaufen; GIF in Demo 6 nur mit Pillow (FreeCADs Python hat es, die venv nicht).
-- Registry: `mcp-registry.yml` angelegt, noch nicht gelaufen; PyPI-Beschreibung von 2.6.0 enthaelt die `mcp-name`-Zeile.
+- Registry: 2.6.0 seit 2026-12-29 gelistet (`io.github.JakobThiessen/freecad-mcp-server`, a105f32); kuenftig nach jedem PyPI-Upload automatisch.
 - Vergleich mit SolidCraft (lokal in der Analysedatei). Offene Maengel: Projektionsgruppe legt Ansicht ausserhalb des Blatts ohne
   Warnung an; Lochkreis aus `partdesign_hole_pattern` nicht parametrisch; Lage der Durchmessermasse.
 

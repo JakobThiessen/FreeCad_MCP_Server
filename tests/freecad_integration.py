@@ -2161,6 +2161,7 @@ class FreeCADIntegrationTests(unittest.TestCase):
         ramp = call("add_dressup", operation_name=profile_name, kind="ramp_entry", angle_deg=20, method="RampMethod3")
         self.assertEqual((ramp["dressup"]["dressup"], ramp["dressup"]["method"]), ("ramp_entry", "RampMethod3"))
         self.assertAlmostEqual(ramp["dressup"]["angle_deg"], 20.0, places=3)
+        self.assertAlmostEqual(ramp["dressup"]["ramp_slope_deg"], 70.0, places=3)      # FreeCAD measures from the tool axis
         self.assertGreater(ramp["dressup"]["toolpath"]["commands"], 0)
         dog = call("add_dressup", operation_name=profile_name, kind="dogbone", style="Dogbone", incision="fixed")
         self.assertEqual(dog["dressup"]["dressup"], "dogbone")
@@ -8608,6 +8609,18 @@ class FreeCADIntegrationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             assist_ops.face_feature(face(body, up), "boss", {"kind": "circle", "diameter": 5}, depth=1, doc_name=self.doc.Name)
 
+    def test_document_state_with_a_shape_property_that_is_a_link(self):
+        """A Gmsh mesh object of FEM has a link named Shape: get_status failed as soon as such a document was open."""
+        from freecad_ai_bridge import operations
+        box = self.doc.addObject("Part::Box", "Box")
+        mesh = self.doc.addObject("App::FeaturePython", "MeshLike")
+        mesh.addProperty("App::PropertyLink", "Shape")
+        mesh.Shape = box
+        self.doc.recompute()
+        objects = {item["name"]: item for item in operations.get_document_state()["documents"][self.doc.Name]["objects"]}
+        self.assertEqual(objects["Box"]["shape_type"], "Solid")
+        self.assertNotIn("shape_type", objects["MeshLike"])
+
     def test_link_color_and_drawing_center_marks_and_hidden_lines(self):
         from freecad_ai_bridge import view_ops
         from freecad_ai_bridge.gui_executor import GuiExecutor
@@ -8628,10 +8641,11 @@ class FreeCADIntegrationTests(unittest.TestCase):
         view_ops.set_color("Copy", 1, 0, 0, self.doc.Name)
         view_ops.set_transparency("Copy", 40, self.doc.Name)
         self.assertTrue(link.ViewObject.OverrideMaterial)
-        look = (link.ViewObject.ShapeAppearance[0] if hasattr(link.ViewObject, "ShapeAppearance")
+        look = (link.ViewObject.ShapeAppearance[0] if "ShapeAppearance" in link.ViewObject.PropertiesList
                 else link.ViewObject.ShapeMaterial)
         self.assertEqual(tuple(look.DiffuseColor)[:3], (1.0, 0.0, 0.0))
         self.assertAlmostEqual(look.Transparency, 0.4, places=5)
+        self.assertNotEqual(tuple(source.ViewObject.ShapeColor)[:3], (1.0, 0.0, 0.0))
 
         page = call("create_page", template="ISO/A4_Landscape_TD.svg")["name"]
         top = call("create_view", page_name=page, source_names=["Plate"], direction=[0, 0, 1], x=80, y=100, scale=2)["name"]

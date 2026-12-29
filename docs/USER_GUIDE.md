@@ -164,6 +164,7 @@ Details und Grenzen: [BOM.md](BOM.md).
 ### 4.4 Technische Zeichnung mit Schnitt und Massen
 `techdraw_list_templates`, `techdraw_create_page`, `techdraw_create_projection_group` (Vorder-, Seiten-, Draufsicht), `techdraw_create_section`,
 `techdraw_create_dimension`, bei Baugruppen `techdraw_create_bom_table` und `techdraw_create_balloons`, dann `techdraw_export_page` (PDF/SVG).
+Passungen und Toleranzen: `techdraw_create_dimension` mit `tolerance={"fit":"H7"}` oder `upper`/`lower`, `count=6` fuer `6x`.
 Nach Modellaenderungen `techdraw_update_page`.
 
 ### 4.5 Austausch und Netze

@@ -1,6 +1,6 @@
 # Demos
 
-Sechs kleine Beispiele. Jedes Skript spricht mit FreeCAD nur über die MCP-Tools, so wie ein KI-Assistent. English: [README.md](README.md).
+Sechs kleine Beispiele und ein großes. Jedes Skript spricht mit FreeCAD nur über die MCP-Tools, so wie ein KI-Assistent. English: [README.md](README.md).
 
 | # | Demo | Zeigt | Zusätzliche Tool-Gruppe |
 |---|---|---|---|
@@ -10,6 +10,7 @@ Sechs kleine Beispiele. Jedes Skript spricht mit FreeCAD nur über die MCP-Tools
 | 4 | [Gartenhaus](04_bim_room/) | BIM-Bauteile, IFC-Export und -Import | `bim` |
 | 5 | [Schraubstock](05_vise/) | Baugruppe, Gelenke, bewegte Backe, Kollisionen, Stückliste | keine |
 | 6 | [Flansch Schritt für Schritt](06_step_by_step/) | ein Bild je Modellierschritt, Animation | keine |
+| 7 | [Zykloidgetriebe 19:1](07_cycloidal_drive/) | 71 Bauteile, Passungen, Zeichnungen, Stückliste, Explosionsbild, Fräsen, FEM | `cam`, `fem` (nur für `cam.py`, `fem.py`) |
 
 ## Starten
 

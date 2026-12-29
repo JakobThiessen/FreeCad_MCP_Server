@@ -77,6 +77,16 @@ class GeometricTolerance(BaseModel):
     datum: str | None = Field(default=None, description="Instead of a frame: label a datum feature with this letter.")
 
 
+class DimensionTolerance(BaseModel):
+    """Exactly one of: fit; upper with lower; exact."""
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    fit: str | None = Field(default=None, max_length=5, description="ISO 286 class, e.g. H7 (hole) or k6 (shaft); limits are printed too.")
+    upper: float | None = Field(default=None, ge=-1000, le=1000, description="Signed upper deviation in mm (or degrees).")
+    lower: float | None = Field(default=None, ge=-1000, le=1000, description="Signed lower deviation, below upper.")
+    exact: bool = Field(default=False, description="Theoretically exact dimension (framed), for position tolerances.")
+
+
 class WeldSymbol(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     symbol: _Weld = Field(description="Weld on the arrow side.")
@@ -138,10 +148,11 @@ def techdraw_create_section(doc_name: DrawingName, page_name: DrawingName, base_
         origin: Annotated[Vector3, Field(description="Cut plane origin in document-global mm.")],
         normal: Annotated[Vector3, Field(description="Nonzero cut normal perpendicular to base viewing direction.")],
         x: PaperCoordinate, y: PaperCoordinate, scale: DrawingScale = 1.0,
-        name: DrawingName = "Section") -> ContractResponse:
+        name: DrawingName = "Section",
+        symbol: Annotated[str, Field(pattern=r"^[A-Z]{1,2}$", description="Letter of the cutting line.")] = "A") -> ContractResponse:
     """Create a model-linked orthogonal native section; reject missing bases, invalid cuts and planes that miss the model."""
     return _techdraw_call("create_section", doc_name=doc_name, page_name=page_name, base_view=base_view,
-                         origin=origin, normal=normal, x=x, y=y, scale=scale, name=name)
+                         origin=origin, normal=normal, x=x, y=y, scale=scale, name=name, symbol=symbol)
 
 
 @mcp.tool()
@@ -160,7 +171,7 @@ def techdraw_list_geometry(doc_name: DrawingName, page_name: DrawingName,
                           view_name: DrawingName) -> ContractResponse:
     """Read projected edges/vertices and issue revision-checked selections; native indices are zero-based.
 
-    Coordinates are unscaled view-local mm, Y down; includes native visible and hidden geometry.
+    Coordinates are unscaled view-local mm, Y up; includes native visible and hidden geometry.
     """
     return _techdraw_call("list_geometry", doc_name=doc_name, page_name=page_name, view_name=view_name)
 
@@ -172,16 +183,21 @@ def techdraw_create_dimension(doc_name: DrawingName, page_name: DrawingName,
                         Field(description="Native projected model dimension; mm or degrees for angle.")],
         selections: Annotated[list[DrawingSelection], Field(min_length=1, max_length=32,
                     description="Fresh projected selections from techdraw_list_geometry; one same-page view.")],
-        x: PaperCoordinate, y: PaperCoordinate, name: DrawingName = "Dimension") -> ContractResponse:
+        x: PaperCoordinate = None, y: PaperCoordinate = None, name: DrawingName = "Dimension",
+        tolerance: Annotated[DimensionTolerance | None, Field(description="Fit, limit deviations or exact frame; not for series.")] = None,
+        count: Annotated[int | None, Field(ge=2, le=999, description="Prefix for repeated features: 6 prints '6\u00d7 '.")] = None,
+        ) -> ContractResponse:
     """Create a genuine model-bound native dimension, never arbitrary text. No silent topology reassignment.
 
     length = exactly one edge; distance/distance_x/distance_y = one edge or two distinct subelements;
     diameter/radius = one circular edge; angle = two distinct straight edges. A zero-valued (degenerate) result is rejected.
     chain_x/chain_y = 3..32 vertices dimensioned end to end on one line at y (x); ordinate_x/ordinate_y = all from the first
-    vertex, on stacked lines starting at y (x).
+    vertex, on stacked lines starting at y (x). For diameter/radius, x and y may both be omitted: the text then goes
+    outside the view on the side that crosses the fewest other circles. techdraw_update_page recalculates the limits of a fit.
     """
     return _techdraw_call("create_dimension", doc_name=doc_name, page_name=page_name, kind=kind,
-                         selections=[selection.model_dump() for selection in selections], x=x, y=y, name=name)
+                         selections=[selection.model_dump() for selection in selections], x=x, y=y, name=name,
+                         tolerance=None if tolerance is None else tolerance.model_dump(exclude_defaults=True), count=count)
 
 
 @mcp.tool()

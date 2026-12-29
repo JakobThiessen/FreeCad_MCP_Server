@@ -8,6 +8,7 @@ import Part
 from freecad_ai_bridge import face_forms
 from freecad_ai_bridge import partdesign_ops
 from freecad_ai_bridge.contracts import BridgeError
+from freecad_ai_bridge.document_ops import _expression as _checked_expression, set_expression
 from freecad_ai_bridge.sketch_profiles import add_profile
 
 # Common metric values in mm: clearance hole (ISO 273 medium), counterbore diameter and depth for socket head cap screws
@@ -450,6 +451,45 @@ def _hole_profile(pattern, diameter, size):
     return profile, points
 
 
+def _bound_circle(sketch, pattern):
+    """A bolt circle whose count or diameter is an {expression}: current values and the sketch binding of the first hole."""
+    if not isinstance(pattern, dict) or pattern.get("kind") != "bolt_circle":
+        return None
+    count, pitch = pattern.get("count"), pattern.get("pitch_diameter")
+    if not isinstance(count, dict) and not isinstance(pitch, dict):
+        return None
+    if pattern.get("at") is not None:
+        _invalid("A bolt circle bound to variables is centred on the face: omit 'at'")
+    values = []
+    for label, item in (("count", count), ("pitch_diameter", pitch)):
+        if isinstance(item, dict):
+            if set(item) != {"expression"}:
+                _invalid(f"{label} must be a number or {{\"expression\": text}}")
+            text = _checked_expression(item["expression"])
+            try:
+                result = sketch.evalExpression(text)
+                values.append((float(getattr(result, "Value", result)), text))
+            except Exception as error:
+                raise BridgeError("invalid_expression", f"{label}: {error}") from error
+        else:
+            values.append((float(item), None))
+    (number, count_expression), (diameter, pitch_expression) = values
+    if abs(number - round(number)) > 1e-9 or not 2 <= number <= 100:
+        _invalid(f"count must be a whole number 2..100, got {number:g}")
+    if not diameter > 0:
+        _invalid("pitch_diameter must be larger than 0")
+    start = math.radians(pattern.get("start_angle") or 0.0)
+    position = []
+    for factor in (math.cos(start), math.sin(start)):
+        if abs(factor) < 1e-9:
+            position.append(0)
+        elif pitch_expression:
+            position.append({"expression": f"({pitch_expression}) * {factor / 2:.12f}"})
+        else:
+            position.append(diameter * factor / 2)
+    return {"count": int(round(number)), "pitch_diameter": diameter, "position": position, "count_expression": count_expression}
+
+
 def hole_pattern(face_selection: dict, pattern: dict, diameter: float, depth: float = None, through_all: bool = False,
                  cut_type: str = "simple", cut_diameter: float = None, cut_depth: float = None,
                  countersink_angle: float = 90, threaded: bool = False, thread_size: str = "M6",
@@ -460,6 +500,9 @@ def hole_pattern(face_selection: dict, pattern: dict, diameter: float, depth: fl
     if through_all == (depth is not None):
         _invalid("Give either depth or through_all")
     body, sketch, face, frame, info = _sketch_on_face(doc, face_selection, name + "Sketch")
+    bound = _bound_circle(sketch, pattern)
+    if bound:
+        pattern = dict(pattern, count=bound["count"], pitch_diameter=bound["pitch_diameter"])
     profile, points = _hole_profile(pattern, diameter, info["size"])
     radius = max(diameter, cut_diameter or 0) / 2
     for point in points:
@@ -468,11 +511,27 @@ def hole_pattern(face_selection: dict, pattern: dict, diameter: float, depth: fl
                 Part.Vertex(world).distToShape(wire)[0] < radius - 1e-7 for wire in face.Wires):
             _invalid(f"A hole at [{point[0]:g}, {point[1]:g}] does not lie completely on the face "
                      f"({info['size'][0]:g} x {info['size'][1]:g} mm, origin in the middle)")
+    if bound:
+        profile = {"kind": "circle", "diameter": diameter, "position": bound["position"]}
     add_profile(sketch, "Pattern", profile, False)
-    result = partdesign_ops.hole(sketch.Name, diameter, depth or 1.0, name=name, threaded=threaded, thread_size=thread_size,
+    result = partdesign_ops.hole(sketch.Name, diameter, depth or 1.0, name=name + ("Seed" if bound else ""), threaded=threaded, thread_size=thread_size,
                                  through_all=through_all, cut_type=cut_type, cut_diameter=cut_diameter,
                                  cut_depth=cut_depth, countersink_angle=countersink_angle,
                                  modeled_thread=modeled_thread, doc_name=doc.Name)
+    if bound:
+        seed = doc.getObject(result["name"])
+        ring = doc.addObject("PartDesign::PolarPattern", name)
+        ring.Originals = [seed]
+        ring.Occurrences = len(points)
+        ring.Angle = 360.0
+        ring.Axis = (sketch, ["N_Axis"])
+        body.addObject(ring)
+        body.Tip = ring
+        seed.Visibility = False
+        if bound["count_expression"]:
+            set_expression(doc.Name, ring.Name, "Occurrences", bound["count_expression"])
+        doc.recompute()
+        result = dict(partdesign_ops._pattern_result(ring, [seed]), hole_feature=seed.Name)
     result.update(sketch=sketch.Name, holes=len(points), face=info)
     return result
 

@@ -365,7 +365,7 @@ def get_document_state() -> dict:
                 "label": obj.Label,
                 "type": obj.TypeId,
             }
-            if hasattr(obj, "Shape") and obj.Shape:
+            if has_shape(obj):
                 obj_info["shape_type"] = obj.Shape.ShapeType
                 obj_info["is_valid"] = obj.Shape.isValid()
             objects.append(obj_info)

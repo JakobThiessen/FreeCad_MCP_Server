@@ -1603,3 +1603,23 @@ Die Skizze haengt an der Flaeche und folgt spaeteren Aenderungen; die Ergebnisse
 | `exchange_export(options.format=urdf, density?)` | Genau eine Baugruppe mit einem fixierten Teil, Gelenke fixed/revolute/slider als Baum; Slider brauchen Grenzen; Nullstellung = Exportpose. |
 | `cam_check(gouge=true)` | Werkzeug (Zylinder bzw. Kugel) gegen die Modellkoerper, Toleranz 0,05 mm; Gravur, Entgraten, V-Carve, Gewinde ausgenommen; Halter, Spannmittel, Rohteil nicht geprueft. |
 | `freecad-mcp serve --http [--port 8765]` | Streamable HTTP nur auf 127.0.0.1, `Authorization: Bearer <FREECAD_MCP_HTTP_TOKEN>` (min. 16 Zeichen). |
+
+## Passungen, grosse Baugruppen, Farben von Verknuepfungen (2026-12-29)
+
+Additiv, keine neuen Werkzeuge.
+
+| Option | Vertrag |
+|---|---|
+| `techdraw_create_dimension(tolerance?)` | Genau eines: `fit` (ISO 286, Loch D..H/JS/K/M/N/P, Welle d..h/js/k/m/n/p, Grad 5..13 bzw. K/M/N 6..8, P 6..7, k 5..7, bis 500 mm), `upper` mit `lower` (vorzeichenbehaftet, mm bzw. Grad) oder `exact` (theoretisch genaues Mass im Rahmen). Nicht fuer Ketten-/Koordinatenmasse, `fit` nicht fuer Radius/Winkel. Ergebnis mit Abmassen und Grenzmassen. Die Abmasse werden immer in mm gedruckt; FreeCADs eigene Zahlendarstellung zeigt Werte unter 0,1 mm in Mikrometern. |
+| `techdraw_create_dimension(count?)` | Vorsatz `6x` fuer gleiche Elemente, 2..999; wird nicht gegen das Modell geprueft. |
+| `techdraw_update_page` | Rechnet die Abmasse einer Passung neu, wenn sich das Nennmass geaendert hat. |
+| `assembly_check_collisions(interference_only?)` | Nur Durchdringungen, ohne `distance`/`contact`; `pairs` enthaelt nur Paare mit nahen Huellquadern. |
+| `assembly_check_collisions` ueber 20 Komponenten | Paare mit getrennten Huellquadern melden deren Abstand als untere Schranke (`distance_is_lower_bound: true`). |
+| `set_color`, `set_transparency` auf einer Verknuepfung | Wirken nur auf diese Verknuepfung (vorher wurde das Original und damit jede Kopie gefaerbt). |
+| `techdraw_create_section(symbol="A")` | Schnittbuchstabe, ein oder zwei Grossbuchstaben; vorher immer `A`. Schraffur ist jetzt ein Linienmuster (`Diagonal4`, schwarz) statt einer Bildkachel. |
+| `techdraw_create_leader` | Behoben: die Pfeilspitze liegt am ersten Punkt von `points` und dreht mit der Ansicht; vorher war die Linie versetzt. |
+| `gdt`, gleiche Abmasse, Winkel | Toleranzrahmen mit dem Dezimalzeichen der Sprache; Plusminus- und Gradzeichen nicht mehr doppelt. |
+| `assembly_check_collisions(between?)` | Zwei Listen von Komponentennamen; nur Paare mit je einem Teil aus jeder Liste. Unbekannter Name -> `invalid_reference`, Name in beiden Listen oder zusammen mit `motion` -> `invalid_arguments`. |
+| `cam_add_dressup`, `cam_edit_dressup` mit `ramp_entry` | Verhalten unveraendert, Beschreibung war falsch: `angle_deg` zaehlt wie in FreeCAD ab der Werkzeugachse (87 = flache Rampe mit 3 Grad, kleine Werte tauchen fast senkrecht ein). Das Ergebnis nennt `ramp_slope_deg` gegen die Flaeche. |
+| `cam_check`, `fem_create_mesh` | Duerfen wie die FEM-Ergebnisaufrufe bis 600 s dauern (vorher 30 s, das Ergebnis ging verloren). FreeCAD ist so lange blockiert. |
+| `get_status` | Behoben: brach mit offenem FEM-Netz ab (`Shape` ist dort eine Verknuepfung). |

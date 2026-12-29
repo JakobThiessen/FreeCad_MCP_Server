@@ -22,10 +22,11 @@ from freecad_ai_bridge.security import check_command, check_module, raw_python_e
 
 _server = None
 _server_thread = None
-# Calls that load solver results can exceed the normal GUI limit; the host waits equally long (connection.LONG_CALLS).
+# Calls that load solver results, mesh a part or run tools against it can exceed the normal GUI limit; the host waits equally long (connection.LONG_CALLS).
 LONG_CALL_TIMEOUT_SECONDS = 600.0
 LONG_CALLS = frozenset({("freecad_ai_bridge.fem_ops", "solve_status"), ("freecad_ai_bridge.fem_ops", "get_results"),
-                        ("freecad_ai_bridge.fem_ops", "show_results")})
+                        ("freecad_ai_bridge.fem_ops", "show_results"), ("freecad_ai_bridge.fem_ops", "create_mesh"),
+                        ("freecad_ai_bridge.cam_ops", "check_job")})
 
 _executor = None
 _jobs = OrderedDict()

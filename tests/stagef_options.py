@@ -4,6 +4,7 @@ Usage (host venv):  .venv\\Scripts\\python.exe -B tests\\stagef_options.py [--po
 Other runtime: set FREECAD_TEST_EXE. Isolated FreeCAD GUI, raw Python off.
 """
 import asyncio
+import base64
 import json
 import os
 import sys
@@ -79,6 +80,7 @@ async def checks(mcp):
     await lettering(mcp, call, doc)
     await surfaces(mcp, call, doc)
     await frames(mcp, call, doc)
+    await linked_colors(mcp, call, doc)
 
 
 async def drawing(mcp, call, doc):
@@ -119,10 +121,59 @@ async def drawing(mcp, call, doc):
                         ({"datum": "A"}, [[-20, -10], [-45, -30]])):
         framed = await call("techdraw_create_leader", doc_name=doc, page_name=page, view_name=view, points=points, gdt=gdt)
         assert framed["gdt_symbol"], framed
+    await tolerances(mcp, call, doc, page, view)
     picture = await mcp.call("capture_view", doc_name=doc, page_name=page, width=1400, height=1000)
     assert not picture.is_error, picture.content
     image = next(item for item in picture.content if item.type == "image")
     Path(os.environ.get("FREECAD_OPTIONS_PICTURE", os.devnull)).write_bytes(__import__("base64").b64decode(image.data))
+
+
+async def tolerances(mcp, call, doc, page, view):
+    """Fits, limit deviations, exact frames and count prefixes on native dimensions."""
+    async def hole():
+        listed = await mcp.read("techdraw_list_geometry", doc_name=doc, page_name=page, view_name=view)
+        return next(item["selection"] for item in listed["edges"] if abs((item.get("radius_mm") or 0) - 2) < 1e-6)
+
+    async def dimension(kind="diameter", **options):
+        return await call("techdraw_create_dimension", doc_name=doc, page_name=page, kind=kind, selections=[await hole()], **options)
+
+    made = await dimension(tolerance={"fit": "H7"}, count=3)
+    assert made["tolerance"] == {"fit": "H7", "upper": 0.012, "lower": 0, "limits": [4, 4.012]}, made
+    assert made["count"] == 3, made
+    made = await dimension(tolerance={"upper": 0.1, "lower": -0.1})
+    assert made["tolerance"]["limits"] == [3.9, 4.1], made
+    made = await dimension(tolerance={"upper": 0.2, "lower": 0.05}, x=250, y=60)
+    assert made["tolerance"]["limits"] == [4.05, 4.2], made
+    made = await dimension(kind="radius", tolerance={"exact": True}, x=60, y=60)
+    assert made["tolerance"] == {"exact": True}, made
+    leader = await call("techdraw_create_leader", doc_name=doc, page_name=page, view_name=view, points=[[20, 10], [40, 25]],
+                        gdt={"characteristic": "position", "value": 0.02})
+    stored = (await mcp.read("get_properties", doc_name=doc, obj_name=leader["name"]))["properties"]
+    stored = {item["name"]: item["value"] for item in stored}
+    scale = {item["name"]: item["value"] for item in (await mcp.read("get_properties", doc_name=doc, obj_name=view))["properties"]}["Scale"]
+    tip = [stored[key]["value"] if isinstance(stored[key], dict) else stored[key] for key in "XY"]
+    assert abs(tip[0] * scale - 20) < 1e-6 and abs(tip[1] * scale - 10) < 1e-6, ("the tip belongs on the first point", tip, scale)
+    assert stored["WayPoints"][0][:2] == [0, 0] and abs(stored["WayPoints"][1][1] + 15) < 1e-6, stored["WayPoints"]
+    before = await mcp.read("techdraw_inspect_page", doc_name=doc, page_name=page)
+    for kind, wrong in (("diameter", {"fit": "Z7"}), ("diameter", {"fit": "H7", "exact": True}), ("diameter", {"upper": 0.1}),
+                        ("diameter", {"upper": -0.1, "lower": 0.1}), ("radius", {"fit": "H7"}), ("diameter", {})):
+        refused = await mcp.call("techdraw_create_dimension", doc_name=doc, page_name=page, kind=kind, selections=[await hole()],
+                                 x=60, y=60, tolerance=wrong)
+        assert refused.is_error, wrong
+    after = await mcp.read("techdraw_update_page", doc_name=doc, page_name=page)
+    assert len(after["dimensions"]) == len(before["dimensions"]), "a refused tolerance must not leave a dimension"
+    assert sum("tolerance" in item for item in after["dimensions"]) == 4, after["dimensions"]
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:  # what is printed: always mm, never micrometres
+        target = Path(folder) / "page.svg"
+        await call("techdraw_export_page", doc_name=doc, page_name=page, path=str(target), format="svg")
+        raw = target.read_text(encoding="utf-8")
+    printed = raw.replace(",", ".")
+    frame = {item["name"]: item["value"] for item in (await mcp.read(
+        "get_properties", doc_name=doc, obj_name=leader["gdt_symbol"]))["properties"]}["Symbol"]
+    assert ("0,02" if "(+0,012)" in raw else "0.02") in frame, "the frame uses the decimal sign of the dimensions"
+    assert "\u00b1 \u00b1" not in printed and "\u00b1\u00b1" not in printed, "TechDraw adds the plus-minus sign itself"
+    for text in ("4 H7", "(+0.012)", "( 0)", "0.1", "+0.2", "+0.05"):
+        assert text in printed, (text, [part for part in printed.split("<") if part.startswith("text") or "tspan" in part])
 
 
 async def forms(mcp, call, doc):
@@ -216,6 +267,46 @@ async def frames(mcp, call, doc):
                                                                                                 [300, 0, 100]]}))
     made = await call("part_sweep", doc_name=doc, path_name=post["name"], frame={"section": "round_tube", "width": 20, "thickness": 2})
     assert made["cut_list"] == [{"quantity": 2, "length_mm": 110.0, "cuts_deg": [0.0, 45.0]}], made
+
+
+async def linked_colors(mcp, call, doc):
+    """Colouring one component must not touch its source or the other copies; interference_only finds the same overlap."""
+    source = (await call("part_box", doc_name=doc, length=10, width=10, height=10, name="LinkSource"))["name"]
+    assembly = (await call("assembly_create", doc_name=doc, name="LinkAssembly"))["name"]
+    links = [(await call("assembly_add_component", doc_name=doc, assembly_name=assembly, source_document=doc, source_object=source,
+                         name=f"Copy{number}", position=[number * 6, 0, 0]))["name"] for number in range(3)]
+
+    async def look(name):
+        await call("recompute_document", doc_name=doc)
+        picture = await mcp.call("capture_view", doc_name=doc, objects=[name], width=128, height=128)
+        assert not picture.is_error, picture.content
+        data = base64.b64decode(next(item.data for item in picture.content if item.type == "image"))
+        pixels, at = b"", 8
+        while at < len(data):  # only the pixel chunks: FreeCAD writes the time into the PNG
+            size = int.from_bytes(data[at:at + 4], "big")
+            pixels += data[at + 8:at + 8 + size] if data[at + 4:at + 8] == b"IDAT" else b""
+            at += size + 12
+        return pixels
+
+    plain = [await look(name) for name in (source, *links)]
+    await call("set_color", doc_name=doc, obj_name=links[0], r=0, g=0.8, b=0)
+    await call("set_color", doc_name=doc, obj_name=links[1], r=0.9, g=0, b=0)
+    colored = [await look(name) for name in (source, *links)]
+    assert colored[0] == plain[0] and colored[3] == plain[3], "colouring a link changed its source or another copy"
+    assert len({colored[1], colored[2], plain[1]}) == 3, "the two coloured copies must differ"
+
+    exact = await call("assembly_check_collisions", doc_name=doc, assembly_name=assembly)
+    quick = await call("assembly_check_collisions", doc_name=doc, assembly_name=assembly, interference_only=True)
+    volumes = [{(pair["first"], pair["second"]): round(pair["intersection_volume"], 6) for pair in data["interferences"]}
+               for data in (exact, quick)]
+    assert volumes[0] == volumes[1] == {(links[0], links[1]): 400.0, (links[1], links[2]): 400.0}, volumes
+    assert exact["pairs"][1]["distance"] == 2 and "distance" not in quick["interferences"][0], exact["pairs"]
+    some = await call("assembly_check_collisions", doc_name=doc, assembly_name=assembly, between=[[links[0]], links[1:]])
+    assert [(pair["first"], pair["second"]) for pair in some["pairs"]] == [(links[0], links[1]), (links[0], links[2])], some["pairs"]
+    assert len(some["interferences"]) == 1, some["interferences"]
+    for wrong, code in (([[links[0]], [links[0]]], "invalid_arguments"), ([[links[0]], ["Nobody"]], "invalid_reference")):
+        failure = await mcp.failure("assembly_check_collisions", doc_name=doc, assembly_name=assembly, between=wrong)
+        assert failure["code"] == code, failure
 
 
 async def volume_of(mcp, doc, name):

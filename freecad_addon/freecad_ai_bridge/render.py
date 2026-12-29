@@ -56,6 +56,10 @@ def _visible_objects(doc):
 
 
 def _color(obj):
+    view = obj.ViewObject
+    if view is not None and "OverrideMaterial" in view.PropertiesList and view.OverrideMaterial:  # a link with its own colour
+        material = view.ShapeAppearance[0] if "ShapeAppearance" in view.PropertiesList else view.ShapeMaterial
+        return tuple(material.DiffuseColor[:3])
     source = obj.getLinkedObject(True) if hasattr(obj, "getLinkedObject") else obj
     color = getattr(source.ViewObject, "ShapeColor", None)
     return tuple(color[:3]) if color else _DEFAULT_COLOR
@@ -198,7 +202,10 @@ def look_rotation(direction):
 def _face_colors(obj):
     """Per-face colours of the view if the object has them, else one colour for every face."""
     shape = getattr(obj, "Shape", None)
-    colors = getattr(obj.ViewObject, "DiffuseColor", None) if obj.ViewObject else None
+    view = obj.ViewObject
+    if view is not None and "OverrideMaterial" in view.PropertiesList and view.OverrideMaterial:
+        return None
+    colors = getattr(view, "DiffuseColor", None) if view else None
     if shape is not None and colors and len(colors) == len(shape.Faces) and len(colors) > 1:
         return [tuple(color[:3]) for color in colors]
     return None

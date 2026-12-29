@@ -700,7 +700,7 @@ def _sweep_collisions(document, assembly, motion, contact_tolerance, volume_tole
                 unsolved.append(index)
             if animation:
                 animation.frame()
-            hits = [pair for pair in _collision_pairs(assembly, contact_tolerance, volume_tolerance) if pair["interference"]]
+            hits = [pair for pair in _collision_pairs(assembly, contact_tolerance, volume_tolerance, True) if pair["interference"]]
             if hits:
                 colliding.append({"step": index, "fraction": index / steps,
                                   "interferences": [{"first": pair["first"], "second": pair["second"],
@@ -717,7 +717,7 @@ def _sweep_collisions(document, assembly, motion, contact_tolerance, volume_tole
 
 
 def check_collisions(doc_name: str, assembly_name: str, contact_tolerance: float = 0.001,
-                     volume_tolerance: float = 0.000001, motion: dict = None) -> dict:
+                     volume_tolerance: float = 0.000001, motion: dict = None, interference_only=False, between: list = None) -> dict:
     document = _document(doc_name)
     assembly = _assembly(document, assembly_name)
     if (isinstance(contact_tolerance, bool) or not isinstance(contact_tolerance, (int, float)) or
@@ -725,33 +725,74 @@ def check_collisions(doc_name: str, assembly_name: str, contact_tolerance: float
             isinstance(volume_tolerance, bool) or not isinstance(volume_tolerance, (int, float)) or
             not math.isfinite(volume_tolerance) or volume_tolerance < 0):
         raise BridgeError("invalid_arguments", "Collision tolerances must be finite and nonnegative")
+    if between is not None:
+        if motion is not None:
+            raise BridgeError("invalid_arguments", "between is for the current pose, not together with motion")
+        known = {item.Name for item in assembly.Group if _is_component(item)}
+        if (not isinstance(between, list) or len(between) != 2 or not all(isinstance(group, list) and group for group in between)
+                or not all(isinstance(name, str) for group in between for name in group)):
+            raise BridgeError("invalid_arguments", "between takes two non-empty lists of component names")
+        unknown = sorted({name for group in between for name in group} - known)
+        if unknown:
+            raise BridgeError("invalid_reference", f"Not a component of '{assembly.Name}': {', '.join(unknown)}")
+        if set(between[0]) & set(between[1]):
+            raise BridgeError("invalid_arguments", "A component can only be in one of the two groups")
     if motion is not None:
         swept = _sweep_collisions(document, assembly, motion, contact_tolerance, volume_tolerance)
         return {"reference": {"document": document.Name, "object": assembly.Name}, "motion": swept,
                 "contact_tolerance": contact_tolerance, "volume_tolerance": volume_tolerance,
                 "warnings": ["Collisions are checked at discrete steps only; a thin part can pass between two steps."]}
-    pairs = _collision_pairs(assembly, contact_tolerance, volume_tolerance)
+    pairs = _collision_pairs(assembly, contact_tolerance, volume_tolerance, bool(interference_only), between)
     return {"reference": {"document": document.Name, "object": assembly.Name}, "pairs": pairs,
             "interferences": [pair for pair in pairs if pair["interference"]],
             "contact_tolerance": contact_tolerance, "volume_tolerance": volume_tolerance,
             "warnings": ["Static discrete collision check only; no continuous motion or safety guarantee."]}
 
 
-def _collision_pairs(assembly, contact_tolerance, volume_tolerance):
+LARGE_ASSEMBLY = 20  # above this many components, pairs with separate bounding boxes get a lower bound instead of the distance
+
+
+def _box_gap(first, second):
+    """Distance between two bounding boxes: never larger than the distance between the shapes."""
+    gaps = [max(low1 - high2, low2 - high1, 0.0) for low1, high1, low2, high2 in (
+        (first.XMin, first.XMax, second.XMin, second.XMax), (first.YMin, first.YMax, second.YMin, second.YMax),
+        (first.ZMin, first.ZMax, second.ZMin, second.ZMax))]
+    return math.sqrt(sum(gap * gap for gap in gaps))
+
+
+def _collision_pairs(assembly, contact_tolerance, volume_tolerance, only_interference=False, between=None):
     components = [_component(assembly, item.Name) for item in assembly.Group if _is_component(item)]
+    first_group, second_group = (set(group) for group in between or ((), ()))
+    shapes = []
+    for component in components:
+        if between and component.Name not in first_group | second_group:
+            continue
+        shape = getattr(component, "Shape", None)
+        if shape is None or shape.isNull():
+            raise BridgeError("invalid_geometry", f"Component '{component.Name}' has no resolved Shape")
+        shapes.append((component.Name, shape, shape.BoundBox))
+    bounded = only_interference or len(shapes) > LARGE_ASSEMBLY
     pairs = []
-    for index, first in enumerate(components):
-        if not hasattr(first, "Shape") or first.Shape.isNull():
-            raise BridgeError("invalid_geometry", f"Component '{first.Name}' has no resolved Shape")
-        for second in components[index + 1:]:
-            if not hasattr(second, "Shape") or second.Shape.isNull():
-                raise BridgeError("invalid_geometry", f"Component '{second.Name}' has no resolved Shape")
-            distance = float(first.Shape.distToShape(second.Shape)[0])
-            common = first.Shape.common(second.Shape)
-            volume = float(common.Volume) if not common.isNull() else 0.0
-            pairs.append({"first": first.Name, "second": second.Name, "distance": distance,
-                          "intersection_volume": volume, "interference": volume > volume_tolerance,
-                          "contact": volume <= volume_tolerance and distance <= contact_tolerance})
+    for index, (first, shape, box) in enumerate(shapes):
+        for second, other, other_box in shapes[index + 1:]:
+            if between and (first in first_group) == (second in first_group):
+                continue
+            gap = _box_gap(box, other_box)
+            separate = gap > contact_tolerance
+            if separate and bounded:
+                if not only_interference:
+                    pairs.append({"first": first, "second": second, "distance": gap, "distance_is_lower_bound": True,
+                                  "intersection_volume": 0.0, "interference": False, "contact": False})
+                continue
+            volume = 0.0
+            if not separate:
+                common = shape.common(other)
+                volume = float(common.Volume) if not common.isNull() else 0.0
+            pair = {"first": first, "second": second, "intersection_volume": volume, "interference": volume > volume_tolerance}
+            if not only_interference:
+                pair["distance"] = 0.0 if volume > volume_tolerance else float(shape.distToShape(other)[0])
+                pair["contact"] = volume <= volume_tolerance and pair["distance"] <= contact_tolerance
+            pairs.append(pair)
     return pairs
 
 

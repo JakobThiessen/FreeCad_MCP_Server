@@ -174,9 +174,10 @@ def _set_link_appearance(obj, color=None, transparency=None):
     FreeCAD 26.3 keeps it in ShapeAppearance (one material per entry), 1.1 in ShapeMaterial.
     """
     view = obj.ViewObject
-    if hasattr(view, "ShapeColor") or not hasattr(view, "OverrideMaterial"):
+    # PropertiesList, not hasattr: a link answers for the properties of its source, and writing there colours every copy
+    if "ShapeColor" in view.PropertiesList or "OverrideMaterial" not in view.PropertiesList:
         return False
-    modern = hasattr(view, "ShapeAppearance")
+    modern = "ShapeAppearance" in view.PropertiesList
     view.OverrideMaterial = True
     material = view.ShapeAppearance[0] if modern else view.ShapeMaterial
     if color is not None:

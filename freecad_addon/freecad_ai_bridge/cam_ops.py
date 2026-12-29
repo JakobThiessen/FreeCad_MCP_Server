@@ -1294,6 +1294,8 @@ def _dressup_summary(dressup):
     for prop, key in (("Angle", "angle_deg"),):
         if hasattr(dressup, prop):
             summary[key] = float(getattr(dressup, prop).getValueAs("deg"))
+            if summary["dressup"] == "ramp_entry":   # FreeCAD measures it from the tool axis
+                summary["ramp_slope_deg"] = round(90 - summary[key], 4)
     for prop, key in (("Method", "method"), ("StyleIn", "style_in"), ("StyleOut", "style_out"), ("Style", "style"), ("Incision", "incision"),
                       ("LeadIn", "lead_in"), ("LeadOut", "lead_out")):
         if hasattr(dressup, prop):

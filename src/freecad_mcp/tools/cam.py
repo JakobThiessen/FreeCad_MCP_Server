@@ -200,7 +200,8 @@ def cam_add_dressup(
         kind: Annotated[Literal["tags", "ramp_entry", "lead_in_out", "dogbone", "boundary"], Field(description="boundary: clip the toolpath to a rectangle region_mm (inside=false: keep the outside); tags: holding tags (profile only; 4 auto-placed tags); ramp_entry: ramped plunge; lead_in_out: lead-in/out moves; dogbone: corner reliefs (profile/pocket).")],
         width_mm: Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1000, description="Tag width in mm (tags).")] = None,
         height_mm: Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1000, description="Tag height in mm (tags).")] = None,
-        angle_deg: Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=90, description="Tag flank angle or ramp angle in degrees (tags, ramp_entry).")] = None,
+        angle_deg: Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=90, description="tags: flank angle. ramp_entry: angle between ramp and TOOL AXIS as in FreeCAD, default 60: "
+                             "87 = gentle 3 degree ramp, small values plunge almost straight down; ramp_slope_deg in the result.")] = None,
         radius_mm: Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1000, description="Tag corner radius or lead-in/out radius in mm (tags, lead_in_out).")] = None,
         method: Annotated[Literal["RampMethod1", "RampMethod2", "RampMethod3", "Helix"] | None, Field(description="Ramp method (ramp_entry).")] = None,
         style_in: Annotated[Literal["Arc", "Line", "Perpendicular", "Tangent", "Arc3d", "ArcZ", "Helix", "Line3d", "LineZ", "NoRetract", "Vertical"] | None, Field(description="Lead-in style (lead_in_out).")] = None,
@@ -228,7 +229,8 @@ def cam_edit_dressup(
         doc_name: DrawingName, dressup_name: CamOperationName,
         width_mm: Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1000, description="Tag width in mm (tags).")] = None,
         height_mm: Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1000, description="Tag height in mm (tags).")] = None,
-        angle_deg: Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=90, description="Tag flank angle or ramp angle in degrees (tags, ramp_entry).")] = None,
+        angle_deg: Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=90, description="tags: flank angle. ramp_entry: angle between ramp and TOOL AXIS as in FreeCAD, default 60: "
+                             "87 = gentle 3 degree ramp, small values plunge almost straight down; ramp_slope_deg in the result.")] = None,
         radius_mm: Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1000, description="Tag corner radius or lead-in/out radius in mm (tags, lead_in_out).")] = None,
         method: Annotated[Literal["RampMethod1", "RampMethod2", "RampMethod3", "Helix"] | None, Field(description="Ramp method (ramp_entry).")] = None,
         style_in: Annotated[Literal["Arc", "Line", "Perpendicular", "Tangent", "Arc3d", "ArcZ", "Helix", "Line3d", "LineZ", "NoRetract", "Vertical"] | None, Field(description="Lead-in style (lead_in_out).")] = None,

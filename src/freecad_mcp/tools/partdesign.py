@@ -7,6 +7,7 @@ from freecad_mcp.app import (
     EdgeFilterArgument,
     EdgeSelections,
     InternalName,
+    ProfileExpression,
     SubelementSelection,
     _call,
     _created,
@@ -59,8 +60,11 @@ class HolePattern(BaseModel):
     pitch_x: float | None = Field(default=None, gt=0, description="grid: spacing along x in mm, when count_x > 1.")
     pitch_y: float | None = Field(default=None, gt=0, description="grid: spacing along y in mm, when count_y > 1.")
     inset: float | None = Field(default=None, gt=0, description="corners: distance of the hole centres from the face edges in mm.")
-    count: int | None = Field(default=None, ge=2, le=100, description="bolt_circle: number of holes.")
-    pitch_diameter: float | None = Field(default=None, gt=0, description="bolt_circle: diameter of the circle of centres in mm.")
+    count: Annotated[int, Field(ge=2, le=100)] | ProfileExpression | None = Field(
+        default=None, description="bolt_circle: number of holes, or {expression} to bind it to a variable.")
+    pitch_diameter: Annotated[float, Field(gt=0)] | ProfileExpression | None = Field(
+        default=None, description="bolt_circle: diameter of the circle of centres in mm, or {expression}. With an expression "
+        "(here or in count) omit 'at': the result is one Hole plus a PolarPattern that follow the variables.")
     start_angle: float | None = Field(default=None, description="bolt_circle: angle of the first hole in degrees from +x.")
 
 

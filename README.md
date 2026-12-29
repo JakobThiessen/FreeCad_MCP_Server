@@ -42,7 +42,9 @@ Say this to your assistant after connecting:
 The assistant uses `partdesign_enclosure`, a sketch with a pocket, `capture_view` with `section`, and `save_document_safe`.
 All sizes stay in a VarSet, so "make it 20 mm longer" changes base and lid together.
 
-**Demos:** six runnable examples (enclosure, FEM comparison, milling, BIM, vise, step by step) are in [demos](demos/README.md).
+**Demos:** seven runnable examples (enclosure, FEM comparison, milling, BIM, vise, step by step, cycloidal drive) are in [demos](demos/README.md).
+
+<p align="center"><img src="demos/07_cycloidal_drive/preview.gif" width="560" alt="A 19:1 cycloidal drive with 71 components being assembled and turning, built through MCP tools"></p>
 
 <p align="center"><img src="demos/06_step_by_step/preview.gif" width="400" alt="A flange built step by step through MCP tools">
 <img src="demos/05_vise/motion.gif" width="426" alt="A vise assembly closing, checked for collisions"></p>

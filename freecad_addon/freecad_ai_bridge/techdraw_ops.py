@@ -12,7 +12,7 @@ import xml.etree.ElementTree as ET
 import FreeCAD
 import Part
 
-from freecad_ai_bridge import gdt_symbols
+from freecad_ai_bridge import gdt_symbols, iso_fits
 from freecad_ai_bridge.contracts import BridgeError
 from freecad_ai_bridge.document_ops import _document, _object, _reference
 
@@ -40,6 +40,7 @@ def _vector(value):
 SCALE_RANGE = (0.001, 1000.0)
 TEXT_SIZE_RANGE = (0.1, 100.0)
 LEADER_LIMIT = 1000.0
+HATCH_PATTERN, HATCH_SCALE = "Diagonal4", 0.6  # one direction, lines 4 mm apart times the scale
 
 
 def _scale(value):
@@ -287,12 +288,33 @@ def create_projection_group(doc_name: str, page_name: str, source_names: list, d
     page.Document.recompute()
     _finish_projection()
     _validate_page(page)
+    warnings = []
+    for item in group.Views:
+        shift = _off_sheet(page, item)
+        if shift:
+            warnings.append(f"View '{item.Name}' ({item.Type}) reaches beyond the sheet: it needs {shift[0]:g} mm in x and "
+                            f"{shift[1]:g} mm in y; move the group (techdraw_set_layout) or reduce the scale.")
     return {"reference": _reference(group), "name": group.Name,
-            "views": [_view_data(item) for item in group.Views]}
+            "views": [_view_data(item) for item in group.Views], "warnings": warnings}
+
+
+def _hatch(section):
+    """Plain black 45 degree lines. The default SVG tile prints in green patches; without the pattern file it stays."""
+    pattern = Path(FreeCAD.getResourceDir()) / "Mod" / "TechDraw" / "PAT" / "FCPAT.pat"
+    if not pattern.is_file():
+        return
+    section.FileGeomPattern, section.NameGeomPattern = str(pattern), HATCH_PATTERN
+    section.HatchScale = HATCH_SCALE
+    section.CutSurfaceDisplay = "PatHatch"
+    view = section.ViewObject
+    if view is not None and "GeomHatchColor" in view.PropertiesList:
+        view.GeomHatchColor = (0.0, 0.0, 0.0)
 
 
 def create_section(doc_name: str, page_name: str, base_view: str, origin: list, normal: list,
-                   x: float, y: float, scale: float = 1.0, name: str = "Section") -> dict:
+                   x: float, y: float, scale: float = 1.0, name: str = "Section", symbol: str = "A") -> dict:
+    if not isinstance(symbol, str) or not re.fullmatch(r"[A-Z]{1,2}", symbol):
+        raise BridgeError("invalid_arguments", "symbol takes one or two capital letters")
     page = _typed(doc_name, page_name, "TechDraw::DrawPage")
     _validate_page(page)
     base = _page_view(page, base_view)
@@ -317,7 +339,8 @@ def create_section(doc_name: str, page_name: str, base_view: str, origin: list, 
     section.BaseView, section.Source = base, base.Source
     section.SectionOrigin, section.SectionNormal = origin, normal
     section.Direction = normal
-    section.SectionSymbol = "A"
+    section.SectionSymbol = symbol
+    _hatch(section)
     section.ScaleType, section.Scale = "Custom", scale
     _provenance(section, base.Source)
     section.addProperty("App::PropertyString", "MCPBaseViewName", "MCP")
@@ -456,21 +479,141 @@ def _validate_dimension(dimension):
         raise BridgeError("drawing_not_ready", "Native dimension is invalid", [_reference(dimension)])
 
 
+def _check_tolerance(kind, tolerance, count):
+    """Validate the optional tolerance/count of a dimension before anything is created."""
+    if count is not None and (type(count) is not int or not 2 <= count <= 999):
+        raise BridgeError("invalid_arguments", "count must be a whole number 2..999")
+    if tolerance is None:
+        return
+    if not isinstance(tolerance, dict) or not set(tolerance) <= {"fit", "upper", "lower", "exact"}:
+        raise BridgeError("invalid_arguments", "tolerance takes fit, or upper and lower, or exact")
+    limits = [tolerance.get("upper") is not None, tolerance.get("lower") is not None]
+    if limits[0] != limits[1] or (tolerance.get("fit") is not None) + limits[0] + bool(tolerance.get("exact")) != 1:
+        raise BridgeError("invalid_arguments", "Give exactly one of: fit, upper with lower, exact=true")
+    if limits[0]:
+        upper, lower = _number(tolerance["upper"], "upper"), _number(tolerance["lower"], "lower")
+        if upper <= lower:
+            raise BridgeError("invalid_arguments", "upper must be larger than lower (signed deviations)")
+    if tolerance.get("fit") is not None and kind in {"radius", "angle"}:
+        raise BridgeError("invalid_arguments", "An ISO 286 class belongs to a diameter or a width, not to a radius or an angle")
+
+
+def _apply_tolerance(dimension, tolerance, count):
+    """Write tolerance class, limits, theoretically exact frame and count prefix with the native dimension properties."""
+    if tolerance is None and count is None:
+        return
+    tolerance = tolerance or {}
+    if "MCPTolerance" not in dimension.PropertiesList:
+        dimension.addProperty("App::PropertyString", "MCPTolerance", "MCP")
+        dimension.setEditorMode("MCPTolerance", 1)
+    dimension.MCPTolerance = json.dumps({"tolerance": tolerance, "count": count})
+    head, tail = {"Diameter": ("\u2300", ""), "Radius": ("R", ""), "Angle": ("", "")}.get(dimension.Type, ("", ""))
+    fit = tolerance.get("fit")
+    dimension.FormatSpec = (f"{count}\u00d7 " if count else "") + f"{head}%.3w{tail}" + (f" {fit}" if fit else "")
+    if tolerance.get("exact"):
+        dimension.TheoreticalExact = True
+        return
+    if fit:
+        try:
+            upper, lower = iso_fits.deviations(round(float(dimension.getRawValue()), 4), fit)
+        except ValueError as error:
+            raise BridgeError("invalid_arguments", str(error)) from error
+    elif tolerance:
+        upper, lower = float(tolerance["upper"]), float(tolerance["lower"])
+    else:
+        return
+    symmetric = abs(upper + lower) < 1e-9
+    # Literal text in mm: FreeCAD's own number format prints deviations below 0.1 mm in micrometres (0.05 as "50")
+    dimension.ArbitraryTolerances = True
+    dimension.EqualTolerance = symmetric
+    dimension.OverTolerance = upper
+    dimension.UnderTolerance = lower
+    opening, closing = ("(", ")") if fit and not symmetric else ("", "")
+    texts = [_decimal(upper)] * 2 if symmetric else [
+        f"{opening}{'+' if value > 0 else '' if value < 0 else ' '}{_decimal(value)}{closing}" for value in (upper, lower)]
+    dimension.FormatSpecOverTolerance, dimension.FormatSpecUnderTolerance = texts
+
+
+def _decimal(value):
+    """Up to four decimals with the decimal sign FreeCAD uses for the dimension value itself."""
+    from PySide import QtCore
+
+    text = f"{value:.4f}".rstrip("0").rstrip(".")
+    return ("0" if text in {"-0", ""} else text).replace(".", str(QtCore.QLocale().decimalPoint()))
+
+
+def _tolerance_data(dimension):
+    if "MCPTolerance" not in dimension.PropertiesList:
+        return {}
+    stored = json.loads(dimension.MCPTolerance)
+    tolerance = stored["tolerance"]
+    data = {"count": stored["count"]} if stored["count"] else {}
+    if tolerance:
+        data["tolerance"] = dict(tolerance)
+        if not tolerance.get("exact"):
+            upper = float(dimension.OverTolerance)
+            lower = -upper if dimension.EqualTolerance else float(dimension.UnderTolerance)
+            value = float(dimension.getRawValue())
+            data["tolerance"].update(upper=round(upper, 6), lower=round(lower, 6),
+                                     limits=[round(value + lower, 6), round(value + upper, 6)])
+    return data
+
+
 def _dimension_data(dimension):
-    return {"reference": _reference(dimension), "name": dimension.Name, "type": dimension.Type,
+    return {**_tolerance_data(dimension), "reference": _reference(dimension), "name": dimension.Name, "type": dimension.Type,
             "value": float(dimension.getRawValue()), "unit": "deg" if dimension.Type == "Angle" else "mm",
             "model_bound": not dimension.Arbitrary,
             "references_2d": [[_reference(view), list(names)] for view, names in dimension.References2D],
             "position_mm": list(_paper_position(dimension))}
 
 
+def _free_place(page, view, circle):
+    """Paper position for a diameter/radius text outside the view outline, on the side where the line from the circle
+    centre crosses the fewest other circles and stays away from dimensions already placed."""
+    scale = float(view.Scale)
+    paper = _paper(page)
+    origin = _paper_position(view)
+    box = Part.makeCompound(view.getVisibleEdges()).BoundBox
+    centre = (origin[0] + scale * circle.Center.x, origin[1] + scale * circle.Center.y)
+    round_edges = [(origin[0] + scale * e.Curve.Center.x, origin[1] + scale * e.Curve.Center.y, scale * e.Curve.Radius)
+                   for e in (view.getEdgeByIndex(i) for i in range(len(view.getVisibleEdges())))
+                   if type(e.Curve).__name__ == "Circle"]
+    others = [item for item in round_edges if math.hypot(item[0] - centre[0], item[1] - centre[1]) > 0.5]
+    half = (box.XLength / 2, box.YLength / 2)
+    taken = [_paper_position(item) for item in page.Views if item.TypeId == "TechDraw::DrawViewDimension"]
+    best = None
+    for degrees in (45, 135, 315, 225, 30, 150, 330, 210, 60, 120, 300, 240, 15, 165, 345, 195, 75, 105, 285, 255):
+        direction = (math.cos(math.radians(degrees)), math.sin(math.radians(degrees)))
+        # first point on the ray that is 9 mm outside the view rectangle
+        reach = min((origin[axis] + math.copysign(half[axis] + 9.0, direction[axis]) - centre[axis]) / direction[axis]
+                    for axis in (0, 1) if abs(direction[axis]) > 1e-6)
+        spot = (centre[0] + reach * direction[0], centre[1] + reach * direction[1])
+        crossed = 0
+        for cx, cy, radius in others:
+            along = max(-scale * circle.Radius, min(reach, (cx - centre[0]) * direction[0] + (cy - centre[1]) * direction[1]))
+            if math.hypot(centre[0] + along * direction[0] - cx, centre[1] + along * direction[1] - cy) < radius + 1.0:
+                crossed += 1
+        crowded = sum(1 for other in taken if math.hypot(other[0] - spot[0], other[1] - spot[1]) < 14.0)
+        outside = not (8 <= spot[0] <= paper[0] - 8 and 8 <= spot[1] <= paper[1] - 8)
+        score = (outside, crowded, crossed)
+        if best is None or score < best[0]:
+            best = (score, spot)
+    spot = best[1]
+    return min(max(spot[0], 0.0), paper[0]), min(max(spot[1], 0.0), paper[1])
+
+
 def create_dimension(doc_name: str, page_name: str, kind: str, selections: list,
-                     x: float, y: float, name: str = "Dimension") -> dict:
+                     x: float = None, y: float = None, name: str = "Dimension", tolerance: dict = None, count: int = None) -> dict:
     page = _typed(doc_name, page_name, "TechDraw::DrawPage")
     _validate_page(page)
+    _check_tolerance(kind, tolerance, count)
     kinds = {"length": "Distance", "distance": "Distance", "distance_x": "DistanceX",
              "distance_y": "DistanceY", "diameter": "Diameter", "radius": "Radius", "angle": "Angle"}
+    if (x is None) != (y is None) or (x is None and kind not in {"diameter", "radius"}):
+        raise BridgeError("invalid_arguments", "x and y are required (both may be omitted for diameter and radius)")
     if kind in SERIES_KINDS:
+        if tolerance is not None or count is not None:
+            raise BridgeError("invalid_arguments", "tolerance and count belong to a single dimension, not to a chain or ordinate series")
         return _dimension_series(page, kind, selections, x, y, name)
     if kind not in kinds or not isinstance(selections, list) or not 1 <= len(selections) <= 2:
         raise BridgeError("invalid_arguments", "Unsupported dimension kind or selection count")
@@ -493,11 +636,14 @@ def create_dimension(doc_name: str, page_name: str, kind: str, selections: list,
                 (geometry.Vertexes[1].Point - geometry.Vertexes[0].Point).Length) > 1e-7
             for view, subelement, geometry in resolved)):
         raise BridgeError("invalid_arguments", "Angle requires two straight edges")
+    if x is None:
+        x, y = _free_place(page, base, resolved[0][2].Curve)
     x, y = _position(page, x, y)
-    return _add_dimension(page, base, [subelement for view, subelement, geometry in resolved], kinds[kind], kind, x, y, name)
+    return _add_dimension(page, base, [subelement for view, subelement, geometry in resolved], kinds[kind], kind, x, y, name,
+                          tolerance, count)
 
 
-def _add_dimension(page, base, names, native, kind, x, y, name):
+def _add_dimension(page, base, names, native, kind, x, y, name, tolerance=None, count=None):
     """One native projected dimension with the reference record that later checks rely on."""
     dimension = page.Document.addObject("TechDraw::DrawViewDimension", name)
     dimension.Type = native
@@ -520,6 +666,10 @@ def _add_dimension(page, base, names, native, kind, x, y, name):
     _validate_page(page)
     if abs(float(dimension.getRawValue())) < 1e-9:
         raise BridgeError("invalid_arguments", "Dimension value is zero (degenerate selection)", [_reference(dimension)])
+    if tolerance is not None or count is not None:
+        _apply_tolerance(dimension, tolerance, count)
+        page.Document.recompute()
+        _finish_projection()
     return _dimension_data(dimension)
 
 
@@ -620,6 +770,9 @@ def create_leader(doc_name: str, page_name: str, view_name: str, points: list, n
         gdt_symbols.check(gdt)
     if not isinstance(points, list) or not 2 <= len(points) <= 32:
         raise BridgeError("invalid_arguments", "Leader requires 2..32 view-local paper-mm waypoints")
+    # TechDraw puts the tip at X/Y (in the scale of the view, Y up) and counts the waypoints from there with Y down; both turn
+    # with the view, while the contract says paper mm
+    turn, first = math.radians(float(view.Rotation)), None
     vectors = []
     for point in points:
         if not isinstance(point, list) or len(point) != 2:
@@ -627,10 +780,14 @@ def create_leader(doc_name: str, page_name: str, view_name: str, points: list, n
         coordinates = [_number(value, "waypoint") for value in point]
         if any(abs(value) > LEADER_LIMIT for value in coordinates):
             raise BridgeError("invalid_arguments", f"Leader waypoints must lie within +-{LEADER_LIMIT:g} mm of the view")
-        # the native waypoints count Y downwards on paper; the contract says Y up
-        vectors.append(FreeCAD.Vector(coordinates[0], -coordinates[1], 0))
+        across = coordinates[0] * math.cos(turn) + coordinates[1] * math.sin(turn)
+        up = coordinates[1] * math.cos(turn) - coordinates[0] * math.sin(turn)
+        first = first or (across, up)
+        vectors.append(FreeCAD.Vector(across - first[0], first[1] - up, 0))
     leader = page.Document.addObject("TechDraw::DrawLeaderLine", name)
     leader.LeaderParent, leader.WayPoints = view, vectors
+    leader.LockPosition = False
+    leader.X, leader.Y = first[0] / float(view.Scale), first[1] / float(view.Scale)
     if weld is None:  # keep the last segment as asked; a weld symbol needs the horizontal reference line
         leader.AutoHorizontal = False
     leader.addProperty("App::PropertyString", "MCPParentViewName", "MCP")
@@ -1265,6 +1422,12 @@ def update_page(doc_name: str, page_name: str) -> dict:
     page = _typed(doc_name, page_name, "TechDraw::DrawPage")
     page.Document.recompute()
     _finish_projection()
+    fitted = [item for item in page.Views if "MCPTolerance" in item.PropertiesList]
+    for dimension in fitted:  # the limits of a tolerance class depend on the size, which may have changed
+        _apply_tolerance(dimension, **json.loads(dimension.MCPTolerance))
+    if fitted:
+        page.Document.recompute()
+        _finish_projection()
     return inspect_page(doc_name, page_name)
 
 
@@ -1361,16 +1524,24 @@ def _center_lines(view, directions):
     view.MCPCenterLines = tags
 
 
+def _off_sheet(page, view):
+    """How far (mm, [x, y]; + is right/up) a view must move to lie on the sheet; None when it already does."""
+    paper = _paper(page)
+    position = _paper_position(view)
+    box = Part.makeCompound(view.getVisibleEdges()).BoundBox
+    shift = []
+    for axis, length in enumerate((box.XLength, box.YLength)):
+        low, high = position[axis] - length / 2, position[axis] + length / 2
+        shift.append(round(-low if low < -1 else paper[axis] - high if high > paper[axis] + 1 else 0.0, 1))
+    return shift if any(shift) else None
+
+
 def _lint_page(page):
     """(code, severity, object, message) findings of one drawing page; never changes it."""
     found = []
-    paper = _paper(page)
     views = _model_views(page)
     for view in views:
-        x, y = _paper_position(view)
-        box = Part.makeCompound(view.getVisibleEdges()).BoundBox
-        if (x - box.XLength / 2 < -1 or x + box.XLength / 2 > paper[0] + 1
-                or y - box.YLength / 2 < -1 or y + box.YLength / 2 > paper[1] + 1):
+        if _off_sheet(page, view):
             found.append(("view_off_sheet", "warning", view, "View reaches beyond the sheet; move it or reduce its scale"))
     dimensions = [item for item in page.Views if item.TypeId == "TechDraw::DrawViewDimension"]
     if views and not dimensions:

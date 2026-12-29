@@ -162,10 +162,19 @@ def assembly_check_collisions(
     volume_tolerance: Annotated[float, Field(ge=0, description="Intersection threshold in mm^3.")] = 0.000001,
     motion: Annotated[CollisionMotion | None, Field(description="Check along a motion instead of the current pose; "
                                                     "all components are put back afterwards.")] = None,
+    interference_only: Annotated[bool, Field(description="Only look for shared volume: no distances and contacts, much faster for "
+                                             "large assemblies or freeform parts; pairs lists only close parts.")] = False,
+    between: Annotated[list[Annotated[list[Annotated[str, Field(min_length=1)]], Field(min_length=1)]] | None, Field(
+        min_length=2, max_length=2, description="Only pairs of one component Name from the first and one from the second list, "
+        "e.g. the part being mounted against the parts already there. Not with motion.")] = None,
 ) -> ContractResponse:
-    """Check every component pair for contact and intersection volume, at the current pose or step by step along a motion."""
+    """Check every component pair for contact and intersection volume, at the current pose or step by step along a motion.
+
+    With more than 20 components, clearly separate pairs report the gap of their bounding boxes (distance_is_lower_bound).
+    """
     return _assembly_call("check_collisions", doc_name=doc_name, assembly_name=assembly_name,
                           contact_tolerance=contact_tolerance, volume_tolerance=volume_tolerance,
+                          interference_only=interference_only, between=between,
                           motion=None if motion is None else motion.model_dump(exclude_none=True))
 
 

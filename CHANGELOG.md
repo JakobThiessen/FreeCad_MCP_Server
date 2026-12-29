@@ -9,11 +9,30 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-29 - Passungen in Zeichnungen, Demo 7 Zykloidgetriebe
+
+- **Neu:** `techdraw_create_dimension` mit `tolerance` (ISO-286-Passung mit Abmassen, eigene Grenzen, theoretisch genaues Mass) und
+  `count` ("6x"); Tabelle in `iso_fits.py`. `techdraw_create_section` mit `symbol`.
+- **Neu:** `assembly_check_collisions` mit `interference_only` und `between=[[Namen],[Namen]]` (nur Paare zwischen zwei Gruppen).
+- **Neu:** `demos/07_cycloidal_drive`: Getriebe 19:1 fuer NEMA 23, 22 verschiedene Teile, 71 Komponenten, Kollisions- und
+  Montagewegpruefung, Stueckliste, STEP, neun Zeichnungsblaetter, elf GRBL-Programme, FEM der Abtriebsbolzen, Animation.
+- **Neu:** `partdesign_hole_pattern`: beim `bolt_circle` duerfen `count` und `pitch_diameter` eine `{expression}` sein; Ergebnis ist
+  dann eine Bohrung mit PolarPattern. Durchmesser-/Radiusmasse ohne `x`/`y` suchen ihre Lage selbst; Warnung bei Ansichten neben dem Blatt.
+- **Geaendert:** `fem_create_mesh` und `cam_check_job` duerfen 600 s statt 30 s dauern. Rampen-Dressup meldet `ramp_slope_deg`.
+- **Behoben:** `get_status` brach bei offenem FEM-Netz ab (Shape-Eigenschaft ist dort ein Link); Farben verlinkter Teile in Bildern;
+  Spitze der Hinweislinie; doppeltes +/- und Gradzeichen; Dezimalzeichen in Toleranzrahmen.
+- **Doku:** `angle_deg` der CAM-Rampe zaehlt ab der Werkzeugachse (87 = flache Rampe von 3 Grad), war falsch beschrieben.
+- **Tests:** Host OK (2 uebersprungen). FreeCAD 1.1.4 und 26.3.0 je: 24 native Tests, `stagef_options`, `stagef_assembly_motion`,
+  `stage15c_fem_mesh`, `stage13e_cam_reference` PASS. Ebenso auf beiden: `stagef_drawing_exchange`, `bom_m4_techdraw_gate`,
+  Stage 12 A5 und `stage12b_techdraw` PASS (vor den letzten Korrekturen an CAM, FEM und Kollision).
+- **Offen:** Der Lochkreis mit `{expression}` hat noch keinen eigenen Test.
+  Volle native Suite, volles Stage 12, Linux und Ruff nicht gelaufen. G-Code nie auf einer Maschine.
+
 ## 2026-12-29 - Demos und MCP-Registry-Workflow
 
 - **Neu:** Demo 6 (Flansch Schritt fuer Schritt, Animation); Demo 5 prueft die Bewegung der Backe an 17 Stellungen und speichert
   `motion.gif`; beide Animationen in den READMEs.
-- **Neu:** `.github/workflows/mcp-registry.yml` traegt `server.json` per GitHub-OIDC in die offizielle MCP-Registry ein (noch nicht gelaufen).
+- **Neu:** `.github/workflows/mcp-registry.yml` traegt `server.json` per GitHub-OIDC in die offizielle MCP-Registry ein. Lauf 52540346008: 2.6.0 ist dort gelistet (Commit a105f32).
 - **Tests:** Demo 5 und 6 auf Windows mit FreeCAD 1.1.4 gelaufen.
 
 ## 2026-12-29 - Release 2.6.0 veroeffentlicht
