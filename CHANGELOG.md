@@ -9,6 +9,11 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-29 - Ausbauplan P7: Wartbarkeit (Teil)
+
+- **Geaendert (ohne Verhaltensaenderung):** G-Code-Lesen nach `cam_gcode.py`, IFC-Lesen nach `bim_ifc.py`. `bim_ops.py` und
+  `cam_ops.py` bleiben gross; weitere Schnitte erst, wenn diese Bereiche ohnehin geaendert werden.
+
 ## 2026-12-29 - Ausbauplan P6: Einstieg und Auffindbarkeit
 
 - **Neu:** `freecad-mcp setup claude-desktop|claude-code|cursor|vscode` traegt den Server ein (Sicherung `.bak`, `--dry-run`, `--force`).
