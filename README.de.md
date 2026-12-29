@@ -244,8 +244,8 @@ freecad-mcp setup claude-desktop     # trägt den Server in den Client ein (auch
 freecad-mcp print-config             # oder Eintrag ausgeben und selbst einfügen
 ```
 
-> **PyPI-Stand:** Das Paket ist noch nicht veröffentlicht. Bis dahin aus einem Klon oder gebauten Wheel installieren:
-> `pipx install .` (Repo-Root) oder `pipx install <Pfad zu freecad_mcp_server-<version>-py3-none-any.whl>`.
+> Auf [PyPI](https://pypi.org/project/freecad-mcp-server/) liegt das letzte Release. Den neueren Stand von `main` installiert
+> `pipx install .` in einem Klon; danach auch `freecad-mcp install-addon` erneut ausführen.
 
 - `install-addon` schreibt nach `%APPDATA%\FreeCAD\v1-1\Mod\FreecadAIBridge` (Windows, FreeCAD 1.1); unter Linux nach `~/.local/share/FreeCAD/v1-1/Mod/FreecadAIBridge`, wenn genau ein Ordner `FreeCAD/v1-1` existiert (mit dem AppImage geprüft, siehe [Linux](#linux); macOS-Pfade ungeprüft), sonst `--target` angeben. Mit `--target <Mod-Ordner>` anderer Ort, `--dry-run` zeigt nur an, `--force` installiert eine identische Kopie neu oder ersetzt einen fremden Ordner. Eine vorhandene Kopie wird ersetzt; SHA-256 von alter und neuer Kopie werden gemeldet und die Kopie geprüft. Läuft FreeCAD, erscheint eine Warnung; danach FreeCAD neu starten.
 - `doctor` vergleicht das mitgelieferte Addon, die installierte Kopie und (bei laufendem FreeCAD) die geladene Bridge (`get_capabilities.bridge_install`) und meldet Bridge-API 1.0.0, `mcp`-SDK und FreeCAD-Version. Optionen: `--target`, `--host`, `--port`, `--json`. Exit-Code 1 bei Abweichung oder fehlendem Addon; fehlende Bridge-Verbindung ist nur eine Warnung.

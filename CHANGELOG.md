@@ -9,10 +9,15 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-29 - 2.5.0 auf PyPI
+
+- `freecad-mcp-server` 2.5.0 per `publish.yml` veroeffentlicht (Tag v2.5.0, Lauf 52498713251); Installation von PyPI in eine
+  leere venv geprueft (`freecad-mcp --help`, `install-addon --dry-run`). README-Hinweis "noch nicht veroeffentlicht" entfernt.
+
 ## 2026-12-29 - Anleitung fuer Gemini, PyPI-Workflow
 
-- **Neu:** `.github/workflows/publish.yml` laedt ein GitHub-Release per Trusted Publishing auf PyPI. Noch nie gelaufen;
-  nur der README-Anpassungsschritt wurde lokal mit der README von 2.5.0 geprueft.
+- **Neu:** `.github/workflows/publish.yml` laedt ein GitHub-Release per Trusted Publishing auf PyPI. README-Anpassungsschritt
+  vorab lokal mit der README von 2.5.0 geprueft.
 
 - **Doku:** `README.md`/`README.de.md`: Einrichtung mit Antigravity CLI und Gemini CLI nach Googles Dokumentation.
   Mit Gemini selbst nicht getestet.

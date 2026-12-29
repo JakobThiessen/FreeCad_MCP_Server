@@ -3,6 +3,11 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
+## PyPI (2026-12-29)
+
+- 2.5.0 ist auf PyPI (Trusted Publishing, `publish.yml`, Environment `pypi`); kuenftige GitHub-Releases laden automatisch hoch.
+  Ein veroeffentlichtes Release ist damit sofort auch auf PyPI: Release weiterhin nur auf Benutzerauftrag.
+
 ## Stufen A, B, C aus dem Vergleich (2026-12-29, committet und gepusht)
 
 - Umgesetzt laut CHANGELOG; Plan in `docs/Analyse_Plan_Ausbau_2026-12-28.md` Abschnitt 9/10 (lokal, nie committen).
