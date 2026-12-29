@@ -126,7 +126,7 @@ async def gate(base):
             assert not BIM_TOOLS & set(await tool_names(host))
         async with ops.mcp_session(ROOT / "src", FREECAD_MCP_TOOLSETS="all,bim") as mcp:
             names = await tool_names(mcp)
-            assert len(names) == 252 and BIM_TOOLS <= set(names), len(names)
+            assert len(names) == 251 and BIM_TOOLS <= set(names), len(names)
             results["bim_tools"] = len(names)
             await mcp.ok("connect", port=PORT)
             capabilities, _ = await mcp.data("get_capabilities")

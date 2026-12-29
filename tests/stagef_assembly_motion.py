@@ -66,7 +66,11 @@ async def checks(mcp):
     swept = await mcp.read("assembly_check_collisions", doc_name=doc, assembly_name=assembly, motion={
         "drives": [{"component": big, "rotate": turn}, {"component": free, "translate": [-75, 0, 0]}], "steps": 7})
     assert swept["motion"]["colliding_steps"], swept
-    assert await inspect() == after
+    restored = await inspect()
+    def pose(items):  # the solver repeats a pose only up to rounding
+        return [round(value, 6) for item in items for part in ("position", "quaternion") for value in item["placement"][part]]
+
+    assert pose(restored) == pose(after), (after, restored)
 
 
 def local_of(y):

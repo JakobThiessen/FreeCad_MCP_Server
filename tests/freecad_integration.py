@@ -3617,7 +3617,7 @@ class FreeCADIntegrationTests(unittest.TestCase):
         for angles, expected in [({"rx": 90}, (0, 0, 1)), ({"ry": 90}, (0, 1, 0)),
                                   ({"rz": 90}, (-1, 0, 0)), ({"rx": 90, "ry": 90, "rz": 90}, (0, 1, 0))]:
             with self.subTest(angles=angles):
-                part_call("set_placement", obj_name=box, **angles)
+                part_call("set_placement", obj_name=box, **{"rx": 0, "ry": 0, "rz": 0, **angles})
                 transformed = self.doc.getObject(box).Placement.multVec(FreeCAD.Vector(0, 1, 0))
                 for actual, target_value in zip(transformed, expected):
                     self.assertAlmostEqual(actual, target_value, places=6)

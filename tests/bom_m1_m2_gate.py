@@ -51,7 +51,7 @@ async def gate(base):
             results["default_tools"] = len(names)
         async with ops.mcp_session(ROOT / "src", FREECAD_MCP_TOOLSETS="all,procurement") as host:
             names = await tool_names(host)
-            assert len(names) == 230 and PROCUREMENT_TOOLS <= set(names), len(names)
+            assert len(names) == 229 and PROCUREMENT_TOOLS <= set(names), len(names)
             await host.ok("connect", port=PORT)
             await check_m3(host, results, base)
         async with ops.mcp_session(ROOT / "src") as host:

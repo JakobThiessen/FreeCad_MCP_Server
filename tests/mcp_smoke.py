@@ -6695,7 +6695,7 @@ async def check_stage12b_part(session, call, directory):
         near(bbox(await measure("XformMirrorLive")), [1, 2, -7, 6, 5, -3], 1e-6, "mirror after reopen")
         await mutate("set_properties", "PrimCylinder", obj_name="PrimCylinder", values={"Height": {"value": 5, "unit": "mm"}})
         close((await measure("PrimCylinder"))["volume"], 45 * pi, 1e-6, "cylinder after reopen")
-        await invoke("set_placement", doc_name=doc, obj_name="XformBox", x=4, y=5, z=6, rz=90)
+        await invoke("set_placement", doc_name=doc, obj_name="XformBox", x=4, y=5, z=6, rx=0, ry=0, rz=90)
         near(bbox(await measure("XformBox")), [4 - 3, 5, 6, 4, 5 + 2, 10], 1e-6, "placement after reopen")
         fresh = (await select("DressBox", "edge", position=[10, 0, 30]))["selection"]
         reopened_fillet, _ = await make("part_fillet", "DressBox", volume=6000 - (1 - pi / 4) * 4 * 20, obj_name="DressBox",
