@@ -30,7 +30,17 @@ Update host package and addon together, then restart FreeCAD and the MCP client.
 
 ## Verification
 
-@@VERIFICATION@@
+Release checks on 2026-12-29:
+
+| Check | Windows 11, 1.1.4 and 26.3.0 | Ubuntu 24.04 (WSL2), 1.1.4 and 26.3.0 |
+|---|---|---|
+| Stage 12, both passes | 66/66 each | 66/66 each |
+| 23 opt-in, headless and multi-agent gates | 23/23 each (`stage12c` run separately) | 23/23 each (3 runs repeated) |
+| Native integration suite | 152/152 each | 152/152 each |
+| `freecad-smoke` (local) | 9/9 each | 9/9 each |
+
+Host tests and Ruff (Windows) pass. In the Linux run three gates failed on 26.3.0 (refused connections, one 30 s timeout) and passed
+when run one after another. Not run: the mouse gate `stagec7d_mouse`.
 
 ## Known limits
 

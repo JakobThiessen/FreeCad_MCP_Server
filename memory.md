@@ -3,6 +3,17 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
+## Ausbauplan P3-P7 und Release 2.5.0 (2026-12-29)
+
+- Umgesetzt und gepusht: P4, P3, P5, P6, P7 (Teil: `cam_gcode.py`, `bim_ifc.py`), Version 2.5.0, `docs/RELEASE_2.5.0.md` (CHANGELOG).
+- Nicht umgesetzt: Punkt 20 (Tools zusammenfassen, Trefferquote nicht messbar), Punkt 29 (Blech, nur bei Bedarf), 27c/32/33.
+- Befunde: Kopplungsgelenke fuehren beim statischen Loesen das zweite Teil nicht mit; Addon-Proben mit `-M` laden zusaetzlich das
+  installierte Addon des Benutzers (Mod-Ordner).
+- Gesamtlauf (Release-Stand): Windows 52 PASS + `stage12c` einzeln auf beiden Versionen; Linux/WSL2 50 PASS, 3 Gates (26.3.0:
+  a2_locks, a3_token, sheetmetal) erst im Einzellauf gruen (Verbindung abgelehnt / 30-s-Timeout). Stage12 je 66/66, nativ 152.
+- Alte SDK-Umgebung fuer `stage12c`: WSL `~/venv-old`; Windows nur eine venv im Temp-Ordner einer alten Sitzung (kann verschwinden).
+- Offen: Maus-Gate `stagec7d_mouse`; Release veroeffentlichen/taggen nur auf Auftrag (nichts davon getan).
+
 ## Ausbauplan P1/P2 (2026-12-29)
 
 - P1 und P2 umgesetzt (CHANGELOG). Neues Gate `tests/stagef_batch_check.py` (in release_check).
