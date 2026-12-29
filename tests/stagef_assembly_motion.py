@@ -5,8 +5,10 @@ Other runtime: set FREECAD_TEST_EXE. Isolated FreeCAD GUI, raw Python off.
 """
 import asyncio
 import json
+import os
 import sys
 import tempfile
+from xml.etree import ElementTree
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -63,6 +65,12 @@ async def checks(mcp):
     swept = await mcp.read("assembly_check_collisions", doc_name=doc, assembly_name=assembly,
                            motion={"drives": [{"component": big, "rotate": turn}], "steps": 6})
     assert swept["motion"]["steps_checked"] == 7 and swept["motion"]["collision_free"], swept
+    gif = Path(tempfile.gettempdir()) / f"motion_{os.getpid()}.gif"
+    gif.unlink(missing_ok=True)
+    moved = await mcp.read("assembly_check_collisions", doc_name=doc, assembly_name=assembly,
+                           motion={"drives": [{"component": big, "rotate": turn}], "steps": 6, "gif_path": str(gif)})
+    assert moved["motion"]["animation"]["frames"] == 7 and gif.read_bytes()[:6] == b"GIF89a", moved
+    gif.unlink()
     swept = await mcp.read("assembly_check_collisions", doc_name=doc, assembly_name=assembly, motion={
         "drives": [{"component": big, "rotate": turn}, {"component": free, "translate": [-75, 0, 0]}], "steps": 7})
     assert swept["motion"]["colliding_steps"], swept
@@ -77,6 +85,42 @@ def local_of(y):
     return [0, y, 0]
 
 
+async def urdf(mcp):
+    async def call(tool, **arguments):
+        result = await mcp.call(tool, **arguments)
+        assert not result.is_error, f"{tool}: {result.content}"
+        return json.loads(result.content[0].text)["data"]
+
+    doc = "Robot"
+    await call("create_document", name=doc)
+    parts = []
+    for name, size in (("Stand", (40, 40, 10)), ("Arm", (60, 10, 10)), ("Tip", (10, 10, 10))):
+        parts.append((await call("part_box", doc_name=doc, name=name, length=size[0], width=size[1], height=size[2]))["name"])
+    assembly = (await call("assembly_create", doc_name=doc))["name"]
+    links = []
+    for source, position in zip(parts, ([0, 0, 0], [0, 0, 10], [0, 0, 20])):
+        links.append((await call("assembly_add_component", doc_name=doc, assembly_name=assembly, source_document=doc,
+                                 source_object=source, position=position))["name"])
+    await call("assembly_set_grounded", doc_name=doc, assembly_name=assembly, component_name=links[0])
+    await call("assembly_create_joint", doc_name=doc, assembly_name=assembly, joint_type="revolute", component1=links[0],
+               component2=links[1], subelement1="Face6", vertex1="Vertex2", subelement2="Face5", vertex2="Vertex1",
+               angle_min=-90, angle_max=90)
+    await call("assembly_create_joint", doc_name=doc, assembly_name=assembly, joint_type="slider", component1=links[1],
+               component2=links[2], subelement1="Face6", vertex1="Vertex2", subelement2="Face5", vertex2="Vertex1",
+               length_min=0, length_max=30)
+    with tempfile.TemporaryDirectory() as directory:
+        target = Path(directory) / "robot.urdf"
+        made = await call("exchange_export", doc_name=doc, obj_names=[assembly], path=str(target),
+                          options={"format": "urdf", "density": 2700})
+        robot = ElementTree.parse(target).getroot()
+        assert made["links"] == 3 and made["joints"] == 2 and len(robot.findall("link")) == 3, made
+        kinds = [joint.get("type") for joint in robot.findall("joint")]
+        assert kinds == ["revolute", "prismatic"], kinds
+        mass = float(robot.find("link/inertial/mass").get("value"))
+        assert abs(mass - 40 * 40 * 10 * 2700e-9) < 1e-6, mass
+        assert all((Path(directory) / mesh.get("filename")).is_file() for mesh in robot.iter("mesh"))
+
+
 async def run(base):
     gui = ops.Gui("motion", SimpleNamespace(addon=ROOT / "freecad_addon"), PORT, base)
     gui.start()
@@ -85,6 +129,7 @@ async def run(base):
         async with ops.mcp_session(ROOT / "src") as mcp:
             await mcp.ok("connect", port=PORT)
             await checks(mcp)
+            await urdf(mcp)
     finally:
         gui.kill()
     return {"ok": True}

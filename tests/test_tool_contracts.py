@@ -189,10 +189,10 @@ class ToolContractTests(unittest.TestCase):
 
         src = [{"obj_name": "W", "edges": ["Edge1", "Edge2", "Edge3"]}]
         forward("part_surface", dict(kind="geom_fill", sources=src, doc_name="D"), "part_ops", "create_surface", kind="geom_fill", sources=src,
-                fill_type="Stretched", extend_ratio=0.0, name="Surface", doc_name="D")
+                fill_type="Stretched", extend_ratio=0.0, name="Surface", doc_name="D", tangent=False)
         forward("part_surface", dict(kind="extend", sources=[{"obj_name": "S", "faces": ["Face1"]}], extend_ratio=0.5, name="E", doc_name="D"),
                 "part_ops", "create_surface", kind="extend", sources=[{"obj_name": "S", "faces": ["Face1"]}], fill_type="Stretched",
-                extend_ratio=0.5, name="E", doc_name="D")
+                extend_ratio=0.5, name="E", doc_name="D", tangent=False)
         for arguments in (dict(kind="spiral", sources=src), dict(kind="filling", sources=[]), dict(kind="geom_fill", sources=src, fill_type="Round"),
                           dict(kind="extend", sources=src, extend_ratio=-1), dict(kind="extend", sources=src, extend_ratio=6)):
             reject("part_surface", dict(arguments, doc_name="D"))
@@ -298,7 +298,7 @@ class ToolContractTests(unittest.TestCase):
                 ("techdraw_create_annotation", dict(base, text=["a"], x=1, y=1, size=100.1)),
                 ("techdraw_create_leader", dict(base, view_name="V", points=[[0, 0], [1000.1, 0]])),
                 ("techdraw_create_leader", dict(base, view_name="V", points=[[0, -1000.1], [0, 0]])),
-                ("techdraw_create_dimension", dict(base, kind="length", selections=[selection, selection, selection], x=1, y=1))]:
+                ("techdraw_create_dimension", dict(base, kind="length", selections=[selection] * 33, x=1, y=1))]:
             with self.subTest(tool=tool, arguments=arguments), patch.object(app._conn, "call_function") as call:
                 with self.assertRaises(Exception):
                     asyncio.run(server.mcp.call_tool(tool, arguments))
@@ -1236,7 +1236,7 @@ class ToolsetTests(unittest.TestCase):
             server.cam_edit_operation("D", "Profile", final_depth_mm=1.0)
             self.assertEqual((call.call_args.args[1], call.call_args.kwargs["final_depth_mm"]), ("edit_operation", 1.0))
             server.cam_check("D", "Job")
-            call.assert_called_with("freecad_ai_bridge.cam_ops", "check_job", doc_name="D", job_name="Job")
+            call.assert_called_with("freecad_ai_bridge.cam_ops", "check_job", doc_name="D", job_name="Job", gouge=False)
             server.cam_export_gcode("D", "Job", "C:/out/part.nc", overwrite=True)
             self.assertEqual((call.call_args.args[1], call.call_args.kwargs["path"], call.call_args.kwargs["overwrite"], call.call_args.kwargs["post"]),
                              ("export_gcode", "C:/out/part.nc", True, None))

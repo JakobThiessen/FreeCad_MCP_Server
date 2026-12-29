@@ -2,7 +2,7 @@
 
 import xmlrpc.client
 from typing import Annotated, Literal
-from pydantic import Field
+from pydantic import BaseModel, ConfigDict, Field
 from freecad_mcp.connection import FreeCADRemoteError
 from freecad_mcp.contracts import ContractResponse, contract_failure
 from freecad_mcp import app
@@ -60,6 +60,32 @@ DrawingScale = Annotated[float, Field(ge=0.001, le=1000, allow_inf_nan=False, de
 class DrawingSelection(SubelementSelection):
     subelement: str = Field(pattern=r"^(Edge|Vertex)(0|[1-9][0-9]*)$",
                            description="Exact native zero-based projected name from techdraw_list_geometry.")
+
+
+_Weld = Literal["fillet", "v", "square", "bead", "plug"]
+
+
+class GeometricTolerance(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    characteristic: Literal["straightness", "flatness", "circularity", "cylindricity", "profile_line", "profile_surface",
+                            "parallelism", "perpendicularity", "angularity", "position", "concentricity", "symmetry",
+                            "runout", "total_runout"] | None = None
+    value: float | None = Field(default=None, gt=0, le=1000, description="Tolerance zone in mm.")
+    diameter: bool = Field(default=False, description="Cylindrical zone (diameter sign).")
+    datums: list[str] | None = Field(default=None, max_length=3, description="Datum letters of the frame.")
+    datum: str | None = Field(default=None, description="Instead of a frame: label a datum feature with this letter.")
+
+
+class WeldSymbol(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    symbol: _Weld = Field(description="Weld on the arrow side.")
+    other_side: _Weld | None = None
+    size: str | None = Field(default=None, max_length=32, description="Text left of the symbols, e.g. 'a3' (both sides).")
+    length: str | None = Field(default=None, max_length=32, description="Text right of the symbol.")
+    all_around: bool = False
+    field: bool = Field(default=False, description="Field weld flag.")
+    tail: str | None = Field(default=None, max_length=64)
 
 
 @mcp.tool()
@@ -141,15 +167,18 @@ def techdraw_list_geometry(doc_name: DrawingName, page_name: DrawingName,
 
 @mcp.tool()
 def techdraw_create_dimension(doc_name: DrawingName, page_name: DrawingName,
-        kind: Annotated[Literal["length", "distance", "distance_x", "distance_y", "diameter", "radius", "angle"],
+        kind: Annotated[Literal["length", "distance", "distance_x", "distance_y", "diameter", "radius", "angle",
+                                "chain_x", "chain_y", "ordinate_x", "ordinate_y"],
                         Field(description="Native projected model dimension; mm or degrees for angle.")],
-        selections: Annotated[list[DrawingSelection], Field(min_length=1, max_length=2,
+        selections: Annotated[list[DrawingSelection], Field(min_length=1, max_length=32,
                     description="Fresh projected selections from techdraw_list_geometry; one same-page view.")],
         x: PaperCoordinate, y: PaperCoordinate, name: DrawingName = "Dimension") -> ContractResponse:
     """Create a genuine model-bound native dimension, never arbitrary text. No silent topology reassignment.
 
     length = exactly one edge; distance/distance_x/distance_y = one edge or two distinct subelements;
     diameter/radius = one circular edge; angle = two distinct straight edges. A zero-valued (degenerate) result is rejected.
+    chain_x/chain_y = 3..32 vertices dimensioned end to end on one line at y (x); ordinate_x/ordinate_y = all from the first
+    vertex, on stacked lines starting at y (x).
     """
     return _techdraw_call("create_dimension", doc_name=doc_name, page_name=page_name, kind=kind,
                          selections=[selection.model_dump() for selection in selections], x=x, y=y, name=name)
@@ -170,10 +199,16 @@ def techdraw_create_annotation(doc_name: DrawingName, page_name: DrawingName,
 def techdraw_create_leader(doc_name: DrawingName, page_name: DrawingName, view_name: DrawingName,
         points: Annotated[list[Annotated[list[Annotated[float, Field(ge=-1000, le=1000, allow_inf_nan=False)]], Field(min_length=2, max_length=2)]],
                 Field(min_length=2, max_length=32, description="View-local paper-mm XY waypoints within +-1000 mm, Y up.")],
-        name: DrawingName = "Leader") -> ContractResponse:
-    """Create a native leader attached to a same-page model view."""
+        name: DrawingName = "Leader",
+        weld: Annotated[WeldSymbol | None, Field(description="Draw a weld symbol (AWS) on the leader.")] = None,
+        gdt: Annotated[GeometricTolerance | None, Field(description="Tolerance frame or datum label at the leader end.")] = None,
+        ) -> ContractResponse:
+    """Create a native leader attached to a same-page model view, optionally with a weld symbol or GD&T frame (the frame is
+    a placed drawing symbol and does not follow later moves of the view)."""
     return _techdraw_call("create_leader", doc_name=doc_name, page_name=page_name,
-                         view_name=view_name, points=points, name=name)
+                         view_name=view_name, points=points, name=name,
+                         weld=None if weld is None else weld.model_dump(exclude_none=True),
+                         gdt=None if gdt is None else gdt.model_dump(exclude_none=True))
 
 
 @mcp.tool()

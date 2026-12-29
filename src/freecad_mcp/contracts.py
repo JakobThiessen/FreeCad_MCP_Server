@@ -1,6 +1,7 @@
 """Result contract 2.0 (docs/V2_CONTRACT.md): every tool answers with the same envelope, built only here."""
 
 import json
+import os
 import xmlrpc.client
 from typing import Annotated, Any, Literal
 
@@ -69,9 +70,17 @@ class PublishedResponse(ContractResponse):
 ToolResult = Annotated[CallToolResult, PublishedResponse]
 
 
+SELECTION_PROVIDER = None  # set by app.py: document name -> selection list
+
+
 def success(data, document=None, obj=None):
     """Successful result; references name the affected object, else the document."""
     references = [Reference(document=document, object=obj)] if document else []
+    if document and SELECTION_PROVIDER and os.environ.get("FREECAD_MCP_SELECTION") == "1":
+        try:
+            data = {**data, "user_selection": SELECTION_PROVIDER(document)}
+        except Exception:  # the hint must never turn a finished change into an error
+            pass
     return ContractResponse(status="success", data=data, references=references, warnings=data.get("warnings") or [])
 
 

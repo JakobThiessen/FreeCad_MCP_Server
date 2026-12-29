@@ -9,6 +9,30 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-29 - Stufen A, B und C aus dem Vergleich
+
+Keine neuen Tools: alles als Option oder `kind` bestehender Werkzeuge (Default weiter 226).
+
+- **Neu:** `undo` mit `set_checkpoint`/`to_checkpoint`; `execute_batch` meldet je Schritt `delta_volume_mm3`; mit
+  `FREECAD_MCP_SELECTION=1` stehen die in FreeCAD markierten Elemente als `user_selection` in den Antworten.
+- **Neu:** `part_fillet radius_end` (variabel); `partdesign_face_feature` kann `rib`, `snap_hook`, `dome`, `press_pull` und
+  Schraubdome (`boss` mit `screw`); `part_shapestring` praegt/graviert auf ebene und zylindrische Flaechen (`face_selection`,
+  `depth`); `part_surface` `kind=trim` und `filling tangent=true` (OCC, feste Kopie, Tangentenfehler geprueft).
+- **Neu:** Zeichnung: Ketten- und Koordinatenmasse (`chain_x|y`, `ordinate_x|y`), Schweisssymbole (`weld`), Toleranzrahmen und
+  Bezugsbuchstaben (`gdt`) an Fuehrungslinien.
+- **Neu:** `assembly_check_collisions` schreibt mit `motion.gif_path` eine Animation; `exchange_export` `format=urdf`;
+  `part_sweep frame={...}` baut Gestelle mit Gehrungen und Zuschnittliste; `cam_check gouge=true` faehrt die Werkzeuge
+  gegen das Fertigteil; `freecad-mcp serve --http` (nur 127.0.0.1, Token `FREECAD_MCP_HTTP_TOKEN`).
+- **Geaendert:** `techdraw_create_dimension` nimmt fuer die Reihenmasse bis zu 32 Auswahlen; drei oder mehr bei den
+  anderen `kind` melden jetzt `invalid_arguments` statt eines Schemafehlers (Erwartung in `tests/mcp_smoke.py` angepasst).
+- **Behoben (Migration):** `techdraw_create_leader` zeichnete Wegpunkte mit Y nach unten, obwohl der Vertrag "Y nach oben"
+  nennt; ausserdem klappte FreeCAD das letzte Segment waagerecht (jetzt nur noch beim Schweisssymbol). Wer das bisherige
+  Verhalten ausgeglichen hat, muss das Vorzeichen von Y umdrehen.
+- **Tests:** neues Gate `tests/stagef_options.py`; Bewegungs-Gate um GIF und URDF, CAM-Referenz um `gouge` erweitert,
+  `tests/test_http_transport.py`; API-Snapshots 1.1.4/26.3.0 neu. Host 199 OK, Ruff sauber.
+  Windows 1.1.4: 26 Bloecke des Gesamtlaufs PASS, Stage12 alle 33 Teiltests gruen (ein Durchgang, zweiter Lauf 16 plus
+  Nachlauf 17), nativ 152. 26.3.0: `stagef_options`, Bewegungs-Gate und CAM-Referenz PASS. Linux/WSL nicht geprueft.
+
 ## 2026-12-29 - Release 2.5.0
 
 - Ausbauplan P0-P7 (ohne 27c, 32, 33); Release-Text `docs/RELEASE_2.5.0.md`.

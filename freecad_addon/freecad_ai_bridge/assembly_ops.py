@@ -673,7 +673,7 @@ def _drive_placements(assembly, drive, steps):
 
 def _sweep_collisions(document, assembly, motion, contact_tolerance, volume_tolerance):
     """Check every step of a motion, then put every component back."""
-    if not isinstance(motion, dict) or set(motion) - {"drives", "steps"} or not isinstance(motion.get("drives"), list) \
+    if not isinstance(motion, dict) or set(motion) - {"drives", "steps", "gif_path"} or not isinstance(motion.get("drives"), list) \
             or not 1 <= len(motion["drives"]) <= 8:
         raise BridgeError("invalid_arguments", "motion takes drives (1..8) and steps")
     steps = motion.get("steps", 12)
@@ -684,6 +684,11 @@ def _sweep_collisions(document, assembly, motion, contact_tolerance, volume_tole
         raise BridgeError("invalid_arguments", "every component may be driven only once")
     before = {item.Name: item.Placement.copy() for item in assembly.Group if _is_component(item)}
     colliding, unsolved = [], []
+    animation = None
+    if motion.get("gif_path") is not None:
+        from freecad_ai_bridge.view_ops import Animation
+
+        animation = Animation(document.Name, motion["gif_path"])
     try:
         for index in range(steps + 1):
             for component, placements in drives:
@@ -693,6 +698,8 @@ def _sweep_collisions(document, assembly, motion, contact_tolerance, volume_tole
                 _solve(assembly)
             except BridgeError:
                 unsolved.append(index)
+            if animation:
+                animation.frame()
             hits = [pair for pair in _collision_pairs(assembly, contact_tolerance, volume_tolerance) if pair["interference"]]
             if hits:
                 colliding.append({"step": index, "fraction": index / steps,
@@ -702,8 +709,11 @@ def _sweep_collisions(document, assembly, motion, contact_tolerance, volume_tole
         for name, placement in before.items():
             document.getObject(name).Placement = placement
         document.recompute()
-    return {"driven": [component.Name for component, _ in drives], "steps_checked": steps + 1, "colliding_steps": colliding,
-            "unsolved_steps": unsolved, "collision_free": not colliding and not unsolved}
+    result = {"driven": [component.Name for component, _ in drives], "steps_checked": steps + 1, "colliding_steps": colliding,
+              "unsolved_steps": unsolved, "collision_free": not colliding and not unsolved}
+    if animation:
+        result["animation"] = animation.save()
+    return result
 
 
 def check_collisions(doc_name: str, assembly_name: str, contact_tolerance: float = 0.001,

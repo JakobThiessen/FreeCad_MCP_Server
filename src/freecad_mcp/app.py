@@ -5,6 +5,7 @@ from importlib.metadata import PackageNotFoundError, version
 from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 from freecad_mcp.connection import FreeCADConnection, FreeCADRemoteError
+from freecad_mcp import contracts
 from freecad_mcp.contracts import ContractResponse, contract_failure, success
 from freecad_mcp.schema import CONTRACT_NOTES, SchemaMCP, reduced_toolsets_notice, search_mode
 
@@ -59,6 +60,13 @@ def _call(module: str, function: str, **kwargs) -> Any:
                 f"package, which expects bridge API {EXPECTED_BRIDGE_API_VERSION}; call get_capabilities, update host and "
                 "addon together and restart FreeCAD)", code=error.code, details=error.details) from error
         raise
+
+
+def _selection(doc_name: str) -> list:
+    return _call("freecad_ai_bridge.view_ops", "get_selection", doc_name=doc_name)["selection"]
+
+
+contracts.SELECTION_PROVIDER = _selection
 
 
 def _created(data: dict, doc_name: str) -> ContractResponse:
@@ -371,6 +379,12 @@ class IgesExchange(BaseModel):
 class GlbExchange(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     format: Literal["glb"] = Field(description="Binary glTF for web and rendering (triangles with colors); needs the FreeCAD GUI.")
+
+
+class UrdfExchange(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    format: Literal["urdf"] = Field(description="URDF robot description of one assembly; meshes go to <name>_meshes beside it.")
+    density: float = Field(default=1000.0, gt=0, le=30000, description="kg/m^3 for link masses; the object is one assembly.")
 
 
 class PlanarExchange(BaseModel):

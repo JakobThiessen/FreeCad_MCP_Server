@@ -3,6 +3,18 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
+## Stufen A, B, C aus dem Vergleich (2026-12-29, committet und gepusht)
+
+- Umgesetzt laut CHANGELOG; Plan in `docs/Analyse_Plan_Ausbau_2026-12-28.md` Abschnitt 9/10 (lokal, nie committen).
+  Gelenkgrenzen und verdeckte Kanten/Schriftfeld gab es schon; Chat im CAD gestrichen; Freiform/Rendering nur Vorschlag.
+- Befunde: natives Surface::Filling kann nicht tangential (OCC `BRepOffsetAPI.MakeFilling` genutzt); Fuehrungslinien-
+  WayPoints zaehlen Y nach unten; DrawWeldSymbol liess die Seitenpruefung alle Folgeaufrufe ablehnen (behoben).
+- Gesamtlauf Windows 1.1.4 (`--passes 1`): 26 PASS, Stage12 zuerst wegen veralteter Testerwartung (Bemassung mit 3 Auswahlen)
+  rot. Danach Stage12 16/33: frisch angelegte Testordner unter %TEMP% verschwanden mitten im Lauf (Ursache unbekannt, C:
+  nur 14 GB frei). Nachlauf der 17 fehlenden Teiltests 17/17; kein einzelner Lauf mit 33/33.
+- 26.3.0: `stagef_options`, `stagef_assembly_motion`, `stage13e_cam_reference` PASS. Linux/WSL nicht geprueft.
+- Offen: Freiform/Rendering nur auf Auftrag.
+
 ## Ausbauplan P3-P7 und Release 2.5.0 (2026-12-29)
 
 - Umgesetzt und gepusht: P4, P3, P5, P6, P7 (Teil: `cam_gcode.py`, `bim_ifc.py`), Version 2.5.0, `docs/RELEASE_2.5.0.md` (CHANGELOG).

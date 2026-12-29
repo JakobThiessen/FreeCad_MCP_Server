@@ -151,6 +151,7 @@ class CollisionMotion(BaseModel):
     drives: list[CollisionDrive] = Field(min_length=1, max_length=8, description="Parts moving together; give coupled parts "
                                          "(gears, rack, screw) their own drive with the right ratio.")
     steps: int = Field(default=12, ge=1, le=72)
+    gif_path: str | None = Field(default=None, description="Also save the steps as an animated GIF: new absolute .gif path.")
 
 
 @mcp.tool()

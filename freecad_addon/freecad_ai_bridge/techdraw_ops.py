@@ -12,6 +12,7 @@ import xml.etree.ElementTree as ET
 import FreeCAD
 import Part
 
+from freecad_ai_bridge import gdt_symbols
 from freecad_ai_bridge.contracts import BridgeError
 from freecad_ai_bridge.document_ops import _document, _object, _reference
 
@@ -204,8 +205,11 @@ def _model_views(page):
         elif item.isDerivedFrom("TechDraw::DrawViewPart"):
             views.append(item)
         elif item.TypeId in {"TechDraw::DrawViewDimension", "TechDraw::DrawViewAnnotation", "TechDraw::DrawLeaderLine",
-                             "TechDraw::DrawViewSpreadsheet", "TechDraw::DrawViewBalloon"}:
+                             "TechDraw::DrawViewSpreadsheet", "TechDraw::DrawViewBalloon",
+                             "TechDraw::DrawWeldSymbol", "TechDraw::DrawTileWeld"}:
             continue
+        elif item.TypeId == "TechDraw::DrawViewSymbol" and "MCPGdt" in item.PropertiesList:
+            continue  # our own tolerance frames and datum labels
         else:
             raise BridgeError("unsupported_feature", "Unsupported drawing object", [_reference(item)])
     return views
@@ -466,6 +470,8 @@ def create_dimension(doc_name: str, page_name: str, kind: str, selections: list,
     _validate_page(page)
     kinds = {"length": "Distance", "distance": "Distance", "distance_x": "DistanceX",
              "distance_y": "DistanceY", "diameter": "Diameter", "radius": "Radius", "angle": "Angle"}
+    if kind in SERIES_KINDS:
+        return _dimension_series(page, kind, selections, x, y, name)
     if kind not in kinds or not isinstance(selections, list) or not 1 <= len(selections) <= 2:
         raise BridgeError("invalid_arguments", "Unsupported dimension kind or selection count")
     resolved = [_drawing_selection(page, selection) for selection in selections]
@@ -488,16 +494,21 @@ def create_dimension(doc_name: str, page_name: str, kind: str, selections: list,
             for view, subelement, geometry in resolved)):
         raise BridgeError("invalid_arguments", "Angle requires two straight edges")
     x, y = _position(page, x, y)
+    return _add_dimension(page, base, [subelement for view, subelement, geometry in resolved], kinds[kind], kind, x, y, name)
+
+
+def _add_dimension(page, base, names, native, kind, x, y, name):
+    """One native projected dimension with the reference record that later checks rely on."""
     dimension = page.Document.addObject("TechDraw::DrawViewDimension", name)
-    dimension.Type = kinds[kind]
+    dimension.Type = native
     dimension.MeasureType = "Projected"
-    dimension.References2D = [(base, [subelement for view, subelement, geometry in resolved])]
+    dimension.References2D = [(base, list(names))]
     dimension.Arbitrary = False
     dimension.FormatSpec = {"diameter": "\u2300%.2f", "radius": "R%.2f", "angle": "%.2f\u00b0"}.get(kind, "%.2f")
     if dimension.ViewObject:
         dimension.ViewObject.Fontsize = 3.0
-    for property_name, value in (("MCPDimensionReferences", json.dumps([[base.Name, [item[1] for item in resolved]]])),
-                                 ("MCPDimensionType", kinds[kind]),
+    for property_name, value in (("MCPDimensionReferences", json.dumps([[base.Name, list(names)]])),
+                                 ("MCPDimensionType", native),
                                  ("MCPTopology", _topology(base))):
         dimension.addProperty("App::PropertyString", property_name, "MCP")
         setattr(dimension, property_name, value)
@@ -510,6 +521,37 @@ def create_dimension(doc_name: str, page_name: str, kind: str, selections: list,
     if abs(float(dimension.getRawValue())) < 1e-9:
         raise BridgeError("invalid_arguments", "Dimension value is zero (degenerate selection)", [_reference(dimension)])
     return _dimension_data(dimension)
+
+
+SERIES_KINDS = {"chain_x": (0, "DistanceX"), "chain_y": (1, "DistanceY"),
+                "ordinate_x": (0, "DistanceX"), "ordinate_y": (1, "DistanceY")}
+SERIES_STEP = 7.0  # paper mm between the stacked lines of an ordinate series
+
+
+def _dimension_series(page, kind, selections, x, y, name):
+    """Several dimensions from 3..32 vertices of one view: end to end (chain) or all from the first one (ordinate)."""
+    if not isinstance(selections, list) or not 3 <= len(selections) <= 32:
+        raise BridgeError("invalid_arguments", f"{kind} takes 3..32 vertices of one view")
+    resolved = [_drawing_selection(page, selection) for selection in selections]
+    base = resolved[0][0]
+    if any(view is not base or not sub.startswith("Vertex") for view, sub, geometry in resolved):
+        raise BridgeError("invalid_arguments", f"{kind} takes vertices of one view")
+    axis, native = SERIES_KINDS[kind]
+    points = sorted(((tuple(geometry.Point)[axis], sub) for view, sub, geometry in resolved), key=lambda item: item[0])
+    if any(second[0] - first[0] < 1e-6 for first, second in zip(points, points[1:])):
+        raise BridgeError("invalid_arguments", f"{kind}: two vertices lie at the same position in this direction")
+    x, y = _position(page, x, y)
+    centre = _paper_position(base)
+    made = []
+    for number, (position, sub) in enumerate(points[1:]):
+        origin = points[number] if kind.startswith("chain") else points[0]
+        middle = centre[axis] + float(base.getScale()) * (origin[0] + position) / 2
+        offset = 0.0 if kind.startswith("chain") else number * SERIES_STEP
+        # chain_x / ordinate_x: lines are horizontal at y and stacked away from the view; _y likewise at x
+        away = 1 if (y if axis == 0 else x) >= centre[1 - axis] else -1
+        at = (middle, y + away * offset) if axis == 0 else (x + away * offset, middle)
+        made.append(_add_dimension(page, base, [origin[1], sub], native, kind, *_position(page, *at), name))
+    return {"name": made[0]["name"], "kind": kind, "dimensions": made, "count": len(made)}
 
 
 def create_annotation(doc_name: str, page_name: str, text: list, x: float, y: float,
@@ -531,10 +573,51 @@ def create_annotation(doc_name: str, page_name: str, text: list, x: float, y: fl
     return {"reference": _reference(annotation), "name": annotation.Name, "text": list(annotation.Text)}
 
 
-def create_leader(doc_name: str, page_name: str, view_name: str, points: list, name: str = "Leader") -> dict:
+WELD_SYMBOLS = ("fillet", "v", "square", "bead", "plug")
+
+
+def _weld_file(symbol, side):
+    folder = FreeCAD.getResourceDir() + "Mod/TechDraw/Symbols/Welding/AWS/"
+    return folder + ("plug.svg" if symbol == "plug" else f"{'V' if symbol == 'v' else symbol}{side}.svg")
+
+
+def _check_weld(weld):
+    keys = {"symbol", "other_side", "size", "length", "all_around", "field", "tail"}
+    if not isinstance(weld, dict) or not set(weld) <= keys or weld.get("symbol") not in WELD_SYMBOLS:
+        raise BridgeError("invalid_arguments", f"weld needs symbol ({', '.join(WELD_SYMBOLS)}); other keys: {sorted(keys)}")
+    if weld.get("other_side") not in (None, *WELD_SYMBOLS):
+        raise BridgeError("invalid_arguments", f"other_side is one of {', '.join(WELD_SYMBOLS)}")
+
+
+def _add_weld(page, leader, weld):
+    symbol = page.Document.addObject("TechDraw::DrawWeldSymbol", "Weld")
+    symbol.Leader = leader
+    page.addView(symbol)
+    page.Document.recompute()
+    symbol.AllAround, symbol.FieldWeld = bool(weld.get("all_around")), bool(weld.get("field"))
+    symbol.TailText = str(weld.get("tail") or "")
+    tiles = {tile.TileRow: tile for tile in page.Document.Objects
+             if tile.TypeId == "TechDraw::DrawTileWeld" and tile.TileParent == symbol}
+    # row -1 is drawn below the reference line (arrow side in AWS), row 0 above; "Down" art hangs from the line
+    for row, name, side in ((-1, weld["symbol"], "Down"), (0, weld.get("other_side"), "Up")):
+        tile = tiles.get(row)
+        if tile is None:
+            continue
+        tile.SymbolFile = _weld_file(name, side) if name else ""
+        tile.LeftText = str(weld.get("size") or "") if name else ""
+        tile.RightText = str(weld.get("length") or "") if name else ""
+    page.Document.recompute()
+    return symbol
+
+
+def create_leader(doc_name: str, page_name: str, view_name: str, points: list, name: str = "Leader", weld: dict = None, gdt: dict = None) -> dict:
     page = _typed(doc_name, page_name, "TechDraw::DrawPage")
     _validate_page(page)
     view = _page_view(page, view_name)
+    if weld is not None:
+        _check_weld(weld)
+    if gdt is not None:
+        gdt_symbols.check(gdt)
     if not isinstance(points, list) or not 2 <= len(points) <= 32:
         raise BridgeError("invalid_arguments", "Leader requires 2..32 view-local paper-mm waypoints")
     vectors = []
@@ -544,15 +627,23 @@ def create_leader(doc_name: str, page_name: str, view_name: str, points: list, n
         coordinates = [_number(value, "waypoint") for value in point]
         if any(abs(value) > LEADER_LIMIT for value in coordinates):
             raise BridgeError("invalid_arguments", f"Leader waypoints must lie within +-{LEADER_LIMIT:g} mm of the view")
-        vectors.append(FreeCAD.Vector(*coordinates, 0))
+        # the native waypoints count Y downwards on paper; the contract says Y up
+        vectors.append(FreeCAD.Vector(coordinates[0], -coordinates[1], 0))
     leader = page.Document.addObject("TechDraw::DrawLeaderLine", name)
     leader.LeaderParent, leader.WayPoints = view, vectors
+    if weld is None:  # keep the last segment as asked; a weld symbol needs the horizontal reference line
+        leader.AutoHorizontal = False
     leader.addProperty("App::PropertyString", "MCPParentViewName", "MCP")
     leader.MCPParentViewName = view.Name
     leader.setEditorMode("MCPParentViewName", 1)
     page.addView(leader)
     page.Document.recompute()
-    return {"reference": _reference(leader), "name": leader.Name, "parent": _reference(view), "points_mm": points}
+    result = {"reference": _reference(leader), "name": leader.Name, "parent": _reference(view), "points_mm": points}
+    if weld is not None:
+        result["weld_symbol"] = _add_weld(page, leader, weld).Name
+    if gdt is not None:
+        result["gdt_symbol"] = gdt_symbols.place(page, view, points, gdt, name + "Tolerance").Name
+    return result
 
 
 TABLE_MAX_ROWS = 200

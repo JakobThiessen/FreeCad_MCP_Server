@@ -40,6 +40,7 @@
     "BoundBox",
     "Console",
     "GuiUp",
+    "Matrix",
     "ParamGet",
     "Placement",
     "Rotation",
@@ -99,6 +100,7 @@
    "used": [
     "ArcOfCircle",
     "ArcOfEllipse",
+    "BRepOffsetAPI",
     "BSplineCurve",
     "Circle",
     "Cylinder",
@@ -117,13 +119,16 @@
     "__sortEdges__",
     "getShape",
     "makeBox",
+    "makeCircle",
     "makeCompound",
+    "makeCylinder",
     "makeLine",
     "makeLoft",
     "makePlane",
     "makePolygon",
     "makeShell",
     "makeSolid",
+    "makeSphere",
     "read",
     "sortEdges"
    ]
@@ -3239,6 +3244,23 @@
     "Width": "App::PropertyLength"
    }
   },
+  "TechDraw::DrawTileWeld": {
+   "exists": true,
+   "properties": {
+    "CenterText": "App::PropertyString",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "LeftText": "App::PropertyString",
+    "RightText": "App::PropertyString",
+    "SymbolFile": "App::PropertyFile",
+    "SymbolIncluded": "App::PropertyFileIncluded",
+    "TileColumn": "App::PropertyInteger",
+    "TileParent": "App::PropertyLink",
+    "TileRow": "App::PropertyIntegerConstraint",
+    "Visibility": "App::PropertyBool"
+   }
+  },
   "TechDraw::DrawViewAnnotation": {
    "enumerations": {
     "CaptionSnap": [
@@ -3700,6 +3722,78 @@
     "Symbol": "App::PropertyString",
     "TextColor": "App::PropertyColor",
     "TextSize": "App::PropertyFloat",
+    "Visibility": "App::PropertyBool",
+    "X": "App::PropertyDistance",
+    "Y": "App::PropertyDistance"
+   }
+  },
+  "TechDraw::DrawViewSymbol": {
+   "enumerations": {
+    "CaptionSnap": [
+     "Top",
+     "Bottom",
+     "Left",
+     "Right",
+     "NoSnap"
+    ],
+    "ScaleType": [
+     "Page",
+     "Automatic",
+     "Custom"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "Caption": "App::PropertyString",
+    "CaptionLocation": "App::PropertyVector",
+    "CaptionSnap": "App::PropertyEnumeration",
+    "EditableTexts": "App::PropertyStringList",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "LockPosition": "App::PropertyBool",
+    "Owner": "App::PropertyLink",
+    "Rotation": "App::PropertyAngle",
+    "Scale": "App::PropertyFloatConstraint",
+    "ScaleType": "App::PropertyEnumeration",
+    "Symbol": "App::PropertyString",
+    "Visibility": "App::PropertyBool",
+    "X": "App::PropertyDistance",
+    "Y": "App::PropertyDistance"
+   }
+  },
+  "TechDraw::DrawWeldSymbol": {
+   "enumerations": {
+    "CaptionSnap": [
+     "Top",
+     "Bottom",
+     "Left",
+     "Right",
+     "NoSnap"
+    ],
+    "ScaleType": [
+     "Page",
+     "Automatic",
+     "Custom"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "AllAround": "App::PropertyBool",
+    "AlternatingWeld": "App::PropertyBool",
+    "Caption": "App::PropertyString",
+    "CaptionLocation": "App::PropertyVector",
+    "CaptionSnap": "App::PropertyEnumeration",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "FieldWeld": "App::PropertyBool",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Leader": "App::PropertyLink",
+    "LockPosition": "App::PropertyBool",
+    "Rotation": "App::PropertyAngle",
+    "Scale": "App::PropertyFloatConstraint",
+    "ScaleType": "App::PropertyEnumeration",
+    "TailText": "App::PropertyString",
     "Visibility": "App::PropertyBool",
     "X": "App::PropertyDistance",
     "Y": "App::PropertyDistance"

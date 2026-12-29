@@ -15,12 +15,13 @@ from freecad_mcp.app import (
     StepExchange,
     StlExchange,
     ThreeMfExchange,
+    UrdfExchange,
     Vector3,
     mcp,
 )
 
 
-ExchangeOptions = Annotated[StepExchange | StlExchange | ObjExchange | ThreeMfExchange | IgesExchange | PlanarExchange | GlbExchange,
+ExchangeOptions = Annotated[StepExchange | StlExchange | ObjExchange | ThreeMfExchange | IgesExchange | PlanarExchange | GlbExchange | UrdfExchange,
                             Field(discriminator="format", description="Explicit format-specific options; no native-default schema fallback.")]
 
 
@@ -38,7 +39,7 @@ def exchange_export(doc_name: DrawingName,
                     path: Annotated[str, Field(strict=True, description="Absolute matching output path with existing parent; atomic publication.")],
                     options: ExchangeOptions,
                     overwrite: Annotated[bool, Field(strict=True, description="Explicit overwrite; false protects existing files, including publication races.")] = False) -> ContractResponse:
-    """Export explicit geometry with checked STEP schema, IGES, 3MF/STL/OBJ meshes (absolute triangulation tolerances) or bounded planar native formats.
+    """Export explicit geometry with checked STEP schema, IGES, 3MF/STL/OBJ meshes (absolute triangulation tolerances) or bounded planar native formats, or URDF of one assembly (links, fixed/revolute/slider joints, STL meshes).
 
     3MF needs a FreeCAD build with the 3MF writer and IGES the native IGES writer; a missing writer fails with unsupported_feature."""
     return _exchange_call("export_model", doc_name=doc_name, obj_names=obj_names, path=path, options=options.model_dump(), overwrite=overwrite)

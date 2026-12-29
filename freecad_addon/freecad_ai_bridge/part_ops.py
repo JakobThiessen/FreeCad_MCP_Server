@@ -333,7 +333,8 @@ def _explicit_font(font_file):
 
 
 def make_shapestring(text: str, height: float, font_file: str = None, tracking: float = 0.0,
-                     x: float = 0, y: float = 0, z: float = 0, name: str = "ShapeString", doc_name: str = None) -> dict:
+                     x: float = 0, y: float = 0, z: float = 0, name: str = "ShapeString", doc_name: str = None,
+                     face_selection: dict = None, depth: float = None, offset: list = None) -> dict:
     """Create a Draft ShapeString (planar faces from text) in the XY plane at (x, y, z); height = capital height in mm.
 
     Draft fixes the internal Name; `name` becomes the Label, so use the returned `name` to reference the object."""
@@ -349,6 +350,11 @@ def make_shapestring(text: str, height: float, font_file: str = None, tracking: 
         _finite(label, value)
     font = _bundled_font() if font_file is None else _explicit_font(font_file)
     doc = _get_doc(doc_name)
+    target = None
+    if face_selection is not None:
+        from freecad_ai_bridge.face_forms import lettering_face
+
+        target = lettering_face(doc, face_selection)
     import Draft
     from freecad_ai_bridge.draft_ops import _active
 
@@ -362,10 +368,27 @@ def make_shapestring(text: str, height: float, font_file: str = None, tracking: 
     if obj.Shape.isNull() or not obj.Shape.Faces:
         doc.removeObject(obj.Name)
         raise BridgeError("operation_failed", "The font produced no outline for this text (missing glyphs?)")
-    result = _shape_result(obj)
+    if face_selection is None:
+        if depth is not None or offset is not None:
+            raise BridgeError("invalid_arguments", "depth and offset need face_selection")
+        result = _shape_result(obj)
+    else:
+        from freecad_ai_bridge.face_forms import emboss
+
+        owner, shape = emboss(target, obj.Shape, depth, offset)
+        flat_area, flat_name = obj.Shape.Area, obj.Name
+        doc.removeObject(flat_name)
+        obj = doc.addObject("Part::Feature", "Lettering")
+        obj.Label = name
+        obj.Shape = shape
+        if owner.ViewObject:
+            owner.ViewObject.Visibility = False
+        doc.recompute()
+        result = {**_shape_result(obj), "base": owner.Name, "volume_change": shape.Volume - owner.Shape.Volume,
+                  "warnings": ["Lettering on a face is a fixed copy: later changes of the base part do not follow."]}
     result["font_file"] = str(font)
     result["bundled_font"] = font_file is None
-    result["area"] = obj.Shape.Area
+    result["area"] = obj.Shape.Area if face_selection is None else flat_area
     result["bounding_box_mm"] = _bounding_box(obj.Shape)
     return result
 
@@ -1027,8 +1050,8 @@ def _dressup_effect(feature, base, hint):
 
 
 def part_fillet(obj_name: str, edges: list = None, radius: float = None,
-                name: str = "Fillet", doc_name: str = None, edge_filter: dict = None) -> dict:
-    """Add a constant-radius fillet to edges of a Part object (parametric Part::Fillet).
+                name: str = "Fillet", doc_name: str = None, edge_filter: dict = None, radius_end: float = None) -> dict:
+    """Add a fillet (constant radius, or radius to radius_end along each edge) to edges of a Part object (parametric Part::Fillet).
 
     Args:
         obj_name: Object name
@@ -1037,6 +1060,7 @@ def part_fillet(obj_name: str, edges: list = None, radius: float = None,
         edge_filter: Alternative to edges: {'filters', 'expected_count'} (docs/EDGE_FILTER.md)
     """
     radius = _positive("radius", radius)
+    radius_end = radius if radius_end is None else _positive("radius_end", radius_end)
     doc = _get_doc(doc_name)
     obj = _get_object(obj_name, doc.Name)
     _require_shape(obj)
@@ -1044,7 +1068,7 @@ def part_fillet(obj_name: str, edges: list = None, radius: float = None,
 
     fillet = doc.addObject("Part::Fillet", name)
     fillet.Base = obj
-    fillet.Edges = [(index, radius, radius) for index in indices]
+    fillet.Edges = [(index, radius, radius_end) for index in indices]
     doc.recompute()
 
     result = _dressup_effect(fillet, obj, f"radius {radius:g} mm may be too large for the selected edges")
@@ -1192,8 +1216,84 @@ def mirror_object(obj_name: str, plane: str = "XY", name: str = None,
     return _shape_result(mirror_obj)
 
 
-SURFACE_KINDS = ("filling", "geom_fill", "sections", "extend")
+SURFACE_KINDS = ("filling", "geom_fill", "sections", "extend", "trim")
 SURFACE_FILL_TYPES = ("Stretched", "Coons", "Curved")
+
+
+def _tangent_patch(doc, sources, name):
+    """A patch that continues the neighbouring faces tangentially (OCC filling; the native feature cannot). Fixed copy."""
+    if not isinstance(sources, list):
+        raise ValueError("filling needs 1..16 sources")
+    sources = [dict(source) if isinstance(source, dict) else source for source in sources]
+    neighbours = [source.pop("faces", None) if isinstance(source, dict) else None for source in sources]
+    links = _surface_links(doc, sources, "edge", 1, 16, "filling")
+    support = iter(_tangent_faces(links, neighbours))
+    try:
+        filling = Part.BRepOffsetAPI.MakeFilling()
+        for obj, edges in links:
+            for edge_name in edges:
+                face = obj.Shape.Faces[int(next(support)[4:]) - 1]
+                filling.add(obj.Shape.Edges[int(edge_name[4:]) - 1], face, 1)
+        filling.build()
+        patch = filling.shape()
+        errors = (filling.G0Error(), filling.G1Error())
+    except Exception as error:
+        raise ValueError(f"No tangent patch fits these edges ({error})") from error
+    if patch.isNull() or not patch.isValid() or errors[0] > 0.01 or errors[1] > 0.02:
+        raise ValueError(f"No tangent patch fits these edges (gap {errors[0]:.3g} mm, angle {errors[1]:.3g} rad)")
+    feature = doc.addObject("Part::Feature", name)
+    feature.Shape = patch
+    for obj, _edges in links:
+        obj.Visibility = False
+    doc.recompute()
+    result = _shape_result(feature)
+    result.update(area=feature.Shape.Area, kind="filling", tangent_error_rad=errors[1], gap_mm=errors[0])
+    return result
+
+
+def _tangent_faces(links, neighbours):
+    """For every boundary edge the face the patch continues smoothly: given explicitly or the only one at that edge."""
+    support = []
+    for (obj, edges), given in zip(links, neighbours):
+        shape = obj.Shape
+        if given is not None and len(given) != len(edges):
+            raise ValueError(f"faces of '{obj.Name}' must name one face per edge")
+        for index, edge_name in enumerate(edges):
+            edge = shape.Edges[int(edge_name[4:]) - 1]
+            touching = [f"Face{number + 1}" for number, face in enumerate(shape.Faces)
+                        if any(edge.isSame(other) for other in face.Edges)]
+            chosen = given[index] if given is not None else (touching[0] if len(touching) == 1 else None)
+            if chosen not in touching:
+                raise ValueError(f"tangent: name the face next to {edge_name} of '{obj.Name}' in faces (one of {touching})")
+            support.append(chosen)
+    return support
+
+
+def _trim_surface(doc, sources, keep, name):
+    """Cut a surface with a tool shape and keep the piece next to the point keep (a fixed copy)."""
+    from BOPTools import SplitAPI
+
+    if not isinstance(sources, list) or len(sources) != 2 or any(set(source) != {"obj_name"} for source in sources):
+        raise ValueError("trim needs exactly two sources: {obj_name} of the surface, then {obj_name} of the cutting shape")
+    if not isinstance(keep, list) or len(keep) != 3:
+        raise ValueError("keep must be [x, y, z]")
+    point = Part.Vertex(Vector(*(_finite("keep", value) for value in keep)))
+    surface, tool = (_get_object(source["obj_name"], doc.Name) for source in sources)
+    shape, cutter = _require_shape(surface), _require_shape(tool)
+    if shape.Solids or not shape.Faces:
+        raise ValueError("trim works on a face or shell; use part_split or a boolean cut for solids")
+    pieces = SplitAPI.slice(shape, [cutter], "Split").Faces
+    if len(pieces) <= len(shape.Faces):
+        raise ValueError("The cutting shape does not divide the surface")
+    piece = min(pieces, key=lambda face: face.distToShape(point)[0])
+    feature = doc.addObject("Part::Feature", name)
+    feature.Shape = piece
+    surface.Visibility = False
+    tool.Visibility = False
+    doc.recompute()
+    result = _shape_result(feature)
+    result.update(area=piece.Area, kind="trim", pieces=len(pieces))
+    return result
 
 
 def _surface_links(doc, sources, element, minimum, maximum, label):
@@ -1224,8 +1324,8 @@ def _surface_links(doc, sources, element, minimum, maximum, label):
 
 
 def create_surface(kind: str, sources: list, fill_type: str = "Stretched", extend_ratio: float = 0.0,
-                   name: str = "Surface", doc_name: str = None) -> dict:
-    """Create a native Surface workbench face from boundary/section edges (filling, geom_fill, sections) or extend a face."""
+                   name: str = "Surface", doc_name: str = None, tangent: bool = False, keep: list = None) -> dict:
+    """Create a native Surface workbench face (filling, geom_fill, sections), extend a face, or trim a surface."""
     doc = _get_doc(doc_name)
     if kind not in SURFACE_KINDS:
         raise ValueError(f"kind must be one of {SURFACE_KINDS}")
@@ -1241,6 +1341,14 @@ def create_surface(kind: str, sources: list, fill_type: str = "Stretched", exten
         raise ValueError("extend_ratio is only used with kind 'extend'")
     if kind != "geom_fill" and fill_type != "Stretched":
         raise ValueError("fill_type is only used with kind 'geom_fill'")
+    if tangent and kind != "filling":
+        raise ValueError("tangent is only used with kind 'filling'")
+    if (keep is not None) != (kind == "trim"):
+        raise ValueError("keep (a point on the piece that stays) is used exactly with kind 'trim'")
+    if kind == "trim":
+        return _trim_surface(doc, sources, keep, name)
+    if tangent:
+        return _tangent_patch(doc, sources, name)
     if kind == "extend":
         links = _surface_links(doc, sources, "face", 1, 1, "extend")
         if len(links[0][1]) != 1:

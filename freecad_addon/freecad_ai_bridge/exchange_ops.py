@@ -18,7 +18,7 @@ from freecad_ai_bridge.mesh_ops import _check_extent, _deflections, _global_mesh
 
 
 _SUFFIXES = {"step": {".step", ".stp"}, "stl": {".stl"}, "obj": {".obj"}, "3mf": {".3mf"}, "iges": {".iges", ".igs"},
-             "dxf": {".dxf"}, "svg": {".svg"}, "glb": {".glb"}, "fcstd": {".fcstd"}}
+             "dxf": {".dxf"}, "svg": {".svg"}, "glb": {".glb"}, "fcstd": {".fcstd"}, "urdf": {".urdf"}}
 
 
 @contextmanager
@@ -60,7 +60,7 @@ def _options(options):
     format = options.get("format")
     allowed = {"step": {"format", "step_schema"}, "stl": {"format", "encoding", "linear_deflection", "angular_deflection"},
                "obj": {"format", "linear_deflection", "angular_deflection"}, "dxf": {"format"}, "svg": {"format"},
-               "3mf": {"format", "linear_deflection", "angular_deflection"}, "iges": {"format"}, "glb": {"format"}}
+               "3mf": {"format", "linear_deflection", "angular_deflection"}, "iges": {"format"}, "glb": {"format"}, "urdf": {"format", "density"}}
     if format not in allowed or set(options) - allowed[format]:
         raise BridgeError("invalid_arguments", "Unsupported format option")
     result = dict(options)
@@ -211,6 +211,17 @@ def export_model(doc_name, obj_names, path, options, overwrite=False):
             raise BridgeError("invalid_arguments", "Do not select both a container and its children")
     if target.exists() and not overwrite:
         raise BridgeError("file_exists", "Existing output requires overwrite=true")
+    if format == "urdf":
+        from freecad_ai_bridge.urdf_export import export_urdf
+
+        if len(objects) != 1 or objects[0].TypeId != "Assembly::AssemblyObject":
+            raise BridgeError("invalid_arguments", "URDF export takes exactly one assembly")
+        result = export_urdf(document, objects[0], target, options.get("density", 1000.0), overwrite)
+        result.update(path=str(target), format=format,
+                      references=[{"document": document.Name, "object": objects[0].Name}],
+                      warnings=["Joint zero is the exported pose; check the limit directions in your simulator.",
+                                "One density for all parts; effort and velocity limits are placeholders."])
+        return result
     warnings = ["Static exchange; feature history, expressions, constraints and joints are not retained."]
     with tempfile.TemporaryDirectory(prefix="freecad-exchange-", dir=target.parent) as directory:
         staged = Path(directory) / ("model" + target.suffix)

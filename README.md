@@ -384,6 +384,12 @@ no raw Python.
 > as a new file, leave the original unchanged, and tell me about anything that cannot be milled flat.
 > Show me the build live in FreeCAD.
 
+### HTTP instead of stdio
+
+For clients that cannot start a process: `freecad-mcp serve --http` listens on `http://127.0.0.1:8765/mcp` and needs the
+secret from `FREECAD_MCP_HTTP_TOKEN` (at least 16 characters) as `Authorization: Bearer ...`. It never listens on other
+interfaces; for a remote machine use an SSH tunnel.
+
 ## Available tools (226 by default; +25 BIM tools with `FREECAD_MCP_TOOLSETS=all,bim`; +13 FEM tools with `all,fem`; +3 procurement tools with `all,procurement`; +13 CAM tools with `all,cam`; +4 coordination tools with `all,coordination`)
 
 ### Custom properties and bill of materials (6 + 3 opt-in)

@@ -347,6 +347,12 @@ Claude ruft auf:
 8. screenshot("MyPart", view="isometric")
 ```
 
+### HTTP statt stdio
+
+Für Clients, die keinen Prozess starten können: `freecad-mcp serve --http` hört auf `http://127.0.0.1:8765/mcp` und verlangt
+das Geheimnis aus `FREECAD_MCP_HTTP_TOKEN` (mindestens 16 Zeichen) als `Authorization: Bearer ...`. Andere Schnittstellen
+sind nicht möglich; für einen entfernten Rechner einen SSH-Tunnel verwenden.
+
 ## Verfügbare Tools (226; +25 BIM mit `FREECAD_MCP_TOOLSETS=all,bim`; +13 FEM mit `all,fem`; +3 Beschaffung mit `all,procurement`; +13 CAM mit `all,cam`; +4 Koordination mit `all,coordination`)
 
 ### Eigenschaften und Stueckliste (6 + 3 opt-in)

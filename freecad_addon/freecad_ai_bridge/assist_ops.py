@@ -5,6 +5,7 @@ import math
 import FreeCAD
 import Part
 
+from freecad_ai_bridge import face_forms
 from freecad_ai_bridge import partdesign_ops
 from freecad_ai_bridge.contracts import BridgeError
 from freecad_ai_bridge.sketch_profiles import add_profile
@@ -476,30 +477,59 @@ def hole_pattern(face_selection: dict, pattern: dict, diameter: float, depth: fl
     return result
 
 
-def face_feature(face_selection: dict, operation: str, shape: dict, depth: float = None, through_all: bool = False,
-                 height: float = None, name: str = None, doc_name: str = None) -> dict:
-    """Cut a recess or opening into a planar face, or raise a boss from it, from one described profile."""
+def face_feature(face_selection: dict, operation: str, shape: dict = None, depth: float = None, through_all: bool = False,
+                 height: float = None, name: str = None, doc_name: str = None, screw: str = None, rib: dict = None,
+                 hook: dict = None) -> dict:
+    """Work on a planar face: cut or raise an outline, add a rib, snap hook or dome, or move the face."""
     doc = _document(doc_name)
-    if operation not in ("cutout", "boss"):
-        _invalid("operation must be cutout or boss")
+    labels = {"cutout": "Cutout", "boss": "Boss", "rib": "Rib", "snap_hook": "SnapHook", "dome": "Dome", "press_pull": "PressPull"}
+    if operation not in labels:
+        _invalid(f"operation must be one of {', '.join(labels)}")
     if operation == "cutout" and (height is not None or through_all == (depth is not None)):
         _invalid("A cutout needs either depth or through_all, and no height")
     if operation == "boss" and (height is None or depth is not None or through_all):
         _invalid("A boss needs height, and neither depth nor through_all")
-    if not isinstance(shape, dict):
+    if operation not in ("cutout", "boss") and (depth is not None or through_all):
+        _invalid(f"{operation} takes neither depth nor through_all")
+    if operation in ("cutout", "boss", "dome") and not isinstance(shape, dict):
         _invalid("shape must be a sketch profile such as {kind: rectangle, width, height}")
-    label = name or ("Cutout" if operation == "cutout" else "Boss")
-    _body, sketch, _face, _frame, info = _sketch_on_face(doc, face_selection, label + "Sketch")
-    add_profile(sketch, "Shape", {key: value for key, value in shape.items() if value is not None}, False)
-    if operation == "boss":
-        result = partdesign_ops.pad(sketch.Name, _number(height, "height"), name=label, doc_name=doc.Name)
+    for value, owner, label in ((screw, "boss", "screw"), (rib, "rib", "rib"), (hook, "snap_hook", "hook")):
+        if value is not None and operation != owner:
+            _invalid(f"{label} belongs to operation {owner}")
+    label = name or labels[operation]
+    body, sketch, _face, frame, info = _sketch_on_face(doc, face_selection, label + "Sketch")
+    if operation == "press_pull":
+        subelement = face_selection["subelement"]
+        owner = sketch.AttachmentSupport[0][0]
+        doc.removeObject(sketch.Name)
+        result, sketch = face_forms.press_pull(doc, body, subelement, owner, height, label), None
+    elif operation == "rib":
+        result = face_forms.rib(doc, body, sketch, frame, rib, label)
+    elif operation == "snap_hook":
+        result = face_forms.snap_hook(doc, body, sketch, frame, hook, label)
+    elif operation == "dome":
+        result = face_forms.dome(doc, body, sketch, frame, shape, height, label)
     else:
-        result = partdesign_ops.pocket(sketch.Name, None if through_all else _number(depth, "depth"), name=label,
-                                       through_all=through_all, doc_name=doc.Name)
+        outline = {key: value for key, value in shape.items() if value is not None}
+        add_profile(sketch, "Shape", outline, False)
+        if screw is not None:
+            core = _screw(screw, "none")["core"]
+            if outline.get("kind") != "circle" or outline.get("diameter", 0) < core + 2:
+                _invalid(f"A screw boss needs a circle of at least {core + 2:g} mm diameter for {screw}")
+            add_profile(sketch, "Core", {"kind": "circle", "diameter": core, "position": outline.get("position", [0, 0])}, False)
+        if operation == "boss":
+            result = partdesign_ops.pad(sketch.Name, _number(height, "height"), name=label, doc_name=doc.Name)
+        else:
+            result = partdesign_ops.pocket(sketch.Name, None if through_all else _number(depth, "depth"), name=label,
+                                           through_all=through_all, doc_name=doc.Name)
     # volume_change is what the feature did; a profile beside the face would change nothing
-    before = doc.getObject(result["name"]).BaseFeature.Shape.Volume
-    change = doc.getObject(result["name"]).Shape.Volume - before
+    feature = doc.getObject(result["name"])
+    change = feature.Shape.Volume - feature.BaseFeature.Shape.Volume
     if abs(change) <= 1e-6:
         _invalid(f"The {operation} does not touch the part; check position and size")
-    result.update(sketch=sketch.Name, face=info, volume_change=change)
+    if len(feature.Shape.Solids) != 1:
+        _invalid(f"The {operation} would not be attached to the part; check position and size")
+    result.update(face=info, volume_change=change)
+    if sketch is not None:
+        result["sketch"] = sketch.Name
     return result

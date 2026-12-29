@@ -103,6 +103,12 @@ async def ca1(mcp, base, results):
 
     checked, _ = await mcp.data("cam_check", doc_name=doc, job_name=job)
     assert checked["ok"] and checked["errors"] == 0, checked
+    swept, _ = await mcp.data("cam_check", doc_name=doc, job_name=job, gouge=True)
+    assert swept["ok"] and not [item for item in swept["issues"] if item["code"].startswith("gouge")], swept
+    await mcp.data("cam_edit_operation", doc_name=doc, operation_name=contour_name, side="Inside")
+    swept, _ = await mcp.data("cam_check", doc_name=doc, job_name=job, gouge=True)
+    assert not swept["ok"] and "gouge" in [item["code"] for item in swept["issues"]], swept
+    await mcp.ok("undo", doc_name=doc)
 
     with tempfile.TemporaryDirectory(prefix="cam13e-") as directory:
         target = Path(directory) / "plate.nc"

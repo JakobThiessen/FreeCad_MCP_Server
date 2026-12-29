@@ -380,6 +380,9 @@ def run_batch(steps, atomic=True, preview=False, dry_run=False, expect=None):
                 if obj is not None and obj.InList:
                     raise BridgeError("dependency_conflict", "Batch deletion is limited to unreferenced leaf objects",
                                       [{"document": doc.Name, "object": obj.Name}])
+            source = resolved.get("base_name") or resolved.get("obj_name")
+            previous = doc.getObject(source) if isinstance(source, str) else None
+            before = _measure(previous) if previous is not None else None
             data = executor._execute_function(module, function, json.dumps(resolved, allow_nan=False))
             outputs[step["id"]] = data
             name = data.get("name", data.get("deleted"))
@@ -389,6 +392,11 @@ def run_batch(steps, atomic=True, preview=False, dry_run=False, expect=None):
             measure = _measure(obj) if obj is not None else None
             if measure:
                 results[current]["measure"] = measure
+                # change against what the step worked on: the feature below it, else the object named as input
+                base = getattr(obj, "BaseFeature", None)
+                earlier = _measure(base) if base is not None else before
+                if earlier:
+                    results[current]["delta_volume_mm3"] = round(measure["volume_mm3"] - earlier["volume_mm3"], 6)
         if expect:
             doc = FreeCAD.listDocuments()[steps[0]["doc_name"]]
             doc.recompute()
@@ -420,6 +428,7 @@ def run_batch(steps, atomic=True, preview=False, dry_run=False, expect=None):
                 if result["status"] == "succeeded":
                     result.update(status="rolled_back" if failure["state"] == "rolled_back" else "unknown", data=None, references=[])
                     result.pop("measure", None)
+                    result.pop("delta_volume_mm3", None)
         return {"status": "rolled_back" if atomic and failure["state"] == "rolled_back" else
                 "partial" if not atomic and outputs else "error", "atomic": atomic, "steps": results,
                 "error": failure, "warnings": []}

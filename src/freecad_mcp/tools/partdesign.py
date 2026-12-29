@@ -64,6 +64,28 @@ class HolePattern(BaseModel):
     start_angle: float | None = Field(default=None, description="bolt_circle: angle of the first hole in degrees from +x.")
 
 
+ScrewSize = Literal["M3", "M4", "M5", "M6", "M8", "M10", "M12"]
+
+
+class RibSpec(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, populate_by_name=True)
+    start: list[float] = Field(alias="from", min_length=2, max_length=2, description="[x, y] on the face.")
+    to: list[float] = Field(min_length=2, max_length=2)
+    thickness: float = Field(gt=0)
+    height: float = Field(gt=0)
+    end_height: float | None = Field(default=None, ge=0, description="Height at 'to'; 0 = triangular gusset.")
+
+
+class HookSpec(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    width: float = Field(gt=0)
+    height: float = Field(gt=0)
+    thickness: float = Field(gt=0)
+    overhang: float = Field(gt=0, description="How far the nose reaches out.")
+    position: list[float] | None = Field(default=None, min_length=2, max_length=2)
+    angle: float = Field(default=0.0, description="Direction of the nose on the face, degrees.")
+
+
 class FaceShape(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
@@ -580,21 +602,28 @@ def partdesign_hole_pattern(
 def partdesign_face_feature(
     doc_name: InternalName,
     face_selection: Annotated[SubelementSelection, Field(description="Planar face of the Body.")],
-    operation: Annotated[Literal["cutout", "boss"], Field(description="cutout removes material, boss adds it.")],
-    shape: Annotated[FaceShape, Field(description="Outline to cut or raise.")],
+    operation: Annotated[Literal["cutout", "boss", "rib", "snap_hook", "dome", "press_pull"], Field(
+        description="cutout removes material, boss adds it; rib, snap_hook, dome add a form; press_pull moves the face.")],
+    shape: Annotated[FaceShape | None, Field(description="cutout, boss: outline; dome: circle.")] = None,
     depth: Annotated[float, Field(gt=0, description="cutout: depth into the part in mm.")] = None,
     through_all: Annotated[bool, Field(description="cutout: cut through the whole part.")] = False,
-    height: Annotated[float, Field(gt=0, description="boss: height above the face in mm.")] = None,
+    height: Annotated[float, Field(allow_inf_nan=False,
+        description="boss, dome: height above the face in mm; press_pull: distance, negative pushes in.")] = None,
     name: str = None,
+    screw: Annotated[ScrewSize | None, Field(description="boss with a circle: core hole for this screw (screw boss).")] = None,
+    rib: Annotated[RibSpec | None, Field(description="rib: wall along a line on the face.")] = None,
+    hook: Annotated[HookSpec | None, Field(description="snap_hook: cantilever hook standing on the face.")] = None,
 ) -> ContractResponse:
-    """Cut an opening or recess into a face, or raise a boss from it, in one call (for example a connector cut-out).
+    """Cut an opening or recess into a face, raise a boss, rib, snap hook or dome from it, or move the face, in one call.
 
     Positions are relative to the middle of the face, with the same axes as partdesign_hole_pattern. Creates one dimensioned
-    sketch attached to the face and a Pocket or Pad.
+    sketch attached to the face and a Pocket, Pad or Revolution; press_pull needs no sketch.
     """
     result = _call("freecad_ai_bridge.assist_ops", "face_feature", face_selection=face_selection.model_dump(),
-                   operation=operation, shape=shape.model_dump(), depth=depth, through_all=through_all, height=height,
-                   name=name, doc_name=doc_name)
+                   operation=operation, shape=None if shape is None else shape.model_dump(), depth=depth,
+                   through_all=through_all, height=height, name=name, doc_name=doc_name, screw=screw,
+                   rib=None if rib is None else rib.model_dump(by_alias=True, exclude_none=True),
+                   hook=None if hook is None else hook.model_dump(exclude_none=True))
     return _created(result, doc_name)
 
 
@@ -624,7 +653,6 @@ def partdesign_subtractive_pipe(doc_name: InternalName, sketch_name: str, spine_
                          doc_name=doc_name), doc_name)
 
 
-ScrewSize = Literal["M3", "M4", "M5", "M6", "M8", "M10", "M12"]
 Point3 = Annotated[list[Annotated[float, Field(strict=True, allow_inf_nan=False)]], Field(min_length=3, max_length=3)]
 
 

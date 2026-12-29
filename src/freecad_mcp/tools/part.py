@@ -1,9 +1,10 @@
 """MCP tools: part."""
 
 from typing import Annotated, Literal
-from pydantic import Field
+from pydantic import BaseModel, ConfigDict, Field
 from freecad_mcp.contracts import ContractResponse, success
 from freecad_mcp.app import (
+    SubelementSelection,
     EdgeFilterArgument,
     EdgeSelections,
     InternalName,
@@ -125,17 +126,28 @@ def part_shapestring(doc_name: InternalName, text: Annotated[str, Field(min_leng
                          "TrueType/OpenType file (.ttf, .otf, .ttc) named by the user; no font search happens."))] = None,
                      tracking: Annotated[float, Field(allow_inf_nan=False, description="Extra letter spacing in mm.")] = 0.0,
                      x: float = 0, y: float = 0, z: float = 0,
-                     name: str = "ShapeString") -> ContractResponse:
+                     name: str = "ShapeString",
+                     face_selection: Annotated[SubelementSelection | None, Field(
+                         description="Put the text on this planar or cylindrical face instead (emboss/engrave).")] = None,
+                     depth: Annotated[float | None, Field(allow_inf_nan=False,
+                         description="With face_selection: height of raised text in mm; negative engraves.")] = None,
+                     offset: Annotated[list[float] | None, Field(min_length=2, max_length=2,
+                         description="From the middle of the face: plane [x, y] mm; cylinder [along axis mm, around degrees].")] = None,
+                     ) -> ContractResponse:
     """Create text outlines as planar faces (Draft ShapeString) in the XY plane at (x, y, z); height = capital height in mm.
 
     `name` becomes the Label; Draft fixes the internal Name (ShapeString, ShapeString001, ...), so reference the
     returned `name`. Single line only. A missing or invalid font file is rejected with invalid_arguments; text without glyph
     outlines fails with operation_failed and leaves no object. Result: reference data, area, bounding box,
     font used. Extrude with part_extrude to get solid lettering.
+
+    With face_selection and depth the result is a new solid: the part with raised or engraved text (on a cylinder projected
+    radially); x, y, z are then ignored and the part is hidden.
     """
     result = _call("freecad_ai_bridge.part_ops", "make_shapestring",
                    text=text, height=height, font_file=font_file, tracking=tracking,
-                   x=x, y=y, z=z, name=name, doc_name=doc_name)
+                   x=x, y=y, z=z, name=name, doc_name=doc_name,
+                   face_selection=None if face_selection is None else face_selection.model_dump(), depth=depth, offset=offset)
     return _created(result, doc_name)
 
 
@@ -152,21 +164,26 @@ def part_wire(doc_name: InternalName, obj_name: str,
 
 @mcp.tool()
 def part_surface(
-    doc_name: InternalName, kind: Annotated[Literal["filling", "geom_fill", "sections", "extend"], Field(description=(
+    doc_name: InternalName, kind: Annotated[Literal["filling", "geom_fill", "sections", "extend", "trim"], Field(description=(
         "filling: N-sided patch bounded by edges (Surface::Filling); geom_fill: face from 3-4 boundary edges (Surface::GeomFillSurface); "
-        "sections: surface through two or more section curves (Surface::Sections); extend: enlarge one face (Surface::Extend)."))],
+        "sections: surface through two or more section curves (Surface::Sections); extend: enlarge one face (Surface::Extend); "
+        "trim: cut a surface with a second shape and keep the piece next to `keep`."))],
     sources: Annotated[list[dict], Field(min_length=1, max_length=32, description=(
         "Entries {obj_name, edges: [...]} (kinds filling/geom_fill/sections; edge names such as 'Edge2' or revision-checked selections) "
-        "or {obj_name, faces: ['Face1']} (kind extend, exactly one face)."))],
+        "or {obj_name, faces: ['Face1']} (kind extend, exactly one face); trim: [{obj_name: surface}, {obj_name: tool}]."))],
     fill_type: Annotated[Literal["Stretched", "Coons", "Curved"], Field(description="Only for geom_fill. Coons needs consistently oriented, end-to-end connected edges and fails otherwise (Curved/Stretched are tolerant).")] = "Stretched",
     extend_ratio: Annotated[float, Field(ge=0, le=5, allow_inf_nan=False, description="Only for extend: fraction of the face size added on every side (> 0).")] = 0.0,
-    name: str = "Surface") -> ContractResponse:
+    name: str = "Surface",
+    tangent: Annotated[bool, Field(description="filling: continue the neighbouring faces tangentially; if an edge touches "
+                                               "two faces add faces: [one per edge] to that source. Gives a fixed copy.")] = False,
+    keep: Annotated[list[float] | None, Field(min_length=3, max_length=3, description="trim: point on the piece that stays.")] = None,
+) -> ContractResponse:
     """Create a native Surface-workbench face (an open shell face, not a solid; close it with part_sew/part_solid when needed).
 
     The boundary edges must be connected; a failed recompute is rolled back (no leftover feature).
     """
     return _created(_call("freecad_ai_bridge.part_ops", "create_surface", kind=kind, sources=sources, fill_type=fill_type,
-                         extend_ratio=extend_ratio, name=name, doc_name=doc_name), doc_name)
+                         extend_ratio=extend_ratio, name=name, doc_name=doc_name, tangent=tangent, keep=keep), doc_name)
 
 
 @mcp.tool()
@@ -226,18 +243,34 @@ def part_loft(doc_name: InternalName, section_names: Annotated[list[str], Field(
                          closed=closed, name=name, doc_name=doc_name), doc_name)
 
 
+class FrameSpec(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    section: Literal["rect_tube", "round_tube", "angle", "flat"]
+    width: float = Field(gt=0, le=2000, description="mm; round_tube: outer diameter.")
+    height: float | None = Field(default=None, gt=0, le=2000, description="mm, default = width; height points up (+Z).")
+    thickness: float | None = Field(default=None, gt=0, description="Wall in mm; not for flat.")
+
+
 @mcp.tool()
-def part_sweep(doc_name: InternalName, profile_name: str, path_name: str, solid: bool = True,
+def part_sweep(doc_name: InternalName, path_name: str, profile_name: str = None, solid: bool = True,
                frenet: bool = False,
                transition: Literal["transformed", "right_corner", "round"] = "transformed",
-               name: str = "Sweep") -> ContractResponse:
-    """Sweep one constant wire profile along a wire path (document-global mm).
+               name: str = "Sweep",
+               frame: Annotated[FrameSpec | None, Field(description="Instead of profile_name: build a frame of standard "
+                                "profiles along the straight edges of path_name, mitred, with a cut list.")] = None,
+               ) -> ContractResponse:
+    """Sweep one constant wire profile along a wire path (document-global mm), or build a frame with a cut list.
 
     The profile should be roughly perpendicular to the path start. solid=true needs a closed profile.
     transition: transformed = profile follows the path, tangent-continuous paths only (corners are
     rejected); right_corner = mitred corners; round = rounded corners.
     frenet=true keeps the Frenet frame (differs from the standard frame only on twisting 3D paths).
+    With frame only path_name, frame and name are used.
     """
+    if frame is not None:
+        return _created(_call("freecad_ai_bridge.frame_ops", "create_frame", path_name=path_name,
+                              frame=frame.model_dump(exclude_none=True), name=name, doc_name=doc_name), doc_name)
     return _created(_call("freecad_ai_bridge.part_ops", "sweep",
                          profile_name=profile_name, path_name=path_name, solid=solid,
                          frenet=frenet, transition=transition, name=name, doc_name=doc_name), doc_name)
@@ -358,15 +391,17 @@ def part_repair(doc_name: InternalName, obj_name: str, tolerance: float = 0.01,
 
 @mcp.tool()
 def part_fillet(doc_name: InternalName, obj_name: str, radius: Annotated[float, Field(gt=0)], edges: EdgeSelections = None,
-                name: str = "Fillet", edge_filter: EdgeFilterArgument = None) -> ContractResponse:
-    """Round edges of a Part object with a constant radius (parametric Part::Fillet).
+                name: str = "Fillet", edge_filter: EdgeFilterArgument = None,
+                radius_end: Annotated[float | None, Field(gt=0,
+                    description="Variable fillet: radius at the other end of each edge (mm).")] = None) -> ContractResponse:
+    """Round edges of a Part object (parametric Part::Fillet), with a constant radius or one that changes along each edge.
 
     Exactly one of edges and edge_filter: edges are revision-checked selections of obj_name (no duplicates, requery after any
     change); edge_filter describes them, e.g. {'filters': {'convexity': 'convex'}, 'expected_count': 12};
     radius in mm; a radius too large for the geometry is rejected with a rollback.
     """
     return _created(_call("freecad_ai_bridge.part_ops", "part_fillet",
-                         obj_name=obj_name, radius=radius, name=name, doc_name=doc_name,
+                         obj_name=obj_name, radius=radius, radius_end=radius_end, name=name, doc_name=doc_name,
                          edges=None if edges is None else [edge.model_dump() for edge in edges],
                          edge_filter=None if edge_filter is None else edge_filter.model_dump(exclude_none=True)), doc_name)
 

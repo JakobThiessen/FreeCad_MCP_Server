@@ -1171,9 +1171,17 @@ def measure(doc_name: InternalName, obj_name: str) -> ContractResponse:
 
 
 @mcp.tool()
-def undo(doc_name: InternalName) -> ContractResponse:
-    """Undo the last operation. Expressions of re-created objects are reconnected (rebound_expressions)."""
-    result = _call("freecad_ai_bridge.view_ops", "undo", doc_name=doc_name)
+def undo(doc_name: InternalName,
+         set_checkpoint: Annotated[str | None, Field(min_length=1, max_length=64,
+             description="Remember the present state under this name; nothing is undone.")] = None,
+         to_checkpoint: Annotated[str | None, Field(min_length=1, max_length=64,
+             description="Undo back to the state remembered under this name.")] = None) -> ContractResponse:
+    """Undo the last operation. Expressions of re-created objects are reconnected (rebound_expressions).
+
+    Checkpoints: set_checkpoint before a risky series of changes, to_checkpoint to go back to it (within FreeCAD's undo depth).
+    """
+    result = _call("freecad_ai_bridge.view_ops", "undo", doc_name=doc_name, set_checkpoint=set_checkpoint,
+                   to_checkpoint=to_checkpoint)
     return success(result, doc_name)
 
 

@@ -252,12 +252,15 @@ def cam_edit_dressup(
 
 
 @mcp.tool()
-def cam_check(doc_name: DrawingName, job_name: CamJobName) -> ContractResponse:
+def cam_check(doc_name: DrawingName, job_name: CamJobName,
+              gouge: Annotated[bool, Field(strict=True, description="Also sweep the tools along the toolpaths and report cuts into "
+                                           "the finished part (slower; holder, fixtures and stock are not checked).")] = False,
+              ) -> ContractResponse:
     """Check a CAM job before export (read-only): missing tool controller or operations, zero spindle speed or feed, empty or invalid toolpaths,
     depths outside the stock, unavailable postprocessor. Each issue has severity (error/warning/info), code, message and object; ok is false when an error exists.
     Nothing is written. A passing check is not a machine-safety statement.
     """
-    return _cam_call("check_job", doc_name=doc_name, job_name=job_name)
+    return _cam_call("check_job", doc_name=doc_name, job_name=job_name, gouge=gouge)
 
 
 @mcp.tool()

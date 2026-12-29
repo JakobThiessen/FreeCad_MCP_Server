@@ -8796,7 +8796,7 @@ async def check_stage12b_techdraw(session, call, directory):
             before = (await objects(doc), await state(doc, dpage))
             await invoke("techdraw_create_dimension", error=code, doc_name=doc, page_name=dpage, kind=kind, selections=await build(names_), x=100, y=100)
             assert (await objects(doc), await state(doc, dpage)) == before, (kind, names_)
-        for arguments, code in (({"kind": "text"}, "schema"), ({"selections": []}, "schema"), ({"selections": ["e0", "e1", "e3"]}, "schema"),
+        for arguments, code in (({"kind": "text"}, "schema"), ({"selections": []}, "schema"), ({"selections": ["e0", "e1", "e3"]}, "invalid_arguments"),
                                 ({"x": -1}, "invalid_arguments"), ({"y": 211}, "invalid_arguments"), ({"name": ""}, "schema")):
             payload = dict(kind="length", selections=["e0"], x=100, y=100)
             payload.update(arguments)

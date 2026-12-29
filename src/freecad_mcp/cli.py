@@ -377,7 +377,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="freecad-mcp", description="FreeCAD MCP server and helper commands.")
     parser.add_argument("--version", action="version", version=f"freecad-mcp-server {package_version()}")
     sub = parser.add_subparsers(dest="command")
-    sub.add_parser("serve", help="run the stdio MCP server (default without arguments)")
+    p_serve = sub.add_parser("serve", help="run the stdio MCP server (default without arguments)")
+    p_serve.add_argument("--http", action="store_true",
+                         help="serve on http://127.0.0.1:PORT/mcp instead; needs FREECAD_MCP_HTTP_TOKEN")
+    p_serve.add_argument("--port", type=int, default=8765, help="HTTP port (with --http)")
     p_inst = sub.add_parser("install-addon", help="copy the bundled FreeCAD addon into the FreeCAD Mod folder")
     p_inst.add_argument("--target", help="FreeCAD Mod folder (default: %%APPDATA%%\\FreeCAD\\v1-1\\Mod on Windows)")
     p_inst.add_argument("--dry-run", action="store_true", help="report what would happen, change nothing")
@@ -404,7 +407,11 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(args_in)
 
     if args.command == "serve":
-        serve()
+        if args.http:
+            from freecad_mcp.http_transport import serve_http
+            serve_http(args.port)
+        else:
+            serve()
         return 0
     if args.command == "headless":
         return headless(args.freecad, args.host, args.port)

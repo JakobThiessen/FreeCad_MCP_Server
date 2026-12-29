@@ -1504,7 +1504,45 @@ def edit_dressup(doc_name: str, dressup_name: str, width_mm: float = None, heigh
 
 # --- check, G-code export and analysis (13d) ----------------------------------------------------------------------------------
 
-def check_job(doc_name: str, job_name: str) -> dict:
+def _check_gouges(job, add):
+    """Sweep every exported milling toolpath against the finished part."""
+    import Part
+
+    from freecad_ai_bridge import cam_gouge
+
+    solids = [solid for clone in job.Model.Group for solid in clone.Shape.Solids]
+    if not solids:
+        add("warning", "gouge_not_checked", "The job model has no solid", job)
+        return
+    model = Part.makeCompound(solids)
+    budget = cam_gouge.MAX_PIECES
+    covered = {item.Base.Name for item in job.Operations.Group if _is_dressup(item)}
+    for entry in job.Operations.Group:
+        if entry.Name in covered or not getattr(entry, "Active", True) or entry.Path is None or not entry.Path.Commands:
+            continue
+        source = entry
+        while _is_dressup(source):
+            source = source.Base
+        controller = getattr(source, "ToolController", None)
+        tool = getattr(controller, "Tool", None)
+        shape = str(getattr(tool, "ShapeType", getattr(tool, "ShapeName", ""))).lower()
+        label = f"{type(getattr(source, 'Proxy', None)).__name__} {source.Name}".lower()
+        if tool is None or any(word in label for word in ("engrave", "deburr", "vcarve", "tap")) or any(
+                word in shape for word in ("vbit", "v-bit", "chamfer", "thread", "tap")):
+            add("info", "gouge_not_checked", f"'{entry.Label}' cuts edges or threads on purpose and is not checked", entry)
+            continue
+        findings, used, stopped = cam_gouge.check_operation(entry.Path.Commands, model, float(tool.Diameter.getValueAs("mm")),
+                                                            "ball" in shape, budget)
+        budget -= used
+        for found in findings:
+            add("error", "gouge", f"'{entry.Label}' cuts {found['volume_mm3']} mm3 into the part near {found['point_mm']}"
+                + (" in a rapid move" if found["rapid"] else ""), entry)
+        if stopped or budget <= 0:
+            add("warning", "gouge_check_incomplete", f"Toolpaths too long: checked up to '{entry.Label}' only", entry)
+            return
+
+
+def check_job(doc_name: str, job_name: str, gouge: bool = False) -> dict:
     """Check a job for problems before export (read-only): missing tools/feeds, empty or invalid toolpaths, depths outside the stock."""
     job = _job(doc_name, job_name)
     issues = []
@@ -1553,6 +1591,8 @@ def check_job(doc_name: str, job_name: str) -> dict:
     posts = _shipped_postprocessors()
     if _job_post(job) not in posts:
         add("error", "post_unavailable", f"Postprocessor '{_job_post(job)}' is not available in this FreeCAD", job)
+    if gouge:
+        _check_gouges(job, add)
     errors = sum(1 for item in issues if item["severity"] == "error")
     return {"reference": _reference(job), "ok": errors == 0, "errors": errors,
             "warnings_count": sum(1 for item in issues if item["severity"] == "warning"), "issues": issues, "operations": len(entries),

@@ -34,6 +34,7 @@ READ_OPERATIONS = frozenset({
     ("geometry_ops", "measure_distance"), ("geometry_ops", "measure_angle"), ("geometry_ops", "check_interference"),
     ("geometry_ops", "get_mass_properties"), ("geometry_ops", "highlight_subelements"), ("geometry_ops", "get_view_state"),
     ("geometry_ops", "capture_view"),
+    ("view_ops", "get_selection"),
     ("sketcher_ops", "get_sketch_info"),
     ("techdraw_ops", "list_templates"), ("techdraw_ops", "list_geometry"), ("techdraw_ops", "inspect_page"),
     ("techdraw_ops", "export_page"),

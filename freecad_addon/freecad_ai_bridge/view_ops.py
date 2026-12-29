@@ -381,9 +381,51 @@ def measure_object(obj_name: str, doc_name: str = None) -> dict:
     return result
 
 
-def undo(doc_name: str = None) -> dict:
-    """Undo last operation."""
+# checkpoint name -> (undo depth, undo names, state), per document; lives as long as this FreeCAD process
+_CHECKPOINTS = {}
+
+
+def _state(doc):
+    """What a checkpoint must give back: objects with type, volume and placement."""
+    state = []
+    for obj in doc.Objects:
+        shape = getattr(obj, "Shape", None)
+        volume = round(float(shape.Volume), 6) if shape is not None and not shape.isNull() and shape.Solids else None
+        state.append((obj.Name, obj.TypeId, volume, str(getattr(obj, "Placement", ""))))
+    return sorted(state, key=lambda item: item[0])
+
+
+def _to_checkpoint(doc, name):
+    saved = _CHECKPOINTS.get(doc.Name, {}).get(name)
+    if saved is None:
+        raise BridgeError("object_not_found", f"No checkpoint '{name}' in {doc.Name}; set it with set_checkpoint",
+                          [{"document": doc.Name}])
+    depth, state = saved
+    steps = doc.UndoCount - depth
+    if steps < 0:
+        raise BridgeError("invalid_state", f"The document is already before checkpoint '{name}'; nothing was changed",
+                          [{"document": doc.Name}])
+    for _ in range(steps):
+        undo(doc.Name)
+    if _state(doc) != state:
+        for _ in range(steps):
+            redo(doc.Name)
+        raise BridgeError("invalid_state", f"Checkpoint '{name}' cannot be reached any more (the undo history changed or "
+                          "was cut off); nothing was changed", [{"document": doc.Name}])
+    return {"status": "ok", "checkpoint": name, "undone_steps": steps}
+
+
+def undo(doc_name: str = None, set_checkpoint: str = None, to_checkpoint: str = None) -> dict:
+    """Undo last operation, remember the present state under a name, or undo back to such a state."""
     doc = _get_doc(doc_name)
+    if set_checkpoint and to_checkpoint:
+        raise BridgeError("invalid_arguments", "Give set_checkpoint or to_checkpoint, not both")
+    if set_checkpoint:
+        _CHECKPOINTS.setdefault(doc.Name, {})[set_checkpoint] = (doc.UndoCount, _state(doc))
+        return {"status": "ok", "checkpoint": set_checkpoint, "undo_depth": doc.UndoCount,
+                "checkpoints": sorted(_CHECKPOINTS[doc.Name])}
+    if to_checkpoint:
+        return _to_checkpoint(doc, to_checkpoint)
     placements = draft_wire_snapshot(doc)
     identities = object_identities(doc)
     with draft_wire_restore_guard(doc):
@@ -395,6 +437,15 @@ def undo(doc_name: str = None) -> dict:
         FreeCADGui.updateGui()
     return {"status": "ok", **({"draft_wire_endpoint_repairs": repaired} if repaired else {}),
             **({"rebound_expressions": rebound} if rebound else {})}
+
+
+def get_selection(doc_name: str) -> dict:
+    """What the user has selected in the FreeCAD window (empty without a window)."""
+    doc = _get_doc(doc_name)
+    if not FreeCAD.GuiUp:
+        return {"selection": []}
+    return {"selection": [{"object": entry.ObjectName, "subelements": list(entry.SubElementNames)[:50]}
+                          for entry in FreeCADGui.Selection.getSelectionEx(doc.Name)[:50]]}
 
 
 def redo(doc_name: str = None) -> dict:
@@ -507,3 +558,42 @@ def get_console_log(max_entries: int = 50, level: str = "all", since_cursor: int
     return {"entries": selected, "matched": matched, "returned": len(selected), "truncated": truncated,
             "total_entries": total, "next_cursor": total, "cursor_reset": reset, "level_source": "text_heuristic",
             "warnings": ["Message levels are inferred from the text; the Report view stores no level."]}
+
+
+class Animation:
+    """Collects 3D view frames and writes them as an animated GIF. Needs the GUI and Pillow in FreeCAD's Python."""
+
+    def __init__(self, doc_name: str, path: str):
+        from pathlib import Path
+
+        try:
+            from PIL import Image
+        except ImportError as error:
+            raise BridgeError("unsupported_feature", "This FreeCAD has no Pillow module; GIF export is not available") from error
+        target = Path(path) if isinstance(path, str) else None
+        if target is None or not target.is_absolute() or target.suffix.lower() != ".gif" or not target.parent.is_dir():
+            raise BridgeError("invalid_arguments", "gif_path must be an absolute .gif path in an existing directory")
+        if target.exists():
+            raise BridgeError("file_exists", "gif_path already exists; choose a new file name")
+        self.path, self._image, self._frames = target, Image, []
+        _doc, self._view = _view(doc_name)
+        _apply_direction(self._view, _direction("isometric"))
+
+    def frame(self):
+        FreeCADGui.updateGui()
+        if not self._frames:
+            self._view.fitAll()
+            FreeCADGui.updateGui()
+        handle, name = tempfile.mkstemp(suffix=".png")
+        os.close(handle)
+        try:
+            with _navigation_cube_hidden():
+                self._view.saveImage(name, 640, 480, "Current")
+            with self._image.open(name) as picture:
+                self._frames.append(picture.convert("RGB"))
+        finally:
+            os.remove(name)
+
+    def save(self) -> dict:
+        self._frames[0].save(self.path, save_all=True, append_images=self._frames[1:], duration=100, loop=0)
+        return {"path": str(self.path), "frames": len(self._frames), "bytes": self.path.stat().st_size}
