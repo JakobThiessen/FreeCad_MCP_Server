@@ -9,7 +9,13 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
-## 2026-12-29 - Release 2.6.0 vorbereitet (nicht veroeffentlicht)
+## 2026-12-29 - Release 2.6.0 veroeffentlicht
+
+- GitHub-Release `v2.6.0` (Commit 4602656) mit Wheel, sdist und `SHA256SUMS.txt`; `publish.yml` lief erstmals ueber den
+  Release-Ausloeser (Lauf 52533282287) und hat 2.6.0 auf PyPI geladen. Pruefsummen auf PyPI wie im Release; Installation in
+  eine leere venv geprueft (`freecad-mcp --help`, `install-addon --dry-run`).
+
+## 2026-12-29 - Release 2.6.0 vorbereitet
 
 - Version 2.6.0 (`pyproject.toml`, `package.xml`, `server.json`), Release-Text `docs/RELEASE_2.6.0.md`.
 - **Tests:** Release-Check mit beiden Durchgaengen auf dem 2.6.0-Stand, je FreeCAD 1.1.4 und 26.3.0: Windows 55 PASS,
