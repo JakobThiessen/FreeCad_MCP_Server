@@ -9,7 +9,7 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
-## 2026-12-29 - Release 2.5.0 (vorbereitet, nicht veroeffentlicht)
+## 2026-12-29 - Release 2.5.0
 
 - Ausbauplan P0-P7 (ohne 27c, 32, 33); Release-Text `docs/RELEASE_2.5.0.md`.
 

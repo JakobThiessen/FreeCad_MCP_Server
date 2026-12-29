@@ -14,7 +14,8 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 - Alte SDK-Umgebung fuer `stage12c`: WSL `~/venv-old`; Windows nur eine venv im Temp-Ordner einer alten Sitzung (kann verschwinden).
 - Maus-Gate `stagec7d_mouse` PASS (Windows 1.1.4, 2026-12-29, Klicks per Computer-Use; Hintergrundklick geht bei Qt-Dialogen nicht,
   Vollbildsteuerung noetig; `FREECAD_TEST_VISIBLE=1`).
-- Offen: Release veroeffentlichen/taggen nur auf Auftrag (nichts davon getan).
+- Release 2.5.0 am 2026-12-29 auf Auftrag veroeffentlicht (Tag v2.5.0, GitHub-Release); PyPI laedt der Benutzer hoch.
+  Offen: Punkte 20, 29, Rest von P7.
 
 ## Ausbauplan P1/P2 (2026-12-29)
 
