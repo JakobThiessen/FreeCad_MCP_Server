@@ -3,6 +3,12 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
+## Release 2.6.0 vorbereitet (2026-12-29)
+
+- Version 2.6.0 und `docs/RELEASE_2.6.0.md` committet; kein Tag, kein GitHub-Release (wuerde automatisch auf PyPI laden).
+- Release-Check `--passes 2`: Windows und Linux/WSL2 je 55 PASS, 0 FAIL, 1 SKIP (Ruff, separat gruen).
+- Naechster Schritt nur auf Auftrag: GitHub-Release v2.6.0 veroeffentlichen.
+
 ## PyPI (2026-12-29)
 
 - 2.5.0 ist auf PyPI (Trusted Publishing, `publish.yml`, Environment `pypi`); kuenftige GitHub-Releases laden automatisch hoch.

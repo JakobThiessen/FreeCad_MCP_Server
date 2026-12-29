@@ -9,6 +9,13 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-29 - Release 2.6.0 vorbereitet (nicht veroeffentlicht)
+
+- Version 2.6.0 (`pyproject.toml`, `package.xml`, `server.json`), Release-Text `docs/RELEASE_2.6.0.md`.
+- **Tests:** Release-Check mit beiden Durchgaengen auf dem 2.6.0-Stand, je FreeCAD 1.1.4 und 26.3.0: Windows 55 PASS,
+  Linux/WSL2 55 PASS, kein FAIL, kein Einzel-Nachlauf (Stage12 je 66/66, nativ je 152, `freecad-smoke` je 9/9); Ruff separat
+  ohne Befund. `stagef_sheetmetal` nur Pfad ohne Addon; Maus-Gate nicht wiederholt.
+
 ## 2026-12-29 - 2.5.0 auf PyPI
 
 - `freecad-mcp-server` 2.5.0 per `publish.yml` veroeffentlicht (Tag v2.5.0, Lauf 52498713251); Installation von PyPI in eine
