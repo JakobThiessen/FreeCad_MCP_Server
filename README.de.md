@@ -52,6 +52,8 @@ Alle Masse bleiben in einem VarSet: "mach es 20 mm laenger" aendert Unterteil un
 **Demos:** sieben ausführbare Beispiele (Gehäuse, FEM-Vergleich, Fräsen, BIM, Schraubstock, Schritt für Schritt, Zykloidgetriebe) liegen in [demos](demos/README.de.md).
 
 <p align="center"><img src="demos/07_cycloidal_drive/preview.gif" width="560" alt="Ein Zykloidgetriebe 19:1 aus 71 Bauteilen wird montiert und dreht sich, gebaut über MCP-Tools"></p>
+<p align="center"><b>Zykloidgetriebe 19:1 für NEMA 23:</b> 71 Bauteile, auf Kollisionen und freie Montagewege geprüft, mit neun
+Fertigungszeichnungen, Stückliste, Fräsprogrammen und Festigkeitsrechnung. Noch nicht gebaut. <a href="demos/07_cycloidal_drive/README.md">Zur Demo (Englisch)</a></p>
 
 <p align="center"><img src="demos/06_step_by_step/preview.gif" width="400" alt="Ein Flansch entsteht Schritt für Schritt über MCP-Tools">
 <img src="demos/05_vise/motion.gif" width="426" alt="Eine Schraubstock-Baugruppe schließt sich, auf Kollisionen geprüft"></p>

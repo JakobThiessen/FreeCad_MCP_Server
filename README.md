@@ -45,6 +45,8 @@ All sizes stay in a VarSet, so "make it 20 mm longer" changes base and lid toget
 **Demos:** seven runnable examples (enclosure, FEM comparison, milling, BIM, vise, step by step, cycloidal drive) are in [demos](demos/README.md).
 
 <p align="center"><img src="demos/07_cycloidal_drive/preview.gif" width="560" alt="A 19:1 cycloidal drive with 71 components being assembled and turning, built through MCP tools"></p>
+<p align="center"><b>Cycloidal drive 19:1 for NEMA 23:</b> 71 components, checked for collisions and for a clear way to assemble them, with nine
+manufacturing drawings, parts list, milling programs and strength calculation. Not built yet. <a href="demos/07_cycloidal_drive/README.md">See the demo</a></p>
 
 <p align="center"><img src="demos/06_step_by_step/preview.gif" width="400" alt="A flange built step by step through MCP tools">
 <img src="demos/05_vise/motion.gif" width="426" alt="A vise assembly closing, checked for collisions"></p>
