@@ -8609,6 +8609,82 @@ class FreeCADIntegrationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             assist_ops.face_feature(face(body, up), "boss", {"kind": "circle", "diameter": 5}, depth=1, doc_name=self.doc.Name)
 
+    def test_bolt_circle_follows_variables(self):
+        """Count and pitch diameter of partdesign_hole_pattern bound to a VarSet: positions, volume, limits, file round trip."""
+        from freecad_ai_bridge import assist_ops, document_ops as documents, geometry_ops as geometry
+        doc = self.doc
+        documents.create_varset(doc.Name, "Params", [{"name": "Count", "type": "integer", "value": 5},
+                                                     {"name": "Half", "type": "float", "value": 2.5},
+                                                     {"name": "Ring", "type": "length", "value": 40}])
+
+        def plate(name):
+            body = design.create_body(name, doc.Name)["name"]
+            design.primitive(body, "box", length=80, width=80, height=10, doc_name=doc.Name)
+            return body
+
+        def top(body):
+            obj = doc.getObject(body).Tip
+            return next(item["selection"] for item in geometry.list_subelements(doc.Name, obj.Name, "face", {"geometry_type": "plane"})["items"]
+                        if obj.Shape.getElement(item["selection"]["subelement"]).normalAt(0, 0).z > 0.999)
+
+        def drill(body, count, pitch, diameter=6, angle=None, **options):
+            pattern = {"kind": "bolt_circle", "count": count, "pitch_diameter": pitch, "start_angle": angle, "at": options.pop("at", None)}
+            options = options or {"through_all": True}
+            return assist_ops.hole_pattern(top(body), pattern, diameter, doc_name=doc.Name, name=body + "Holes", **options)
+
+        def check(document, body, count, pitch, angle=0, radius=3, each=math.pi * 9 * 10, height=10):
+            tip = document.getObject(body).Tip
+            self.assertTrue(tip.isValid() and tip.Shape.isValid(), body)
+            found = sorted({(round(f.Surface.Center.x, 4) + 0.0, round(f.Surface.Center.y, 4) + 0.0) for f in tip.Shape.Faces
+                            if isinstance(f.Surface, Part.Cylinder) and abs(f.Surface.Radius - radius) < 1e-6})
+            wanted = sorted((40 + pitch / 2 * math.cos(math.radians(angle + 360 * i / count)),
+                             40 + pitch / 2 * math.sin(math.radians(angle + 360 * i / count))) for i in range(count))
+            self.assertEqual(len(found), count, (body, found))
+            for point in wanted:
+                self.assertLess(min(math.dist(point, other) for other in found), 1e-3, (body, point, found))
+            self.assertAlmostEqual(tip.Shape.Volume, 80 * 80 * height - count * each, delta=1e-2)
+
+        count, ring = {"expression": "Params.Count"}, {"expression": "Params.Ring"}
+        both, only_count, only_ring, sunk = (plate(name) for name in ("Both", "OnlyCount", "OnlyRing", "Sunk"))
+        result = drill(both, count, ring, angle=30)
+        self.assertEqual((result["holes"], result["occurrences"]), (5, 5))
+        self.assertEqual(doc.getObject(result["name"]).TypeId, "PartDesign::PolarPattern")
+        self.assertEqual(doc.getObject(result["hole_feature"]).TypeId, "PartDesign::Hole")
+        drill(only_count, {"expression": "Params.Half * 2"}, 50)
+        drill(only_ring, 4, {"expression": "Params.Ring / 2 + 10 mm"}, angle=-90)
+        drill(sunk, count, ring, through_all=True, cut_type="counterbore", cut_diameter=10, cut_depth=4)
+        sunk_each = math.pi * (9 * 10 + (25 - 9) * 4)
+
+        for number, half, pitch in ((5, 2.5, 40), (8, 4, 60), (2, 1, 30), (3, 1.5, 55), (5, 2.5, 40)):
+            documents.edit_varset(doc.Name, "Params", set_values={"Count": number, "Half": half, "Ring": pitch})
+            doc.recompute()
+            check(doc, both, number, pitch, 30)
+            check(doc, only_count, number, 50)
+            check(doc, only_ring, 4, pitch / 2 + 10, -90)
+            check(doc, sunk, number, pitch, each=sunk_each)
+
+        # the pattern sits on the face: a thicker plate keeps the through holes
+        design.edit_feature(doc.getObject(both).Group[0].Name, parameters={"height": 25}, doc_name=doc.Name)
+        check(doc, both, 5, 40, 30, each=math.pi * 9 * 25, height=25)
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            path = os.path.join(folder, "bolt_circle.FCStd")
+            doc.saveCopy(path)
+            again = FreeCAD.openDocument(path, True)
+            try:
+                documents.edit_varset(again.Name, "Params", set_values={"Count": 6, "Ring": 50})
+                again.recompute()
+                check(again, both, 6, 50, 30, each=math.pi * 9 * 25, height=25)
+            finally:
+                FreeCAD.closeDocument(again.Name)
+
+        for number, pitch, options in ((count, ring, {"at": [5, 0]}), ({"expression": "Params.Count / 2"}, ring, {}),
+                                       ({"expression": "Params.Count - 4"}, ring, {}), (count, {"expression": "Params.Ring * 2"}, {}),
+                                       (count, {"expression": "Params.Ring - 40 mm"}, {}), (count, {"expression": "Params.Missing"}, {}),
+                                       (count, {"expression": "sin(Params.Ring)"}, {}), ({"value": 4}, ring, {})):
+            with self.assertRaises(ValueError, msg=(number, pitch, options)):
+                drill(plate("Refused"), number, pitch, **options)
+
     def test_document_state_with_a_shape_property_that_is_a_link(self):
         """A Gmsh mesh object of FEM has a link named Shape: get_status failed as soon as such a document was open."""
         from freecad_ai_bridge import operations

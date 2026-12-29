@@ -15,6 +15,8 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
   lokale Verfeinerung; Einzelheit ohne Schraffur; Abmasse sehr klein gedruckt; vereinzelt `stale_selection`/`geometry_not_ready`.
 - Mit committet, aber schon vor Demo 7 entstanden: parametrischer Lochkreis (`assist_ops.py`, `partdesign.py`), freie Lage der
   Durchmessermasse und Blattrand-Warnung (`techdraw_ops.py`, `techdraw.py`). `docs/Analyse_*` nie committen.
+- Lochkreis mit Variablen: nativer Test und `stagef_options` PASS auf 1.1.4 und 26.3.0. Nach einem zurueckgerollten Aufruf sind
+  Flaechenauswahlen veraltet (`stale_selection`): neu abfragen.
 - Naechster Einstieg: Push nur auf Auftrag; vor einem Release Release-Check und `freecad-smoke` (neue Tool-Optionen).
 
 ## Demos, Vergleichslauf, Registry (2026-12-29)
@@ -22,7 +24,7 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 - Demo 5 (Bewegung) und 6 (Schritte) auf 1.1.4 gelaufen; GIF in Demo 6 nur mit Pillow (FreeCADs Python hat es, die venv nicht).
 - Registry: 2.6.0 seit 2026-12-29 gelistet (`io.github.JakobThiessen/freecad-mcp-server`, a105f32); kuenftig nach jedem PyPI-Upload automatisch.
 - Vergleich mit SolidCraft (lokal in der Analysedatei). Offene Maengel: Projektionsgruppe legt Ansicht ausserhalb des Blatts ohne
-  Warnung an; Lochkreis aus `partdesign_hole_pattern` nicht parametrisch; Lage der Durchmessermasse.
+  Warnung an; Lochkreis inzwischen parametrisch (Test vom 2026-12-29); Lage der Durchmessermasse.
 
 ## Release 2.6.0 (2026-12-29, veroeffentlicht)
 

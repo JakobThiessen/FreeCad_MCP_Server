@@ -9,8 +9,15 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-29 - Test fuer den Lochkreis mit Variablen
+
+- **Tests:** Neu `test_bolt_circle_follows_variables` (nativ: Lage, Volumen, Senkung, dickere Platte, Datei neu geoeffnet, acht
+  abgelehnte Eingaben) und `bolt_circle` in `stagef_options` (ueber MCP, abgelehnte Aufrufe hinterlassen nichts). PASS auf
+  FreeCAD 1.1.4 und 26.3.0. Keine Aenderung am Server noetig.
+
 ## 2026-12-29 - Passungen in Zeichnungen, Demo 7 Zykloidgetriebe
 
+- Commit 21b24e9.
 - **Neu:** `techdraw_create_dimension` mit `tolerance` (ISO-286-Passung mit Abmassen, eigene Grenzen, theoretisch genaues Mass) und
   `count` ("6x"); Tabelle in `iso_fits.py`. `techdraw_create_section` mit `symbol`.
 - **Neu:** `assembly_check_collisions` mit `interference_only` und `between=[[Namen],[Namen]]` (nur Paare zwischen zwei Gruppen).
@@ -25,8 +32,7 @@ markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 - **Tests:** Host OK (2 uebersprungen). FreeCAD 1.1.4 und 26.3.0 je: 24 native Tests, `stagef_options`, `stagef_assembly_motion`,
   `stage15c_fem_mesh`, `stage13e_cam_reference` PASS. Ebenso auf beiden: `stagef_drawing_exchange`, `bom_m4_techdraw_gate`,
   Stage 12 A5 und `stage12b_techdraw` PASS (vor den letzten Korrekturen an CAM, FEM und Kollision).
-- **Offen:** Der Lochkreis mit `{expression}` hat noch keinen eigenen Test.
-  Volle native Suite, volles Stage 12, Linux und Ruff nicht gelaufen. G-Code nie auf einer Maschine.
+- **Offen:** Volle native Suite, volles Stage 12, Linux und Ruff nicht gelaufen. G-Code nie auf einer Maschine.
 
 ## 2026-12-29 - Demos und MCP-Registry-Workflow
 

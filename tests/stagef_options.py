@@ -80,6 +80,7 @@ async def checks(mcp):
     await lettering(mcp, call, doc)
     await surfaces(mcp, call, doc)
     await frames(mcp, call, doc)
+    await bolt_circle(mcp, call, doc)
     await linked_colors(mcp, call, doc)
 
 
@@ -267,6 +268,40 @@ async def frames(mcp, call, doc):
                                                                                                 [300, 0, 100]]}))
     made = await call("part_sweep", doc_name=doc, path_name=post["name"], frame={"section": "round_tube", "width": 20, "thickness": 2})
     assert made["cut_list"] == [{"quantity": 2, "length_mm": 110.0, "cuts_deg": [0.0, 45.0]}], made
+
+
+async def bolt_circle(mcp, call, doc):
+    """A bolt circle bound to variables follows them; a refused one leaves nothing behind."""
+    await call("create_varset", doc_name=doc, name="Bolts", variables=[
+        {"name": "Count", "type": "integer", "value": 4}, {"name": "Ring", "type": "length", "value": 30}])
+    body = (await call("partdesign_body", doc_name=doc, name="RingPlate"))["name"]
+    plate = (await call("partdesign_primitive", doc_name=doc, body_name=body, kind="box", length=60, width=60, height=10))["name"]
+
+    async def face():  # asked again for every call: a rolled back one makes older selections stale
+        faces = await mcp.read("list_subelements", doc_name=doc, obj_name=plate, kind="face",
+                               filters={"geometry_type": "plane", "normal": [0, 0, 1]})
+        return faces["items"][0]["selection"]
+
+    def pattern(count, ring):
+        return {"kind": "bolt_circle", "count": count, "pitch_diameter": ring}
+
+    async def names():
+        return [item["name"] for item in (await mcp.read("list_objects_page", doc_name=doc, offset=0, limit=100))["objects"]]
+
+    before = await names()
+    for count, ring, code in (("Bolts.Count", "Bolts.Ring * 2", "invalid_arguments"), ("Bolts.Count / 8", "Bolts.Ring", "invalid_arguments"),
+                              ("Bolts.Count", "Bolts.Nothing", "invalid_expression")):
+        refused = await mcp.failure("partdesign_hole_pattern", doc_name=doc, face_selection=await face(), diameter=5, through_all=True,
+                                    pattern=pattern({"expression": count}, {"expression": ring}))
+        assert refused["code"] == code and await names() == before, (count, ring, refused)
+    made = await call("partdesign_hole_pattern", doc_name=doc, face_selection=await face(), diameter=5, through_all=True,
+                      pattern=pattern({"expression": "Bolts.Count"}, {"expression": "Bolts.Ring"}))
+    assert made["holes"] == 4, made
+    each = 3.141592653589793 * 2.5 ** 2 * 10
+    for count, ring in ((4, 30), (7, 45), (2, 20)):
+        await call("edit_varset", doc_name=doc, varset_name="Bolts", set_values={"Count": count, "Ring": ring})
+        await call("recompute_document", doc_name=doc)
+        assert abs(await volume_of(mcp, doc, body) - (60 * 60 * 10 - count * each)) < 1e-2, (count, ring)
 
 
 async def linked_colors(mcp, call, doc):
