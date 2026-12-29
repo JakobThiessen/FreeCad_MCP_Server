@@ -9,6 +9,14 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-29 - Anleitung fuer Gemini, PyPI-Workflow
+
+- **Neu:** `.github/workflows/publish.yml` laedt ein GitHub-Release per Trusted Publishing auf PyPI. Noch nie gelaufen;
+  nur der README-Anpassungsschritt wurde lokal mit der README von 2.5.0 geprueft.
+
+- **Doku:** `README.md`/`README.de.md`: Einrichtung mit Antigravity CLI und Gemini CLI nach Googles Dokumentation.
+  Mit Gemini selbst nicht getestet.
+
 ## 2026-12-29 - Stufen A, B und C aus dem Vergleich
 
 Keine neuen Tools: alles als Option oder `kind` bestehender Werkzeuge (Default weiter 226).

@@ -644,6 +644,57 @@ ueber echten MCP-stdio-Transport gegen eine leere isolierte Workspace-Bridge.
 
 Nach Addon-Updates FreeCAD neu starten; nach Änderungen am MCP-Werkzeugangebot auch den MCP-Server im Client neu starten.
 
+## Mit Gemini verwenden (Gemini CLI und Antigravity)
+
+Der Server ist ein gewöhnlicher stdio-MCP-Server und lässt sich in Googles Kommandozeilen-Agenten eintragen. Laut Google
+wurde die Gemini CLI für kostenlose und Google-One-Konten am 18. Juni 2026 durch die **Antigravity CLI** (`agy`) ersetzt;
+beide Wege stehen hier. Die Angaben folgen der Dokumentation von Google (Stand Dezember 2026). **Mit Gemini selbst wurde
+der Server noch nicht getestet.**
+
+Zuerst wie oben installieren (Host, Addon, `freecad-mcp doctor`) und FreeCAD starten.
+
+### Antigravity (CLI, IDE, App)
+
+```powershell
+agy mcp add freecad -- freecad-mcp
+```
+
+Oder von Hand in `~/.gemini/config/mcp_config.json` (`~` = Benutzerordner) bzw. für nur ein Projekt in
+`.agents/mcp_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "freecad": {
+      "command": "freecad-mcp",
+      "env": { "FREECAD_MCP_TOOLSETS": "basic" }
+    }
+  }
+}
+```
+
+Prüfen: `agy mcp list` oder in der CLI `/mcp`.
+
+### Gemini CLI
+
+```powershell
+gemini mcp add -s user freecad freecad-mcp
+```
+
+Ohne `-s user` gilt der Eintrag nur für das aktuelle Projekt. Von Hand steht derselbe Block wie oben in
+`~/.gemini/settings.json` (Projekt: `.gemini/settings.json`). Prüfen: `gemini mcp list` oder `/mcp`. Zeigt ein stdio-Server
+„Disconnected“, dem Ordner mit `gemini trust` vertrauen.
+
+### Hinweise
+
+- Findet der Client `freecad-mcp` nicht, den vollen Pfad als `command` eintragen; `freecad-mcp print-config` gibt ihn aus.
+- Die volle Toolliste ist groß. `basic` (wie im Beispiel) oder `search` sparen Kontext, siehe
+  [kleinere Toolliste](#empfehlung-kleinere-toolliste-mit-basic). Für alle Tools den `env`-Block weglassen.
+- `"trust": true` (Gemini CLI) schaltet alle Rückfragen ab, auch beim Löschen und Überschreiben. Besser weglassen.
+- Statt stdio geht auch [HTTP](#http-statt-stdio): Antigravity erwartet die Adresse in `serverUrl`, die Gemini CLI in
+  `httpUrl` (dort bedeutet `url` das ältere SSE), jeweils mit `"headers": { "Authorization": "Bearer <Token>" }`.
+- Die Gemini-Web- und Handy-App ist hier nicht abgedeckt.
+
 ## GitHub Copilot verwenden
 
 Das Projekt lässt sich auch direkt mit **GitHub Copilot** (VS Code) nutzen. Die `.vscode/mcp.json` ist bereits im Repo enthalten und registriert den FreeCAD-MCP-Server automatisch.
