@@ -1,6 +1,6 @@
 # Demos
 
-Fünf kleine Beispiele. Jedes Skript spricht mit FreeCAD nur über die MCP-Tools, so wie ein KI-Assistent. English: [README.md](README.md).
+Sechs kleine Beispiele. Jedes Skript spricht mit FreeCAD nur über die MCP-Tools, so wie ein KI-Assistent. English: [README.md](README.md).
 
 | # | Demo | Zeigt | Zusätzliche Tool-Gruppe |
 |---|---|---|---|
@@ -8,7 +8,8 @@ Fünf kleine Beispiele. Jedes Skript spricht mit FreeCAD nur über die MCP-Tools
 | 2 | [Halter mit FEM-Vergleich](02_bracket_fem/) | Spannung, Durchbiegung, Eigenfrequenz | `fem` |
 | 3 | [Frästeil](03_cam_plate/) | CAM-Job bis zum GRBL-G-Code | `cam` |
 | 4 | [Gartenhaus](04_bim_room/) | BIM-Bauteile, IFC-Export und -Import | `bim` |
-| 5 | [Schraubstock](05_vise/) | Baugruppe, Gelenke, Kollisionen, Stückliste | keine |
+| 5 | [Schraubstock](05_vise/) | Baugruppe, Gelenke, bewegte Backe, Kollisionen, Stückliste | keine |
+| 6 | [Flansch Schritt für Schritt](06_step_by_step/) | ein Bild je Modellierschritt, Animation | keine |
 
 ## Starten
 

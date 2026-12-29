@@ -3,6 +3,13 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
+## Demos, Vergleichslauf, Registry (2026-12-29)
+
+- Demo 5 (Bewegung) und 6 (Schritte) auf 1.1.4 gelaufen; GIF in Demo 6 nur mit Pillow (FreeCADs Python hat es, die venv nicht).
+- Registry: `mcp-registry.yml` angelegt, noch nicht gelaufen; PyPI-Beschreibung von 2.6.0 enthaelt die `mcp-name`-Zeile.
+- Vergleich mit SolidCraft (lokal in der Analysedatei). Offene Maengel: Projektionsgruppe legt Ansicht ausserhalb des Blatts ohne
+  Warnung an; Lochkreis aus `partdesign_hole_pattern` nicht parametrisch; Lage der Durchmessermasse.
+
 ## Release 2.6.0 (2026-12-29, veroeffentlicht)
 
 - GitHub-Release v2.6.0 (4602656) und PyPI 2.6.0; der Release-Ausloeser von `publish.yml` funktioniert.

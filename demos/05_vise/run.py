@@ -67,6 +67,14 @@ async def demo(cad):
     await opening(40, "1_open.png")
     await opening(15, "2_closed.png")
 
+    cad.step("run the jaw from open to closed, check every step and save the motion as an animation")
+    await cad("assembly_set_component_pose", doc_name=doc, assembly_name=assembly, component_name=links["MovingJaw"],
+              position=[0, 0, 0], rotation=[0, 0, 0], solve=True)
+    moved = await cad("assembly_check_collisions", doc_name=doc, assembly_name=assembly, motion={
+        "drives": [{"component": links[name], "translate": [-25, 0, 0]} for name in ("MovingJaw", "Spindle", "Handle")],
+        "steps": 16, "gif_path": cad.path("motion.gif")})
+    print(f"  {moved['motion']['steps_checked']} positions checked, collision free: {moved['motion']['collision_free']}")
+
     cad.step("bill of materials and exploded view")
     bom = (await cad("assembly_create_bom", doc_name=doc, name="PartsList", assembly_name=assembly,
                      columns=["Index", "Name", "Quantity"]))

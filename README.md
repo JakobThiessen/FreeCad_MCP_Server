@@ -42,7 +42,10 @@ Say this to your assistant after connecting:
 The assistant uses `partdesign_enclosure`, a sketch with a pocket, `capture_view` with `section`, and `save_document_safe`.
 All sizes stay in a VarSet, so "make it 20 mm longer" changes base and lid together.
 
-**Demos:** five runnable examples (enclosure, FEM comparison, milling, BIM, vise) are in [demos](demos/README.md).
+**Demos:** six runnable examples (enclosure, FEM comparison, milling, BIM, vise, step by step) are in [demos](demos/README.md).
+
+<p align="center"><img src="demos/06_step_by_step/preview.gif" width="400" alt="A flange built step by step through MCP tools">
+<img src="demos/05_vise/motion.gif" width="426" alt="A vise assembly closing, checked for collisions"></p>
 
 **Good to know**
 

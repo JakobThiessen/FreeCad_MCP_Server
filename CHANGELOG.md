@@ -9,6 +9,13 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-29 - Demos und MCP-Registry-Workflow
+
+- **Neu:** Demo 6 (Flansch Schritt fuer Schritt, Animation); Demo 5 prueft die Bewegung der Backe an 17 Stellungen und speichert
+  `motion.gif`; beide Animationen in den READMEs.
+- **Neu:** `.github/workflows/mcp-registry.yml` traegt `server.json` per GitHub-OIDC in die offizielle MCP-Registry ein (noch nicht gelaufen).
+- **Tests:** Demo 5 und 6 auf Windows mit FreeCAD 1.1.4 gelaufen.
+
 ## 2026-12-29 - Release 2.6.0 veroeffentlicht
 
 - GitHub-Release `v2.6.0` (Commit 4602656) mit Wheel, sdist und `SHA256SUMS.txt`; `publish.yml` lief erstmals ueber den

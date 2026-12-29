@@ -49,7 +49,10 @@ Nach dem Verbinden zum Beispiel:
 Die KI nutzt `partdesign_enclosure`, eine Skizze mit Pocket, `capture_view` mit `section` und `save_document_safe`.
 Alle Masse bleiben in einem VarSet: "mach es 20 mm laenger" aendert Unterteil und Deckel gemeinsam.
 
-**Demos:** fünf ausführbare Beispiele (Gehäuse, FEM-Vergleich, Fräsen, BIM, Schraubstock) liegen in [demos](demos/README.de.md).
+**Demos:** sechs ausführbare Beispiele (Gehäuse, FEM-Vergleich, Fräsen, BIM, Schraubstock, Schritt für Schritt) liegen in [demos](demos/README.de.md).
+
+<p align="center"><img src="demos/06_step_by_step/preview.gif" width="400" alt="Ein Flansch entsteht Schritt für Schritt über MCP-Tools">
+<img src="demos/05_vise/motion.gif" width="426" alt="Eine Schraubstock-Baugruppe schließt sich, auf Kollisionen geprüft"></p>
 
 **Stand:** Version 2.6.0 (Bridge-API 1.0.0), Referenzlaufzeit FreeCAD 1.1.4; FreeCAD 26.3.0 ist ebenfalls geprueft (Windows und Linux/WSL2). Neu in 2.6.0: Flächen-Features und Prägen, Gestelle mit Zuschnittliste, Schweiß- und Toleranzsymbole, URDF-Export, Bewegungs-GIF, Gouge-Prüfung, lokaler HTTP-Zugang (226 Standard-Tools; siehe [Release-Text](docs/RELEASE_2.6.0.md)). Versionsverlauf: [CHANGELOG.md](CHANGELOG.md) und die Release-Texte in [docs](docs/); Umstieg von 1.x siehe [Umstieg von 1.x](#umstieg-von-1x).
 Details: [CHANGELOG.md](CHANGELOG.md), [docs/CONTRACTS.md](docs/CONTRACTS.md), [docs/COVERAGE.md](docs/COVERAGE.md), [memory.md](memory.md); verbleibende Grenzen: [Offene Punkte](#offene-punkte-und-roadmap).

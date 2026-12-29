@@ -1,6 +1,6 @@
 # Demos
 
-Five small examples. Each script talks to FreeCAD only through the MCP tools, the same way an AI assistant does. German version: [README.de.md](README.de.md).
+Six small examples. Each script talks to FreeCAD only through the MCP tools, the same way an AI assistant does. German version: [README.de.md](README.de.md).
 
 | # | Demo | Shows | Extra tool group |
 |---|---|---|---|
@@ -8,7 +8,8 @@ Five small examples. Each script talks to FreeCAD only through the MCP tools, th
 | 2 | [Bracket with FEM comparison](02_bracket_fem/) | stress, deflection, natural frequency | `fem` |
 | 3 | [Milled plate](03_cam_plate/) | CAM job up to GRBL G-code | `cam` |
 | 4 | [Garden house](04_bim_room/) | BIM elements, IFC export and import | `bim` |
-| 5 | [Vise](05_vise/) | assembly, joints, collisions, parts list | none |
+| 5 | [Vise](05_vise/) | assembly, joints, moving jaw, collisions, parts list | none |
+| 6 | [Flange step by step](06_step_by_step/) | one picture per modelling step, animation | none |
 
 ## Run
 
