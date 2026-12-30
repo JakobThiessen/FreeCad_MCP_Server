@@ -781,5 +781,42 @@
       "referrer": "perplexity.ai",
       "uniques": 1
     }
+  ],
+  "2026-12-30": [
+    {
+      "count": 63,
+      "referrer": "github.com",
+      "uniques": 6
+    },
+    {
+      "count": 36,
+      "referrer": "chatgpt.com",
+      "uniques": 29
+    },
+    {
+      "count": 31,
+      "referrer": "Google",
+      "uniques": 22
+    },
+    {
+      "count": 8,
+      "referrer": "t.co",
+      "uniques": 7
+    },
+    {
+      "count": 1,
+      "referrer": "DuckDuckGo",
+      "uniques": 1
+    },
+    {
+      "count": 1,
+      "referrer": "Yahoo",
+      "uniques": 1
+    },
+    {
+      "count": 1,
+      "referrer": "perplexity.ai",
+      "uniques": 1
+    }
   ]
 }
