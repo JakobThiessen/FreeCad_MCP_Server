@@ -1280,7 +1280,7 @@ def get_activity_log(
 
 @mcp.tool()
 def find_tools(
-    query: Annotated[str, Field(min_length=2, max_length=200, description="Words describing the task, or an exact tool name (English).")],
+    query: Annotated[str, Field(min_length=2, max_length=200, description="Words describing the task (English or German), or an exact tool name.")],
     limit: Annotated[int, Field(strict=True, ge=1, le=20, description="Number of matches with schema.")] = 5,
 ) -> ContractResponse:
     """Search the tools that are not listed: returns name, description and input schema of the best matches. Run one with call_tool."""

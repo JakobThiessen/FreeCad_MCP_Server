@@ -15,6 +15,7 @@ from pydantic import Field
 
 from freecad_mcp.annotations import tool_annotations
 from freecad_mcp.contracts import ContractError, ContractResponse, ToolResult, contract_failure, tool_result
+from freecad_mcp.vocabulary import FOREIGN, GERMAN, PHRASES
 
 
 DESCRIPTIONS = {
@@ -304,6 +305,33 @@ def _terms(text):
     return [_stem(word) for word in re.split(r"[^a-z0-9]+", text.lower()) if len(word) > 1 and word not in _STOP_WORDS]
 
 
+_UMLAUTS = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss"})
+
+
+def _wanted_terms(query):
+    """term -> weight: the words of the query count fully, what they mean in the tools' vocabulary slightly less."""
+    text = query.lower().translate(_UMLAUTS)
+    words = [word for word in re.split(r"[^a-z0-9]+", text) if len(word) > 1 and word not in _STOP_WORDS]
+    wanted = {}
+
+    def mean(meaning, weight=0.8):
+        for term in _terms(meaning):
+            wanted[term] = max(weight, wanted.get(term, 0.0))
+
+    plain = " ".join(words)
+    for phrase, meaning in PHRASES.items():
+        if " ".join(word for word in phrase.split() if word not in _STOP_WORDS) in plain:
+            mean(meaning, 1.5)
+    for word in words:
+        wanted[_stem(word)] = max(0.3 if word in ("part", "parts") else 1.0, wanted.get(_stem(word), 0.0))
+        mean(_SYNONYMS.get(word, ""))
+        mean(FOREIGN.get(word, ""))
+        for stem, meaning in GERMAN.items():
+            if stem in word and (len(stem) >= 4 or word == stem):
+                mean(meaning, 1.0)
+    return wanted
+
+
 def match_tools(tools, query, limit):
     """Best matches of the query words in tool names (weighted) and descriptions; rare words count more."""
     documents = []
@@ -313,12 +341,7 @@ def match_tools(tools, query, limit):
         description = tool.description or ""
         summary = description.split("\n", 1)[0]
         documents.append((tool, set(_terms(tool.name)), set(_terms(summary)), set(_terms(description))))
-    wanted = {}  # term -> weight: the words of the query count fully, their synonyms less
-    for word in re.split(r"[^a-z0-9]+", query.lower()):
-        if len(word) > 1 and word not in _STOP_WORDS:
-            wanted[_stem(word)] = 1.0
-            for other in _terms(_SYNONYMS.get(word, "")):
-                wanted.setdefault(other, 0.8)
+    wanted = _wanted_terms(query)
     rarity = {term: math.log(1 + len(documents) / (1 + sum(term in name or term in text for _, name, _summary, text in documents)))
               for term in wanted}
     scored = []

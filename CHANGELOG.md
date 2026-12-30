@@ -9,6 +9,16 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-30 - Lueckenplan L7: Tool-Suche auf Deutsch und mit fremden Begriffen (fuer 2.8.0)
+
+- **Geaendert:** `find_tools` (Suchmodus) versteht deutsche Anfragen (auch zusammengesetzte Woerter und Umlaute) und
+  Begriffe aus anderen CAD-Programmen (`vocabulary.py`).
+- **Messung** (richtiges Tool unter den ersten fuenf, je 40 unabhaengig geschriebene Anfragen vor der letzten
+  Ergaenzung): Deutsch 28/40 (vorher 2), Englisch 38/40 (vorher 32). `scripts/measure_tool_search.py` unveraendert
+  29/30 und 28/30. Freie deutsche Formulierungen werden weiterhin nicht immer getroffen.
+- **Standard:** unveraendert volle Liste (229 Tools, rund 577 kB; `search` rund 167 kB).
+- **Tests:** `test_tool_search_wording`; Host 203 OK.
+
 ## 2026-12-30 - Lueckenplan L11: CAM-Abtragssimulation (fuer 2.8.0)
 
 - **Neu:** `cam_check` mit `simulate`, `resolution_mm`, `operations`: Materialabtrag als Hoehenfeld; meldet Restmaterial
