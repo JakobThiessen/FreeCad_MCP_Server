@@ -1604,6 +1604,17 @@ Die Skizze haengt an der Flaeche und folgt spaeteren Aenderungen; die Ergebnisse
 | `cam_check(gouge=true)` | Werkzeug (Zylinder bzw. Kugel) gegen die Modellkoerper, Toleranz 0,05 mm; Gravur, Entgraten, V-Carve, Gewinde ausgenommen; Halter, Spannmittel, Rohteil nicht geprueft. |
 | `freecad-mcp serve --http [--port 8765]` | Streamable HTTP nur auf 127.0.0.1, `Authorization: Bearer <FREECAD_MCP_HTTP_TOKEN>` (min. 16 Zeichen). |
 
+## Block A vor Release 2.7.0 (2026-12-29)
+
+| Aufruf | Vertrag |
+|---|---|
+| `techdraw_create_page(texts?, keep_sample_texts=false)` | `texts`: Feldname der Vorlage zu Wert; unbekannte Namen -> `invalid_arguments`, keine Seite bleibt zurueck. Beispieltexte werden geleert (ausser Datum, Massstab, Titel, Sprache), Blatt wird "1 / 1". |
+| `tolerance.stacked` | false: einzeilig in voller Groesse (auch bei `fit`); true: FreeCADs gestapelte halbhohe Darstellung. |
+| `fem_create_mesh(refine?)` | 1..16 Eintraege `references` (Flaechen der vernetzten Form) und `element_size_mm` (kleiner als das Maximum). Jeder Aufruf ersetzt fruehere Verfeinerungen. |
+| `fem_get_results` | Bei verklebten Teilen `parts[]` mit `part`, `max_von_mises_mpa`, `max_displacement_mm`; Knoten der Fuge zaehlen fuer beide Teile. Nicht bei veralteten Ergebnissen. |
+| `cam_create_operation/cam_edit_operation(allowance_mm?)` | 0..50 mm, nur profile und helix; Ergebnis `operation.allowance_mm`. Helix auf 1.1: siehe CHANGELOG-Grenze (`unsupported_feature`). |
+| Fehlerfall allgemein | Wird eine Transaktion ohne verbleibende Aenderung zurueckgerollt, behaelt das Dokument seine Revision; Auswahlen bleiben gueltig. |
+
 ## Passungen, grosse Baugruppen, Farben von Verknuepfungen (2026-12-29)
 
 Additiv, keine neuen Werkzeuge.

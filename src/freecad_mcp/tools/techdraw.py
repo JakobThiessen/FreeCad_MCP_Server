@@ -85,6 +85,7 @@ class DimensionTolerance(BaseModel):
     upper: float | None = Field(default=None, ge=-1000, le=1000, description="Signed upper deviation in mm (or degrees).")
     lower: float | None = Field(default=None, ge=-1000, le=1000, description="Signed lower deviation, below upper.")
     exact: bool = Field(default=False, description="Theoretically exact dimension (framed), for position tolerances.")
+    stacked: bool = Field(default=False, description="Deviations above each other at half size instead of one line.")
 
 
 class WeldSymbol(BaseModel):
@@ -107,9 +108,16 @@ def techdraw_list_templates() -> ContractResponse:
 @mcp.tool()
 def techdraw_create_page(doc_name: DrawingName, template: Annotated[str, Field(strict=True, min_length=1,
                          description="Built-in SVG filename or trusted absolute SVG path; explicit width/height in mm.")],
-                         name: DrawingName = "Page") -> ContractResponse:
-    """Create a native drawing page and SVG template at scale 1:1 in an explicit document."""
-    return _techdraw_call("create_page", doc_name=doc_name, template=template, name=name)
+                         name: DrawingName = "Page",
+                         texts: Annotated[dict[str, str] | None, Field(description="Title block fields of this template to fill, key -> text.")] = None,
+                         keep_sample_texts: Annotated[bool, Field(description="Keep the invented sample entries of the template (names, material).")] = False,
+                         ) -> ContractResponse:
+    """Create a native drawing page and SVG template at scale 1:1 in an explicit document.
+
+    Sample entries of built-in title blocks are emptied; fill fields with texts (editable_texts lists the keys).
+    """
+    return _techdraw_call("create_page", doc_name=doc_name, template=template, name=name, texts=texts,
+                          keep_sample_texts=keep_sample_texts)
 
 
 @mcp.tool()
@@ -157,7 +165,7 @@ def techdraw_create_section(doc_name: DrawingName, page_name: DrawingName, base_
 
 @mcp.tool()
 def techdraw_create_detail(doc_name: DrawingName, page_name: DrawingName, base_view: DrawingName,
-        anchor: Annotated[list[float], Field(min_length=2, max_length=2, description="Unscaled base-view XY mm, Y down.")],
+        anchor: Annotated[list[float], Field(min_length=2, max_length=2, description="Unscaled base-view XY mm, Y up, as listed by techdraw_list_geometry.")],
         radius: Annotated[float, Field(gt=0, allow_inf_nan=False, description="Detail circle radius in model mm.")],
         x: PaperCoordinate, y: PaperCoordinate, scale: DrawingScale = 2.0,
         name: DrawingName = "Detail") -> ContractResponse:

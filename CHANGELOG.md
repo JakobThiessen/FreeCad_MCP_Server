@@ -9,6 +9,27 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-29 - Plan Block A: Zeichnung, FEM, Helix, Meldungen
+
+- **Neu:** `techdraw_create_page(texts, keep_sample_texts)` fuellt das Schriftfeld; `tolerance.stacked`;
+  `fem_create_mesh(refine=[{references, element_size_mm}])` (lokale Verfeinerung, bis 16); `fem_get_results` liefert bei
+  verklebten Teilen `parts` (groesste Spannung und Verschiebung je Teil); `allowance_mm` (Aufmass an der Wand) in
+  `cam_create_operation`/`cam_edit_operation` fuer profile und helix.
+- **Geaendert (Migration):** Abmasse stehen einzeilig in voller Schriftgroesse hinter dem Mass (`stacked=true` fuer die
+  fruehere kleine Darstellung). Neue Seiten leeren die Beispieltexte der Vorlage (`keep_sample_texts=true` behaelt sie).
+  Ein abgelehnter Aufruf laesst vorher abgefragte Flaechen-/Kantenauswahlen gueltig.
+- **Behoben:** Mittelkreuze und Mittellinien waren auf 1.1.4 unsichtbar (Farbe ohne Deckkraft) bzw. gestrichelt; Masse
+  galten nach Mittelkreuzen als veraltet; Einzelheiten eines Schnitts hatten keine Schraffur; `direction` wirkte bei der
+  Helix nicht (FreeCAD leitet sie aus dem Schnittmodus ab); `stale_selection` nach abgelehnten Aufrufen; Meldung
+  `geometry_not_ready` unterscheidet fehlgeschlagene und nicht neu berechnete Objekte. Doku: Detail-Anker Y nach oben.
+- **Grenze:** Helix-Aufmass auf FreeCAD 1.1 nur bei Lochradius <= Werkzeugdurchmesser + Aufmass (sonst bliebe ein Zapfen
+  stehen; der Aufruf wird abgelehnt).
+- **Tests:** FreeCAD 1.1.4 und 26.3.0 (Windows): Host 201 (2 uebersprungen), Ruff sauber, nativ 154 (dabei gefundene
+  Fehler behoben und die betroffenen Tests erneut gruen: neu vergebene Linienkennungen nach dem Umschreiben, FEM-Liste
+  auf 26.3), MCP-Gates stagef_options, stagef_fem_advanced, stagef_drawing_exchange, stagef_batch_check,
+  bom_m4_techdraw_gate, stage13e, stage15c, stage15d gruen. Linux und Stage 12 folgen im Gesamtlauf.
+- **Offen:** Die Schraffur der Einzelheit entsteht beim Anlegen und bei `techdraw_update_page`, nicht von selbst.
+
 ## 2026-12-29 - Gesamtlauf Windows und Linux, Test fuer Masslage und Blattwarnung
 
 - **Tests:** `stagef_options` prueft zusaetzlich: Durchmessermass ohne `x`/`y` liegt ausserhalb der Ansicht, `distance_x` ohne

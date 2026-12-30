@@ -43,6 +43,7 @@ CamPitch = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0,
 CamThreadDiameter = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1000, description="Thread diameter in mm (thread_mill): minor defaults to the hole diameter, major to minor + 1.0825*pitch.")]
 CamThreadPasses = Annotated[int | None, Field(strict=True, ge=1, le=20, description="Number of radial passes (thread_mill).")]
 CamSide = Annotated[Literal["Outside", "Inside"] | None, Field(description="Side relative to the contour (profile, adaptive).")]
+CamAllowance = Annotated[float | None, Field(strict=True, allow_inf_nan=False, ge=0, le=50, description="Stock left on the wall for finishing, mm (profile, helix).")]
 CamDirection = Annotated[Literal["CW", "CCW"] | None, Field(description="Cut direction (profile, pocket, face, helix).")]
 
 
@@ -159,6 +160,7 @@ def cam_create_operation(
         direction: CamDirection = None, step_down_mm: CamStepDown = None, start_depth_mm: CamDepth = None, final_depth_mm: CamDepth = None,
         step_over_percent: CamStepOver = None, peck_depth_mm: CamPeckDepth = None, operation_type: CamOperationType = None, width_mm: CamWidth = None,
         pitch_mm: CamPitch = None, major_diameter_mm: CamThreadDiameter = None, minor_diameter_mm: CamThreadDiameter = None, passes: CamThreadPasses = None, sample_interval_mm: CamSampleInterval = None,
+        allowance_mm: CamAllowance = None,
 ) -> ContractResponse:
     """Create a 2.5D milling operation (profile, pocket, face, drilling, engrave, helix, adaptive, slot, vcarve, deburr) on faces of the job's model and compute its toolpath.
 
@@ -171,7 +173,8 @@ def cam_create_operation(
                      name=name, side=side, direction=direction, step_down_mm=step_down_mm, start_depth_mm=start_depth_mm,
                      final_depth_mm=final_depth_mm, step_over_percent=step_over_percent, peck_depth_mm=peck_depth_mm,
                      operation_type=operation_type, width_mm=width_mm, pitch_mm=pitch_mm, major_diameter_mm=major_diameter_mm,
-                     minor_diameter_mm=minor_diameter_mm, passes=passes, sample_interval_mm=sample_interval_mm)
+                     minor_diameter_mm=minor_diameter_mm, passes=passes, sample_interval_mm=sample_interval_mm,
+                     allowance_mm=allowance_mm)
 
 
 @mcp.tool()
@@ -182,6 +185,7 @@ def cam_edit_operation(
         side: CamSide = None, direction: CamDirection = None, step_down_mm: CamStepDown = None, start_depth_mm: CamDepth = None,
         final_depth_mm: CamDepth = None, step_over_percent: CamStepOver = None, peck_depth_mm: CamPeckDepth = None, operation_type: CamOperationType = None, width_mm: CamWidth = None,
         pitch_mm: CamPitch = None, major_diameter_mm: CamThreadDiameter = None, minor_diameter_mm: CamThreadDiameter = None, passes: CamThreadPasses = None, sample_interval_mm: CamSampleInterval = None,
+        allowance_mm: CamAllowance = None,
 ) -> ContractResponse:
     """Change an operation and recompute its toolpath; at least one field is required.
 
@@ -191,7 +195,8 @@ def cam_edit_operation(
                      active=active, side=side, direction=direction, step_down_mm=step_down_mm, start_depth_mm=start_depth_mm,
                      final_depth_mm=final_depth_mm, step_over_percent=step_over_percent, peck_depth_mm=peck_depth_mm,
                      operation_type=operation_type, width_mm=width_mm, pitch_mm=pitch_mm, major_diameter_mm=major_diameter_mm,
-                     minor_diameter_mm=minor_diameter_mm, passes=passes, sample_interval_mm=sample_interval_mm)
+                     minor_diameter_mm=minor_diameter_mm, passes=passes, sample_interval_mm=sample_interval_mm,
+                     allowance_mm=allowance_mm)
 
 
 @mcp.tool()

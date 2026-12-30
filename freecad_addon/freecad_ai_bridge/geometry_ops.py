@@ -112,8 +112,11 @@ def _shape(doc_name, obj_name):
     obj = doc.getObject(obj_name)
     if obj is None:
         _fail("object_not_found", "Object does not exist", doc_name, obj_name)
-    if "Touched" in obj.State or "Invalid" in obj.State:
-        _fail("geometry_not_ready", "Recompute the document before querying geometry", doc_name, obj_name)
+    if "Invalid" in obj.State:
+        _fail("geometry_not_ready", "This object failed to compute, so a recompute alone will not help; "
+              "check its inputs with inspect_object and get_console_log", doc_name, obj_name)
+    if "Touched" in obj.State:
+        _fail("geometry_not_ready", "Recompute the document (recompute_document) before querying geometry", doc_name, obj_name)
     if not has_shape(obj) or not obj.Shape.isValid():
         _fail("invalid_geometry", "Object must have a nonempty valid BRep shape", doc_name, obj_name)
     shape = obj.Shape.copy()

@@ -1,5 +1,6 @@
 """Owned document transactions; files and document lifecycle are excluded."""
 
+import sys
 from contextlib import contextmanager
 
 from freecad_ai_bridge.contracts import BridgeError
@@ -128,9 +129,17 @@ def document_transaction(doc, label, owned=False, recompute=True):
         raise BridgeError("transaction_conflict", "Document has an open transaction owned by another caller",
                           [{"document": doc.Name}])
     visibility = {obj.Name: obj.ViewObject.Visibility for obj in doc.Objects if obj.ViewObject}
+    # selections can only exist once geometry_ops is loaded
+    revisions = getattr(sys.modules.get("freecad_ai_bridge.geometry_ops"), "_revisions", None)
+    if revisions:
+        revisions.token(doc)
+        revision = list(revisions.documents[doc.Name])
     doc.UndoMode = 1
     doc.openTransaction(label)
     application_transaction = FreeCAD.getActiveTransaction()
+    before = object_identities(doc) if revisions else None
+    # an untouched document: else the rollback recompute changes geometry
+    clean = revisions and not any("Touched" in obj.State for obj in doc.Objects)
 
     def close_application_transaction(abort):
         if application_transaction and FreeCAD.getActiveTransaction() == application_transaction:
@@ -152,11 +161,14 @@ def document_transaction(doc, label, owned=False, recompute=True):
             identities = object_identities(doc)
             doc.abortTransaction()
             close_application_transaction(True)
-            rebind_restored_expressions(doc, identities)
-            repair_draft_wire_endpoints(doc, placements)
+            rebound = rebind_restored_expressions(doc, identities)
+            repaired = repair_draft_wire_endpoints(doc, placements)
             doc.recompute()
             if doc.HasPendingTransaction:
                 doc.abortTransaction()
+            if clean and not rebound and not repaired and object_identities(doc) == before:
+                # nothing is different, so face and edge selections made before the refused call stay valid
+                revisions.documents[doc.Name] = revision
             error.bridge_state = "rolled_back"
         except Exception as rollback_error:
             error.bridge_state = "unknown"

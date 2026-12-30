@@ -3,6 +3,26 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
+## Plan vor Release 2.7.0 (Benutzerauftrag 2026-12-29)
+
+- Je Block: nur noetige Tests auf 1.1.4 und 26.3.0, Commit und Push. Kein Release ohne neuen Auftrag. Gruendlichkeit vor Tempo.
+- A (Maengel): Platzhalter im Schriftfeld; Abmasse zu klein; Einzelheit ohne Schraffur; FEM Spannung je Teil und lokale
+  Netzverfeinerung; Helix Richtung/Aufmass; `stale_selection`/`geometry_not_ready` erst nachstellen.
+- B (Grenzen): gekoppelte Teile drehen mit; Werkzeug "neu erzeugen" fuer Text, getrimmte Flaechen, Rahmen; Tool-Suche ohne KI messen.
+- C (Extras): Normteile aus eigenen Masstabellen (nur offene, bekannte Masse; keine fremden Dateien); Schweissnaehte als Koerper
+  mit Nahtliste; Freiform (Uebergangsflaechen G1/G2, Untrim).
+- Naechstes Release danach: Biegereihenfolge/-radien. Nur auf Anfrage: weitere Formate, Docker. Hinten: CAM-Abtragsimulation,
+  FEM-Kontakt. Rendering entfaellt (glTF-Export fuer Blender vorhanden).
+
+## Block A erledigt (2026-12-30)
+
+- Umgesetzt: Schriftfeld, einzeilige Abmasse, Schraffur der Einzelheit, sichtbare Mittellinien, FEM `refine` und `parts`,
+  Helix `direction`, `allowance_mm` (profile/helix), Auswahlen bleiben nach abgelehnten Aufrufen gueltig, klarere Meldungen.
+- Befunde: 1.1.4 zeichnet kosmetische Linien mit `LineNumber` (kein Setter; Umschreiben vergibt neue Tags); 26.3 nennt die
+  Netzverfeinerungen `MeshRefinementList`; Helix 1.1 addiert das Aufmass auch auf den Innenradius.
+- Nachweis: siehe CHANGELOG 2026-12-29 (Block A). Offen: Linux und Stage 12 im Gesamtlauf.
+- Naechster Einstieg: Block B.
+
 ## Gesamtlauf auf Stand b9acc4a (2026-12-29)
 
 - Release-Check `--passes 2` mit 1.1.4 und 26.3.0: Windows 55 PASS; Linux/WSL2 54 PASS, `stagea3_token` 26.3.0 nur im Gesamtlauf

@@ -4,7 +4,7 @@ import base64
 import xmlrpc.client
 from typing import Annotated, Literal
 from mcp.server.mcpserver import Image
-from pydantic import Field
+from pydantic import BaseModel, ConfigDict, Field
 from freecad_mcp.connection import FreeCADRemoteError
 from freecad_mcp.contracts import ContractResponse, contract_failure
 from freecad_mcp import app
@@ -148,6 +148,14 @@ def fem_inspect(doc_name: DrawingName, analysis_name: FemAnalysisName) -> Contra
     return _fem_call("inspect_analysis", doc_name=doc_name, analysis_name=analysis_name)
 
 
+class MeshRefinement(BaseModel):
+    """Smaller elements at chosen faces, e.g. a fillet or a hole where the stress peaks."""
+    model_config = ConfigDict(extra="forbid")
+
+    references: Annotated[list[SubelementSelection], Field(min_length=1, max_length=256, description="Face selections of the meshed shape.")]
+    element_size_mm: Annotated[float, Field(gt=0, le=1e6, allow_inf_nan=False, description="Element size there, below the maximum.")]
+
+
 @mcp.tool()
 def fem_create_mesh(
         doc_name: DrawingName, analysis_name: FemAnalysisName,
@@ -156,6 +164,7 @@ def fem_create_mesh(
         min_element_size_mm: Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1e6, description="Optional minimum element size in mm, not above the maximum.")] = None,
         element_order: Annotated[Literal["1st", "2nd"], Field(description="1st: linear tetrahedra (Tet4); 2nd: quadratic (Tet10, default, recommended for bending).")] = "2nd",
         shape_names: Annotated[list[DrawingName] | None, Field(min_length=2, max_length=20, description="Instead of shape_name: touching, not overlapping single solids that are glued ideally (shared nodes). Add constraints afterwards on the returned data.shape object; its face list also contains the glued faces, so pick by position.")] = None,
+        refine: Annotated[list[MeshRefinement] | None, Field(min_length=1, max_length=16, description="Local refinements at faces; each call replaces earlier ones.")] = None,
 ) -> ContractResponse:
     """Create or regenerate the Gmsh tetrahedral volume mesh of an analysis (one mesh per analysis).
 
@@ -166,7 +175,8 @@ def fem_create_mesh(
     """
     return _fem_call("create_mesh", doc_name=doc_name, analysis_name=analysis_name, shape_name=shape_name,
                      max_element_size_mm=max_element_size_mm, min_element_size_mm=min_element_size_mm, element_order=element_order,
-                     shape_names=shape_names)
+                     shape_names=shape_names,
+                     refine=[item.model_dump() for item in refine] if refine is not None else None)
 
 
 @mcp.tool()
@@ -219,6 +229,8 @@ def fem_cancel_solve(doc_name: DrawingName, job_id: JobId) -> ContractResponse:
 @mcp.tool()
 def fem_get_results(doc_name: DrawingName, analysis_name: FemAnalysisName) -> ContractResponse:
     """Read the latest solve result: peak displacement (mm) and von Mises stress (MPa) with node location, reaction forces (N).
+
+    Bonded meshes also return parts: peak stress and displacement per part.
 
     Transient heat analyses return the last time step plus history (time_s, temperatures, displacement, stress per step).
 

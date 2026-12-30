@@ -226,6 +226,12 @@ nicht loesen, egal ob Klebung, Schweissnaht oder Pressung gemeint ist. Eine nach
 eigenem Material modellieren (dann noetige Netzfeinheit beachten). Spannungen direkt an der Grenze zweier Materialien werden an den
 Knoten gemittelt und sind dort nicht belastbar. Teile, die nur aufliegen oder gleiten, brauchen Kontakt; den gibt es nicht.
 
+### Lokale Verfeinerung und Ergebnisse je Teil
+
+`fem_create_mesh(..., refine=[{"references": [...], "element_size_mm": 1}])` macht das Netz nur an den genannten Flaechen
+feiner (z. B. Uebergaenge, Loecher). Bei verklebten Teilen liefert `fem_get_results` zusaetzlich `parts` mit der groessten
+Spannung und Verschiebung je Teil. Knoten in der Klebefuge gehoeren zu beiden Teilen.
+
 ### Gepruefte Referenzen
 
 `tests/stagef_fem_advanced.py` auf FreeCAD 1.1.4 und 26.3.0, Windows und Linux/WSL2:

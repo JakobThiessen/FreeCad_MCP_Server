@@ -816,8 +816,28 @@ def _bonded(document, analysis, names):
     return bonded
 
 
+def _regions(doc_name, shape_obj, refine, largest):
+    """Checked (faces, size) pairs of the local refinements; nothing is changed here."""
+    if refine is None:
+        return []
+    if not isinstance(refine, list) or not 1 <= len(refine) <= MAX_REFINEMENTS or any(
+            not isinstance(item, dict) or set(item) != {"references", "element_size_mm"} for item in refine):
+        raise BridgeError("invalid_arguments", f"refine takes 1..{MAX_REFINEMENTS} entries of references and element_size_mm")
+    regions = []
+    for item in refine:
+        size = _positive(item["element_size_mm"], "element_size_mm", 1e6)
+        if size >= largest:
+            raise BridgeError("invalid_arguments", "element_size_mm of a refinement must be below max_element_size_mm")
+        obj, faces = _face_references(doc_name, item["references"])
+        if obj.Name != shape_obj.Name:
+            raise BridgeError("invalid_reference", f"Refine faces of the meshed shape '{shape_obj.Name}'", [_reference(obj)])
+        regions.append((faces, size))
+    return regions
+
+
 def create_mesh(doc_name: str, analysis_name: str, shape_name: str = None, max_element_size_mm: float = None,
-                min_element_size_mm: float = None, element_order: str = "2nd", shape_names: list = None) -> dict:
+                min_element_size_mm: float = None, element_order: str = "2nd", shape_names: list = None,
+                refine: list = None) -> dict:
     """Create or regenerate the Gmsh tetrahedral volume mesh of an analysis (one mesh per analysis)."""
     objects_fem = _fem()
     analysis = _analysis(doc_name, analysis_name)
@@ -838,8 +858,15 @@ def create_mesh(doc_name: str, analysis_name: str, shape_name: str = None, max_e
     if estimate > MAX_MESH_ELEMENTS:
         raise BridgeError("limit_exceeded", f"About {estimate} elements estimated for this size; at most {MAX_MESH_ELEMENTS} are allowed. "
                           "Use a larger max_element_size_mm.", [_reference(shape_obj)])
+    regions = _regions(doc_name, shape_obj, refine, largest)
     mesh = _mesh_object(analysis)
     updated = mesh is not None
+    if updated:  # refinements belong to one meshing call
+        # FreeCAD 1.1 calls the list MeshRegionList, 26.3 MeshRefinementList
+        attached = getattr(mesh, "MeshRegionList", None) or getattr(mesh, "MeshRefinementList", None) or []
+        for region in list(attached):
+            if type(getattr(region, "Proxy", None)).__name__ == "MeshRegion":
+                _document(doc_name).removeObject(region.Name)
     if mesh is None:
         mesh = objects_fem.makeMeshGmsh(_document(doc_name), "Mesh")
         analysis.addObject(mesh)
@@ -847,6 +874,9 @@ def create_mesh(doc_name: str, analysis_name: str, shape_name: str = None, max_e
     mesh.CharacteristicLengthMax = f"{largest!r} mm"
     mesh.CharacteristicLengthMin = f"{smallest!r} mm"
     mesh.ElementOrder = element_order
+    for faces, size in regions:
+        region = objects_fem.makeMeshRegion(_document(doc_name), mesh, size, "Refinement")
+        region.References = [(shape_obj, tuple(faces))]
     _run_gmsh(mesh)
     if mesh.FemMesh.VolumeCount == 0:
         raise BridgeError("operation_failed", "Gmsh returned no volume elements", [_reference(shape_obj)])
@@ -862,6 +892,8 @@ def create_mesh(doc_name: str, analysis_name: str, shape_name: str = None, max_e
     if foreign:
         warnings.append(f"Constraints reference other objects than the meshed shape: {foreign}")
     bonded = {"bonded_parts": list(shape_obj.McpBondedParts)} if "McpBondedParts" in shape_obj.PropertiesList else {}
+    if regions:
+        bonded["refinements"] = [{"faces": list(faces), "element_size_mm": size} for faces, size in regions]
     return {**bonded, **_mesh_summary(mesh), "updated": updated, "analysis": _reference(analysis), "warnings": warnings}
 
 
@@ -878,6 +910,7 @@ def mesh_info(doc_name: str, analysis_name: str) -> dict:
 
 SOLVE_TIMEOUT_S = 600            # F2: ccx is killed after this
 MAX_BONDED_PARTS = 20
+MAX_REFINEMENTS = 16
 MAX_TIME_STEPS = 100             # transient heat: one result object per step
 MAX_RUNNING_SOLVES = 2
 MAX_SOLVE_RECORDS = 64
@@ -1217,6 +1250,24 @@ def _peak(values, numbers, nodes):
     return {"value": float(values[index]), "node": int(numbers[index]), "location_mm": [float(point.x), float(point.y), float(point.z)]}
 
 
+def _part_results(analysis, result, numbers, nodes):
+    """Peak stress and displacement per bonded part; nodes of a glued face count for both parts."""
+    shape = _bonded_shape(analysis)
+    if shape is None or not result.vonMises:
+        return []
+    femmesh = _mesh_object(analysis).FemMesh
+    index = {number: position for position, number in enumerate(numbers)}
+    stress, moved = list(result.vonMises), list(result.DisplacementLengths)
+    parts = []
+    for name, solid in zip(shape.McpBondedParts, shape.Shape.Solids):
+        own = [number for number in femmesh.getNodesBySolid(solid) if number in index]
+        if own:
+            parts.append({"part": name,
+                          "max_von_mises_mpa": _peak([stress[index[n]] for n in own], own, nodes),
+                          "max_displacement_mm": _peak([moved[index[n]] for n in own], own, nodes)})
+    return parts
+
+
 def get_results(doc_name: str, analysis_name: str) -> dict:
     """Bounded read of the latest solve result: peak displacement and von Mises stress with location, reaction forces."""
     analysis = _analysis(doc_name, analysis_name)
@@ -1253,6 +1304,9 @@ def get_results(doc_name: str, analysis_name: str) -> dict:
     if _transient(analysis) is not None:
         extra["time_s"] = float(result.Time)
         extra["history"] = [_history_row(item) for item in results]
+    parts = [] if stale else _part_results(analysis, result, numbers, nodes)
+    if parts:
+        extra["parts"] = parts
     return {**extra, "reference": _reference(result), "analysis": _reference(analysis), "stale": stale,
             "max_displacement_mm": displacement,
             "max_von_mises_mpa": _peak(list(result.vonMises), numbers, nodes) if result.vonMises else None,

@@ -124,6 +124,7 @@ async def drawing(mcp, call, doc):
         assert framed["gdt_symbol"], framed
     await tolerances(mcp, call, doc, page, view)
     await placement(mcp, call, doc, page, view, holes, template)
+    await sheet_details(mcp, call, doc, holes)
     picture = await mcp.call("capture_view", doc_name=doc, page_name=page, width=1400, height=1000)
     assert not picture.is_error, picture.content
     image = next(item for item in picture.content if item.type == "image")
@@ -146,6 +147,41 @@ async def placement(mcp, call, doc, page, view, holes, template):
     beside = await call("techdraw_create_projection_group", doc_name=doc, page_name=other, source_names=[holes],
                         direction=[0, 0, 1], x=285, y=100, name="Beside")
     assert any("beyond the sheet" in text for text in beside["warnings"]), beside
+
+
+async def sheet_details(mcp, call, doc, holes):
+    """Empty title block, stacked tolerance, hatched detail of a section and center lines that survive a dimension."""
+    templates = str(await mcp.read("techdraw_list_templates")).split("'")
+    template = next(item for item in templates if item.endswith("A3_Landscape_ISO5457_minimal.svg"))
+    refused = await mcp.call("techdraw_create_page", doc_name=doc, template=template, texts={"nothing": "x"})
+    assert refused.is_error, "an unknown title block field is refused"
+    made = await call("techdraw_create_page", doc_name=doc, template=template, texts={"creator": "Someone"})
+    page, texts = made["name"], made["editable_texts"]
+    assert texts["creator"] == "Someone" and texts["part_material"] == "" and texts["approval_person"] == "", texts
+    assert texts["sheet_number"] == "1 / 1", texts
+    view = (await call("techdraw_create_view", doc_name=doc, page_name=page, source_names=[holes], direction=[0, 0, 1],
+                       x=90, y=200, scale=2.0))["name"]
+    listed = await mcp.read("techdraw_list_geometry", doc_name=doc, page_name=page, view_name=view)
+    hole = next(item["selection"] for item in listed["edges"] if abs((item.get("radius_mm") or 0) - 2) < 1e-6)
+    made = await call("techdraw_create_dimension", doc_name=doc, page_name=page, kind="diameter", selections=[hole],
+                      tolerance={"fit": "H7", "stacked": True}, x=40, y=250)
+    assert made["tolerance"] == {"fit": "H7", "stacked": True, "upper": 0.012, "lower": 0, "limits": [4, 4.012]}, made
+    await call("techdraw_set_layout", doc_name=doc, page_name=page, view_name=view, center_marks=True)
+    await call("techdraw_update_page", doc_name=doc, page_name=page)  # fails if the marks had made the dimension stale
+    section = (await call("techdraw_create_section", doc_name=doc, page_name=page, base_view=view, origin=[0, 10, 0],
+                          normal=[0, -1, 0], x=90, y=110, scale=2.0))["name"]
+    detail = (await call("techdraw_create_detail", doc_name=doc, page_name=page, base_view=section, anchor=[-5, 0],
+                         radius=6, x=250, y=150, scale=6.0))["name"]
+    await call("techdraw_update_page", doc_name=doc, page_name=page)
+    stored = (await mcp.read("get_properties", doc_name=doc, obj_name=detail))["properties"]
+    lines = next(item["value"] for item in stored if item["name"] == "MCPHatch")
+    assert len(lines) >= 4, ("the detail of a section is hatched", lines)
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        target = Path(folder) / "details.svg"
+        await call("techdraw_export_page", doc_name=doc, page_name=page, path=str(target), format="svg")
+        raw = target.read_text(encoding="utf-8")
+    hidden = [part for part in raw.split("<g ") if 'stroke="#000000"' in part and 'stroke-opacity="0"' in part.split(">")[0]]
+    assert not hidden, ("center marks and hatching must be visible", hidden[:1])
 
 
 async def tolerances(mcp, call, doc, page, view):
@@ -190,9 +226,9 @@ async def tolerances(mcp, call, doc, page, view):
     printed = raw.replace(",", ".")
     frame = {item["name"]: item["value"] for item in (await mcp.read(
         "get_properties", doc_name=doc, obj_name=leader["gdt_symbol"]))["properties"]}["Symbol"]
-    assert ("0,02" if "(+0,012)" in raw else "0.02") in frame, "the frame uses the decimal sign of the dimensions"
+    assert ("0,02" if "(+0,012/0)" in raw else "0.02") in frame, "the frame uses the decimal sign of the dimensions"
     assert "\u00b1 \u00b1" not in printed and "\u00b1\u00b1" not in printed, "TechDraw adds the plus-minus sign itself"
-    for text in ("4 H7", "(+0.012)", "( 0)", "0.1", "+0.2", "+0.05"):
+    for text in ("4 H7 (+0.012/0)", "\u00b10.1", "+0.2/+0.05"):
         assert text in printed, (text, [part for part in printed.split("<") if part.startswith("text") or "tspan" in part])
 
 

@@ -168,7 +168,27 @@ async def bonded(mcp, doc):
     check = (await mcp.data("fem_check", doc_name=doc, analysis_name=analysis))[0]
     assert [item["code"] for item in check["problems"]] == ["material_missing"], check
     assert (await material(analysis, "aluminium", parts=[series[1]]))["parts"] == [series[1]]
-    out["series_mm"] = (await results(mcp, doc, analysis))["max_displacement_mm"]["value"]
+    solved = await results(mcp, doc, analysis)
+    out["series_mm"] = solved["max_displacement_mm"]["value"]
+    steel, aluminium = solved["parts"]
+    assert [steel["part"], aluminium["part"]] == series, solved["parts"]
+    for part in (steel, aluminium):     # 10000 N on 10 x 10 mm: 100 MPa in the middle, somewhat more at the clamped end
+        assert 90 < part["max_von_mises_mpa"]["value"] < 250, part
+    assert steel["max_displacement_mm"]["value"] < aluminium["max_displacement_mm"]["value"], solved["parts"]
+    assert steel["max_von_mises_mpa"]["location_mm"][0] <= 50.001 <= aluminium["max_von_mises_mpa"]["location_mm"][0] + 0.002
+
+    plate = await box("Refined", 40, 20, 5, y=700)
+    analysis_fine = await new("fine")
+    _shape, coarse = await mesh(analysis_fine, 5, shape_name=plate)
+    end_face = await end(plate, 0)
+    _shape, fine = await mesh(analysis_fine, 5, shape_name=plate, refine=[{"references": end_face, "element_size_mm": 1}])
+    assert fine["nodes"] > 2 * coarse["nodes"] and fine["refinements"][0]["element_size_mm"] == 1, (coarse["nodes"], fine["nodes"])
+    _shape, again = await mesh(analysis_fine, 5, shape_name=plate)
+    assert abs(again["nodes"] - coarse["nodes"]) < 0.1 * coarse["nodes"], "a new call drops the earlier refinement"
+    for wrong in ([{"references": end_face, "element_size_mm": 5}], [{"references": await end(shape, 0), "element_size_mm": 1}]):
+        code = await refused(mcp, "fem_create_mesh", doc_name=doc, analysis_name=analysis_fine, max_element_size_mm=5,
+                             shape_name=plate, refine=wrong)
+        assert code in ("invalid_arguments", "invalid_reference"), (code, wrong)
     expected = 10000 / 100 * (50 / 210000 + 50 / 70000)
     assert abs(out["series_mm"] / expected - 1) < 0.03, (out, expected)
 

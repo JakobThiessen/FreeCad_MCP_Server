@@ -235,3 +235,7 @@ Toolpath-Kennzahlen (Befehle, Schnittlaenge, Min/Max nur der Schnittbewegungen; 
 Export mit `linuxcnc` oder `fanuc`: Vorschub jeder G84-Zeile = Steigung x Drehzahl wird vor dem Schreiben geprueft. `mach3_mach4`
 schreibt einen falschen Vorschub, GRBL kennt G84 nicht, auf 26.3.0 schreiben alle Posts F = 60 x Steigung (dort `unsupported_feature`).
 Nur Textpruefung, nicht an einer Maschine erprobt. Simulation bleibt ausgeschlossen.
+
+**Block A (2026-12-29):** `direction` wirkt jetzt auch bei helix (ueber FreeCADs Schnittmodus); `allowance_mm` (Aufmass an der Wand) fuer profile und helix.
+Auf FreeCAD 1.1 rechnet die Helix ein Aufmass auch auf den Innenradius; deshalb nur bei Lochradius <= Werkzeugdurchmesser + Aufmass, sonst `unsupported_feature`.
+Nachweis: `test_stage13c3_cam_helix_adaptive_slot_native` (G2/G3, 0,3 mm Versatz) auf 1.1.4 und 26.3.0.

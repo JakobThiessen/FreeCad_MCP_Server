@@ -1848,6 +1848,18 @@ class FreeCADIntegrationTests(unittest.TestCase):
         self.assertTrue(10.0 <= path["min_mm"][0] and path["max_mm"][0] <= 20.0 and 15.0 <= path["min_mm"][1] and path["max_mm"][1] <= 25.0, path)
         self.assertAlmostEqual(path["min_mm"][2], 0.0, delta=0.01)
         self.assertGreater(path["max_mm"][0] - path["min_mm"][0], 2.0)              # circular, not a single point
+        # the helix direction goes through CutMode; the allowance keeps stock on the wall
+        operation = self.doc.getObject(helix["reference"]["object"])
+        for wanted, command in (("CW", "G2"), ("CCW", "G3")):
+            turned = call("edit_operation", operation_name=operation.Name, direction=wanted)
+            self.assertEqual(turned["operation"]["direction"], wanted)
+            arcs = {item.Name for item in operation.Path.Commands if item.Name in ("G2", "G3")}
+            self.assertEqual(arcs, {command})
+        before = operation.Path.BoundBox.XMax
+        finished = call("edit_operation", operation_name=operation.Name, allowance_mm=0.3)
+        self.assertEqual(finished["operation"]["allowance_mm"], 0.3)
+        self.assertAlmostEqual(before - operation.Path.BoundBox.XMax, 0.3, delta=0.02)
+        call("edit_operation", operation_name=operation.Name, allowance_mm=0)
         adaptive = make("adaptive", floor)
         path = adaptive["operation"]["toolpath"]
         self.assertEqual(adaptive["operation"]["kind"], "adaptive")

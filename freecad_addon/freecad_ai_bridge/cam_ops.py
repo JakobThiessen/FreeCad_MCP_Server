@@ -926,6 +926,9 @@ def _operation_summary(operation):
             summary[key] = float(value) if prop.startswith("StepOver") else float(value.getValueAs("mm"))
     if hasattr(operation, "Passes") and _kind_of(operation) == "thread_mill":
         summary["passes"] = int(operation.Passes)
+    for prop in ("OffsetExtra", "RadialStockToLeaveOuter"):   # profile, and helix on 1.1 / 26.x
+        if hasattr(operation, prop):
+            summary["allowance_mm"] = float(getattr(operation, prop).getValueAs("mm"))
     for prop, key in (("Side", "side"), ("Direction", "direction"), ("OperationType", "operation_type")):
         if hasattr(operation, prop):
             summary[key] = str(getattr(operation, prop))
@@ -1037,13 +1040,40 @@ def _check_operation_values(kind, side, direction, step_down_mm, start_depth_mm,
             raise BridgeError("invalid_arguments", "peck_depth_mm applies to drilling operations")
 
 
+def _check_allowance(allowance_mm, kind, controller, base):
+    """Stock left on the wall. base: [(model object, [subelements])]."""
+    if allowance_mm is None:
+        return
+    _number(allowance_mm, "allowance_mm", 0, 50, inclusive_low=True)
+    if kind not in ("profile", "helix"):
+        raise BridgeError("invalid_arguments", "allowance_mm applies to profile and helix operations")
+    if kind == "helix" and allowance_mm > 0 and int(FreeCAD.Version()[0]) < 26:
+        # FreeCAD 1.1 also adds the allowance to the inner radius: with more than one ring it leaves a pin in the middle.
+        tool = float(controller.Tool.Diameter.getValueAs("mm"))
+        largest = max(float(clone.Shape.Faces[int(sub[4:]) - 1].Surface.Radius) for clone, subs in base for sub in subs)
+        if largest - allowance_mm > tool:
+            raise BridgeError("unsupported_feature", f"On FreeCAD 1.1 a helix allowance needs a hole radius of at most the tool diameter "
+                              f"plus the allowance ({tool + allowance_mm:g} mm here); use a larger tool, or a profile operation "
+                              "with side Inside for the finishing pass", [_reference(controller)])
+
+
+def _helix_direction(operation, direction):
+    """A helix has no writable Direction: FreeCAD derives it from CutMode, so pick the mode that gives it."""
+    for mode in ("Climb", "Conventional"):
+        operation.CutMode = mode
+        _settle(operation.Document)
+        if str(operation.Direction) == direction:
+            return
+    raise BridgeError("operation_failed", f"FreeCAD gave the helix no {direction} direction", [_reference(operation)])
+
+
 def _step_over_property(operation):
     """Adaptive calls it StepOverPercent on 26.x and StepOver on 1.1.x; the other operations use StepOver."""
     return "StepOverPercent" if hasattr(operation, "StepOverPercent") else "StepOver"
 
 
 def _apply_operation_values(operation, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm,
-                            operation_type=None, width_mm=None, thread=None, sample_interval_mm=None):
+                            operation_type=None, width_mm=None, thread=None, sample_interval_mm=None, allowance_mm=None):
     """Depths and step-down are driven by expressions (stock/tool); a given value replaces the expression."""
     quantity = FreeCAD.Units.Quantity
     for prop, value in (("StartDepth", start_depth_mm), ("FinalDepth", final_depth_mm), ("StepDown", step_down_mm)):
@@ -1063,7 +1093,11 @@ def _apply_operation_values(operation, side, direction, step_down_mm, start_dept
         operation.Passes = int(thread["passes"])
     if side is not None:
         operation.Side = side
-    if direction is not None:
+    if allowance_mm is not None:
+        prop = "RadialStockToLeaveOuter" if hasattr(operation, "RadialStockToLeaveOuter") else "OffsetExtra"
+        operation.setExpression(prop, None)
+        setattr(operation, prop, quantity(f"{float(allowance_mm)!r} mm"))
+    if direction is not None and not hasattr(operation, "CutMode"):
         operation.Direction = direction
     if step_over_percent is not None:
         prop = _step_over_property(operation)
@@ -1078,7 +1112,8 @@ def create_operation(doc_name: str, job_name: str, kind: str, base: list, contro
                      side: str = None, direction: str = None, step_down_mm: float = None, start_depth_mm: float = None,
                      final_depth_mm: float = None, step_over_percent: float = None, peck_depth_mm: float = None,
                      operation_type: str = None, width_mm: float = None, pitch_mm: float = None, major_diameter_mm: float = None,
-                     minor_diameter_mm: float = None, passes: int = None, sample_interval_mm: float = None) -> dict:
+                     minor_diameter_mm: float = None, passes: int = None, sample_interval_mm: float = None,
+                     allowance_mm: float = None) -> dict:
     """Create a milling operation (see OPERATION_KINDS) on faces/edges of the job's model and compute its toolpath (no G-code).
 
     thread_mill: internal thread in cylindrical hole faces; pitch_mm is required, minor_diameter_mm defaults to the hole diameter and
@@ -1116,6 +1151,7 @@ def create_operation(doc_name: str, job_name: str, kind: str, base: list, contro
     if kind == "vcarve" and not hasattr(controller.Tool, "CuttingEdgeAngle"):
         raise BridgeError("precondition_failed", "vcarve needs a V-bit or chamfer tool (tool_type 'v-bit' or 'chamfer')", [_reference(controller)])
     resolved = _resolve_base(job, kind, base)
+    _check_allowance(allowance_mm, kind, controller, resolved)
     if kind == "tapping":
         _check_tap(controller, resolved)
     if kind == "thread_mill":
@@ -1150,8 +1186,10 @@ def create_operation(doc_name: str, job_name: str, kind: str, base: list, contro
         if kind == "waterline":
             operation.LayerMode = "Multi-pass"   # the default single pass cuts only one contour at the final depth
         _apply_operation_values(operation, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm,
-                                operation_type, width_mm, thread, sample_interval_mm)
+                                operation_type, width_mm, thread, sample_interval_mm, allowance_mm)
         _settle(document)
+        if direction is not None and kind == "helix":
+            _helix_direction(operation, direction)
         empty = operation.Path is None or len(operation.Path.Commands) == 0 or not operation.isValid()
     except Exception as error:   # noqa: BLE001 - CAM operations raise arbitrary errors
         _discard(operation)
@@ -1225,12 +1263,13 @@ def edit_operation(doc_name: str, operation_name: str, name: str = None, control
                    side: str = None, direction: str = None, step_down_mm: float = None, start_depth_mm: float = None,
                    final_depth_mm: float = None, step_over_percent: float = None, peck_depth_mm: float = None,
                    operation_type: str = None, width_mm: float = None, pitch_mm: float = None, major_diameter_mm: float = None,
-                   minor_diameter_mm: float = None, passes: int = None, sample_interval_mm: float = None) -> dict:
+                   minor_diameter_mm: float = None, passes: int = None, sample_interval_mm: float = None,
+                   allowance_mm: float = None) -> dict:
     """Change label, tool controller, active flag, side/direction, depths, step-down/over or peck of an operation."""
     operation = _operation(doc_name, operation_name)
     kind = _kind_of(operation)
     fields = (name, controller_name, active, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm,
-              operation_type, width_mm, pitch_mm, major_diameter_mm, minor_diameter_mm, passes, sample_interval_mm)
+              operation_type, width_mm, pitch_mm, major_diameter_mm, minor_diameter_mm, passes, sample_interval_mm, allowance_mm)
     if all(value is None for value in fields):
         raise BridgeError("invalid_arguments", "Give at least one field to change")
     thread = {key: value for key, value in (("pitch_mm", pitch_mm), ("major_diameter_mm", major_diameter_mm),
@@ -1252,6 +1291,7 @@ def edit_operation(doc_name: str, operation_name: str, name: str = None, control
         job = _job_of_operation(operation)
         if job is None or controller not in _controllers(job):
             raise BridgeError("invalid_reference", "The tool controller belongs to another job", [_reference(controller)])
+    _check_allowance(allowance_mm, kind, controller or getattr(operation, "ToolController", None), getattr(operation, "Base", None) or [])
     if label is not None:
         operation.Label = label
     if controller is not None:
@@ -1259,8 +1299,10 @@ def edit_operation(doc_name: str, operation_name: str, name: str = None, control
     if active is not None:
         operation.Active = active
     _apply_operation_values(operation, side, direction, step_down_mm, start_depth_mm, final_depth_mm, step_over_percent, peck_depth_mm,
-                            operation_type, width_mm, thread, sample_interval_mm)
+                            operation_type, width_mm, thread, sample_interval_mm, allowance_mm)
     _settle(operation.Document)
+    if direction is not None and kind == "helix":
+        _helix_direction(operation, direction)
     return {"reference": _reference(operation), "operation": _operation_summary(operation), "warnings": [_DISCLAIMER]}
 
 

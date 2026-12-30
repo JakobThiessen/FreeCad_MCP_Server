@@ -2,12 +2,14 @@
 
 from contextlib import contextmanager
 from pathlib import Path
+import io
 import json
 import math
 import os
 import re
 import tempfile
 import xml.etree.ElementTree as ET
+import zipfile
 
 import FreeCAD
 import Part
@@ -114,7 +116,28 @@ def _template_path(template):
     return path.resolve(), dimensions
 
 
-def create_page(doc_name: str, template: str, name: str = "Page") -> dict:
+def _title_block(page, template, texts, keep_sample_texts):
+    """Built-in templates ship invented people, numbers and materials; keep only what FreeCAD filled in itself."""
+    editable = dict(template.EditableTexts)
+    if texts is not None:
+        if not isinstance(texts, dict) or len(texts) > 100 or any(
+                key not in editable or not isinstance(value, str) or len(value) > 4096 for key, value in texts.items()):
+            raise BridgeError("invalid_arguments", f"texts takes only keys of this template: {sorted(editable)}")
+    if not editable:
+        return {}
+    if not keep_sample_texts:
+        for key in editable:
+            lowered = key.lower()
+            if "sheet" in lowered:
+                editable[key] = "1 / 1"
+            elif not any(word in lowered for word in ("date", "scale", "title", "language")):
+                editable[key] = ""
+    editable.update(texts or {})
+    template.EditableTexts = editable
+    return editable
+
+
+def create_page(doc_name: str, template: str, name: str = "Page", texts: dict = None, keep_sample_texts: bool = False) -> dict:
     document = _document(doc_name)
     path, dimensions = _template_path(template)
     if not isinstance(name, str) or not name.strip() or len(name) > 128:
@@ -124,6 +147,13 @@ def create_page(doc_name: str, template: str, name: str = "Page") -> dict:
     svg.Template = str(path)
     page.Template = svg
     page.Scale = 1.0
+    document.recompute()
+    try:
+        _title_block(page, svg, texts, keep_sample_texts)
+    except BridgeError:
+        document.removeObject(page.Name)
+        document.removeObject(svg.Name)
+        raise
     document.recompute()
     return {"reference": _reference(page), "name": page.Name, "template": _reference(svg),
             "template_path": str(path), "paper_mm": dimensions, "scale": float(page.Scale),
@@ -380,12 +410,121 @@ def create_detail(doc_name: str, page_name: str, base_view: str, anchor: list, r
     detail.X, detail.Y = x, y
     page.Document.recompute()
     _finish_projection()
+    if base.TypeId == "TechDraw::DrawViewSection":
+        _hatch_detail(detail, base)
+        page.Document.recompute()
+        _finish_projection()
     _validate_page(page)
     return _view_data(detail)
 
 
-def _topology(view):
-    edges = [view.getEdgeByIndex(index) for index in range(len(view.getVisibleEdges()) + len(view.getHiddenEdges()))]
+CONTINUOUS_LINE, CENTER_LINE = 1, 4  # ISO 128 line numbers
+
+
+def _line_number(view, tags, number):
+    """Set the ISO line type of cosmetic lines. makeCosmeticLine takes a style, but FreeCAD 1.1 draws the line number,
+    which starts as 2 (dashed) and has no Python setter: rewrite it in the property's own saved form.
+    Returns the tags of the lines, which the rewrite changes."""
+    if not tags:
+        return tags
+    with zipfile.ZipFile(io.BytesIO(bytes(view.dumpPropertyContent("CosmeticEdges")))) as archive:
+        parts = {name: archive.read(name) for name in archive.namelist()}
+    body = parts["Persistence.xml"].decode("utf-8")
+    wanted = set(tags)
+
+    def change(match):
+        block = match.group(0)
+        tag = re.search(r'<CosmeticTag value="([^"]+)"', block)
+        if tag is None or tag.group(1) not in wanted:
+            return block
+        return re.sub(r'(<LineNumber value=")\d+', rf"\g<1>{number}", block)
+
+    changed = re.sub(r"<CosmeticEdge\s.*?</CosmeticEdge>", change, body, flags=re.S)
+    if changed == body:
+        return tags
+    parts["Persistence.xml"] = changed.encode("utf-8")
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as archive:
+        for name, data in parts.items():
+            archive.writestr(name, data)
+    before = [edge.Tag for edge in view.CosmeticEdges]
+    view.restorePropertyContent("CosmeticEdges", bytearray(out.getvalue()))
+    # FreeCAD gives every restored line a new tag; keep this server's stored tags pointing at their lines
+    renamed = dict(zip(before, (edge.Tag for edge in view.CosmeticEdges)))
+    for name in ("MCPCenterMarks", "MCPCenterLines", "MCPHatch"):
+        if name in view.PropertiesList:
+            setattr(view, name, [renamed.get(tag, tag) for tag in getattr(view, name)])
+    return [renamed.get(tag, tag) for tag in tags]
+
+
+def _cut_faces(section, sources):
+    """Faces of the section plane through the sources, in the coordinates of the section view (model mm, Y up)."""
+    normal = FreeCAD.Vector(section.SectionNormal).normalize()
+    origin = FreeCAD.Vector(section.SectionOrigin)
+    right = FreeCAD.Vector(section.XDirection).normalize()
+    up = FreeCAD.Vector(section.Direction).normalize().cross(right).normalize()
+    solids = [solid for source in sources for solid in source.Shape.Solids]
+    if not solids:
+        return []
+    shape = Part.makeCompound(solids)
+    size = shape.BoundBox.DiagonalLength + (shape.BoundBox.Center - origin).Length + 10.0
+    plane = Part.makePlane(2 * size, 2 * size, origin - (right + up) * size, normal, right)
+    box = Part.makeBox(2 * size, 2 * size, size, FreeCAD.Vector(-size, -size, 0))
+    box.Placement = FreeCAD.Placement(origin, FreeCAD.Rotation(FreeCAD.Vector(0, 0, 1), normal))
+    kept = [vertex for solid in solids for vertex in [solid.cut(box)] if not vertex.isNull()]
+    if not kept:
+        return []
+    matrix = FreeCAD.Matrix(right.x, right.y, right.z, 0, up.x, up.y, up.z, 0, normal.x, normal.y, normal.z, 0, 0, 0, 0, 1)
+    # TechDraw centres a view on the bounding box of what it draws
+    bounds = Part.makeCompound(kept).transformGeometry(matrix).BoundBox
+    faces = [face for solid in solids for face in solid.common(plane).Faces]
+    flat = []
+    for face in faces:
+        moved = face.transformGeometry(matrix)
+        moved.translate(FreeCAD.Vector(-bounds.Center.x, -bounds.Center.y, -moved.BoundBox.ZMin))
+        flat.extend(moved.Faces)
+    return flat
+
+
+def _hatch_detail(detail, section):
+    """TechDraw draws a detail of a section without hatching: add it as 45 degree lines on the cut faces."""
+    if "MCPHatch" not in detail.PropertiesList:
+        detail.addProperty("App::PropertyStringList", "MCPHatch", "MCP")
+        detail.setEditorMode("MCPHatch", 1)
+    for tag in detail.MCPHatch:
+        detail.removeCosmeticEdge(tag)
+    detail.MCPHatch = []
+    radius, scale = float(detail.Radius), float(detail.Scale)
+    anchor = FreeCAD.Vector(detail.AnchorPoint.x, detail.AnchorPoint.y, 0)
+    disk = Part.Face(Part.Wire([Part.makeCircle(radius)]))
+    spacing = 4.0 * HATCH_SCALE / scale
+    if radius / spacing > 200:
+        spacing = radius / 200
+    step = FreeCAD.Vector(-1, 1, 0).normalize() * spacing
+    along = FreeCAD.Vector(1, 1, 0).normalize() * (radius * 1.5)
+    reach = int(radius / spacing) + 1
+    lines = Part.makeCompound([Part.makeLine(step * i - along, step * i + along) for i in range(-reach, reach + 1)])
+    tags = []
+    for face in _cut_faces(section, detail.Source):
+        face.translate(-anchor)
+        clipped = face.common(disk)
+        if not clipped.Faces:
+            continue
+        for edge in lines.common(Part.makeCompound(clipped.Faces)).Edges:
+            start, end = edge.Vertexes[0].Point, edge.Vertexes[-1].Point
+            if (end - start).Length > 1e-4:
+                tags.append(detail.makeCosmeticLine(start, end, 1, 0.13, (0.0, 0.0, 0.0, 1.0)))
+    detail.MCPHatch = _line_number(detail, tags, CONTINUOUS_LINE)
+    detail.requestPaint()
+
+
+def _topology(view, cosmetic=False):
+    """Signature of the projected model geometry. Center marks and other cosmetic lines come last among the edges and
+    are left out; ``cosmetic`` gives the form older files stored, which included them."""
+    count = len(view.getVisibleEdges()) + len(view.getHiddenEdges())
+    if not cosmetic:
+        count -= len(view.CosmeticEdges)
+    edges = [view.getEdgeByIndex(index) for index in range(count)]
     vertices = [view.getVertexByIndex(index).Point for index in
                 range(len(view.getVisibleVertexes()) + len(view.getHiddenVertexes()))]
     points = vertices + [vertex.Point for edge in edges for vertex in edge.Vertexes]
@@ -468,7 +607,7 @@ def _validate_dimension(dimension):
             dimension.Type != dimension.MCPDimensionType or dimension.MeasureType != "Projected"):
         raise BridgeError("drawing_reference_lost", "Dimension references or measurement mode were changed", [_reference(dimension)])
     for view, names in dimension.References2D:
-        if _topology(view) != dimension.MCPTopology:
+        if dimension.MCPTopology not in (_topology(view), _topology(view, cosmetic=True)):
             raise BridgeError("drawing_reference_stale", "Projected topology changed; recreate the dimension explicitly", [_reference(dimension)])
         for name in names:
             if name.startswith("Edge") and view.getEdgeBySelection(name).isNull():
@@ -485,7 +624,7 @@ def _check_tolerance(kind, tolerance, count):
         raise BridgeError("invalid_arguments", "count must be a whole number 2..999")
     if tolerance is None:
         return
-    if not isinstance(tolerance, dict) or not set(tolerance) <= {"fit", "upper", "lower", "exact"}:
+    if not isinstance(tolerance, dict) or not set(tolerance) <= {"fit", "upper", "lower", "exact", "stacked"}:
         raise BridgeError("invalid_arguments", "tolerance takes fit, or upper and lower, or exact")
     limits = [tolerance.get("upper") is not None, tolerance.get("lower") is not None]
     if limits[0] != limits[1] or (tolerance.get("fit") is not None) + limits[0] + bool(tolerance.get("exact")) != 1:
@@ -523,6 +662,14 @@ def _apply_tolerance(dimension, tolerance, count):
     else:
         return
     symmetric = abs(upper + lower) < 1e-9
+    if not tolerance.get("stacked"):
+        # One line in the size of the value: TechDraw prints stacked deviations at half that size
+        dimension.ArbitraryTolerances, dimension.EqualTolerance = False, False
+        dimension.OverTolerance, dimension.UnderTolerance = 0.0, 0.0
+        signed = [f"{'+' if value > 0 else ''}{_decimal(value)}" for value in (upper, lower)]
+        text = f"\u00b1{_decimal(abs(upper))}" if symmetric else "/".join(signed)
+        dimension.FormatSpec += f" ({text})" if fit and not symmetric else f" {text}"
+        return
     # Literal text in mm: FreeCAD's own number format prints deviations below 0.1 mm in micrometres (0.05 as "50")
     dimension.ArbitraryTolerances = True
     dimension.EqualTolerance = symmetric
@@ -549,11 +696,13 @@ def _tolerance_data(dimension):
     tolerance = stored["tolerance"]
     data = {"count": stored["count"]} if stored["count"] else {}
     if tolerance:
-        data["tolerance"] = dict(tolerance)
+        data["tolerance"] = {key: item for key, item in tolerance.items() if item not in (None, False)}
         if not tolerance.get("exact"):
-            upper = float(dimension.OverTolerance)
-            lower = -upper if dimension.EqualTolerance else float(dimension.UnderTolerance)
             value = float(dimension.getRawValue())
+            if tolerance.get("fit"):
+                upper, lower = iso_fits.deviations(round(value, 4), tolerance["fit"])
+            else:
+                upper, lower = float(tolerance["upper"]), float(tolerance["lower"])
             data["tolerance"].update(upper=round(upper, 6), lower=round(lower, 6),
                                      limits=[round(value + lower, 6), round(value + upper, 6)])
     return data
@@ -1422,6 +1571,9 @@ def update_page(doc_name: str, page_name: str) -> dict:
     page = _typed(doc_name, page_name, "TechDraw::DrawPage")
     page.Document.recompute()
     _finish_projection()
+    for view in page.Views:  # the hatching of details is drawn by this tool and has to follow the model
+        if "MCPHatch" in view.PropertiesList and view.BaseView is not None:
+            _hatch_detail(view, view.BaseView)
     fitted = [item for item in page.Views if "MCPTolerance" in item.PropertiesList]
     for dimension in fitted:  # the limits of a tolerance class depend on the size, which may have changed
         _apply_tolerance(dimension, **json.loads(dimension.MCPTolerance))
@@ -1520,8 +1672,8 @@ def _center_lines(view, directions):
         half = ((box.XLength if direction == "horizontal" else box.YLength) / 2 + 3.0) / scale
         dx, dy = (half, 0.0) if direction == "horizontal" else (0.0, half)
         tags.append(view.makeCosmeticLine(FreeCAD.Vector(cx - dx, cy - dy, 0), FreeCAD.Vector(cx + dx, cy + dy, 0),
-                                          4, 0.18, (0.0, 0.0, 0.0)))
-    view.MCPCenterLines = tags
+                                          4, 0.18, (0.0, 0.0, 0.0, 1.0)))
+    view.MCPCenterLines = _line_number(view, tags, CENTER_LINE)
 
 
 def _off_sheet(page, view):
@@ -1587,8 +1739,8 @@ def _center_marks(view, wanted):
         cx, cy, half = x / scale, -y / scale, (radius + 2.0) / scale
         for dx, dy in ((half, 0.0), (0.0, half)):
             tags.append(view.makeCosmeticLine(FreeCAD.Vector(cx - dx, cy - dy, 0), FreeCAD.Vector(cx + dx, cy + dy, 0),
-                                              4, 0.18, (0.0, 0.0, 0.0)))
-    view.MCPCenterMarks = tags
+                                              4, 0.18, (0.0, 0.0, 0.0, 1.0)))
+    view.MCPCenterMarks = _line_number(view, tags, CENTER_LINE)
 
 
 @contextmanager

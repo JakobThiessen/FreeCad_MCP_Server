@@ -257,7 +257,8 @@ class ToolContractTests(unittest.TestCase):
             response = server.techdraw_create_page("Doc", "ISO/A4_Landscape_TD.svg")
             self.assertEqual(response.status, "success")
             call.assert_called_once_with("freecad_ai_bridge.techdraw_ops", "create_page",
-                                         doc_name="Doc", template="ISO/A4_Landscape_TD.svg", name="Page")
+                                         doc_name="Doc", template="ISO/A4_Landscape_TD.svg", name="Page",
+                                         keep_sample_texts=False)
         with patch.object(app._conn, "call_function", return_value={}) as call:
             server.techdraw_set_layout("Doc", "Page", texts={"TITLE": "Drawing"})
             call.assert_called_once_with("freecad_ai_bridge.techdraw_ops", "set_layout",
