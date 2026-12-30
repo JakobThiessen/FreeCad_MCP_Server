@@ -1284,26 +1284,42 @@ def _blend_patch(doc, sources, order, name):
                                  (second, _leaving(faces[1], edges[1], second, first), faces[1]), order))
     if any(side is None for side in sides):
         raise ValueError("The two edges touch; use filling for a corner")
-    try:
-        # curvature continuity needs more constraint points and iterations than the defaults (26.3 misses otherwise)
-        filling = Part.BRepOffsetAPI.MakeFilling()
-        if order == 2:
-            filling.setResolParam(NbPtsOnCur=30, NbIter=4)
-            filling.setApproxParam(MaxDegree=10, MaxSegments=20)
-        for edge, face in zip(edges, faces):
-            filling.add(edge, face, order)
-        for side in sides:
-            filling.add(side, 0)
-        filling.build()
-        return links, filling.shape(), filling
-    except Exception as error:
-        raise ValueError(f"No transition surface fits between these edges ({error})") from error
+    # No single solver setting fits every pair of faces: try the fine one first, then others, keep the first that is
+    # accurate enough. (Default settings leave G1 gaps of up to 0.3 mm between curved or shifted faces.)
+    failure = None
+    for resolution, approximation in (((30, 4), (10, 20)), (None, None)):
+        try:
+            filling = Part.BRepOffsetAPI.MakeFilling()
+            if resolution:
+                filling.setResolParam(NbPtsOnCur=resolution[0], NbIter=resolution[1])
+                filling.setApproxParam(MaxDegree=approximation[0], MaxSegments=approximation[1])
+            for edge, face in zip(edges, faces):
+                filling.add(edge, face, order)
+            for side in sides:
+                filling.add(side, 0)
+            filling.build()
+            patch = filling.shape()
+        except Exception as error:
+            failure = error
+            continue
+        result = links, patch, filling
+        if _patch_fits(patch, filling, order):
+            return result
+        failure = result
+    if isinstance(failure, tuple):
+        return failure   # _checked_patch reports how far it is off
+    raise ValueError(f"No transition surface fits between these edges ({failure})")
+
+
+def _patch_fits(patch, filling, order):
+    return not (patch.isNull() or not patch.isValid() or filling.G0Error() > 0.01 or filling.G1Error() > 0.02
+                or (order == 2 and filling.G2Error() > 0.1))
 
 
 def _checked_patch(doc, patch, filling, order, links, name, kind):
     gap, angle = filling.G0Error(), filling.G1Error()
     curvature = filling.G2Error() if order == 2 else 0.0
-    if patch.isNull() or not patch.isValid() or gap > 0.01 or angle > 0.02 or curvature > 0.1:
+    if not _patch_fits(patch, filling, order):
         raise ValueError(f"No G{order} surface fits these edges (gap {gap:.3g} mm, angle {angle:.3g} rad, "
                          f"curvature {curvature:.3g})")
     feature = doc.addObject("Part::Feature", name)
@@ -1465,7 +1481,14 @@ def create_surface(kind: str, sources: list, fill_type: str = "Stretched", exten
         if not isinstance(sources, list) or len(sources) != 2:
             raise ValueError("blend needs two sources: {obj_name, edges: [edge], faces: [face]} each")
         links, patch, filling = _blend_patch(doc, sources, order, name)
-        return _checked_patch(doc, patch, filling, order, links, name, "blend")
+        support = _tangent_faces(links, [source.get("faces") for source in sources])
+        result = _checked_patch(doc, patch, filling, order, links, name, "blend")
+        from freecad_ai_bridge import recipes
+
+        edges = [recipes.blend_mark(obj, names[0], face) for (obj, names), face in zip(links, support)]
+        recipes.record(doc.getObject(result["name"]), "blend", {"sources": sources, "continuity": f"G{order}"},
+                       extra={"edges": edges})
+        return result
     if (keep is not None) != (kind == "trim"):
         raise ValueError("keep (a point on the piece that stays) is used exactly with kind 'trim'")
     if kind == "trim":

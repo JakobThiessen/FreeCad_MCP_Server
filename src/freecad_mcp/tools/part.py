@@ -154,16 +154,17 @@ def part_shapestring(doc_name: InternalName, text: Annotated[str, Field(min_leng
 
 @mcp.tool()
 def part_regenerate(doc_name: InternalName, obj_name: Annotated[str, Field(min_length=1, description=(
-        "Internal Name of a frame, of lettering on a face or of a trimmed surface made by this server."))],
+        "Internal Name of a frame, lettering on a face, trimmed or blend surface, standard part or weld body made by this server."))],
         changes: Annotated[dict | None, Field(description=(
             "New values: frame: path_name, frame; lettering: text, height, depth, offset, tracking, font_file; "
-            "trim: keep."))] = None,
+            "trim: keep; blend: continuity; standard part: kind, size, length; weld: a_mm."))] = None,
 ) -> ContractResponse:
     """Build a fixed copy again after its sources changed (or with changed values), keeping the same object.
 
-    Frames (part_sweep with frame), lettering on a face (part_shapestring with face_selection) and trimmed surfaces
-    (part_surface trim) do not follow their sources by themselves. The object keeps its name, label, colour and the
-    features built on it; a later move of the object is kept.
+    Frames (part_sweep with frame), lettering on a face (part_shapestring with face_selection), trimmed and blend surfaces
+    (part_surface), standard parts (part_standard) and weld bodies (part_weld) do not follow their sources by themselves.
+    The object keeps its name, label, colour and the features built on it; a later move of the object is kept (a weld body
+    is put where its two faces meet now).
     """
     return _created(_call("freecad_ai_bridge.recipes", "regenerate", obj_name=obj_name, changes=changes,
                           doc_name=doc_name), doc_name)

@@ -69,6 +69,7 @@ def _bead(path, first, second, throat):
 
 
 def create_welds(doc_name: str, seams: list, name: str = "Weld", sheet_name: str = None) -> dict:
+    from freecad_ai_bridge import recipes
     from freecad_ai_bridge.part_ops import _get_doc
 
     doc = _get_doc(doc_name)
@@ -85,13 +86,16 @@ def create_welds(doc_name: str, seams: list, name: str = "Weld", sheet_name: str
         second_obj, second = _face(doc, seam["face2"])
         for path in _seam_edges(first, second):
             solid, leg = _bead(path, first, second, float(throat))
-            planned.append((solid, {"parts": [first_obj.Name, second_obj.Name], "a_mm": float(throat),
+            marks = [recipes.face_mark(obj, obj.Shape.Faces[int(seam[key]["subelement"][4:]) - 1])
+                     for obj, key in ((first_obj, "face1"), (second_obj, "face2"))]
+            planned.append((solid, (marks, list(path.CenterOfMass)), {"parts": [first_obj.Name, second_obj.Name], "a_mm": float(throat),
                                     "leg_mm": round(leg, 3), "length_mm": round(path.Length, 2),
                                     "volume_mm3": round(solid.Volume, 1)}))
     listed = []
-    for number, (solid, entry) in enumerate(planned, 1):
+    for number, (solid, (marks, center), entry) in enumerate(planned, 1):
         obj = doc.addObject("Part::Feature", "Weld")
         obj.Shape = solid
+        recipes.record(obj, "weld", {"a_mm": entry["a_mm"]}, extra={"faces": marks, "center": center})
         obj.Label = f"{name} {number} a{entry['a_mm']:g}"
         if obj.ViewObject:
             obj.ViewObject.ShapeColor = (0.85, 0.45, 0.1)

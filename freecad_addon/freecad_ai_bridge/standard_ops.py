@@ -128,6 +128,10 @@ def create_standard_part(kind: str, size: str, length: float = None, position: l
     obj.addProperty("App::PropertyString", "Designation", "Standard part")
     obj.Designation = designation
     obj.Placement = FreeCAD.Placement(FreeCAD.Vector(*(position or [0, 0, 0])), FreeCAD.Rotation(_Z, axis))
+    from freecad_ai_bridge import recipes
+
+    recipes.record(obj, "standard", {"kind": kind, "size": size, "length": length, "position": position,
+                                     "direction": direction})
     doc.recompute()
     result = _shape_result(obj)
     result.update(designation=designation, standard=standard, size=size)

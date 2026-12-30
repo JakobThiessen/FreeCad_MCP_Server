@@ -269,6 +269,14 @@ async def forms(mcp, call, doc):
     before = await volume_of(mcp, doc, body)
     pulled = await feature(operation="press_pull", height=-3)
     assert pulled["volume_change"] < -1000 and await volume_of(mcp, doc, body) < before, pulled
+    # the same on a tilted body: the face forms stand on the face, not on the document axes
+    await call("set_placement", doc_name=doc, obj_name=body, ry=20)
+    tilted = await mcp.read("list_subelements", doc_name=doc, obj_name=pulled["name"], kind="face",
+                            filters={"geometry_type": "plane", "normal": [0.34202, 0, 0.939693]})
+    largest = max(tilted["items"], key=lambda item: item["area"])["selection"]
+    made = await call("partdesign_face_feature", doc_name=doc, face_selection=largest, operation="dome",
+                      shape={"kind": "circle", "diameter": 6, "position": [20, -5]}, height=2)
+    assert abs(made["volume_change"] - 3.14159265 * 2 * (3 * 9 + 4) / 6) < 0.2, made
 
 
 async def lettering(mcp, call, doc):
@@ -338,6 +346,11 @@ async def standard_parts(mcp, call, doc):
     for wrong in ({"kind": "washer", "size": "M7"}, {"kind": "washer", "size": "M8", "length": 5},
                   {"kind": "hex_head_screw", "size": "M8"}):
         assert (await mcp.call("part_standard", doc_name=doc, **wrong)).is_error, wrong
+    # another length and size on the same object; the label follows while it is still the designation
+    longer = await call("part_regenerate", doc_name=doc, obj_name=screw["name"], changes={"length": 30})
+    assert longer["name"] == screw["name"] and longer["label"] == "ISO 4762 M6x30", longer
+    assert abs(await volume_of(mcp, doc, screw["name"]) - expected - 3.14159265 * 90) < 1e-2, longer
+    assert (await mcp.call("part_regenerate", doc_name=doc, obj_name=screw["name"], changes={"size": "M7"})).is_error
 
 
 async def welds(mcp, call, doc):
@@ -365,6 +378,14 @@ async def welds(mcp, call, doc):
             assert hit["interference"] is False, hit
     cells = json.dumps(await mcp.read("read_spreadsheet", doc_name=doc, obj_name=made["sheet"], cell_range="A1:G4"))
     assert "160" in cells, cells
+    # the rib gets longer and moves: the seam follows it; a new throat thickness changes its section
+    first = made["seams"][0]["object"]
+    await call("set_properties", doc_name=doc, obj_name=rib, values={"Length": {"value": 60, "unit": "mm"}})
+    await call("set_placement", doc_name=doc, obj_name=rib, x=20, y=27, z=8)
+    again = await call("part_regenerate", doc_name=doc, obj_name=first)
+    assert again["name"] == first and again["length_mm"] == 60 and again["warnings"], again
+    again = await call("part_regenerate", doc_name=doc, obj_name=first, changes={"a_mm": 4})
+    assert abs(again["volume_mm3"] - 16 * 60) < 0.1, again
     seams = [{"face1": await face(rib, [0, 1, 0]), "face2": await face(plate, [0, 0, -1]), "a_mm": 3}]
     assert (await mcp.call("part_weld", doc_name=doc, seams=seams)).is_error
 
@@ -397,6 +418,11 @@ async def freeform(mcp, call, doc):
         bridge = await call("part_surface", doc_name=doc, kind="blend", sources=sources, continuity=continuity)
         # 30 mm apart and 12 mm up, 40 mm wide: an S-shaped surface a little longer than the straight ramp of 1292 mm^2
         assert 1290 < bridge["area"] < 1500 and bridge["continuity"] == continuity, bridge
+    await call("set_placement", doc_name=doc, obj_name=sources[1]["obj_name"], x=170, y=0, z=12)
+    again = await call("part_regenerate", doc_name=doc, obj_name=bridge["name"])
+    assert again["name"] == bridge["name"] and again["area"] > bridge["area"] + 300 and again["warnings"], again
+    again = await call("part_regenerate", doc_name=doc, obj_name=bridge["name"], changes={"continuity": "G1"})
+    assert again["continuity"] == "G1", again
     assert (await mcp.call("part_surface", doc_name=doc, kind="untrim", continuity="G2",
                            sources=[{"obj_name": cut, "faces": ["Face1"]}])).is_error
 
