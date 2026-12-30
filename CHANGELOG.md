@@ -9,7 +9,7 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
-## 2026-12-30 - Lueckenplan L2-L5 (fuer 2.8.0)
+## 2026-12-30 - Lueckenplan L2-L5 und L8 (fuer 2.8.0)
 
 - **Neu:** `techdraw_inspect_page(check=true)` meldet Fehlendes fuer die Fertigung und Fehler auf dem Blatt (fehlende
   Gesamtmasse, Kreise ohne Durchmesser, verlorene Masse, Ueberlappungen, Schriftfeld); teils Heuristik, mit Angabe des
@@ -17,6 +17,7 @@ markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 - **Neu:** `sheetmetal_bend_table` mit Schenkellaenge, Biegelinie im Zuschnitt und Vorschlag zur Biegereihenfolge
   (Faustregel, keine Kollisionspruefung mit der Presse).
 - **Neu:** `part_regenerate` auch fuer Normteile (kind/size/length), Schweissraupen (a_mm) und Uebergangsflaechen.
+- **Neu:** `part_surface kind=points`: glatte Flaeche durch ein Punktgitter (Freiform), mit `thickness` als Koerper.
 - **Behoben:** `part_surface blend` scheiterte zwischen gekruemmten oder versetzten Flaechen oft an G1 (Spalt bis 0,3 mm);
   Loeser jetzt mit mehr Stuetzpunkten und zweitem Versuch.
 - **Tests:** `stagef_options` (1.1.4, 26.3.0) mit geneigtem Koerper und "neu erzeugen"; `stagef_drawing_check`,

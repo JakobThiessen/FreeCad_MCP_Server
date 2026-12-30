@@ -1220,7 +1220,7 @@ def mirror_object(obj_name: str, plane: str = "XY", name: str = None,
     return _shape_result(mirror_obj)
 
 
-SURFACE_KINDS = ("filling", "geom_fill", "sections", "extend", "trim", "blend", "untrim")
+SURFACE_KINDS = ("filling", "geom_fill", "sections", "extend", "trim", "blend", "untrim", "points")
 SURFACE_FILL_TYPES = ("Stretched", "Coons", "Curved")
 
 
@@ -1424,6 +1424,55 @@ def _trim_surface(doc, sources, keep, name):
     return result
 
 
+def _points_surface(doc, points, thickness, name):
+    """A smooth B-spline surface through a grid of points, optionally thickened to a solid (a fixed copy)."""
+    if (not isinstance(points, list) or not 2 <= len(points) <= 64 or not all(isinstance(row, list) for row in points)
+            or not 2 <= len(points[0]) <= 64 or any(len(row) != len(points[0]) for row in points)):
+        raise ValueError("points needs 2..64 rows of the same number (2..64) of [x, y, z] points")
+    rows = []
+    for row in points:
+        converted = []
+        for point in row:
+            if not isinstance(point, (list, tuple)) or len(point) != 3:
+                raise ValueError("every point is [x, y, z]")
+            converted.append(Vector(*(_finite("points", value) for value in point)))
+        rows.append(converted)
+    grid = rows + [list(column) for column in zip(*rows)]
+    if any(a.distanceToPoint(b) < 1e-6 for line in grid for a, b in zip(line, line[1:])):
+        raise ValueError("Neighbouring points of the grid must not coincide")
+    if thickness is not None:
+        thickness = _finite("thickness", thickness)
+        if not 0.05 <= abs(thickness) <= 1000:
+            raise ValueError("thickness must be 0.05..1000 mm, negative to grow against the surface normal")
+    try:
+        surface = Part.BSplineSurface()
+        surface.interpolate(rows)
+        shape = surface.toShape()
+    except Exception as error:
+        raise ValueError(f"No smooth surface passes through these points ({error})") from error
+    if shape.isNull() or not shape.isValid():
+        raise ValueError("No valid surface passes through these points")
+    miss = max(shape.distToShape(Part.Vertex(point))[0] for row in rows for point in row)
+    if thickness is not None:
+        try:
+            solid = shape.makeOffsetShape(thickness, 1e-3, fill=True)
+        except Exception as error:
+            raise ValueError(f"The surface cannot be thickened by {thickness:g} mm (too strongly curved?) ({error})") from error
+        if len(solid.Solids) != 1 or not solid.isValid() or abs(solid.Solids[0].Volume) < 1e-9:
+            raise ValueError(f"The surface cannot be thickened by {thickness:g} mm (too strongly curved?)")
+        shape = solid.Solids[0]
+        if shape.Volume < 0:
+            shape.reverse()
+    feature = doc.addObject("Part::Feature", name)
+    feature.Shape = shape
+    doc.recompute()
+    result = _shape_result(feature)
+    result.update(kind="points", area=feature.Shape.Area, max_point_distance_mm=miss)
+    if thickness is not None:
+        result["volume"] = feature.Shape.Volume
+    return result
+
+
 def _surface_links(doc, sources, element, minimum, maximum, label):
     """Resolve [{obj_name, edges|face}] to [(object, (subelement, ...))] with index checks; at most maximum entries."""
     if not isinstance(sources, list) or not minimum <= len(sources) <= maximum:
@@ -1453,7 +1502,7 @@ def _surface_links(doc, sources, element, minimum, maximum, label):
 
 def create_surface(kind: str, sources: list, fill_type: str = "Stretched", extend_ratio: float = 0.0,
                    name: str = "Surface", doc_name: str = None, tangent: bool = False, keep: list = None,
-                   continuity: str = None) -> dict:
+                   continuity: str = None, points: list = None, thickness: float = None) -> dict:
     """Create a native Surface workbench face (filling, geom_fill, sections), extend a face, or trim a surface."""
     doc = _get_doc(doc_name)
     if kind not in SURFACE_KINDS:
@@ -1475,6 +1524,14 @@ def create_surface(kind: str, sources: list, fill_type: str = "Stretched", exten
     if continuity not in (None, "G1", "G2") or (continuity is not None and not (kind == "blend" or tangent)):
         raise ValueError("continuity is 'G1' or 'G2', for kind 'blend' or a tangent filling")
     order = 2 if continuity == "G2" else 1
+    if (points is not None) != (kind == "points"):
+        raise ValueError("points (a grid of [x, y, z]) is used exactly with kind 'points'")
+    if thickness is not None and kind != "points":
+        raise ValueError("thickness is only used with kind 'points'")
+    if kind == "points":
+        if sources:
+            raise ValueError("kind 'points' takes no sources")
+        return _points_surface(doc, points, thickness, name)
     if kind == "untrim":
         return _untrim(doc, sources, name)
     if kind == "blend":

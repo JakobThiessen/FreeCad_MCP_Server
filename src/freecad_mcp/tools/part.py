@@ -234,15 +234,16 @@ def part_wire(doc_name: InternalName, obj_name: str,
 
 @mcp.tool()
 def part_surface(
-    doc_name: InternalName, kind: Annotated[Literal["filling", "geom_fill", "sections", "extend", "trim", "blend", "untrim"], Field(description=(
+    doc_name: InternalName, kind: Annotated[Literal["filling", "geom_fill", "sections", "extend", "trim", "blend", "untrim", "points"], Field(description=(
         "filling: N-sided patch bounded by edges (Surface::Filling); geom_fill: face from 3-4 boundary edges (Surface::GeomFillSurface); "
         "sections: surface through two or more section curves (Surface::Sections); extend: enlarge one face (Surface::Extend); "
         "trim: cut a surface with a second shape and keep the piece next to `keep`; blend: transition surface between one edge "
-        "of each of two faces; untrim: the underlying surface of one face without holes or cut outlines."))],
-    sources: Annotated[list[dict], Field(min_length=1, max_length=32, description=(
+        "of each of two faces; untrim: the underlying surface of one face without holes or cut outlines; "
+        "points: smooth surface through a grid of points (freeform), optionally thickened to a solid."))],
+    sources: Annotated[list[dict], Field(max_length=32, description=(
         "Entries {obj_name, edges: [...]} (kinds filling/geom_fill/sections; edge names such as 'Edge2' or revision-checked selections) "
         "or {obj_name, faces: ['Face1']} (kinds extend/untrim, exactly one face); blend: two entries with one edge each, plus "
-        "faces: [the face next to it] if the edge touches two; trim: [{obj_name: surface}, {obj_name: tool}]."))],
+        "faces: [the face next to it] if the edge touches two; trim: [{obj_name: surface}, {obj_name: tool}]; points: []."))] = [],
     fill_type: Annotated[Literal["Stretched", "Coons", "Curved"], Field(description="Only for geom_fill. Coons needs consistently oriented, end-to-end connected edges and fails otherwise (Curved/Stretched are tolerant).")] = "Stretched",
     extend_ratio: Annotated[float, Field(ge=0, le=5, allow_inf_nan=False, description="Only for extend: fraction of the face size added on every side (> 0).")] = 0.0,
     name: str = "Surface",
@@ -251,6 +252,10 @@ def part_surface(
     keep: Annotated[list[float] | None, Field(min_length=3, max_length=3, description="trim: point on the piece that stays.")] = None,
     continuity: Annotated[Literal["G1", "G2"] | None, Field(description=(
         "blend or tangent filling: G1 (tangent, default) or G2 (curvature continuous to the neighbouring faces)."))] = None,
+    points: Annotated[list[list[list[float]]] | None, Field(min_length=2, max_length=64, description=(
+        "points: 2..64 rows of equally many [x, y, z] points in mm, neighbours in the grid are neighbours on the surface."))] = None,
+    thickness: Annotated[float | None, Field(ge=-1000, le=1000, allow_inf_nan=False, description=(
+        "points: make a solid of this thickness in mm; negative grows against the surface normal."))] = None,
 ) -> ContractResponse:
     """Create a native Surface-workbench face (an open shell face, not a solid; close it with part_sew/part_solid when needed).
 
@@ -258,7 +263,7 @@ def part_surface(
     """
     return _created(_call("freecad_ai_bridge.part_ops", "create_surface", kind=kind, sources=sources, fill_type=fill_type,
                          extend_ratio=extend_ratio, name=name, doc_name=doc_name, tangent=tangent, keep=keep,
-                         continuity=continuity), doc_name)
+                         continuity=continuity, points=points, thickness=thickness), doc_name)
 
 
 @mcp.tool()

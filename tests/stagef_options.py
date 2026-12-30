@@ -6,6 +6,7 @@ Other runtime: set FREECAD_TEST_EXE. Isolated FreeCAD GUI, raw Python off.
 import asyncio
 import base64
 import json
+import math
 import os
 import sys
 import tempfile
@@ -425,6 +426,15 @@ async def freeform(mcp, call, doc):
     assert again["continuity"] == "G1", again
     assert (await mcp.call("part_surface", doc_name=doc, kind="untrim", continuity="G2",
                            sources=[{"obj_name": cut, "faces": ["Face1"]}])).is_error
+    # freeform: a surface through a point grid, and the same thickened to a solid
+    grid = [[[x * 10, y * 10 + 200, 4 * math.sin(x / 2) * math.cos(y / 2)] for y in range(5)] for x in range(6)]
+    wave = await call("part_surface", doc_name=doc, kind="points", points=grid)
+    assert 2000 < wave["area"] < 2100 and wave["max_point_distance_mm"] < 1e-6, wave
+    shell = await call("part_surface", doc_name=doc, kind="points", points=grid, thickness=2)
+    assert abs(shell["volume"] / wave["area"] - 2) < 0.05, shell
+    for wrong in ({"points": [[[0, 0, 0], [0, 0, 0]], [[10, 0, 0], [10, 10, 0]]]}, {"points": [[[0, 0, 0], [1, 0, 0]], [[0, 1, 0]]]},
+                  {}, {"points": grid, "thickness": 0}):
+        assert (await mcp.call("part_surface", doc_name=doc, kind="points", **wrong)).is_error, wrong
 
 
 async def frames(mcp, call, doc):
