@@ -9,6 +9,11 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-30 - README: Vergleich mit anderen CAD-MCP-Servern
+
+- Neuer, eingeklappter Abschnitt in README.md und README.de.md, nur zur Orientierung. Fremdangaben vorher gegen deren
+  Quellen geprueft (Dokumentation und Quelltext, keine Ausfuehrung).
+
 ## 2026-12-30 - Release 2.8.0 veroeffentlicht
 
 GitHub v2.8.0 auf 4667e68 mit Wheel, sdist und SHA256SUMS; PyPI 2.8.0 und MCP-Registry 2.8.0 nachgeprueft; test, codeql

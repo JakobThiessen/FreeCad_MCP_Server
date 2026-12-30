@@ -781,6 +781,89 @@ The project can also be used directly with **GitHub Copilot** (VS Code). `.vscod
 
 > **Note:** `mcp.json` sets `PYTHONPATH` automatically to `${workspaceFolder}/src`; no manual entry is needed.
 
+## Comparison with other CAD MCP servers
+
+This overview is **for orientation only** and is not meant to make any project look worse. The projects have different goals and strengths, and each of them is good work. As of 2026-12-30 (our version 2.8.0). We compiled it ourselves; what it says about others mostly comes from their documentation, not from our own tests, and may be outdated or wrong. Corrections are welcome as an [issue](https://github.com/JakobThiessen/FreeCad_MCP_Server/issues).
+
+"Other FreeCAD" is what at least one other FreeCAD server can do. SolidWorks means community servers. Product names belong to their owners; there is no affiliation with the vendors named.
+
+<details>
+<summary>Show the tables</summary>
+
+✅ available (for others: as the project states) · ◐ partly · – not found · **S** through your own script · **?** not confirmed · **cloud beta**: Autodesk's cloud server in public beta
+
+### How the AI works
+
+| Feature | This project | Other FreeCAD | SolidCraft | Fusion (Autodesk) | SolidWorks |
+|---|---|---|---|---|---|
+| Structured CAD tools | ✅ 229 | ✅ 2–283 | ✅ core tools + catalogue | ✅ cloud beta; local proxy + script | ✅ 72–228 |
+| Tool search instead of all tools | ◐ opt-in | ◐ freecad-ai, AnkusDrive | ✅ | ✅ | ✅ |
+| Batch with rollback and checks | ✅ | ◐ freecad-ai, spkane | ✅ | – | ◐ rollback per feature |
+| Volume change per step | ✅ | ◐ spkane | ✅ | S | ✅ |
+| Checkpoints | ✅ | ✅ blwfish | ✅ | ? | – |
+| User selection is passed on | ◐ opt-in | ✅ freecad-ai | ✅ | S | ◐ |
+| Usable without free code | ✅ default | ✅ AnkusDrive | ✅ | ✅ cloud beta | ✅ |
+| Free scripting | ◐ developer mode | ✅ | ✅ | ✅ | ✅ VBA |
+| Screenshots | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Chat inside the CAD | – | ✅ freecad-ai | ✅ | ✅ Autodesk Assistant | – |
+| HTTP transport | ✅ local, token | ✅ | ✅ local, token | ✅ | ✅ local, token |
+| Without a window (local) | ◐ no images or colours | ✅ AnkusDrive | ✅ | – | ◐ hidden window |
+| In the cloud, no installation | – | – | ◐ browser app | ✅ Beta | – |
+| Several instances | ✅ | ✅ blwfish | ✅ | ✅ | ◐ |
+| Token, approvals, locks | ✅ | ✅ spkane | ✅ | ◐ Autodesk sign-in (cloud) | ✅ |
+| Docker | – | ✅ neka-nat, spkane | ◐ web app only | – | – |
+| Skills for the AI | ✅ 4 | ✅ freecad-ai | ✅ 6 | ◐ Assistant skills | ✅ |
+
+### Modelling
+
+| Feature | This project | Other FreeCAD | SolidCraft | Fusion (Autodesk) | SolidWorks |
+|---|---|---|---|---|---|
+| Constrained sketches | ✅ | ✅ | ✅ | ✅ cloud beta | ✅ |
+| Extrude, revolve, pattern, hole | ✅ | ✅ | ✅ | ✅ cloud beta | ✅ |
+| Loft, sweep | ✅ | ✅ | ✅ | S | ✅ |
+| Parametrics | ✅ spreadsheet, variables, study | ✅ | ✅ | S | ✅ equations, configurations |
+| Variable fillet | ✅ | – | ✅ also G2 | S | ✅ |
+| Rib, dome, press-pull | ✅ | ◐ rib | ✅ | S | ✅ |
+| Screw boss, snap hook | ✅ | ◐ freecad-ai | ✅ | S screw boss | – |
+| Text/engraving on faces | ✅ fixed copy | ✅ | ✅ | S | ✅ |
+| Surfaces: fill, blend, trim | ◐ up to G2 | ◐ basics | ✅ up to G4, freeform | S | ◐ |
+| Freeform from points / guide curves | ◐ from points | – | ✅ Forms | S | ✅ |
+| Sheet metal | ◐ needs add-on | ✅ AnkusDrive | ✅ | S | ✅ |
+| Welds | ◐ fillet weld + list | – | ✅ | ? | ✅ |
+| Frames with cut list | ✅ | – | ◐ no cut list yet | ◐ preview | ✅ |
+| Standard parts | ◐ 8 kinds, not checked against the standards | ✅ parts library: neka-nat, spkane | ✅ | ◐ fastener library | ✅ soheil |
+
+### Assembly and drawing
+
+| Feature | This project | Other FreeCAD | SolidCraft | Fusion (Autodesk) | SolidWorks |
+|---|---|---|---|---|---|
+| Joints, gears, belts | ✅ | ✅ blwfish | ✅ also cams | ✅ cloud beta | ◐ no belts |
+| Motion, collision, animation | ◐ steps, GIF | ◐ | ✅ studies | S | ◐ studies, collision |
+| Exploded view, BOM | ✅ | ◐ BOM | ✅ | S | ✅ |
+| Views, section, detail, dimensions | ✅ | ◐ | ✅ | ◐ | ✅ |
+| Chain/ordinate dimensions | ✅ | – | ✅ | S | ◐ |
+| GD&T, weld symbols | ✅ fixed symbols | ◐ GD&T | ◐ weld data on the model | S | ✅ |
+| Drawing check "what is missing" | ✅ partly heuristic | ✅ AnkusDrive | ✅ | – | ◐ |
+
+### Manufacturing, simulation, exchange
+
+| Feature | This project | Other FreeCAD | SolidCraft | Fusion (Autodesk) | SolidWorks |
+|---|---|---|---|---|---|
+| CAM and G-code | ✅ 2.5D + surface | ✅ spkane, blwfish | – | ✅ cloud beta | ✅ |
+| CAM material removal simulation | ◐ height field | ◐ spkane | – | ? | ◐ |
+| FEM static, modal, buckling, thermal | ✅ | ✅ | – | ? | ✅ |
+| FEM contact | ◐ flat faces | ✅ AnkusDrive | – | ? | ✅ |
+| BIM / IFC | ✅ | ✅ sergiudanstan | – | – (Revit has its own server) | – |
+| Mesh editing, Draft | ✅ | ✅ | ◐ meshes | S | – |
+| STEP, STL, 3MF, DXF | ✅ | ◐ | ✅ | ✅ | ✅ |
+| URDF (robotics) | ✅ | – | ✅ | ? | ✅ |
+| USD, Rhino, point cloud, Gerber | ◐ USD export, Rhino meshes | – | ✅ | S USD | – |
+| Rendering | – glTF for Blender | ✅ AnkusDrive | ✅ | S | ◐ |
+
+Sources: [neka-nat](https://github.com/neka-nat/freecad-mcp), [spkane](https://github.com/spkane/freecad-addon-robust-mcp-server), [blwfish](https://github.com/blwfish/freecad-mcp), [freecad-ai](https://github.com/ghbalf/freecad-ai), [bonninr](https://github.com/bonninr/freecad_mcp), [contextform](https://github.com/contextform/freecad-mcp), [SolidCraft](https://github.com/tangency-labs/solidcraft), [Autodesk Fusion MCP](https://help.autodesk.com/view/ADSKMCP/ENU/), [soheil](https://github.com/soheil-mp/solidworks-mcp), [rockandsalt](https://github.com/rockandsalt/solidworks_mcp), [Eduardof0nt](https://github.com/Eduardof0nt/Solidworks-MCP-Server), [AnkusDrive](https://github.com/gchen19/AnkusDrive), [sergiudanstan](https://github.com/sergiudanstan/freecad-mcp), [andrewbartels1](https://github.com/andrewbartels1/SolidworksMCP-python), [hjbaard](https://github.com/hjbaard/SolidWorks-MCP), [wzyn20051216](https://github.com/wzyn20051216/solidworks-automation-skill), [rdolan5](https://github.com/rdolan5/solidworks-mcp-2), [yunylll](https://github.com/yunylll/solidworks-urdf-tool), [Haitang47](https://github.com/Haitang47/sw-ai-toolkit)
+
+</details>
+
 ## Contributors
 
 - **Caleb C Simmons** ([@calebcsimmons](https://github.com/calebcsimmons)): idea, input validation and starting structure of `add_properties`, `create_bom` and `export_bom` (pull request 3, re-implemented and extended in release 1.3.0).
