@@ -65,6 +65,8 @@ async def plasticity(mcp, doc):
     for label, newton in (("elastic", 20000), ("plastic", 27500)):
         await mcp.data("fem_edit_constraint", doc_name=doc, obj_name=force["reference"]["object"], force_n=newton)
         data = await results(mcp, doc, analysis)
+        # several load increments with a yield curve: only the reactions at full load count
+        assert len(data["reaction_forces"]) == 1 and abs(data["reaction_sum_n"][0] + newton) < 1, data["reaction_forces"]
         out[label] = {"mm": round(data["max_displacement_mm"]["value"], 4), "yielded": data["yielded"],
                       "peeq": round(data["max_equivalent_plastic_strain"]["value"], 4)}
     assert not out["elastic"]["yielded"] and abs(out["elastic"]["mm"] - 200 / 210000 * 100) < 0.004, out

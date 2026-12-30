@@ -27,6 +27,8 @@ FemForce = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0,
 FemPressure = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1e6, description="Pressure in MPa (>0, <=1e6); acts into the face unless reverse is true.")]
 FemAcceleration = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1e6, description="Self-weight acceleration in m/s^2 (>0), acting along -Z; default 9.80665.")]
 FemReverse = Annotated[bool | None, Field(strict=True, description="Reverse the load direction; force and pressure only.")]
+FemFriction = Annotated[float | None, Field(strict=True, allow_inf_nan=False, ge=0, le=1, description="contact only: Coulomb friction coefficient; 0 or omitted on add = frictionless sliding.")]
+FemContactStiffness = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=1e9, description="contact only: penalty stiffness in MPa/mm; omit for 0.1 * E / max element size.")]
 
 
 def _fem_call(function: str, **arguments) -> ContractResponse:
@@ -55,7 +57,7 @@ def fem_create_analysis(
 ) -> ContractResponse:
     """Create a FEM analysis with a CalculiX solver (units mm/N/MPa/degC): static (optionally large deflection), natural
     frequencies, linear buckling, or heat (stationary, or transient with duration_s) with thermal stress. Materials are linear elastic unless
-    fem_set_material gets a yield_curve; no contact.
+    fem_set_material gets a yield_curve. Parts that may separate or slide: static only, see fem_create_mesh joint='separate'.
 
     Setup only: no mesh and no solver run yet. Name sets the Label; use the returned internal names for follow-up calls.
     Results of a later solve are solver observations, not a strength approval.
@@ -95,26 +97,31 @@ def fem_set_material(
 @mcp.tool()
 def fem_add_constraint(
         doc_name: DrawingName, analysis_name: FemAnalysisName,
-        kind: Annotated[Literal["fixed", "force", "pressure", "gravity", "temperature", "heat_flux", "convection"], Field(description="fixed: all displacements locked on the faces; force: total force in N on the faces; pressure: MPa on the faces; gravity: self-weight (needs density). thermomech only: temperature (temperature_c), heat_flux (W/m^2, positive into the part), convection (film coefficient and ambient temperature).")],
+        kind: Annotated[Literal["fixed", "force", "pressure", "gravity", "temperature", "heat_flux", "convection", "contact"], Field(description="contact (static only): exactly 2 touching planar faces [slave, master] of two parts meshed with joint='separate'; they may open and slide. fixed: all displacements locked on the faces; force: total force in N on the faces; pressure: MPa on the faces; gravity: self-weight (needs density). thermomech only: temperature (temperature_c), heat_flux (W/m^2, positive into the part), convection (film coefficient and ambient temperature).")],
         references: FemFaces = None, force_n: FemForce = None, pressure_mpa: FemPressure = None,
         acceleration_m_s2: FemAcceleration = None, direction: FemDirection = None, reverse: FemReverse = None,
         name: Annotated[DrawingName | None, Field(description="Optional Label for the constraint.")] = None,
         temperature_c: FemTemperature = None, heat_flux_w_m2: FemHeatFlux = None,
         film_coefficient_w_m2k: FemFilm = None, ambient_temperature_c: FemTemperature = None,
+        friction_coefficient: FemFriction = None, contact_stiffness_mpa_per_mm: FemContactStiffness = None,
 ) -> ContractResponse:
-    """Add a fixed, force, pressure, self-weight or thermal constraint to an analysis.
+    """Add a contact, fixed, force, pressure, self-weight or thermal constraint to an analysis.
 
     fixed/force/pressure require references (faces); force requires force_n, pressure requires pressure_mpa. Without a
     direction a force acts along the face normal (tension/compression, not bending) - a warning says so. Gravity takes
     no references and allows one per analysis. Quantities are carried with units (N, MPa, m/s^2), never as bare numbers.
     Stale or foreign face selections are rejected without leaving objects behind.
+
+    Contact: every touching face pair needs one; a part without a fixed face needs friction on all its contacts and must be
+    pressed on by a load. Not with gravity, yield_curve, nonlinear_geometry or other analysis types.
     """
     return _fem_call("add_constraint", doc_name=doc_name, analysis_name=analysis_name, kind=kind,
                      references=[item.model_dump() for item in references] if references is not None else None,
                      force_n=force_n, pressure_mpa=pressure_mpa, acceleration_m_s2=acceleration_m_s2,
                      direction=direction.model_dump() if direction is not None else None, reverse=reverse, name=name,
                      temperature_c=temperature_c, heat_flux_w_m2=heat_flux_w_m2, film_coefficient_w_m2k=film_coefficient_w_m2k,
-                     ambient_temperature_c=ambient_temperature_c)
+                     ambient_temperature_c=ambient_temperature_c, friction_coefficient=friction_coefficient,
+                     contact_stiffness_mpa_per_mm=contact_stiffness_mpa_per_mm)
 
 
 @mcp.tool()
@@ -124,6 +131,7 @@ def fem_edit_constraint(
         acceleration_m_s2: FemAcceleration = None, direction: FemDirection = None, reverse: FemReverse = None,
         temperature_c: FemTemperature = None, heat_flux_w_m2: FemHeatFlux = None,
         film_coefficient_w_m2k: FemFilm = None, ambient_temperature_c: FemTemperature = None,
+        friction_coefficient: FemFriction = None, contact_stiffness_mpa_per_mm: FemContactStiffness = None,
 ) -> ContractResponse:
     """Change value, faces, direction or orientation of an existing constraint; its kind cannot change.
 
@@ -135,7 +143,8 @@ def fem_edit_constraint(
                      references=[item.model_dump() for item in references] if references is not None else None,
                      direction=direction.model_dump() if direction is not None else None, reverse=reverse,
                      temperature_c=temperature_c, heat_flux_w_m2=heat_flux_w_m2, film_coefficient_w_m2k=film_coefficient_w_m2k,
-                     ambient_temperature_c=ambient_temperature_c)
+                     ambient_temperature_c=ambient_temperature_c, friction_coefficient=friction_coefficient,
+                     contact_stiffness_mpa_per_mm=contact_stiffness_mpa_per_mm)
 
 
 @mcp.tool()
@@ -165,6 +174,7 @@ def fem_create_mesh(
         element_order: Annotated[Literal["1st", "2nd"], Field(description="1st: linear tetrahedra (Tet4); 2nd: quadratic (Tet10, default, recommended for bending).")] = "2nd",
         shape_names: Annotated[list[DrawingName] | None, Field(min_length=2, max_length=20, description="Instead of shape_name: touching, not overlapping single solids that are glued ideally (shared nodes). Add constraints afterwards on the returned data.shape object; its face list also contains the glued faces, so pick by position.")] = None,
         refine: Annotated[list[MeshRefinement] | None, Field(min_length=1, max_length=16, description="Local refinements at faces; each call replaces earlier ones.")] = None,
+        joint: Annotated[Literal["bonded", "separate"] | None, Field(description="With shape_names: bonded (default, glued) or separate (parts keep own nodes for contact constraints; data.interfaces lists the touching face pairs).")] = None,
 ) -> ContractResponse:
     """Create or regenerate the Gmsh tetrahedral volume mesh of an analysis (one mesh per analysis).
 
@@ -175,7 +185,7 @@ def fem_create_mesh(
     """
     return _fem_call("create_mesh", doc_name=doc_name, analysis_name=analysis_name, shape_name=shape_name,
                      max_element_size_mm=max_element_size_mm, min_element_size_mm=min_element_size_mm, element_order=element_order,
-                     shape_names=shape_names,
+                     shape_names=shape_names, joint=joint,
                      refine=[item.model_dump() for item in refine] if refine is not None else None)
 
 
@@ -230,7 +240,8 @@ def fem_cancel_solve(doc_name: DrawingName, job_id: JobId) -> ContractResponse:
 def fem_get_results(doc_name: DrawingName, analysis_name: FemAnalysisName) -> ContractResponse:
     """Read the latest solve result: peak displacement (mm) and von Mises stress (MPa) with node location, reaction forces (N).
 
-    Bonded meshes also return parts: peak stress and displacement per part.
+    Bonded and separate (contact) meshes also return parts: peak stress and displacement per part; contacts lists the
+    penalty stiffness and friction used.
 
     Transient heat analyses return the last time step plus history (time_s, temperatures, displacement, stress per step).
 

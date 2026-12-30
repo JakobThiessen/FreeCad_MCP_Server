@@ -9,7 +9,7 @@ Grundlage: [AGENTS.md](../AGENTS.md), [BIM.md](BIM.md) (Toolset-Muster), [CONTRA
 
 - Plattform wie der Kern: FreeCAD 1.1.4, Windows, GUI-Bridge, echter MCP-stdio-Transport. Kein `execute_python`.
 - Stand der Stufe 15: **linear-statische Analyse** (spaetere Erweiterungen siehe unten) mit CalculiX (ccx 2.22), Netz mit Gmsh 4.15, Volumenkoerper (Tet10).
-  Ausgeschlossen: nichtlinear, Kontakt, Dynamik/Eigenfrequenz, Thermik, Buckling, CFD, Elmer/Z88/Mystran, Netgen,
+  Ausgeschlossen (Stand Stufe 15, Kontakt seit 2026-12-30 siehe unten): nichtlinear, Kontakt, Dynamik/Eigenfrequenz, Thermik, Buckling, CFD, Elmer/Z88/Mystran, Netgen,
   Balken-/Schalenelemente (spaeter gesondert), freie Solver-Decks und freie ccx-Argumente.
 - **Keine Festigkeitszusage.** Ergebnisse sind Solver-Beobachtungen zu dem modellierten Lastfall; jede Antwort
   traegt einen Warnhinweis (kein Nachweis, Netz-/Randbedingungsabhaengig). Einheiten: mm, N, MPa, t/mm^3.
@@ -114,7 +114,7 @@ Naechster Einstieg: keiner offen; `fem` bleibt dauerhaft opt-in (F1, 2026-12-04)
 
 ## Grosse Verformungen, Waerme und Waermespannung (2026-12-28, auf Benutzerauftrag ueber "nur linear-statisch" hinaus)
 
-- `nonlinear_geometry=true` (static, thermomech): CalculiX `NLGEOM`. Das Material bleibt dabei linear-elastisch, solange keine `yield_curve` gesetzt ist (siehe Plastizitaet unten). Kein Kontakt.
+- `nonlinear_geometry=true` (static, thermomech): CalculiX `NLGEOM`. Das Material bleibt dabei linear-elastisch, solange keine `yield_curve` gesetzt ist (siehe Plastizitaet unten). Nicht zusammen mit Kontakt.
 - `analysis_type="thermomech"`: stationaer, gekoppelt. `initial_temperature_c` (Default 20) ist die spannungsfreie Ausgangstemperatur und zugleich
   Bezugstemperatur der Waermedehnung im Material. Mechanische Lasten sind zusaetzlich moeglich, aber nicht noetig.
 - Randbedingungen nur in thermomech: `temperature` (`temperature_c`), `heat_flux` (`heat_flux_w_m2`, positiv ins Bauteil), `convection`
@@ -224,7 +224,7 @@ Massentraegheit in der Mechanik. Mechanische Lasten in einer instationaeren Rech
 **Was "verklebt" hier heisst:** die Teile sind ideal starr verbunden. Die Fuge gibt nicht nach, hat keine Festigkeit und kann sich
 nicht loesen, egal ob Klebung, Schweissnaht oder Pressung gemeint ist. Eine nachgiebige Klebschicht als eigenen duennen Koerper mit
 eigenem Material modellieren (dann noetige Netzfeinheit beachten). Spannungen direkt an der Grenze zweier Materialien werden an den
-Knoten gemittelt und sind dort nicht belastbar. Teile, die nur aufliegen oder gleiten, brauchen Kontakt; den gibt es nicht.
+Knoten gemittelt und sind dort nicht belastbar. Teile, die nur aufliegen oder gleiten, brauchen Kontakt (siehe unten).
 
 ### Lokale Verfeinerung und Ergebnisse je Teil
 
@@ -250,3 +250,81 @@ Spannung und Verschiebung je Teil. Knoten in der Klebefuge gehoeren zu beiden Te
 wird mit `unsupported_feature` abgelehnt (CalculiX konvergiert nicht, auch bei elastischer Last).
 **Nicht geprueft:** Plastizitaet zusammen mit Waermespannung; Plastizitaet unter Biegung
 gegen eine Handrechnung.
+
+## Kontakt zwischen Teilen (2026-12-30, auf Benutzerauftrag)
+
+Teile, die sich beruehren und dabei abheben oder gleiten duerfen. Keine neuen Werkzeuge. Ergebnisse sind Solver-Beobachtungen,
+keine Festigkeitsfreigabe.
+
+### Aufruf
+
+```text
+fem_create_mesh(..., shape_names=["Unten", "Oben"], joint="separate", max_element_size_mm=5)
+   -> data.shape, data.interfaces (Paare sich beruehrender Flaechen)
+fem_add_constraint(kind="contact", references=[slave_flaeche, master_flaeche], friction_coefficient=0.2)
+fem_add_constraint(...)   # Lager und Lasten auf freien Flaechen von data.shape
+fem_check -> fem_solve -> fem_solve_status -> fem_get_results
+```
+
+- `joint="separate"` laesst jedem Teil eigene Netzknoten (`joint="bonded"`, die Vorgabe, verklebt wie bisher).
+- `contact` nimmt genau zwei ebene, deckungsgleich aufliegende Flaechen verschiedener Teile: erste = Slave, zweite = Master.
+  Als Slave die kleinere Flaeche nehmen. `friction_coefficient` 0..1 (0 = reibungsfrei), `contact_stiffness_mpa_per_mm` optional.
+- Material je Teil ueber `parts` wie bei verklebten Teilen. `fem_get_results` liefert `parts` und `contacts` (Steifigkeit, Reibung).
+
+### Bedingungen (`fem_check` bzw. Fehlercode beim Aufruf)
+
+| Bedingung | Meldung |
+|---|---|
+| Jede beruehrende Flaechenpaarung braucht einen Kontakt, sonst wuerden sich die Teile durchdringen | `contact_missing` |
+| Teil ohne `fixed` braucht Reibung an allen seinen Kontakten (und muss durch die Last angedrueckt werden) | `contact_part_unsupported` |
+| Lager und Lasten nur auf freien Flaechen von `data.shape`, nicht auf Beruehrflaechen | `contact_reference` |
+| Nur `static`; ohne `nonlinear_geometry`, `yield_curve`, Eigengewicht; Elemente 2. Ordnung; Druck nur auf ebenen Flaechen | `unsupported_feature` |
+| Kein Spalt und keine Ueberlappung zwischen den Teilen | `invalid_geometry` |
+
+Nicht moeglich: Anfangsspalt oder Presspassung, gekruemmte Kontaktflaechen (Bolzen im Loch), Selbstkontakt, Last auf einer
+nur teilweise ueberdeckten Flaeche (z. B. die Oberseite einer Grundplatte, auf der ein kleineres Teil steht).
+
+### Was der Server an FreeCADs CalculiX-Eingabe aendert
+
+FreeCAD 1.1.4 und 26.3.0 liefern fuer beruehrende Teile keine brauchbare Kontaktrechnung; der Server korrigiert die Datei:
+
+- Die Flaechen- und Knotensuche ist geometrisch: Slave und Master enthielten die Flaechen **beider** Teile, Lager nahmen
+  Knoten des Nachbarteils mit. Der Server behaelt je Menge nur das eigene Teil.
+- `SURFACE TO SURFACE` ergab eine Loesung, deren Auflagerkraefte nicht zur Last passten (rund 330 N bei 200 N Last).
+  Gerechnet wird `NODE TO SURFACE`, lineare Penalty.
+- Mit den CalculiX-Vorgaben uebertraegt ein offener Kontakt bis 3 MPa Zug (wirkt wie verklebt). Der Server setzt die
+  Zugspannung auf 0,05 * Last / Beruehrflaeche, die Steifigkeit auf 0,1 * E / maximale Elementgroesse.
+- Nur der Zustand bei voller Last wird gespeichert.
+- Die Auflagerkraefte (`reaction_sum_n`) enthalten, wie auch ohne Kontakt, keine Lastanteile, die direkt auf eingespannten
+  Knoten liegen (Lastflaeche grenzt an die Einspannflaeche). Die Gleichgewichtspruefung rechnet diese Anteile heraus.
+- Passt die Summe der Auflagerkraefte nicht auf 2 % zur Last, wird `solver_failed` gemeldet und nichts geladen.
+
+### Genauigkeit und Grenzen
+
+- Die Teile durchdringen sich um etwa Kontaktdruck / Steifigkeit (Stahl, 3 mm Elemente, 10 MPa: 0,0014 mm). Bei reiner
+  Druckverformung kann das groesser sein als die elastische Verformung; Spannungen sind davon kaum betroffen. Eine hoehere
+  `contact_stiffness_mpa_per_mm` verkleinert es, konvergiert aber schlechter.
+- **Abheben konvergiert langsam und mit feinem Netz schwerer:** zwei Kragbalken brauchen bei 5 mm Elementen etwa 20 s,
+  bei 3 mm etwa 100 s, bei 2,5 mm mehrere Minuten (Zeitlimit 600 s). Mit hoeherer Steifigkeit (0,2 * E / h) konvergierte
+  der 2,5-mm-Fall nicht. Bei `solver_failed` groeber vernetzen (nur am Kontakt verfeinern) oder die Steifigkeit senken.
+- Reibung ist Coulomb mit Haftsteifigkeit (Steifigkeit / 10), nur unter der gegebenen Last, ohne Lastgeschichte.
+- Spannungen an Kontaktkanten sind netzabhaengig. Kontaktdruckverteilung und Kontaktkraft je Paar werden nicht ausgegeben.
+
+### Gepruefte Referenzen
+
+`tests/stagef_fem_contact.py`, Windows, FreeCAD 1.1.4 und 26.3.0:
+
+| Fall | Ergebnis (1.1.4 / 26.3.0) | Vergleich |
+|---|---|---|
+| Zwei Kragbalken 100x10x5 uebereinander, 200 N nach unten | 1,510 / 1,509 mm, Auflager je ~100 N | P L^3/(6 E I) = 1,524 mm |
+| Derselbe Aufbau, 200 N nach oben | oben 3,024 mm, unten 0,000 mm, Auflager 0 / 200 N | P L^3/(3 E I) = 3,048 mm; keine Lastuebertragung |
+| Dasselbe nach unten mit Reibung 0,3 | 1,492 mm | zwischen reibungsfrei (1,51) und verklebt (0,38) |
+| Stahlbalken auf Aluminiumbalken | 2,258 / 2,259 mm | P L^3/(3 I (E1+E2)) = 2,286 mm |
+| Wuerfel 10 mm auf Wuerfel, Reibung 0,3, 1000 N | 0,00244 mm, Spitze oben 10,1 MPa | F L/(E A) + p/k = 0,00238 mm, F/A = 10 MPa |
+| Zusaetzlich 100 N seitlich / 500 N seitlich | Auflager 100 N / `solver_failed` | Haftgrenze 0,3 * 1000 N |
+| Auflage nach oben gezogen | `solver_failed` | nichts haelt das lose Teil |
+| 10 MPa Druck auf den oberen Wuerfel | Auflager 1000 N | p * A |
+
+Zusaetzlich einmalig (nicht Teil des Tests) ueber die Addon-Funktionen auf 1.1.4: Aluminium, Modellmassstab 0,2 bis 5,
+Lasten von 1 % bis 500 % des Balkenfalls und 1 N bis 100 kN beim Wuerfel.
+

@@ -406,6 +406,38 @@
     "_GroupTouched": "App::PropertyBool"
    }
   },
+  "Fem::ConstraintContact": {
+   "enumerations": {
+    "SurfaceBehavior": [
+     "Hard",
+     "Linear",
+     "Tied"
+    ]
+   },
+   "exists": true,
+   "properties": {
+    "Adjust": "App::PropertyLength",
+    "EnableThermalContact": "App::PropertyBool",
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Friction": "App::PropertyBool",
+    "FrictionCoefficient": "App::PropertyFloat",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "NormalDirection": "App::PropertyVector",
+    "Normals": "App::PropertyVectorList",
+    "Points": "App::PropertyVectorList",
+    "References": "App::PropertyLinkSubList",
+    "ReversedMaster": "App::PropertyBoolList",
+    "ReversedSlave": "App::PropertyBoolList",
+    "Scale": "App::PropertyFloatConstraint",
+    "Slope": "App::PropertyStiffnessDensity",
+    "StickSlope": "App::PropertyStiffnessDensity",
+    "Suppressed": "App::PropertyBool",
+    "SurfaceBehavior": "App::PropertyEnumeration",
+    "ThermalContactConductance": "App::PropertyStringList",
+    "Visibility": "App::PropertyBool"
+   }
+  },
   "Fem::ConstraintFixed": {
    "exists": true,
    "properties": {
@@ -715,6 +747,20 @@
     "ExpressionEngine": "App::PropertyExpressionEngine",
     "Label": "App::PropertyString",
     "Label2": "App::PropertyString",
+    "Placement": "App::PropertyPlacement",
+    "Shape": "Part::PropertyPartShape",
+    "ShapeMaterial": "Materials::PropertyMaterial",
+    "Visibility": "App::PropertyBool",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
+  "Part::Compound": {
+   "exists": true,
+   "properties": {
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Links": "App::PropertyLinkList",
     "Placement": "App::PropertyPlacement",
     "Shape": "Part::PropertyPartShape",
     "ShapeMaterial": "Materials::PropertyMaterial",

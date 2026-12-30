@@ -34,7 +34,7 @@ from freecad_ai_bridge.document_ops import _document, _object, _reference
 OPERATIONS = ("fem_create_analysis", "fem_set_material", "fem_add_constraint", "fem_edit_constraint", "fem_inspect",
               "fem_create_mesh", "fem_mesh_info", "fem_check", "fem_solve", "fem_solve_status", "fem_cancel_solve",
               "fem_get_results", "fem_show_results")
-CONSTRAINT_KINDS = ("fixed", "force", "pressure", "gravity", "temperature", "heat_flux", "convection")
+CONSTRAINT_KINDS = ("fixed", "force", "pressure", "gravity", "temperature", "heat_flux", "convection", "contact")
 THERMAL_KINDS = ("temperature", "heat_flux", "convection")
 ANALYSIS_TYPES = ("static", "frequency", "buckling", "thermomech")
 _ZERO_C = 273.15
@@ -50,9 +50,16 @@ _MATERIAL_PRESETS = {"steel": ("Steel", 210000.0, 0.3, 7850.0), "aluminium": ("A
 _THERMAL_PRESETS = {"steel": (50.0, 12.0, 470.0), "aluminium": (167.0, 23.4, 900.0)}
 _TYPE_KINDS = {"Fem::ConstraintFixed": "fixed", "Fem::ConstraintForce": "force", "Fem::ConstraintPressure": "pressure",
                "Fem::ConstraintSelfWeight": "gravity",
-               "Fem::ConstraintTemperature": "temperature"}
-_DEFAULT_NAMES = {"fixed": "Fixed", "force": "Force", "pressure": "Pressure", "gravity": "SelfWeight",
+               "Fem::ConstraintTemperature": "temperature", "Fem::ConstraintContact": "contact"}
+_DEFAULT_NAMES = {"contact": "Contact", "fixed": "Fixed", "force": "Force", "pressure": "Pressure", "gravity": "SelfWeight",
                   "temperature": "Temperature", "heat_flux": "HeatFlux", "convection": "Convection"}
+# Contact penalty, verified with tests/stagef_fem_contact.py: stiffness = factor * E / element size; tension at large clearance
+# in proportion to the nominal contact pressure, so an open contact carries next to nothing at any load. CalculiX' own defaults
+# keep touching faces glued, and its surface-to-surface contact type gave results that violate equilibrium.
+CONTACT_STIFFNESS_FACTOR = 0.1
+CONTACT_TENSION_RATIO = 0.05           # of applied force / touching area
+CONTACT_CLEARANCE = 1e-4               # CalculiX c0 of the linear pressure-overclosure
+CONTACT_EQUILIBRIUM_TOLERANCE = 0.02   # reaction sum against applied load; a result beyond it is rejected
 _DISCLAIMER = "Setup only: no mesh or solver result; no strength statement."
 
 _CACHE: dict | None = None
@@ -262,6 +269,10 @@ def _constraint_values(obj, kind):
         values["temperature_c"] = round(float(obj.Temperature.getValueAs("K")) - _ZERO_C, 6)
     elif kind == "heat_flux":
         values["heat_flux_w_m2"] = float(getattr(obj, _flux_property(obj)).getValueAs("W/m^2"))
+    elif kind == "contact":
+        values["friction_coefficient"] = float(obj.FrictionCoefficient) if obj.Friction else 0.0
+        stiffness = float(obj.Slope.getValueAs("MPa/mm")) if "McpStiffness" in obj.PropertiesList and obj.McpStiffness else None
+        values["contact_stiffness_mpa_per_mm"] = float(f"{stiffness:.9g}") if stiffness else None   # None: from E and element size
     elif kind == "convection":
         values["film_coefficient_w_m2k"] = float(obj.FilmCoef.getValueAs("W/m^2/K"))
         values["ambient_temperature_c"] = round(float(obj.AmbientTemp.getValueAs("K")) - _ZERO_C, 6)
@@ -375,6 +386,43 @@ def _bonded_shape(analysis):
     return shape if shape is not None and "McpBondedParts" in shape.PropertiesList else None
 
 
+def _is_separate(shape_obj):
+    """True for a multi-part shape whose parts keep their own nodes (contact), False for bonded or single shapes."""
+    return shape_obj is not None and "McpSeparateParts" in shape_obj.PropertiesList
+
+
+def _contact_shape(analysis):
+    shape = _bonded_shape(analysis)
+    return shape if _is_separate(shape) else None
+
+
+def _solid_of_face(shape, name):
+    face = shape.getElement(name)
+    owners = [index for index, solid in enumerate(shape.Solids) if any(face.isSame(other) for other in solid.Faces)]
+    return owners[0] if len(owners) == 1 else None
+
+
+def _touching(first, second):
+    """True when two planar faces lie in one plane, face each other and share an area."""
+    if type(first.Surface).__name__ != "Plane" or type(second.Surface).__name__ != "Plane":
+        return False
+    normal, other = first.normalAt(0, 0), second.normalAt(0, 0)
+    if normal.dot(other) > -1 + 1e-9 or abs((second.CenterOfMass - first.CenterOfMass).dot(normal)) > 1e-6:
+        return False
+    return first.common(second).Area > 1e-6 * min(first.Area, second.Area)
+
+
+def _interfaces(shape):
+    """Pairs of face names of different solids that touch over an area."""
+    owners = {f"Face{i + 1}": _solid_of_face(shape, f"Face{i + 1}") for i in range(len(shape.Faces))}
+    boxes = {name: shape.getElement(name).BoundBox for name in owners}
+    for box in boxes.values():
+        box.enlarge(1e-6)
+    names = list(owners)
+    return [(a, b) for i, a in enumerate(names) for b in names[i + 1:]
+            if owners[a] != owners[b] and boxes[a].intersect(boxes[b]) and _touching(shape.getElement(a), shape.getElement(b))]
+
+
 def _analysis_type(analysis):
     solvers = _members(analysis, "solver")
     return str(solvers[0].AnalysisType) if solvers else "static"
@@ -481,6 +529,8 @@ def set_material(doc_name: str, analysis_name: str, preset: str = None, youngs_m
             thermal = (_positive(thermal[0], "thermal_conductivity_w_mk", 1e4), _number(thermal[1], "expansion_coefficient_um_mk", 0.0, 1e3),
                        _positive(thermal[2], "specific_heat_j_kgk", 1e5))
     points = _check_yield_curve(yield_curve) if yield_curve is not None else []
+    if points and (_contact_shape(analysis) is not None or _members(analysis, "contact")):
+        raise BridgeError("unsupported_feature", "yield_curve cannot be combined with contact")
     if points and _analysis_type(analysis) not in ("static", "thermomech"):
         raise BridgeError("invalid_arguments", "yield_curve applies to static and thermomech analyses")
     if points and _transient(analysis):
@@ -561,9 +611,47 @@ def _check_thermal(kind, thermal):
             raise BridgeError("invalid_arguments", f"{label} does not apply to a {kind} constraint")
 
 
+def _check_contact_values(kind, friction_coefficient, contact_stiffness_mpa_per_mm):
+    for label, value in (("friction_coefficient", friction_coefficient), ("contact_stiffness_mpa_per_mm", contact_stiffness_mpa_per_mm)):
+        if value is not None and kind != "contact":
+            raise BridgeError("invalid_arguments", f"{label} does not apply to a {kind} constraint")
+    if friction_coefficient is not None:
+        _number(friction_coefficient, "friction_coefficient", 0.0, 1.0)
+    if contact_stiffness_mpa_per_mm is not None:
+        _positive(contact_stiffness_mpa_per_mm, "contact_stiffness_mpa_per_mm", 1e9)
+
+
+def _apply_contact(obj, friction_coefficient, contact_stiffness_mpa_per_mm):
+    if friction_coefficient is not None:
+        obj.Friction = friction_coefficient > 0
+        obj.FrictionCoefficient = float(friction_coefficient)
+    if contact_stiffness_mpa_per_mm is not None:
+        if "McpStiffness" not in obj.PropertiesList:
+            obj.addProperty("App::PropertyBool", "McpStiffness", "FEM", "Slope was given explicitly by the MCP caller")
+        obj.McpStiffness = True
+        obj.Slope = f"{float(contact_stiffness_mpa_per_mm)!r} MPa/mm"
+
+
+def _contact_faces(analysis, obj, names, ignore=None):
+    """Two faces of different parts of a separate mesh that lie on each other: [slave, master]."""
+    shape_obj = _contact_shape(analysis)
+    if shape_obj is None or obj != shape_obj:
+        raise BridgeError("precondition_failed", "Contact needs a mesh of separate parts first: fem_create_mesh with shape_names "
+                          "and joint='separate', then select both faces on data.shape", [_reference(analysis)])
+    if len(names) != 2:
+        raise BridgeError("invalid_arguments", "A contact takes exactly 2 faces: [slave, master]", [_reference(obj)])
+    if not _touching(obj.Shape.getElement(names[0]), obj.Shape.getElement(names[1])) \
+            or _solid_of_face(obj.Shape, names[0]) == _solid_of_face(obj.Shape, names[1]):
+        raise BridgeError("invalid_reference", "Contact faces must be planar faces of two different parts that touch over an area "
+                          "(no gap, no overlap)", [_reference(obj)])
+    for member in _members(analysis, "contact"):
+        if member != ignore and member.References and {sub for _o, subs in member.References for sub in subs} == set(names):
+            raise BridgeError("invalid_arguments", "These faces already have a contact constraint", [_reference(member)])
+
+
 def _check_inputs(kind, force_n, pressure_mpa, acceleration_m_s2, references, direction, reverse):
     allowed = {"force_n": (force_n, "force"), "pressure_mpa": (pressure_mpa, "pressure"), "acceleration_m_s2": (acceleration_m_s2, "gravity"),
-               "references": (references, ("fixed", "force", "pressure", *THERMAL_KINDS)), "direction": (direction, "force"),
+               "references": (references, ("fixed", "force", "pressure", "contact", *THERMAL_KINDS)), "direction": (direction, "force"),
                "reverse": (reverse, ("force", "pressure"))}
     for label, (value, kinds) in allowed.items():
         if value is not None and kind not in ((kinds,) if isinstance(kinds, str) else kinds):
@@ -575,7 +663,8 @@ def _check_inputs(kind, force_n, pressure_mpa, acceleration_m_s2, references, di
 def add_constraint(doc_name: str, analysis_name: str, kind: str, references: list = None, force_n: float = None,
                    pressure_mpa: float = None, acceleration_m_s2: float = None, direction: dict = None,
                    reverse: bool = None, name: str = None, temperature_c: float = None, heat_flux_w_m2: float = None,
-                   film_coefficient_w_m2k: float = None, ambient_temperature_c: float = None) -> dict:
+                   film_coefficient_w_m2k: float = None, ambient_temperature_c: float = None,
+                   friction_coefficient: float = None, contact_stiffness_mpa_per_mm: float = None) -> dict:
     """Add a mechanical or (thermomech analyses) thermal constraint to an analysis (faces are revision-checked selections)."""
     objects_fem = _fem()
     analysis = _analysis(doc_name, analysis_name)
@@ -585,6 +674,11 @@ def add_constraint(doc_name: str, analysis_name: str, kind: str, references: lis
     thermal = {"temperature_c": temperature_c, "heat_flux_w_m2": heat_flux_w_m2,
                "film_coefficient_w_m2k": film_coefficient_w_m2k, "ambient_temperature_c": ambient_temperature_c}
     _check_thermal(kind, thermal)
+    _check_contact_values(kind, friction_coefficient, contact_stiffness_mpa_per_mm)
+    if kind == "contact" and (_analysis_type(analysis) != "static" or _nonlinear(_members(analysis, "solver")[0])
+                              or any(_plasticity(item) is not None for item in _members(analysis, "material"))):
+        raise BridgeError("unsupported_feature", "Contact is only supported in a static analysis without nonlinear_geometry and "
+                          "without yield_curve")
     if kind in THERMAL_KINDS:
         if _analysis_type(analysis) != "thermomech":
             raise BridgeError("invalid_arguments", f"A {kind} constraint needs a thermomech analysis")
@@ -602,7 +696,10 @@ def add_constraint(doc_name: str, analysis_name: str, kind: str, references: lis
         raise BridgeError("invalid_arguments", f"A {kind} constraint requires {'force_n' if kind == 'force' else 'pressure_mpa'}")
     target = _face_references(doc_name, references) if references is not None else None
     direction_target = _direction(doc_name, direction) if direction is not None else None
-    maker = {"fixed": objects_fem.makeConstraintFixed, "force": objects_fem.makeConstraintForce,
+    if kind == "contact":
+        _contact_faces(analysis, *target)
+    maker = {"contact": objects_fem.makeConstraintContact,
+             "fixed": objects_fem.makeConstraintFixed, "force": objects_fem.makeConstraintForce,
              "pressure": objects_fem.makeConstraintPressure, "gravity": objects_fem.makeConstraintSelfWeight,
              "temperature": objects_fem.makeConstraintTemperature, "heat_flux": objects_fem.makeConstraintHeatflux,
              "convection": objects_fem.makeConstraintHeatflux}[kind]
@@ -615,7 +712,11 @@ def add_constraint(doc_name: str, analysis_name: str, kind: str, references: lis
     elif kind == "heat_flux":
         constraint.ConstraintType = "DFlux" if "DFlux" in constraint.PropertiesList else "Flux"
     constraint.Label = _label(name, _DEFAULT_NAMES[kind])
-    if target is not None:
+    if kind == "contact":     # one entry per face, the writer takes the last one as master
+        constraint.References = [(target[0], (name_,)) for name_ in target[1]]
+        constraint.SurfaceBehavior = "Linear"
+        _apply_contact(constraint, friction_coefficient or 0.0, contact_stiffness_mpa_per_mm)
+    elif target is not None:
         constraint.References = [(target[0], tuple(target[1]))]
     if direction_target is not None:
         constraint.Direction = (direction_target[0], [direction_target[1]])
@@ -630,23 +731,31 @@ def add_constraint(doc_name: str, analysis_name: str, kind: str, references: lis
 def edit_constraint(doc_name: str, obj_name: str, force_n: float = None, pressure_mpa: float = None,
                     acceleration_m_s2: float = None, references: list = None, direction: dict = None,
                     reverse: bool = None, temperature_c: float = None, heat_flux_w_m2: float = None,
-                    film_coefficient_w_m2k: float = None, ambient_temperature_c: float = None) -> dict:
+                    film_coefficient_w_m2k: float = None, ambient_temperature_c: float = None,
+                    friction_coefficient: float = None, contact_stiffness_mpa_per_mm: float = None) -> dict:
     """Change value, faces, direction or orientation of an existing constraint; the kind is fixed."""
     constraint, kind = _constraint(doc_name, obj_name)
     _check_inputs(kind, force_n, pressure_mpa, acceleration_m_s2, references, direction, reverse)
     thermal = {"temperature_c": temperature_c, "heat_flux_w_m2": heat_flux_w_m2,
                "film_coefficient_w_m2k": film_coefficient_w_m2k, "ambient_temperature_c": ambient_temperature_c}
     _check_thermal(kind, thermal)
-    if all(value is None for value in (force_n, pressure_mpa, acceleration_m_s2, references, direction, reverse, *thermal.values())):
+    _check_contact_values(kind, friction_coefficient, contact_stiffness_mpa_per_mm)
+    if all(value is None for value in (force_n, pressure_mpa, acceleration_m_s2, references, direction, reverse,
+                                       friction_coefficient, contact_stiffness_mpa_per_mm, *thermal.values())):
         raise BridgeError("invalid_arguments", "Nothing to change", [_reference(constraint)])
     target = _face_references(doc_name, references) if references is not None else None
     direction_target = _direction(doc_name, direction) if direction is not None else None
-    if target is not None:
+    if kind == "contact" and target is not None:
+        analysis = next(item for item in constraint.InList if _kind(item) == "analysis")
+        _contact_faces(analysis, *target, ignore=constraint)
+        constraint.References = [(target[0], (name_,)) for name_ in target[1]]
+    elif target is not None:
         constraint.References = [(target[0], tuple(target[1]))]
     if direction_target is not None:
         constraint.Direction = (direction_target[0], [direction_target[1]])
     _apply_value(constraint, kind, force_n, pressure_mpa, acceleration_m_s2, reverse)
     _apply_thermal(constraint, kind, thermal)
+    _apply_contact(constraint, friction_coefficient, contact_stiffness_mpa_per_mm)
     return {**_constraint_summary(constraint, kind), "warnings": [_DISCLAIMER]}
 
 
@@ -676,7 +785,9 @@ def inspect_analysis(doc_name: str, analysis_name: str) -> dict:
             "initial_temperature_c": _initial_temperature(analysis),
             "material": _material_values(materials[0]) if materials else None,
             "materials": [_material_values(item) for item in materials],
-            "bonded_parts": list(_bonded_shape(analysis).McpBondedParts) if _bonded_shape(analysis) is not None else None,
+            "bonded_parts": list(_bonded_shape(analysis).McpBondedParts)
+                            if _bonded_shape(analysis) is not None and _contact_shape(analysis) is None else None,
+            "separate_parts": list(_contact_shape(analysis).McpBondedParts) if _contact_shape(analysis) is not None else None,
             "mesh": _mesh_summary(meshes[0], quality=False) if meshes else None,
             "constraints": constraints, "other_members": other, "warnings": warnings}
 
@@ -763,8 +874,9 @@ def _run_gmsh(mesh):
         shutil.rmtree(directory, ignore_errors=True)
 
 
-def _bonded(document, analysis, names):
-    """One body with shared faces (and therefore shared mesh nodes) from touching solids: ideally glued parts."""
+def _bonded(document, analysis, names, separate=False):
+    """One body from touching solids: with shared faces and mesh nodes (ideally glued parts) or, separate, a compound whose
+    parts keep their own nodes (contact)."""
     if not isinstance(names, list) or not 2 <= len(names) <= MAX_BONDED_PARTS or len(set(names)) != len(names):
         raise BridgeError("invalid_arguments", f"shape_names takes 2..{MAX_BONDED_PARTS} different objects")
     parts = [_object(document.Name, item) for item in names]
@@ -774,8 +886,12 @@ def _bonded(document, analysis, names):
         if not part.Shape.isValid() or "Invalid" in part.State:
             raise BridgeError("geometry_not_ready", "The shape is not recomputed or not valid", [_reference(part)])
     existing = _bonded_shape(analysis)
-    if existing is not None and list(existing.McpBondedParts) == names:
+    if existing is not None and list(existing.McpBondedParts) == names and _is_separate(existing) == separate:
         return existing
+    if separate:
+        return _separate(document, parts, names)
+    if _members(analysis, "contact"):
+        raise BridgeError("precondition_failed", "Delete the contact constraints before bonding parts", [_reference(analysis)])
     from BOPTools import SplitFeatures
 
     from freecad_ai_bridge.draft_ops import _active
@@ -816,6 +932,37 @@ def _bonded(document, analysis, names):
     return bonded
 
 
+def _separate(document, parts, names):
+    solids = [part.Shape.Solids[0] for part in parts]
+    joined, queue = {0}, [0]
+    for index, solid in enumerate(solids):
+        for other in solids[index + 1:]:
+            if solid.common(other).Volume > 1e-6 * min(solid.Volume, other.Volume):
+                raise BridgeError("invalid_geometry", "The parts overlap; contact parts may only touch", [_reference(item) for item in parts])
+    while queue:
+        current = solids[queue.pop()]
+        for index, other in enumerate(solids):
+            if index not in joined and current.distToShape(other)[0] <= 1e-6:
+                joined.add(index)
+                queue.append(index)
+    if len(joined) != len(solids):
+        loose = [names[index] for index in range(len(solids)) if index not in joined]
+        raise BridgeError("invalid_geometry", f"These parts do not touch the others: {loose}. Contact starts without a gap",
+                          [_reference(item) for item in parts])
+    compound = document.addObject("Part::Compound", "Separate")
+    compound.Links = parts
+    document.recompute()
+    compound.addProperty("App::PropertyStringList", "McpBondedParts", "FEM", "Part names in solid order, written by the MCP server")
+    compound.McpBondedParts = names
+    compound.addProperty("App::PropertyBool", "McpSeparateParts", "FEM", "Parts keep their own mesh nodes (contact)")
+    compound.McpSeparateParts = True
+    if FreeCAD.GuiUp:
+        for part in parts:
+            part.ViewObject.Visibility = False
+    document.recompute()
+    return compound
+
+
 def _regions(doc_name, shape_obj, refine, largest):
     """Checked (faces, size) pairs of the local refinements; nothing is changed here."""
     if refine is None:
@@ -837,13 +984,25 @@ def _regions(doc_name, shape_obj, refine, largest):
 
 def create_mesh(doc_name: str, analysis_name: str, shape_name: str = None, max_element_size_mm: float = None,
                 min_element_size_mm: float = None, element_order: str = "2nd", shape_names: list = None,
-                refine: list = None) -> dict:
+                refine: list = None, joint: str = None) -> dict:
     """Create or regenerate the Gmsh tetrahedral volume mesh of an analysis (one mesh per analysis)."""
     objects_fem = _fem()
     analysis = _analysis(doc_name, analysis_name)
     if (shape_name is None) == (shape_names is None):
         raise BridgeError("invalid_arguments", "Give shape_name (one solid) or shape_names (parts to bond), not both")
-    shape_obj = _bonded(_document(doc_name), analysis, shape_names) if shape_names is not None else _object(doc_name, shape_name)
+    if joint not in (None, "bonded", "separate") or (joint is not None and shape_names is None):
+        raise BridgeError("invalid_arguments", "joint is 'bonded' (default) or 'separate' and only applies to shape_names")
+    separate = joint == "separate"
+    if separate and (element_order != "2nd" or _analysis_type(analysis) != "static"
+                     or _nonlinear(_members(analysis, "solver")[0])
+                     or any(_plasticity(item) is not None for item in _members(analysis, "material"))):
+        raise BridgeError("unsupported_feature", "Separate parts (contact) need a static analysis without nonlinear_geometry and "
+                          "yield_curve, with 2nd order elements")
+    if _members(analysis, "contact") and not separate:
+        raise BridgeError("precondition_failed", "The analysis has contact constraints: mesh with joint='separate' or delete them",
+                          [_reference(analysis)])
+    shape_obj = _bonded(_document(doc_name), analysis, shape_names, separate) if shape_names is not None \
+        else _object(doc_name, shape_name)
     if _kind(shape_obj) is not None or not hasattr(shape_obj, "Shape") or shape_obj.Shape.isNull() or not shape_obj.Shape.Solids:
         raise BridgeError("invalid_reference", f"'{shape_name}' must be a Part solid, not a FEM object", [_reference(shape_obj)])
     if "Touched" in shape_obj.State or "Invalid" in shape_obj.State or not shape_obj.Shape.isValid():
@@ -874,6 +1033,7 @@ def create_mesh(doc_name: str, analysis_name: str, shape_name: str = None, max_e
     mesh.CharacteristicLengthMax = f"{largest!r} mm"
     mesh.CharacteristicLengthMin = f"{smallest!r} mm"
     mesh.ElementOrder = element_order
+    mesh.CoherenceMesh = not _is_separate(shape_obj)     # True merges coincident nodes, which would glue touching parts
     for faces, size in regions:
         region = objects_fem.makeMeshRegion(_document(doc_name), mesh, size, "Refinement")
         region.References = [(shape_obj, tuple(faces))]
@@ -884,7 +1044,10 @@ def create_mesh(doc_name: str, analysis_name: str, shape_name: str = None, max_e
         raise BridgeError("limit_exceeded", f"The mesh has {mesh.FemMesh.VolumeCount} elements; at most {MAX_MESH_ELEMENTS} are allowed",
                           [_reference(mesh)])
     warnings = [_DISCLAIMER]
-    if shape_names is not None:
+    if separate:
+        warnings.append(f"The parts stay separate: without a contact constraint on each touching face pair they pass through each "
+                        f"other. Select constraint faces on '{shape_obj.Name}'.")
+    elif shape_names is not None:
         warnings.append(f"The parts are ideally bonded (shared nodes, no glue layer, no failure of the joint). Select constraint "
                         f"faces on '{shape_obj.Name}'.")
     foreign = sorted({item[0].Name for member in analysis.Group if _kind(member) in ("fixed", "force", "pressure")
@@ -892,6 +1055,8 @@ def create_mesh(doc_name: str, analysis_name: str, shape_name: str = None, max_e
     if foreign:
         warnings.append(f"Constraints reference other objects than the meshed shape: {foreign}")
     bonded = {"bonded_parts": list(shape_obj.McpBondedParts)} if "McpBondedParts" in shape_obj.PropertiesList else {}
+    if separate:
+        bonded = {"separate_parts": list(shape_obj.McpBondedParts), "interfaces": [list(pair) for pair in _interfaces(shape_obj.Shape)]}
     if regions:
         bonded["refinements"] = [{"faces": list(faces), "element_size_mm": size} for faces, size in regions]
     return {**bonded, **_mesh_summary(mesh), "updated": updated, "analysis": _reference(analysis), "warnings": warnings}
@@ -918,7 +1083,237 @@ _SOLVES: dict = {}               # job id -> record; process-local, lost when Fr
 _SOLVE_NOTE = "Solver observation, not a strength approval."
 _RESULT_NOTE = ("Peak von Mises stress at a constraint or load face is a mesh-dependent singularity; "
                 "do not read it as a strength value.")
-_DAT_FORCE = re.compile(r"total force \(fx,fy,fz\) for set (\S+) and time\s+\S+\s*\n\s*(\S+)\s+(\S+)\s+(\S+)")
+_DAT_FORCE = re.compile(r"total force \(fx,fy,fz\) for set (\S+) and time\s+(\S+)\s*\n\s*(\S+)\s+(\S+)\s+(\S+)")
+
+
+def _contact_problems(analysis, constraints, add):
+    shape_obj = _contact_shape(analysis)
+    if shape_obj is None:
+        add("contact_mesh", "Contact needs a mesh of separate parts: fem_create_mesh with shape_names and joint='separate'")
+        return
+    solvers = _members(analysis, "solver")
+    if (_analysis_type(analysis) != "static" or (solvers and _nonlinear(solvers[0]))
+            or any(_plasticity(item) is not None for item in _members(analysis, "material"))):
+        add("unsupported_feature", "Contact is only supported in a static analysis without nonlinear_geometry and yield_curve")
+    mesh = _mesh_object(analysis)
+    if str(mesh.ElementOrder) != "2nd":
+        add("unsupported_feature", "Contact needs 2nd order elements")
+    if any(kind == "gravity" for _, kind in constraints):
+        add("unsupported_feature", "Self-weight is not supported together with contact")
+    shape = shape_obj.Shape
+    contacts = [member for member, kind in constraints if kind == "contact"]
+    pairs, used = [], set()
+    for member in contacts:
+        names = [sub for obj, subs in member.References if obj == shape_obj for sub in subs]
+        if len(names) != 2 or _solid_of_face(shape, names[0]) == _solid_of_face(shape, names[1]) \
+                or not _touching(shape.getElement(names[0]), shape.getElement(names[1])):
+            add("contact_reference", f"Contact '{member.Name}' needs two touching faces of different parts of the meshed shape")
+            return
+        pairs.append(frozenset(names))
+        used.update(names)
+    missing = [list(pair) for pair in _interfaces(shape) if frozenset(pair) not in pairs]
+    if missing:
+        add("contact_missing", f"Touching faces without a contact constraint would pass through each other: {missing}")
+    held = set()
+    for member, kind in constraints:
+        if kind in ("contact", "gravity"):
+            continue
+        for obj, subs in member.References:
+            if obj != shape_obj:
+                add("contact_reference", f"Constraint '{member.Name}' must reference faces of '{shape_obj.Name}'")
+                continue
+            for sub in subs:
+                if sub in used or any(sub in pair for pair in _interfaces(shape)):
+                    add("contact_reference", f"Constraint '{member.Name}' lies on a touching face ({sub}); use free faces")
+                if kind == "fixed":
+                    held.add(_solid_of_face(shape, sub))
+                if kind == "pressure" and type(shape.getElement(sub).Surface).__name__ != "Plane":
+                    add("unsupported_feature", "With contact, pressure is only supported on planar faces")
+    for index, name in enumerate(shape_obj.McpBondedParts):
+        if index in held:
+            continue
+        own = [member for member, pair in zip(contacts, pairs) if any(_solid_of_face(shape, sub) == index for sub in pair)]
+        if not own or any(not member.Friction or member.FrictionCoefficient <= 0 for member in own):
+            add("contact_part_unsupported", f"Part '{name}' has no fixed constraint: it could slide or spin freely. Fix one of its "
+                "faces or give all its contacts a friction_coefficient (friction only holds it while it is pressed on)")
+
+
+def _contact_stiffness(analysis, member):
+    """Penalty stiffness of a contact in MPa/mm: the caller's value, else factor * smallest E / maximum element size."""
+    explicit = _constraint_values(member, "contact")["contact_stiffness_mpa_per_mm"]
+    if explicit:
+        return explicit
+    modulus = min(_material_values(item)["youngs_modulus_mpa"] for item in _members(analysis, "material"))
+    return CONTACT_STIFFNESS_FACTOR * modulus / float(_mesh_object(analysis).CharacteristicLengthMax.getValueAs("mm"))
+
+
+def _part_nodes(femmesh, shape):
+    """Volume elements and nodes per solid by mesh connectivity; FreeCAD's face and solid lookups are geometric and would
+    mix the coincident nodes of touching parts."""
+    parent = {}
+
+    def find(node):
+        while parent.setdefault(node, node) != node:
+            parent[node] = parent[parent[node]]
+            node = parent[node]
+        return node
+
+    elements = {element: femmesh.getElementNodes(element) for element in femmesh.Volumes}
+    for nodes in elements.values():
+        for node in nodes[1:]:
+            parent[find(node)] = find(nodes[0])
+    positions = femmesh.Nodes
+    owner = {}
+    for element, nodes in elements.items():
+        root = find(nodes[0])
+        if root in owner:
+            continue
+        centre = (positions[nodes[0]] + positions[nodes[1]] + positions[nodes[2]] + positions[nodes[3]]) * 0.25
+        inside = [index for index, solid in enumerate(shape.Solids) if solid.isInside(centre, 1e-7, False)]
+        if len(inside) == 1:
+            owner[root] = inside[0]
+    roots = {find(node) for node in parent}
+    if len(owner) != len(roots) or sorted(owner.values()) != list(range(len(shape.Solids))):
+        raise BridgeError("operation_failed", "The mesh of the separate parts could not be split by part; mesh again")
+    return ({element: owner[find(nodes[0])] for element, nodes in elements.items()},
+            {node: owner[find(node)] for node in parent})
+
+
+# CalculiX C3D10 faces P1..P4: corner nodes, midside nodes (positions in the element), opposite corner
+_TET10_FACES = (((0, 1, 2), (4, 5, 6), 3), ((0, 3, 1), (7, 8, 4), 2), ((1, 3, 2), (8, 9, 5), 0), ((2, 3, 0), (9, 7, 6), 1))
+
+
+def _load_on_held_nodes(nodes, element, face, value, held):
+    """Part of a face pressure that acts on fixed nodes (uniform pressure on a 6-node triangle: a third per midside node).
+
+    CalculiX' reaction totals do not contain loads on fixed nodes, so the equilibrium check has to leave them out too.
+    """
+    corners, middles, opposite = _TET10_FACES[face]
+    share = sum(element[i] in held for i in middles) / 3.0
+    if not share:
+        return (0.0, 0.0, 0.0)
+    a, b, c = (nodes[element[i]] for i in corners)
+    normal = (b - a).cross(c - a) * 0.5                  # length = triangle area
+    if normal.dot(nodes[element[opposite]] - a) > 0:
+        normal = normal * -1.0
+    push = normal * (-value * share)                     # positive pressure acts into the element
+    return (push.x, push.y, push.z)
+
+
+def _contact_input(path, analysis):
+    """Rewrite the CalculiX deck of a contact analysis; returns (resultant force on the free nodes, sum of load magnitudes)
+    in N for the equilibrium check.
+
+    FreeCAD's writer is corrected in three ways: contact surfaces and fixed node sets keep only their own part (the lookup is
+    geometric), the contact is node-to-surface (its surface-to-surface result was not in equilibrium) with a penalty that can
+    open, and *CONTACT PRINT (valid for surface-to-surface only) is removed.
+    """
+    mesh = _mesh_object(analysis)
+    shape = mesh.Shape.Shape
+    element_part, node_part = _part_nodes(mesh.FemMesh, shape)
+    keep, contacts = {}, {}
+    area = 0.0
+    applied = [0.0, 0.0, 0.0]
+    magnitude = 0.0             # sum of all load magnitudes: opposite loads do not cancel here
+    load_parts = set()
+    for member in analysis.Group:
+        kind = _kind(member)
+        if kind not in CONSTRAINT_KINDS:
+            continue
+        names = [sub for _obj, subs in member.References for sub in subs]
+        owners = [_solid_of_face(shape, sub) for sub in names]
+        if kind == "contact":
+            keep["DEP" + member.Name], keep["IND" + member.Name] = {owners[0]}, {owners[1]}
+            area += shape.getElement(names[0]).common(shape.getElement(names[1])).Area
+            contacts["INT" + member.Name] = (member, _contact_stiffness(analysis, member))
+        elif kind == "fixed":
+            keep[member.Name] = set(owners)
+        elif kind in ("force", "pressure"):
+            load_parts.update(owners)
+            if kind == "force":
+                magnitude += float(member.Force.getValueAs("N"))
+            else:
+                value = float(member.Pressure.getValueAs("MPa")) * (-1 if member.Reversed else 1)
+                for sub in names:
+                    face = shape.getElement(sub)
+                    push = face.normalAt(0, 0) * (-value * face.Area)
+                    applied = [applied[i] + push[i] for i in range(3)]
+                    magnitude += abs(value) * face.Area
+    with open(path, errors="replace") as handle:
+        lines = handle.read().split("\n")
+    tension = CONTACT_TENSION_RATIO * magnitude / area
+    out, block, skip, interaction = [], None, False, None
+    nodes, elements, held, pending = {}, {}, set(), []      # for the load share on fixed nodes
+    reading = None
+    for line in lines:
+        if line.startswith("**"):
+            out.append(line)
+            continue
+        if line.startswith("*"):
+            keyword = line.replace(" ", "").upper()
+            reading = ("node" if keyword == "*NODE" or keyword.startswith("*NODE,") else
+                       "element" if keyword.startswith("*ELEMENT,") else "pressure" if keyword.startswith("*DLOAD") else None)
+            pending = []
+            block, skip = None, keyword.startswith("*CONTACTPRINT")
+            if keyword.startswith("*SURFACE,") or keyword.startswith("*NSET,"):
+                name = line.split("=", 1)[1].strip()
+                if name in keep:
+                    block = ("element" if keyword.startswith("*SURFACE,") else "node", keep[name])
+            elif keyword.startswith("*CONTACTPAIR"):
+                line = line.replace("TYPE=SURFACE TO SURFACE", "TYPE=NODE TO SURFACE")
+            elif keyword.startswith("*SURFACEINTERACTION"):
+                interaction = line.split("=", 1)[1].strip()
+            elif keyword.startswith("*SURFACEBEHAVIOR"):
+                member, stiffness = contacts[interaction]
+                out.append("*SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=LINEAR")
+                out.append(f"{stiffness:.9G}, {tension:.9G}, {CONTACT_CLEARANCE:.9G}")
+                if member.Friction and member.FrictionCoefficient > 0:
+                    out.append("*FRICTION")
+                    out.append(f"{member.FrictionCoefficient:.9G}, {stiffness / 10:.9G}")
+                block, skip = None, True      # drop the writer's parameter lines (and its friction block)
+                continue
+            elif keyword.startswith("*FRICTION"):
+                skip = True
+            elif keyword.startswith("*CLOAD"):
+                block = ("load", load_parts)
+            elif keyword.startswith("*OUTPUT"):
+                # only the state at full load (always written): cutbacks give increments FreeCAD cannot import
+                line = "*OUTPUT, FREQUENCY=100000"
+            if not skip:
+                out.append(line)
+            continue
+        if skip:
+            continue
+        if reading and line.strip():
+            items = [item.strip() for item in line.split(",") if item.strip()]
+            if reading == "node":
+                nodes[int(items[0])] = FreeCAD.Vector(*[float(item) for item in items[1:4]])
+            elif reading == "element":                        # a Tet10 may continue on the next line
+                pending += items
+                if len(pending) >= 11:
+                    elements[int(pending[0])] = [int(item) for item in pending[1:11]]
+                    pending = []
+            elif items[1].upper().startswith("P"):
+                share = _load_on_held_nodes(nodes, elements[int(items[0])], int(items[1][1:]) - 1, float(items[2]), held)
+                applied = [applied[i] - share[i] for i in range(3)]
+        if block and line.strip():
+            fields = line.split(",")
+            if block[0] == "element" and element_part[int(fields[0])] not in block[1]:
+                continue
+            if block[0] == "node":
+                if node_part[int(fields[0])] not in block[1]:
+                    continue
+                held.add(int(fields[0]))
+            if block[0] == "load":
+                if node_part[int(fields[0])] not in block[1]:
+                    raise BridgeError("operation_failed", "A load would act on a part it does not belong to; use other load faces",
+                                      [_reference(analysis)])
+                if int(fields[0]) not in held:
+                    applied[int(fields[1]) - 1] += float(fields[2])
+        out.append(line)
+    with open(path, "w") as handle:
+        handle.write("\n".join(out))
+    return applied, magnitude
 
 
 def _problems(analysis):
@@ -948,6 +1343,8 @@ def _problems(analysis):
                 add("material_missing", "Not every bonded part has a material; give the rest one with parts or without parts for all")
     constraints = [(member, _kind(member)) for member in analysis.Group if _kind(member) in CONSTRAINT_KINDS]
     analysis_type = _analysis_type(analysis)
+    if _contact_shape(analysis) is not None or any(kind == "contact" for _, kind in constraints):
+        _contact_problems(analysis, constraints, add)
     # free vibration without supports is a legitimate question (rigid body modes come out near 0 Hz)
     if analysis_type != "frequency" and not any(kind == "fixed" for _, kind in constraints):
         add("no_fixed_constraint", "No fixed constraint: the static problem is singular; add one with fem_add_constraint")
@@ -1067,6 +1464,7 @@ def start_solve(doc_name: str, analysis_name: str) -> dict:
         if not fea.inp_file_name or not os.path.isfile(fea.inp_file_name):
             raise BridgeError("operation_failed", "The CalculiX input file could not be written", [_reference(analysis)])
         base = os.path.splitext(os.path.basename(fea.inp_file_name))[0]
+        applied = _contact_input(fea.inp_file_name, analysis) if _contact_shape(analysis) is not None else None
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" else 0
         with open(os.path.join(directory, "ccx.log"), "wb") as log:
             proc = subprocess.Popen([_find_ccx(), "-i", base], cwd=directory, stdout=log, stderr=subprocess.STDOUT,
@@ -1076,7 +1474,8 @@ def start_solve(doc_name: str, analysis_name: str) -> dict:
         raise
     job_id = str(uuid.uuid4())
     record = {"id": job_id, "doc": doc_name, "analysis": analysis.Name, "dir": directory, "base": base, "proc": proc,
-              "started": time.monotonic(), "state": "running", "timed_out": False, "error": None, "signature": _signature(analysis)}
+              "started": time.monotonic(), "state": "running", "timed_out": False, "error": None, "signature": _signature(analysis),
+              "applied": applied}
     record["timer"] = threading.Timer(SOLVE_TIMEOUT_S, _kill, [record, True])
     record["timer"].daemon = True
     record["timer"].start()
@@ -1096,7 +1495,9 @@ def _reactions(dat_path):
         return []
     with open(dat_path, errors="replace") as handle:
         text = handle.read()
-    return [{"set": name, "force_n": [float(x), float(y), float(z)]} for name, x, y, z in _DAT_FORCE.findall(text)]
+    rows = _DAT_FORCE.findall(text)
+    end = max((float(row[1]) for row in rows), default=0.0)     # one block per load increment: only full load counts
+    return [{"set": name, "force_n": [float(x), float(y), float(z)]} for name, time_, x, y, z in rows if float(time_) == end]
 
 
 _DAT_FREQUENCY = re.compile(r"^\s+(\d+)\s+[-+\dE.]+\s+[-+\dE.]+\s+([-+\dE.]+)\s+[-+\dE.]+\s*$", re.M)
@@ -1154,6 +1555,14 @@ def _load_results(record, analysis):
         raise BridgeError("transaction_conflict", "Cannot load results during another caller's transaction", [{"document": document.Name}])
     frd = os.path.join(record["dir"], record["base"] + ".frd")
     reactions = _reactions(os.path.join(record["dir"], record["base"] + ".dat"))
+    if record.get("applied") is not None:     # contact: never hand out a result that is not in equilibrium
+        total = [sum(item["force_n"][i] for item in reactions) for i in range(3)]
+        applied, size = record["applied"]
+        residual = math.sqrt(sum((total[i] + applied[i]) ** 2 for i in range(3)))
+        if not reactions or residual > CONTACT_EQUILIBRIUM_TOLERANCE * size:
+            raise BridgeError("solver_failed", f"The contact solution is not in equilibrium (reaction sum off by {residual:.4g} N of "
+                              f"{size:.4g} N); no result was loaded. Try another element size or contact stiffness",
+                              [_reference(analysis)])
     document.openTransaction("FEM solve results")
     try:
         fea = ccxtools.FemToolsCcx(analysis, _members(analysis, "solver")[0])
@@ -1179,11 +1588,14 @@ def _load_results(record, analysis):
     return results[-1]
 
 
-def _solver_error(log):
+def _solver_error(log, contact=False):
     errors = [line.strip() for line in log.splitlines() if "*ERROR" in line or "too many cutbacks" in line.lower()][:3]
     singular = any(word in log.lower() for word in ("zero pivot", "singular", "negative pivot"))
     detail = "; ".join(errors) if errors else "no *ERROR line, see exit code"
     hint = " Likely cause: missing or insufficient fixed constraints (rigid body motion)." if singular else ""
+    if contact and ("cutbacks" in log.lower() or "increment size smaller" in log.lower()):
+        return detail[:500] + (" The contact did not converge: a part without support may be pulled or pushed off, the side load "
+                               "may exceed friction, or try another element size or contact_stiffness_mpa_per_mm.")
     if "cutbacks" in log.lower() or "increment size smaller" in log.lower():
         hint += " The solver found no equilibrium: with a yield_curve the load is probably above what the material can carry."
     return detail[:500] + hint
@@ -1208,7 +1620,7 @@ def solve_status(doc_name: str, job_id: str) -> dict:
             _finish(record, "failed", {"code": "object_not_found", "message": "The analysis was deleted while the solve was running"})
         elif code != 0 or "*ERROR" in log or not os.path.isfile(os.path.join(
                 record["dir"], record["base"] + (".dat" if _analysis_type(analysis) in ("frequency", "buckling") else ".frd"))):
-            _finish(record, "failed", {"code": "solver_failed", "message": f"ccx exit {code}: {_solver_error(log)}"})
+            _finish(record, "failed", {"code": "solver_failed", "message": f"ccx exit {code}: {_solver_error(log, record.get('applied') is not None)}"})
         else:
             try:
                 kind = _analysis_type(analysis)
@@ -1259,8 +1671,10 @@ def _part_results(analysis, result, numbers, nodes):
     index = {number: position for position, number in enumerate(numbers)}
     stress, moved = list(result.vonMises), list(result.DisplacementLengths)
     parts = []
-    for name, solid in zip(shape.McpBondedParts, shape.Shape.Solids):
-        own = [number for number in femmesh.getNodesBySolid(solid) if number in index]
+    by_part = _part_nodes(femmesh, shape.Shape)[1] if _is_separate(shape) else None
+    for position, (name, solid) in enumerate(zip(shape.McpBondedParts, shape.Shape.Solids)):
+        found = [n for n, part in by_part.items() if part == position] if by_part is not None else femmesh.getNodesBySolid(solid)
+        own = [number for number in found if number in index]
         if own:
             parts.append({"part": name,
                           "max_von_mises_mpa": _peak([stress[index[n]] for n in own], own, nodes),
@@ -1307,6 +1721,12 @@ def get_results(doc_name: str, analysis_name: str) -> dict:
     parts = [] if stale else _part_results(analysis, result, numbers, nodes)
     if parts:
         extra["parts"] = parts
+    if _members(analysis, "contact"):
+        extra["contacts"] = [{"reference": _reference(item), "friction_coefficient": _constraint_values(item, "contact")["friction_coefficient"],
+                              "stiffness_mpa_per_mm": float(f"{_contact_stiffness(analysis, item):.6g}")}
+                             for item in _members(analysis, "contact")]
+        warnings.append("Contact is a penalty approximation: parts overlap by about contact pressure / stiffness and an open contact "
+                        "may still carry a fraction of a percent of the load. Stresses at contact edges are mesh-dependent.")
     return {**extra, "reference": _reference(result), "analysis": _reference(analysis), "stale": stale,
             "max_displacement_mm": displacement,
             "max_von_mises_mpa": _peak(list(result.vonMises), numbers, nodes) if result.vonMises else None,
