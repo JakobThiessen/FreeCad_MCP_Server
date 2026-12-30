@@ -9,6 +9,15 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-30 - Lueckenplan L11: CAM-Abtragssimulation (fuer 2.8.0)
+
+- **Neu:** `cam_check` mit `simulate`, `resolution_mm`, `operations`: Materialabtrag als Hoehenfeld; meldet Restmaterial
+  gegen das Modell, Verletzungen, Eilgaenge durch Material, zu tiefe Schnitte und Schaftkollisionen.
+- **Grenzen:** keine Hinterschneidungen, kein Halter und keine Spannmittel, Genauigkeit haengt von der Aufloesung ab;
+  Gewindefraeser und Tapping werden nicht simuliert.
+- **Tests:** `stagef_cam_sim` und `stage13e_cam_reference` (1.1.4, 26.3.0, Windows). Ein Lauf lief unter Parallellast
+  in einen Timeout, die Wiederholung bestand (92 s).
+
 ## 2026-12-30 - Lueckenplan L13: USD und Rhino (fuer 2.8.0)
 
 - **Neu:** `exchange_export` mit `format=usd` (ASCII-USD ohne Zusatzbibliothek; Netz je Solid, Hierarchie, Namen,
