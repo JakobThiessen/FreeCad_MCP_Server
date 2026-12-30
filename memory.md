@@ -3,6 +3,13 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
+## Lueckenplan 2.8.0 (Benutzerauftrag 2026-12-30)
+
+- Umsetzen: L2 Haerten, L3 Zeichnungspruefung, L4 neu erzeugen, L5 Biegereihenfolge, L7 Tool-Suche messen, L8 Freiform,
+  L12 FEM-Kontakt, L11 Abtragssimulation (Hoehenfeld), aus L13 nur USD und Rhino. L1 zurueckgestellt.
+- Je Punkt nur noetige Tests, Commit, Push; Tabelle/Plan in docs/Vergleich_MCP_2026-12-30.md (lokal) abhaken. Am Ende
+  vollstaendiger Lauf, dann Release vorbereiten und veroeffentlichen. Mehrere Agenten erlaubt.
+
 ## Plan vor Release 2.7.0 (Benutzerauftrag 2026-12-29)
 
 - Je Block: nur noetige Tests auf 1.1.4 und 26.3.0, Commit und Push. Kein Release ohne neuen Auftrag. Gruendlichkeit vor Tempo.

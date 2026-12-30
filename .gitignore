@@ -228,3 +228,6 @@ __marimo__/
 /tests/*.stl
 /tests/*.obj
 /tests/*.png
+
+# Local comparison documents (not published yet)
+docs/Vergleich_*.md
