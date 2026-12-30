@@ -387,6 +387,20 @@ class UrdfExchange(BaseModel):
     density: float = Field(default=1000.0, gt=0, le=30000, description="kg/m^3 for link masses; the object is one assembly.")
 
 
+class UsdExchange(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    format: Literal["usd"] = Field(description="ASCII USD (.usda/.usd): one mesh per solid, container hierarchy, names, colors; mm, Z up.")
+    linear_deflection: MeshLinear = 0.1
+    angular_deflection: MeshAngle = 0.5
+
+
+class RhinoExchange(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    format: Literal["3dm"] = Field(description="Rhino .3dm, triangle meshes only, containers as layers, mm; needs the optional rhino3dm library in FreeCAD.")
+    linear_deflection: MeshLinear = 0.1
+    angular_deflection: MeshAngle = 0.5
+
+
 class PlanarExchange(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     format: Literal["dxf", "svg"] = Field(description="Native planar lines/polylines/circles/arcs in global XY at Z=0, mm.")

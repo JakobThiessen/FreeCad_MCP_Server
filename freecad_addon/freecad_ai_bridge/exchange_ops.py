@@ -11,6 +11,7 @@ import FreeCAD
 import Mesh
 import Part
 
+from freecad_ai_bridge import scene_exchange
 from freecad_ai_bridge.contracts import BridgeError
 from freecad_ai_bridge.document_ops import _document, _object, _reference
 from freecad_ai_bridge.geometry_ops import _shape
@@ -18,7 +19,8 @@ from freecad_ai_bridge.mesh_ops import _check_extent, _deflections, _global_mesh
 
 
 _SUFFIXES = {"step": {".step", ".stp"}, "stl": {".stl"}, "obj": {".obj"}, "3mf": {".3mf"}, "iges": {".iges", ".igs"},
-             "dxf": {".dxf"}, "svg": {".svg"}, "glb": {".glb"}, "fcstd": {".fcstd"}, "urdf": {".urdf"}}
+             "dxf": {".dxf"}, "svg": {".svg"}, "glb": {".glb"}, "fcstd": {".fcstd"}, "urdf": {".urdf"},
+             "usd": {".usda", ".usd"}, "3dm": {".3dm"}}
 
 
 @contextmanager
@@ -60,7 +62,8 @@ def _options(options):
     format = options.get("format")
     allowed = {"step": {"format", "step_schema"}, "stl": {"format", "encoding", "linear_deflection", "angular_deflection"},
                "obj": {"format", "linear_deflection", "angular_deflection"}, "dxf": {"format"}, "svg": {"format"},
-               "3mf": {"format", "linear_deflection", "angular_deflection"}, "iges": {"format"}, "glb": {"format"}, "urdf": {"format", "density"}}
+               "3mf": {"format", "linear_deflection", "angular_deflection"}, "iges": {"format"}, "glb": {"format"}, "urdf": {"format", "density"},
+               "usd": {"format", "linear_deflection", "angular_deflection"}, "3dm": {"format", "linear_deflection", "angular_deflection"}}
     if format not in allowed or set(options) - allowed[format]:
         raise BridgeError("invalid_arguments", "Unsupported format option")
     result = dict(options)
@@ -68,7 +71,7 @@ def _options(options):
         raise BridgeError("invalid_arguments", "STEP requires explicit AP214 or AP242")
     if format == "stl" and result.get("encoding") not in {"ascii", "binary"}:
         raise BridgeError("invalid_arguments", "STL requires explicit ascii or binary encoding")
-    if format in {"stl", "obj", "3mf"}:
+    if format in {"stl", "obj", "3mf", "usd", "3dm"}:
         result["linear_deflection"], result["angular_deflection"] = _deflections(
             result.get("linear_deflection", 0.1), result.get("angular_deflection", 0.5))
     return result
@@ -247,6 +250,15 @@ def export_model(doc_name, obj_names, path, options, overwrite=False):
             else:
                 mesh.write(str(staged), "OBJ" if format == "obj" else "AST" if options["encoding"] == "ascii" else "STL")
                 warnings.append("mm convention only: mesh format has no reliable units; colors, hierarchy and materials are not retained.")
+        elif format in {"usd", "3dm"}:
+            roots, notes = scene_exchange.collect(objects, options["linear_deflection"], options["angular_deflection"])
+            if format == "usd":
+                scene_exchange.write_usda(document, roots, staged)
+                warnings.append("ASCII USD with triangle meshes in mm (metersPerUnit 0.001, Z up): no exact geometry or joints.")
+            else:
+                scene_exchange.write_3dm(roots, staged)
+                warnings.append("Mesh-only .3dm in mm: no NURBS/BRep geometry; containers become layers, transparency is not retained.")
+            warnings.extend(notes)
         else:
             with _proxies(document, objects, format) as roots:
                 if format == "step":
@@ -375,8 +387,10 @@ def import_model(doc_name, path, format, units="mm", position=None, rotation=Non
         obj.Shape = shape
     elif format == "fcstd":
         _insert_fcstd(document, path)
-    elif format == "glb":
-        raise BridgeError("unsupported_feature", "glTF can only be exported")
+    elif format in {"glb", "usd"}:
+        raise BridgeError("unsupported_feature", f"{'glTF' if format == 'glb' else 'USD'} can only be exported")
+    elif format == "3dm":
+        scene_exchange.read_3dm(document, path)
     elif format == "step":
         step.insert(str(path), document.Name, importHidden=False, merge=False, useLinkGroup=False)
     elif format in {"stl", "obj", "3mf"}:
@@ -435,4 +449,5 @@ def import_model(doc_name, path, format, units="mm", position=None, rotation=Non
             (["IGES is read as one static BRep compound; units come from the file and are converted to mm by the native reader, "
               "colors, names and structure are not retained."] if format == "iges" else []) +
             ([iges_note] if iges_note else []) +
+            (["Rhino meshes only, converted to mm; layers and materials are not reconstructed."] if format == "3dm" else []) +
             (["Connected DXF edges are rebuilt as static wires; original entity segmentation and labels are not preserved."] if format == "dxf" else [])}

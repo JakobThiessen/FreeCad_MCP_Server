@@ -1649,3 +1649,33 @@ Additiv, keine neuen Werkzeuge.
 | `cam_add_dressup`, `cam_edit_dressup` mit `ramp_entry` | Verhalten unveraendert, Beschreibung war falsch: `angle_deg` zaehlt wie in FreeCAD ab der Werkzeugachse (87 = flache Rampe mit 3 Grad, kleine Werte tauchen fast senkrecht ein). Das Ergebnis nennt `ramp_slope_deg` gegen die Flaeche. |
 | `cam_check`, `fem_create_mesh` | Duerfen wie die FEM-Ergebnisaufrufe bis 600 s dauern (vorher 30 s, das Ergebnis ging verloren). FreeCAD ist so lange blockiert. |
 | `get_status` | Behoben: brach mit offenem FEM-Netz ab (`Shape` ist dort eine Verknuepfung). |
+
+## USD- und Rhino-Austausch (`exchange_export` / `exchange_import`)
+
+Keine neuen Werkzeuge; neue Formatwerte. Pfadregeln wie bei den anderen Formaten (absoluter Pfad, ohne `overwrite=true`
+keine bestehende Datei). Hoechstens 100000 Dreiecke je Export bzw. Import; `linear_deflection` (Default 0.1 mm) und
+`angular_deflection` (Default 0.5 rad) steuern die Feinheit.
+
+| Aufruf | Vertrag |
+|---|---|
+| `exchange_export(options.format=usd)` | Endung `.usda` oder `.usd`, immer ASCII-USD, ohne Zusatzbibliothek. `metersPerUnit=0.001`, `upAxis=Z`. Container (App::Part, Baugruppe, Gruppe, unskalierter Link auf einen Container) werden Xform mit lokaler Transformation; je Objekt ein Xform, je Solid ein Mesh (Flaechen ohne Solid und Netzobjekte: ein Mesh). Prim-Namen aus dem Label (ASCII bereinigt, eindeutig), Original in `customData` `freecadLabel`/`freecadName`. Eine Farbe und Deckkraft je Objekt (`displayColor` linear aus sRGB, `displayOpacity`). |
+| `exchange_export(options.format=3dm)` | Endung `.3dm` (Version 7), **nur Dreiecksnetze**, keine NURBS/BRep. Millimeter, Weltkoordinaten, Container als verschachtelte Layer, lose Objekte im Layer `FreeCAD`, Objektname und -farbe; Transparenz entfaellt. |
+| `exchange_import(format=3dm)` | Nur Dateien, die ausschliesslich Netzobjekte enthalten (Einheit mm, cm, m, Zoll oder Fuss, Umrechnung nach mm); sonst `unsupported_geometry` und keine Aenderung. Je Netz ein Mesh::Feature mit Name und Farbe; Layer und Materialien entfallen. |
+
+In Containern werden ausgeblendete Objekte (Eingaben anderer Features), Bezugsgeometrie, Skizzen/Draehte und Gelenke
+ausgelassen; ein direkt ausgewaehltes Objekt wird auch ausgeblendet exportiert. Exakte Geometrie, Gelenke, Materialien und
+Farben je Flaeche bleiben nicht erhalten. **USD-Import gibt es nicht** (FreeCAD hat keine USD-Bibliothek; ein eigener Parser
+waere fuer fremde USD/USDC-Dateien mit Referenzen nicht verlaesslich): dafuer STEP verwenden.
+
+**Rhino braucht die optionale Bibliothek `rhino3dm`**, die nicht zu FreeCAD gehoert und vom Server nicht installiert wird.
+Ohne sie liefern Export und Import `unsupported_feature`. Einrichtung in einen eigenen Ordner, mit einem Python derselben
+Version wie in FreeCAD (1.1: 3.11, 26.3: 3.13):
+
+```
+python -m pip install --target <Ordner> rhino3dm
+```
+
+Danach die Umgebungsvariable `FREECAD_MCP_PYLIBS=<Ordner>` setzen und FreeCAD neu starten.
+
+Pruefung: `tests/stagef_drawing_exchange.py` (optional `USD_PYTHON` = Python einer eigenen venv mit `usd-core` als
+unabhaengiger Pruefer, `FREECAD_TEST_RHINO_LIBS` = rhino3dm-Ordner).
