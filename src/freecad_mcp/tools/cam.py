@@ -262,12 +262,25 @@ def cam_edit_dressup(
 def cam_check(doc_name: DrawingName, job_name: CamJobName,
               gouge: Annotated[bool, Field(strict=True, description="Also sweep the tools along the toolpaths and report cuts into "
                                            "the finished part (slower; holder, fixtures and stock are not checked).")] = False,
+              simulate: Annotated[bool, Field(strict=True, description="Also simulate the material removal on a height field of the "
+                                              "stock: remaining material and gouges against the model, rapids through material, "
+                                              "cutting edge and shank hits (data.simulation).")] = False,
+              resolution_mm: Annotated[float | None, Field(strict=True, allow_inf_nan=False, ge=0.02, le=10, description="simulate: grid "
+                                       "spacing; default automatic (0.1 mm or coarser). At most 4 million cells.")] = None,
+              operations: Annotated[list[CamOperationName] | None, Field(min_length=1, max_length=64, description="simulate: only these "
+                                    "operations or dressups of the job (a dressed operation by its dressup); default all.")] = None,
               ) -> ContractResponse:
     """Check a CAM job before export (read-only): missing tool controller or operations, zero spindle speed or feed, empty or invalid toolpaths,
     depths outside the stock, unavailable postprocessor. Each issue has severity (error/warning/info), code, message and object; ok is false when an error exists.
     Nothing is written. A passing check is not a machine-safety statement.
+
+    simulate=true adds a 3-axis material removal simulation (needs numpy in FreeCAD). Tool shapes: endmill, ballend, bullnose, drill,
+    chamfer, v-bit; operations with other tools are skipped with a warning (refused when named in operations). Gouges, rapids through
+    material and shank hits are errors. Undercuts cannot be represented, holder and clamps are not checked, and features narrower than
+    resolution_mm can be missed.
     """
-    return _cam_call("check_job", doc_name=doc_name, job_name=job_name, gouge=gouge)
+    return _cam_call("check_job", doc_name=doc_name, job_name=job_name, gouge=gouge, simulate=simulate,
+                     resolution_mm=resolution_mm, operations=operations)
 
 
 @mcp.tool()

@@ -1586,9 +1586,164 @@ def _check_gouges(job, add):
             return
 
 
-def check_job(doc_name: str, job_name: str, gouge: bool = False) -> dict:
-    """Check a job for problems before export (read-only): missing tools/feeds, empty or invalid toolpaths, depths outside the stock."""
+def _sim_tool(tool):
+    """Simulation cutter for a tool bit, or a text saying why it cannot be simulated."""
+    from freecad_ai_bridge import cam_sim
+
+    shape = str(getattr(tool, "ShapeID", "")).lower().replace(".fcstd", "")
+    kind = str(getattr(tool, "ShapeType", "")).lower()
+    name = next((item for item in cam_sim.SHAPES if item in (kind, shape)), None)
+    name = {"vbit": "v-bit"}.get(kind, name)
+    if name is None:
+        return f"tool shape '{kind or shape}' is not simulated (supported: {', '.join(cam_sim.SHAPES)})"
+
+    def value(prop, unit="mm"):
+        item = getattr(tool, prop, None)
+        return float(item.getValueAs(unit)) if item is not None else None
+
+    angle = value("TipAngle", "deg") if name == "drill" else value("CuttingEdgeAngle", "deg")
+    try:
+        return cam_sim.Tool(name, value("Diameter"), corner_radius=value("CornerRadius") or value("FlatRadius") or 0.0,
+                            angle_deg=angle, tip_diameter=value("TipDiameter") or 0.0,
+                            cutting_height=value("CuttingEdgeHeight"), shank_diameter=value("ShankDiameter"))
+    except (ValueError, TypeError) as error:
+        return str(error)
+
+
+def _simulate(job, add, resolution_mm, operations):
+    """Height-field material removal over the exported toolpaths; adds issues and returns the report."""
+    import time
+
+    import Part
+
+    from freecad_ai_bridge import cam_gouge
+    try:
+        from freecad_ai_bridge import cam_sim
+    except ImportError as error:
+        raise BridgeError("unsupported_feature", f"The simulation needs numpy inside FreeCAD: {error}") from error
+
+    started = time.monotonic()
+    if job.Stock is None or job.Stock.Shape.isNull():
+        raise BridgeError("precondition_failed", "The job has no stock to simulate", [_reference(job)])
+    solids = [solid for clone in job.Model.Group for solid in clone.Shape.Solids]
+    covered = {item.Base.Name for item in job.Operations.Group if _is_dressup(item)}
+    entries = [item for item in job.Operations.Group if item.Name not in covered]
+    if operations is not None:
+        known = {item.Name for item in entries}
+        unknown = [name for name in operations if name not in known]
+        if unknown:
+            raise BridgeError("invalid_arguments", f"Not an exported operation or dressup of this job: {unknown}; a dressed "
+                              "operation is simulated through its dressup", [_reference(job)])
+        entries = [item for item in entries if item.Name in operations]
+    names, moves, skipped, tools = [], [], [], {}
+    position = {"X": None, "Y": None, "Z": None}
+    for entry in entries:
+        source = entry
+        while _is_dressup(source):
+            source = source.Base
+        if not getattr(source, "Active", True) or not getattr(entry, "Active", True) or entry.Path is None or not entry.Path.Commands:
+            continue
+        controller = getattr(source, "ToolController", None)
+        tool = getattr(controller, "Tool", None)
+        cutter = "it has no tool" if tool is None else _sim_tool(tool)
+        if "tapping" in type(getattr(source, "Proxy", None)).__module__.lower():
+            cutter = "tapping is not simulated"
+        if isinstance(cutter, str):
+            if operations is not None:
+                raise BridgeError("unsupported_feature", f"'{entry.Label}': {cutter}", [_reference(entry)])
+            skipped.append({"operation": entry.Name, "reason": cutter})
+            add("warning", "sim_operation_skipped", f"'{entry.Label}' is not simulated: {cutter}", entry)
+            continue
+        index = len(names)
+        names.append(entry.Name)
+        tools[tool.Name] = {"tool": tool.Label, "shape": cutter.shape, "diameter_mm": round(2 * cutter.radius, 4),
+                            "shank_checked": cutter.cutting_height is not None and cutter.shank_radius is not None}
+        for rapid, start, end in cam_gouge._moves(entry.Path.Commands, position, sagitta=0.003, cycle_rapids=True):
+            moves.append((cutter, index, rapid, tuple(start), tuple(end)))
+        if len(moves) > cam_sim.MAX_PIECES:
+            raise BridgeError("limit_exceeded", f"More than {cam_sim.MAX_PIECES} toolpath moves; simulate fewer operations")
+    if not moves:
+        raise BridgeError("precondition_failed", "No toolpath to simulate", [_reference(job)])
+
+    box = job.Stock.Shape.BoundBox
+    width, depth = box.XLength, box.YLength
+    resolution = resolution_mm if resolution_mm is not None else cam_sim.auto_resolution(
+        width, depth, [(tool, rapid, start, end) for tool, _index, rapid, start, end in moves])
+    nx, ny = max(1, math.ceil(width / resolution - 1e-9)), max(1, math.ceil(depth / resolution - 1e-9))
+    if nx * ny > cam_sim.MAX_CELLS:
+        raise BridgeError("limit_exceeded", f"{nx * ny} grid cells exceed {cam_sim.MAX_CELLS}; use resolution_mm >= "
+                          f"{math.sqrt(width * depth / cam_sim.MAX_CELLS) * 1.01:.3f}")
+    top, bottom = cam_sim.rasterize_shape(job.Stock.Shape, box.XMin, box.YMin, resolution, nx, ny)
+    warnings = []
+    model_volume = 0.0
+    if solids:
+        model = Part.makeCompound(solids)
+        model_top, model_bottom = cam_sim.rasterize_shape(model, box.XMin, box.YMin, resolution, nx, ny)
+        model_volume = sum(solid.Volume for solid in solids)
+    else:
+        model_top = model_bottom = top * float("nan")
+        add("warning", "sim_no_model_solid", "The job model has no solid: nothing to compare the result with", job)
+    simulation = cam_sim.Simulation(box.XMin, box.YMin, resolution, top, bottom, model_top)
+    complete = simulation.run(moves)
+    spacing = max(5.0, 4 * resolution)
+    result = simulation.report(names, spacing)
+
+    if solids:
+        import numpy as np
+
+        column = float(np.nansum(model_top - model_bottom)) * resolution * resolution
+        if column - model_volume > max(0.01 * model_volume, 1.0):
+            warnings.append(f"The model has about {column - model_volume:.0f} mm3 of voids under its top surface (undercuts, side or "
+                            "inner holes): a height field cannot represent them; material there is neither checked nor reported.")
+        if model.BoundBox.ZMax > box.ZMax + cam_sim.TOLERANCE or model.BoundBox.XMin < box.XMin - cam_sim.TOLERANCE \
+                or model.BoundBox.XMax > box.XMax + cam_sim.TOLERANCE or model.BoundBox.YMin < box.YMin - cam_sim.TOLERANCE \
+                or model.BoundBox.YMax > box.YMax + cam_sim.TOLERANCE:
+            warnings.append("The model reaches outside the stock; those regions are not compared.")
+    smallest = min(item["diameter_mm"] for item in tools.values())
+    if resolution > smallest / 8:
+        warnings.append(f"Resolution {resolution:g} mm is coarse for a {smallest:g} mm tool; give a smaller resolution_mm.")
+    if not complete:
+        add("warning", "sim_incomplete", "Simulation stopped at the time limit: the result covers only the first moves; use a "
+            "coarser resolution_mm or fewer operations", job)
+
+    for gouge in result["gouges"]["worst"]:
+        add("error", "sim_gouge", f"Simulation: {gouge['depth_mm']} mm below the model near {gouge['point_mm']}"
+            + (f" ({gouge['operation']})" if "operation" in gouge else ""), job)
+    for found in result["rapid_through_material"]:
+        add("error", "sim_rapid_in_material", f"Simulation: rapid move of '{found['operation']}' through {found['depth_mm']} mm "
+            f"of material near {found['point_mm']}", job)
+    for found in result["deeper_than_cutting_edge"]:
+        add("warning", "sim_cutting_edge_exceeded", f"Simulation: '{found['operation']}' removes {found['depth_mm']} mm at once, "
+            f"more than the cutting edge height, near {found['point_mm']}", job)
+    for found in result["shank_collisions"]:
+        add("error", "sim_shank_collision", f"Simulation: shank of '{found['operation']}' hits {found['depth_mm']} mm of "
+            f"material near {found['point_mm']}", job)
+
+    result.update({
+        "resolution_mm": resolution, "grid": [nx, ny], "tolerance_mm": cam_sim.TOLERANCE, "complete": complete,
+        "operations": names, "skipped": skipped, "tools": list(tools.values()), "moves": len(moves),
+        "holder": "not checked (the tool bits carry no holder geometry)", "fixtures_and_clamps": "not checked",
+        "runtime_s": round(time.monotonic() - started, 2),
+        "accuracy": f"Heights are sampled at cell centres {resolution:g} mm apart: features narrower than that can be missed and "
+                    f"areas and volumes are uncertain by about boundary length x {resolution / 2:g} mm x depth. Undercuts "
+                    "cannot be represented; machine, deflection and runout are not modelled.",
+        "notes": warnings})
+    return result
+
+
+def check_job(doc_name: str, job_name: str, gouge: bool = False, simulate: bool = False, resolution_mm: float = None,
+              operations: list = None) -> dict:
+    """Check a job for problems before export (read-only): missing tools/feeds, empty or invalid toolpaths, depths outside the stock.
+
+    simulate runs the height-field material removal simulation (cam_sim) on a grid of resolution_mm for all or the given operations."""
     job = _job(doc_name, job_name)
+    if not simulate and (resolution_mm is not None or operations is not None):
+        raise BridgeError("invalid_arguments", "resolution_mm and operations only apply with simulate=true")
+    if resolution_mm is not None:
+        _number(resolution_mm, "resolution_mm", 0.02, 10.0, inclusive_low=True)
+    if operations is not None and (not isinstance(operations, list) or not 1 <= len(operations) <= MAX_OPERATIONS
+                                   or not all(isinstance(item, str) for item in operations)):
+        raise BridgeError("invalid_arguments", f"operations requires 1..{MAX_OPERATIONS} operation or dressup names")
     issues = []
 
     def add(severity, code, message, obj=None):
@@ -1637,10 +1792,12 @@ def check_job(doc_name: str, job_name: str, gouge: bool = False) -> dict:
         add("error", "post_unavailable", f"Postprocessor '{_job_post(job)}' is not available in this FreeCAD", job)
     if gouge:
         _check_gouges(job, add)
+    simulation = _simulate(job, add, resolution_mm, operations) if simulate else None
     errors = sum(1 for item in issues if item["severity"] == "error")
     return {"reference": _reference(job), "ok": errors == 0, "errors": errors,
             "warnings_count": sum(1 for item in issues if item["severity"] == "warning"), "issues": issues, "operations": len(entries),
-            "warnings": [_DISCLAIMER]}
+            **({"simulation": simulation} if simulation is not None else {}),
+            "warnings": [_DISCLAIMER, *(simulation["notes"] if simulation is not None else [])]}
 
 
 def _output_path(path, overwrite):

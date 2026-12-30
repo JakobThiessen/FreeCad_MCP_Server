@@ -1,6 +1,6 @@
 # CAM: Abdeckungsmatrix und Abnahmevertrag (Stufe 13)
 
-Stand: 2026-12-11. **Status: Stufe 13 vom Benutzer aktiviert (2026-12-10); 13a-13l umgesetzt und geprueft (Windows, FreeCAD 1.1.4 und 26.3.0; Linux/WSL2: MCP-Gates). Seit 2026-12-21 zusaetzlich 13m Waterline (siehe unten). Nicht umgesetzt: Tapping (fuer das Ziel GRBL ohne Wirkung, siehe 13m), Simulation, echte Maschine (C33). Release 1.4.0 vorbereitet. Die Abschnitte unten halten den jeweiligen Stand je Teilstufe fest; der Matrixstand steht im Nachweisstatus.**
+Stand: 2026-12-11. **Status: Stufe 13 vom Benutzer aktiviert (2026-12-10); 13a-13l umgesetzt und geprueft (Windows, FreeCAD 1.1.4 und 26.3.0; Linux/WSL2: MCP-Gates). Seit 2026-12-21 zusaetzlich 13m Waterline (siehe unten). Seit 2026-12-30 zusaetzlich 13n Materialabtragssimulation (C33, `cam_check simulate=true`, siehe unten). Nicht umgesetzt: Tapping (fuer das Ziel GRBL ohne Wirkung, siehe 13m), echte Maschine. Release 1.4.0 vorbereitet. Die Abschnitte unten halten den jeweiligen Stand je Teilstufe fest; der Matrixstand steht im Nachweisstatus.**
 Entscheidungen des Benutzers (2026-12-10): CAM wird aktiviert; Plan mit 13a als Start; **C2: Zielsteuerung GRBL**. Weitere Fragen siehe "Offene Entscheidungen" (C1, C3-C6).
 Grundlage: [AGENTS.md](../AGENTS.md), [FEM.md](FEM.md) und [BIM.md](BIM.md) (Toolset-Muster), [CONTRACTS.md](CONTRACTS.md), [memory.md](../memory.md).
 
@@ -75,7 +75,7 @@ Art: R lesen, W Dokument aendern, J Job/Prozess. Werkzeugnamen sind Vorschlaege.
 | C30 | Job pruefen (fehlendes Werkzeug, Stock, Tiefen ausserhalb Stock, leerer Toolpath) | Pruefregeln | `cam_check` | R | getestet (1.1.4 und 26.3.0) | 13d | Negativfaelle liefern verwertbare Liste; keine Dateien geschrieben |
 | C31 | Postprozessor waehlen (nur Name aus Liste), G-Code erzeugen/exportieren | Post | `cam_export_gcode` | J | getestet (grbl, 1.1.4 und 26.3.0) | 13d | Datei no-clobber, atomar; unbekannter Post -> Fehler; Warnhinweis |
 | C32 | G-Code analysieren (BBox, Z-Bereich, Bahnlaenge, Zeit) | G-Code-Parser | `cam_analyze_gcode` | R | getestet (1.1.4 und 26.3.0) | 13d | gegen Soll-Geometrie und Handrechnung |
-| C33 | Simulation (Materialabtrag) headless, wenn moeglich | CAM-Simulation | optional | R/J | ausgeschlossen (nicht umgesetzt) | 13d | in 13a pruefen, sonst bewusst ausgeschlossen |
+| C33 | Simulation (Materialabtrag) headless, wenn moeglich | eigenes Hoehenfeld (numpy), nicht FreeCADs GUI-Simulation | `cam_check` (`simulate`) | R | getestet (1.1.4 und 26.3.0, Windows) | 13n | analytische Faelle, Gegenprobe mit Brute Force aus dem G-Code |
 
 ## Referenzaufgaben (Entwurf, Zielwerte vor Umsetzung festlegen)
 
@@ -188,7 +188,7 @@ Toolpath-Kennzahlen (Befehle, Schnittlaenge, Min/Max nur der Schnittbewegungen; 
 3. `get_post_processor(...).export()` liefert Abschnitte; die Dateiausgabe schreibt der Server selbst atomar (no-clobber, `os.link`); ein gesetztes `PostProcessorOutputFile` am Job wird abgelehnt, damit der Post nirgends sonst schreibt.
 4. `cam_check` fuehrt Fehler (kein Controller/keine Operation/leerer Toolpath/Post fehlt), Warnungen (Vorschub oder Drehzahl 0, Tiefen ausserhalb des Blocks) und Hinweise; Export wird bei Fehlern verweigert.
 5. Die G-Code-Analyse ist Textanalyse (G0-G3, G20/G21, G90/G91, Bohrzyklen): Zeit nur fuer Schnittbewegungen, ohne Eilgang, Beschleunigung und Verweilzeit.
-6. **C33 Simulation:** nicht umgesetzt; FreeCADs Materialabtragssimulation braucht die GUI-Simulationsansicht und liefert keinen headless pruefbaren Wert. Bewusst ausgeschlossen.
+6. **C33 Simulation:** in 13d nicht umgesetzt (FreeCADs Materialabtragssimulation braucht die GUI-Simulationsansicht und liefert keinen headless pruefbaren Wert). Seit 13n eigene Hoehenfeld-Simulation im Addon.
 
 
 
@@ -239,3 +239,15 @@ Nur Textpruefung, nicht an einer Maschine erprobt. Simulation bleibt ausgeschlos
 **Block A (2026-12-29):** `direction` wirkt jetzt auch bei helix (ueber FreeCADs Schnittmodus); `allowance_mm` (Aufmass an der Wand) fuer profile und helix.
 Auf FreeCAD 1.1 rechnet die Helix ein Aufmass auch auf den Innenradius; deshalb nur bei Lochradius <= Werkzeugdurchmesser + Aufmass, sonst `unsupported_feature`.
 Nachweis: `test_stage13c3_cam_helix_adaptive_slot_native` (G2/G3, 0,3 mm Versatz) auf 1.1.4 und 26.3.0.
+
+**13n Materialabtragssimulation (2026-12-30), Windows, FreeCAD 1.1.4 und 26.3.0:** `cam_check` hat neu `simulate`, `resolution_mm` (0.02..10 mm) und `operations` (Namen von Operationen oder Dressups); keine neuen Tools. Modul `freecad_ai_bridge/cam_sim.py` (numpy aus FreeCAD: 1.26.4 bzw. 2.5.3).
+
+- **Verfahren:** Stock und Modell werden tesselliert und als Hoehe je Zellmitte gerastert (Z-Map). Jede Bewegung der exportierten Toolpaths (Dressup statt umhuellter Operation) senkt die Zellen auf die Werkzeugunterseite ab. Fuer Flach- und Kugelfraeser sind auch Rampen geschlossen geloest, fuer Torus- und Kegelform per Bisektion; Boegen als Sehnen (Pfeilhoehe 0.003 mm), Bohrzyklen samt Positionierbewegungen.
+- **Werkzeugformen:** endmill, ballend, bullnose, drill (Spitzenwinkel), chamfer, v-bit (Winkel und Spitzendurchmesser). Thread-mill, Tap und Tapping werden uebersprungen (Warnung `sim_operation_skipped`), bei ausdruecklicher Auswahl mit `unsupported_feature` abgelehnt.
+- **Ergebnis `data.simulation`:** `removed_volume_mm3`; `remaining_on_part` (max, Mittel, Volumen, Flaeche ueber Toleranz, bis zu 5 Orte); `remaining_outside_part` (Aufmass neben der Teilprojektion, Abfall, Lochkerne; kein Fehler); `gouges` (Tiefe, Volumen, Flaeche, Orte mit Operation); `rapid_through_material`; `deeper_than_cutting_edge`; `shank_collisions`; Aufloesung, Gitter, Laufzeit, Genauigkeitshinweis. Gouge, Eilgang im Material und Schaftkollision sind Fehler (`ok=false`); Restmaterial ist nur Information. Ohne `simulate` aendert sich nichts; der Export ruft die Simulation nicht auf.
+- **Toleranzen:** 0.05 mm Tiefe; bei Gouge und Eilgang darf das Werkzeug seitlich 0.02 mm streifen (Tessellierung, Bahntoleranz).
+- **Schaft und Halter:** Schaft nur, wenn das Toolbit `CuttingEdgeHeight` und `ShankDiameter` hat und der Schaft dicker als die Schneide ist; sonst faengt die Pruefung "tiefer als Schneidenlaenge" den Fall ab (Bohrer ohne Schneidenlaenge: nicht geprueft). Halter, Spannmittel und Fixtures werden nicht geprueft (Toolbits haben keine Halterform).
+- **Grenzen:** Ein Hoehenfeld kennt keine Hinterschneidungen; Seitenbohrungen und Ueberhaenge werden gemeldet (Hinweis in `notes`), aber nicht simuliert. Strukturen schmaler als die Aufloesung koennen fehlen; Flaechen und Volumina sind um etwa Randlaenge x halbe Aufloesung unsicher. Mehrere Fixtures werden einmal simuliert. Kein Maschinenmodell, keine Abdraengung. Kein Bild oder Netz des Ergebnisses (`cam_check` bleibt ohne Schreibzugriff).
+- **Schranken:** automatische Aufloesung ab 0.1 mm (etwa 400.000 Zellen, groeber bei viel Weg), hoechstens 4 Mio. Zellen und 1 Mio. Bewegungen, Zeitbudget 240 s (danach `complete=false` und Warnung `sim_incomplete`); `check_job` ist ein Langlaeufer (600 s).
+- **Nachweis:** `tests/stagef_cam_sim.py` gruen auf beiden Versionen. Kern (freecadcmd): Planfraesen entfernt exakt 40x30x2 mm3; Taschenecken r^2(1-pi/4); Kugelnut gegen Kreisabschnitt (-0.0007 %); Bohrkegel; Gouge 1 mm; Eilgang; Schaft; Rampen gegen Abtastung (hoechstens 0.0012 mm). MCP mit echten Jobs: Planfraesen (Abtrag + Rest = 4800 mm3; FreeCADs Zickzack laesst 26.39 mm2 Randstreifen, Brute Force aus dem G-Code 26.41), Tasche (11.49 = 11.49 mm2 statt 5.37 mm2 nur Ecken, weil ohne Wandschlichtgang), 1 mm zu tief -> Gouge 1.0 mm, Bohren, uebersprungenes Gewindefraesen, Dressup, Innenkontur, Kugelschlichten einer Kuppel. Laufzeit der Simulation 0.1-4 s; 480.000 Zellen mit 600 Rampen ueber 400 mm in 3-5 s. Regression: `tests/stage13e_cam_reference.py` (mit Gouge-Pruefung) auf beiden Versionen gruen, Host 202 Tests OK (2 uebersprungen). Nicht geprueft: Linux, sehr grosse Jobs (nahe an den Schranken), Schaftfall ueber MCP.
+- **Befund:** `cam_edit_operation` mit `final_depth_mm` unter dem Taschenboden aenderte in der Probe den Pfad einer Tasche nicht (vermutlich begrenzt FreeCAD auf die Flaeche; nicht naeher untersucht).

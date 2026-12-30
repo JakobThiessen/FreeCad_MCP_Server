@@ -1237,7 +1237,8 @@ class ToolsetTests(unittest.TestCase):
             server.cam_edit_operation("D", "Profile", final_depth_mm=1.0)
             self.assertEqual((call.call_args.args[1], call.call_args.kwargs["final_depth_mm"]), ("edit_operation", 1.0))
             server.cam_check("D", "Job")
-            call.assert_called_with("freecad_ai_bridge.cam_ops", "check_job", doc_name="D", job_name="Job", gouge=False)
+            call.assert_called_with("freecad_ai_bridge.cam_ops", "check_job", doc_name="D", job_name="Job", gouge=False,
+                                    simulate=False, resolution_mm=None, operations=None)
             server.cam_export_gcode("D", "Job", "C:/out/part.nc", overwrite=True)
             self.assertEqual((call.call_args.args[1], call.call_args.kwargs["path"], call.call_args.kwargs["overwrite"], call.call_args.kwargs["post"]),
                              ("export_gcode", "C:/out/part.nc", True, None))
@@ -1265,6 +1266,7 @@ class ToolsetTests(unittest.TestCase):
             "           ('cam_export_gcode', {'doc_name': 'D', 'job_name': 'J', 'path': ''}),\n"
             "           ('cam_export_gcode', {'doc_name': 'D', 'job_name': 'J', 'path': '/x.nc', 'overwrite': 'yes'}),\n"
             "           ('cam_analyze_gcode', {}),\n"
+            "           ('cam_check', {'doc_name': 'D', 'job_name': 'J', 'simulate': True, 'resolution_mm': 0.001}),\n"
             "           ('cam_add_dressup', {'doc_name': 'D', 'operation_name': 'O', 'kind': 'drag_knife'}),\n"
             "           ('cam_add_dressup', {'doc_name': 'D', 'operation_name': 'O', 'kind': 'tags', 'width_mm': 0.0}),\n"
             "           ('cam_edit_operation', {'doc_name': 'D', 'operation_name': 'O', 'side': 'Left'})]\n"

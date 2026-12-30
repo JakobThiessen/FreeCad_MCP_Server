@@ -11,9 +11,11 @@ MAX_PIECES = 6000
 MAX_REPORTS = 5
 
 
-def _moves(commands):
-    """(rapid, start, end) line pieces of a FreeCAD path; arcs are split into chords, drill cycles into their strokes."""
-    position = {"X": None, "Y": None, "Z": None}
+def _moves(commands, position=None, sagitta=TOLERANCE / 2, cycle_rapids=False):
+    """(rapid, start, end) line pieces of a FreeCAD path; arcs are split into chords, drill cycles into their strokes.
+
+    position carries the tool position between paths; cycle_rapids adds the positioning moves a drill cycle implies."""
+    position = {"X": None, "Y": None, "Z": None} if position is None else position
 
     def point():
         return None if None in position.values() else FreeCAD.Vector(position["X"], position["Y"], position["Z"])
@@ -38,8 +40,7 @@ def _moves(commands):
             a1 = math.atan2(end.y - centre.y, end.x - centre.x)
             sweep = (a0 - a1) % (2 * math.pi) if name == "G2" else (a1 - a0) % (2 * math.pi)
             sweep = sweep or 2 * math.pi
-            # chord sagitta at most half the tolerance
-            step = 2 * math.acos(max(-1.0, 1 - (TOLERANCE / 2) / radius))
+            step = 2 * math.acos(max(-1.0, 1 - sagitta / radius))
             count = max(1, math.ceil(sweep / step))
             previous = start
             for index in range(1, count + 1):
@@ -53,6 +54,12 @@ def _moves(commands):
             bottom, retract = values.get("Z"), values.get("R")
             if None in (x, y, bottom, retract):
                 continue
+            before = point()
+            if cycle_rapids and before is not None:
+                above = FreeCAD.Vector(x, y, max(before.z, retract))
+                for first, second in ((before, above), (above, FreeCAD.Vector(x, y, retract))):
+                    if first.distanceToPoint(second) > 1e-9:
+                        yield True, first, second
             yield False, FreeCAD.Vector(x, y, retract), FreeCAD.Vector(x, y, bottom)
             position.update({"X": x, "Y": y, "Z": max(retract, position["Z"] if position["Z"] is not None else retract)})
 
