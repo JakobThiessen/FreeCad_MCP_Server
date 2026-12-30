@@ -9,6 +9,16 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-30 - Normteilmasse abgeglichen
+
+- **Geprueft:** die Tabellenwerte von `part_standard` gegen oeffentliche Seiten (fasten.it, boltsparts, wermac,
+  torqbolt, Westfield, igus, Kinex, MROSupply, Ganter), nicht gegen die Normblaetter. Alle Werte passen; einzelne
+  widersprechende Seitenangaben (M6/M16-Mutter, M10-Scheibe, Lager 6205) stehen gegen jeweils mindestens zwei andere
+  Quellen oder sind offensichtliche Tippfehler. Nur eine Quelle: ISO 4762, Stift-Durchmesser, Passfedern ab 14x9
+  (dort eine zurueckgezogene Ausgabe von 1968). DIN 7991 ist zurueckgezogen (Nachfolger ISO 10642).
+- **Geaendert:** Innensechskant-Tiefe der Senkschrauben aus der Tabelle (vorher geschaetzt 0,6 x Kopfhoehe).
+- **Tests:** FreeCAD 1.1.4 und 26.3.0 (Windows): nativer Test aller Normteilgroessen, Gate stagef_options, Ruff gruen.
+
 ## 2026-12-30 - Gesamtlauf: Zeitlimit der Blech-Werkzeuge
 
 - **Behoben:** Die `sheetmetal_*`-Aufrufe, die Geometrie erzeugen, duerfen jetzt 600 s statt 30 s dauern (Host und Addon).

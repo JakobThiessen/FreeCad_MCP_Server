@@ -1,8 +1,9 @@
 """Standard parts built from the dimension tables below; no part files of third parties are shipped or downloaded.
 
 The values are the published nominal dimensions (mm) of the named standards, typed in for modelling. Threads are not
-modelled (shank and bore have the nominal diameter) and bearings are simplified. Check the standard before making
-or buying parts from them.
+modelled (shank and bore have the nominal diameter) and bearings are simplified. They were compared with public
+supplier tables, not with the standards themselves (DIN 7991 is withdrawn, ISO 10642 replaces it). Check the standard
+before making or buying parts from them.
 """
 
 import math
@@ -20,9 +21,9 @@ _SOCKET_HEAD = {"M3": (5.5, 3, 2.5, 1.3), "M4": (7, 4, 3, 2), "M5": (8.5, 5, 4, 
 # size: width across flats, head height
 _HEX_HEAD = {"M3": (5.5, 2), "M4": (7, 2.8), "M5": (8, 3.5), "M6": (10, 4), "M8": (13, 5.3), "M10": (16, 6.4),
              "M12": (18, 7.5), "M16": (24, 10), "M20": (30, 12.5)}
-# size: head diameter, head height (90 degree), socket width
-_COUNTERSUNK = {"M3": (6, 1.7, 2), "M4": (8, 2.3, 2.5), "M5": (10, 2.8, 3), "M6": (12, 3.3, 4), "M8": (16, 4.4, 5),
-                "M10": (20, 5.5, 6), "M12": (24, 6.5, 8)}
+# size: head diameter, head height (90 degree), socket width, socket depth
+_COUNTERSUNK = {"M3": (6, 1.7, 2, 1.2), "M4": (8, 2.3, 2.5, 1.8), "M5": (10, 2.8, 3, 2.3), "M6": (12, 3.3, 4, 2.5),
+                "M8": (16, 4.4, 5, 3.5), "M10": (20, 5.5, 6, 4.4), "M12": (24, 6.5, 8, 4.6)}
 _NUT_HEIGHT = {"M3": 2.4, "M4": 3.2, "M5": 4.7, "M6": 5.2, "M8": 6.8, "M10": 8.4, "M12": 10.8, "M16": 14.8, "M20": 18}
 # size: inner diameter, outer diameter, thickness
 _WASHER = {"M3": (3.2, 7, 0.5), "M4": (4.3, 9, 0.8), "M5": (5.3, 10, 1), "M6": (6.4, 12, 1.6), "M8": (8.4, 16, 1.6),
@@ -71,11 +72,11 @@ def _shape(kind, size, dimensions, length):
             flats, head = dimensions
             chamfer = Part.makeCone(flats / 2 + head / math.tan(math.radians(60)), flats / 2, head)
             return shank.fuse(_hexagon(flats, head, 0).common(chamfer))
-        head_diameter, head, socket = dimensions
+        head_diameter, head, socket, depth = dimensions
         if length <= head:
             raise BridgeError("invalid_arguments", f"A countersunk {size} is at least longer than its head ({head} mm)")
         cone = Part.makeCone(diameter / 2, head_diameter / 2, head, FreeCAD.Vector(0, 0, -head))
-        return shank.fuse(cone).cut(_hexagon(socket, 0.6 * head, -0.6 * head))
+        return shank.fuse(cone).cut(_hexagon(socket, depth, -depth))
     if kind == "hex_nut":
         flats = _HEX_HEAD[size][0]
         return _hexagon(flats, dimensions, 0).cut(Part.makeCylinder(float(size[1:]) / 2, dimensions))

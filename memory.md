@@ -14,6 +14,11 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 - Naechstes Release danach: Biegereihenfolge/-radien. Nur auf Anfrage: weitere Formate, Docker. Hinten: CAM-Abtragsimulation,
   FEM-Kontakt. Rendering entfaellt (glTF-Export fuer Blender vorhanden).
 
+## Normteilmasse abgeglichen (2026-12-30)
+
+- Gegen oeffentliche Tabellen (nicht die Normen) geprueft, alle passen; Senkschrauben-Sechskanttiefe korrigiert.
+  Quellen und Luecken in CHANGELOG. Naechster Einstieg: Release 2.7.0 nur auf Auftrag.
+
 ## Gesamtlauf nach Block A-C (2026-12-30)
 
 - Windows 56/56 (1.1.4, 26.3.0). Linux 53 gruen, 2 auf 26.3.0 (`stagea2_locks`, `stagea3_token`, "Connection refused")
