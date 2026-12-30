@@ -240,10 +240,10 @@ def part_surface(
         "trim: cut a surface with a second shape and keep the piece next to `keep`; blend: transition surface between one edge "
         "of each of two faces; untrim: the underlying surface of one face without holes or cut outlines; "
         "points: smooth surface through a grid of points (freeform), optionally thickened to a solid."))],
-    sources: Annotated[list[dict], Field(max_length=32, description=(
+    sources: Annotated[list[dict] | None, Field(min_length=1, max_length=32, description=(
         "Entries {obj_name, edges: [...]} (kinds filling/geom_fill/sections; edge names such as 'Edge2' or revision-checked selections) "
         "or {obj_name, faces: ['Face1']} (kinds extend/untrim, exactly one face); blend: two entries with one edge each, plus "
-        "faces: [the face next to it] if the edge touches two; trim: [{obj_name: surface}, {obj_name: tool}]; points: []."))] = [],
+        "faces: [the face next to it] if the edge touches two; trim: [{obj_name: surface}, {obj_name: tool}]; points: omit."))] = None,
     fill_type: Annotated[Literal["Stretched", "Coons", "Curved"], Field(description="Only for geom_fill. Coons needs consistently oriented, end-to-end connected edges and fails otherwise (Curved/Stretched are tolerant).")] = "Stretched",
     extend_ratio: Annotated[float, Field(ge=0, le=5, allow_inf_nan=False, description="Only for extend: fraction of the face size added on every side (> 0).")] = 0.0,
     name: str = "Surface",
@@ -261,7 +261,7 @@ def part_surface(
 
     The boundary edges must be connected; a failed recompute is rolled back (no leftover feature).
     """
-    return _created(_call("freecad_ai_bridge.part_ops", "create_surface", kind=kind, sources=sources, fill_type=fill_type,
+    return _created(_call("freecad_ai_bridge.part_ops", "create_surface", kind=kind, sources=sources or [], fill_type=fill_type,
                          extend_ratio=extend_ratio, name=name, doc_name=doc_name, tangent=tangent, keep=keep,
                          continuity=continuity, points=points, thickness=thickness), doc_name)
 

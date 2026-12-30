@@ -102,6 +102,7 @@
     "ArcOfEllipse",
     "BRepOffsetAPI",
     "BSplineCurve",
+    "BSplineSurface",
     "BezierCurve",
     "Circle",
     "Cylinder",

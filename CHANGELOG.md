@@ -9,6 +9,14 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-30 - Lueckenplan L13: USD und Rhino (fuer 2.8.0)
+
+- **Neu:** `exchange_export` mit `format=usd` (ASCII-USD ohne Zusatzbibliothek; Netz je Solid, Hierarchie, Namen,
+  Farben, mm, Z oben). Kein USD-Import.
+- **Neu:** `exchange_export`/`exchange_import` mit `format=3dm` (Rhino, nur Dreiecksnetze; Container als Layer). Braucht
+  die optionale Bibliothek `rhino3dm` (`FREECAD_MCP_PYLIBS`), sonst klare Fehlermeldung. Keine NURBS/BRep.
+- **Tests:** `stagef_drawing_exchange` (1.1.4, 26.3.0, Windows; USD mit `usd-core` geprueft); Host 202 OK.
+
 ## 2026-12-30 - Lueckenplan L2-L5 und L8 (fuer 2.8.0)
 
 - **Neu:** `techdraw_inspect_page(check=true)` meldet Fehlendes fuer die Fertigung und Fehler auf dem Blatt (fehlende
