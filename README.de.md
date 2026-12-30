@@ -58,7 +58,7 @@ Fertigungszeichnungen, Stückliste, Fräsprogrammen und Festigkeitsrechnung. Noc
 <p align="center"><img src="demos/06_step_by_step/preview.gif" width="400" alt="Ein Flansch entsteht Schritt für Schritt über MCP-Tools">
 <img src="demos/05_vise/motion.gif" width="426" alt="Eine Schraubstock-Baugruppe schließt sich, auf Kollisionen geprüft"></p>
 
-**Stand:** Version 2.6.0 (Bridge-API 1.0.0), Referenzlaufzeit FreeCAD 1.1.4; FreeCAD 26.3.0 ist ebenfalls geprueft (Windows und Linux/WSL2). Neu in 2.6.0: Flächen-Features und Prägen, Gestelle mit Zuschnittliste, Schweiß- und Toleranzsymbole, URDF-Export, Bewegungs-GIF, Gouge-Prüfung, lokaler HTTP-Zugang (229 Standard-Tools; siehe [Release-Text](docs/RELEASE_2.6.0.md)). Versionsverlauf: [CHANGELOG.md](CHANGELOG.md) und die Release-Texte in [docs](docs/); Umstieg von 1.x siehe [Umstieg von 1.x](#umstieg-von-1x).
+**Stand:** Version 2.7.0 (Bridge-API 1.0.0), Referenzlaufzeit FreeCAD 1.1.4; FreeCAD 26.3.0 ist ebenfalls geprueft (Windows und Linux/WSL2). Neu in 2.7.0: Normteile, Kehlnähte, Übergangsflächen G1/G2, Neu-Erzeugen generierter Objekte, gekoppelte Bewegung, Schriftfeldtexte, lokale FEM-Netzverfeinerung (229 Standard-Tools; siehe [Release-Text](docs/RELEASE_2.7.0.md)). Versionsverlauf: [CHANGELOG.md](CHANGELOG.md) und die Release-Texte in [docs](docs/); Umstieg von 1.x siehe [Umstieg von 1.x](#umstieg-von-1x).
 Details: [CHANGELOG.md](CHANGELOG.md), [docs/CONTRACTS.md](docs/CONTRACTS.md), [docs/COVERAGE.md](docs/COVERAGE.md), [memory.md](memory.md); verbleibende Grenzen: [Offene Punkte](#offene-punkte-und-roadmap).
 
 ## Umstieg von 1.x
@@ -504,7 +504,7 @@ Normteile und eigene Teile als Bibliothek: siehe [docs/PART_LIBRARY.md](docs/PAR
 - `assembly_create`, `assembly_add_component`, `assembly_set_grounded`
 - `assembly_create_joint`, `assembly_set_joint`, `assembly_set_component_pose`
 - `part_surface`: Flaechen der Surface-Workbench (filling, geom_fill mit Stretched/Curved/Coons, sections, extend); offene Flaechen, fehlgeschlagene Neuberechnung hinterlaesst kein Feature.
-- `part_standard`: Schrauben (ISO 4762, ISO 4017, DIN 7991), Muttern, Scheiben, Kugellager, Passfedern, Stifte aus eingebauten Nennmassen (keine fremden Dateien; Gewinde nicht modelliert)
+- `part_standard`: Schrauben (ISO 4762, ISO 4017, DIN 7991), Muttern, Scheiben, Kugellager, Passfedern, Stifte aus eingebauten Nennmassen (keine fremden Dateien; Gewinde nicht modelliert; mit oeffentlichen Haendlertabellen verglichen, nicht mit den Normen)
 - `part_weld`: Kehlnaehte als Koerper an der Ecke zweier Teile, mit Nahtliste (auf Wunsch als Spreadsheet)
 - `part_surface` auch: `blend` (Uebergangsflaeche G1/G2 zwischen zwei Flaechen) und `untrim`
 - `part_regenerate`: Rahmen, Schrift auf Flaechen oder getrimmte Flaeche aus den heutigen Quellen neu bauen, im selben Objekt

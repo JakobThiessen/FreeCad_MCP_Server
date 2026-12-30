@@ -185,7 +185,8 @@ def part_standard(
     """Create a standard part (ISO/DIN screw, nut, washer, ball bearing, key, pin) from built-in nominal dimensions.
 
     One solid with the designation (e.g. ISO 4762 M6x20) as Label and property, so parts lists show it. Threads are not
-    modelled and bearings are simplified. Unknown sizes are refused and the message lists the available ones.
+    modelled and bearings are simplified. The dimensions were compared with public supplier tables, not with the standards
+    themselves: check the standard before making or buying parts. Unknown sizes are refused, with the available ones.
     """
     return _created(_call("freecad_ai_bridge.standard_ops", "create_standard_part", kind=kind, size=size, length=length,
                           position=position, direction=direction, name=name, doc_name=doc_name), doc_name)

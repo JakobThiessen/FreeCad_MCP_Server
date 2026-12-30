@@ -60,7 +60,7 @@ manufacturing drawings, parts list, milling programs and strength calculation. N
 - Collision and contact checks are static; there is no continuous collision or safety guarantee. Valid CAD geometry is no statement about strength or manufacturability.
 - Free Python execution is disabled in normal mode.
 
-**Status:** Version 2.6.0 (Bridge API 1.0.0), reference runtime FreeCAD 1.1.4; FreeCAD 26.3.0 is also verified (Windows and Linux/WSL2). New in 2.6.0: face features and embossing, frames with a cut list, weld and tolerance symbols, URDF export, motion GIF, gouge check, local HTTP access (229 default tools; see [release notes](docs/RELEASE_2.6.0.md)). Version history: [CHANGELOG.md](CHANGELOG.md) and the release notes in [docs](docs/); coming from 1.x see [Upgrading from 1.x](#upgrading-from-1x).
+**Status:** Version 2.7.0 (Bridge API 1.0.0), reference runtime FreeCAD 1.1.4; FreeCAD 26.3.0 is also verified (Windows and Linux/WSL2). New in 2.7.0: standard parts, weld seams, G1/G2 transition surfaces, rebuilding of generated objects, coupled motion, title block texts, local FEM mesh refinement (229 default tools; see [release notes](docs/RELEASE_2.7.0.md)). Version history: [CHANGELOG.md](CHANGELOG.md) and the release notes in [docs](docs/); coming from 1.x see [Upgrading from 1.x](#upgrading-from-1x).
 Details: [CHANGELOG.md](CHANGELOG.md), [docs/CONTRACTS.md](docs/CONTRACTS.md), [docs/COVERAGE.md](docs/COVERAGE.md), [memory.md](memory.md); remaining limits: [Open items](#open-items-and-roadmap).
 
 ## Upgrading from 1.x
@@ -557,7 +557,7 @@ Standard and own parts as a library of files: see [docs/PART_LIBRARY.md](docs/PA
 - `assembly_create`, `assembly_add_component`, `assembly_set_grounded`
 - `assembly_create_joint`, `assembly_set_joint`, `assembly_set_component_pose`
 - `part_surface`: Surface workbench faces (filling, geom_fill with Stretched/Curved/Coons, sections, extend); open faces, failed recomputes leave no feature.
-- `part_standard`: screws (ISO 4762, ISO 4017, DIN 7991), nuts, washers, ball bearings, keys and pins from built-in nominal dimensions (no third-party files; threads not modelled)
+- `part_standard`: screws (ISO 4762, ISO 4017, DIN 7991), nuts, washers, ball bearings, keys and pins from built-in nominal dimensions (no third-party files; threads not modelled; compared with public supplier tables, not with the standards)
 - `part_weld`: fillet welds as bodies along the corner of two parts, with a seam list (optionally as Spreadsheet)
 - `part_surface` also: `blend` (G1/G2 transition surface between two faces) and `untrim`
 - `part_regenerate`: rebuild a frame, lettering on a face or a trimmed surface from the current sources, in the same object

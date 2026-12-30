@@ -9,6 +9,11 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-30 - Release 2.7.0 vorbereitet
+
+- Version 2.7.0 (`pyproject.toml`, `package.xml`, `server.json`), Release-Text `docs/RELEASE_2.7.0.md` mit den
+  Einschraenkungen der Normteile (nicht gegen die Normblaetter geprueft); Hinweis auch in README und Toolbeschreibung.
+
 ## 2026-12-30 - Normteilmasse abgeglichen
 
 - **Geprueft:** die Tabellenwerte von `part_standard` gegen oeffentliche Seiten (fasten.it, boltsparts, wermac,
