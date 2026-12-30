@@ -9,6 +9,11 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-30 - Release 2.8.0 veroeffentlicht
+
+GitHub v2.8.0 auf 4667e68 mit Wheel, sdist und SHA256SUMS; PyPI 2.8.0 und MCP-Registry 2.8.0 nachgeprueft; test, codeql
+und freecad-smoke gruen.
+
 ## 2026-12-30 - Release 2.8.0: Abschlusspruefung
 
 - Windows (1.1.4, 26.3.0): 61 Schritte gruen; Ruff meldete vier ungenutzte Namen (behoben, erneut gruen).

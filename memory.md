@@ -3,6 +3,11 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
+## Release 2.8.0 veroeffentlicht (2026-12-30)
+
+Tag v2.8.0 auf 4667e68; PyPI, MCP-Registry und Release-Dateien nachgeprueft. Naechster Einstieg: nur auf Auftrag
+(L1, L6, L9, L10, Docker, Punktwolke; Biegeradien je Biegung beim Formblech-Erzeugen).
+
 ## Release 2.8.0 (2026-12-30)
 
 Umgesetzt: L2-L5, L7, L8, L11, L12, L13 (USD, Rhino). Offen: L1 (zurueckgestellt), L6, L9, L10, Docker, Punktwolke.
