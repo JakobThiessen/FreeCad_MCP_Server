@@ -14,6 +14,10 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 - Naechstes Release danach: Biegereihenfolge/-radien. Nur auf Anfrage: weitere Formate, Docker. Hinten: CAM-Abtragsimulation,
   FEM-Kontakt. Rendering entfaellt (glTF-Export fuer Blender vorhanden).
 
+## Release 2.7.0 veroeffentlicht (2026-12-30)
+
+- GitHub `v2.7.0` (3f81e85), PyPI und MCP-Registry geprueft. Naechster Einstieg nur auf Auftrag: Biegereihenfolge/-radien.
+
 ## Abschlusspruefung Release 2.7.0 (2026-12-30)
 
 - 6ac58e1: Windows 56/56, Linux 55 gruen + 1 uebersprungen (ruff), je 1.1.4/26.3.0, echtes Blech-Gate viermal gruen;

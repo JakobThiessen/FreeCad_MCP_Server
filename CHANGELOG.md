@@ -9,6 +9,11 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-30 - Release 2.7.0 veroeffentlicht
+
+- GitHub-Release `v2.7.0` (Tag auf 3f81e85) mit Wheel, sdist und `SHA256SUMS.txt`; PyPI `freecad-mcp-server` 2.7.0
+  (Pruefsummen gleich den Release-Dateien); MCP-Registry 2.7.0 als neueste Version.
+
 ## 2026-12-30 - Release 2.7.0: Abschlusspruefung
 
 - Stand 6ac58e1: Release-Check Windows 56/56 und Linux/WSL2 55 bestanden, 0 Fehler, 1 uebersprungen (ruff dort nicht
