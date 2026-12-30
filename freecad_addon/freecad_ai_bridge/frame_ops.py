@@ -136,6 +136,9 @@ def create_frame(path_name: str, frame: dict, name: str = "Frame", doc_name: str
     feature.Shape = Part.makeCompound(solids)
     source.Visibility = False
     doc.recompute()
+    from freecad_ai_bridge import recipes
+
+    recipes.record(feature, "frame", {"path_name": source.Name, "frame": frame})
     cut_list = {}
     for item in members:
         key = (item["length_mm"],) + tuple(sorted((item["cut_start_deg"], item["cut_end_deg"])))
@@ -144,5 +147,5 @@ def create_frame(path_name: str, frame: dict, name: str = "Frame", doc_name: str
     result.update(members=members, stock_length_mm=round(sum(item["length_mm"] for item in members), 3),
                   cut_list=[{"quantity": quantity, "length_mm": key[0], "cuts_deg": list(key[1:])}
                             for key, quantity in sorted(cut_list.items(), reverse=True)],
-                  warnings=["The frame is a fixed copy; after changing the skeleton build it again."])
+                  warnings=["The frame is a fixed copy; after changing the skeleton run part_regenerate."])
     return result

@@ -384,8 +384,12 @@ def make_shapestring(text: str, height: float, font_file: str = None, tracking: 
         if owner.ViewObject:
             owner.ViewObject.Visibility = False
         doc.recompute()
+        from freecad_ai_bridge import recipes
+
+        recipes.record(obj, "lettering", {"text": text, "height": height, "depth": depth, "offset": offset,
+                                          "tracking": tracking, "font_file": font_file}, recipes.face_mark(*target))
         result = {**_shape_result(obj), "base": owner.Name, "volume_change": shape.Volume - owner.Shape.Volume,
-                  "warnings": ["Lettering on a face is a fixed copy: later changes of the base part do not follow."]}
+                  "warnings": ["Lettering on a face is a fixed copy: after changing the base part run part_regenerate."]}
     result["font_file"] = str(font)
     result["bundled_font"] = font_file is None
     result["area"] = obj.Shape.Area if face_selection is None else flat_area
@@ -1291,6 +1295,9 @@ def _trim_surface(doc, sources, keep, name):
     surface.Visibility = False
     tool.Visibility = False
     doc.recompute()
+    from freecad_ai_bridge import recipes
+
+    recipes.record(feature, "trim", {"sources": sources, "keep": keep})
     result = _shape_result(feature)
     result.update(area=piece.Area, kind="trim", pieces=len(pieces))
     return result

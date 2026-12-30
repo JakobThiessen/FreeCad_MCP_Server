@@ -14,6 +14,12 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 - Naechstes Release danach: Biegereihenfolge/-radien. Nur auf Anfrage: weitere Formate, Docker. Hinten: CAM-Abtragsimulation,
   FEM-Kontakt. Rendering entfaellt (glTF-Export fuer Blender vorhanden).
 
+## Block B erledigt (2026-12-30)
+
+- `part_regenerate` (`recipes.py`, Rezept in `MCPRecipe`), Mitbewegung gekoppelter Teile in der Bewegungspruefung,
+  bessere `find_tools`-Treffer (`scripts/measure_tool_search.py`, `tests/test_tool_search.py`). Default 227 Tools.
+- Naechster Einstieg: Block C (Normteile aus eigenen Tabellen, Schweissnaehte mit Nahtliste, Freiform G1/G2 und Untrim).
+
 ## Block A erledigt (2026-12-30)
 
 - Umgesetzt: Schriftfeld, einzeilige Abmasse, Schraffur der Einzelheit, sichtbare Mittellinien, FEM `refine` und `parts`,

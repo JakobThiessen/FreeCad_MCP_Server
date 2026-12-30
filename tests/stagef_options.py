@@ -285,6 +285,15 @@ async def lettering(mcp, call, doc):
     side = max(items, key=lambda item: item["area"])["selection"]
     assert (await mcp.call("part_shapestring", doc_name=doc, text="far too wide for it", height=10,
                            face_selection=side, depth=1.0)).is_error
+    # the lettered roll grows: regenerating follows it, keeps the object and takes a new text
+    await call("set_properties", doc_name=doc, obj_name=roll, values={"Height": {"value": 50, "unit": "mm"}})
+    before = await volume_of(mcp, doc, raised["name"])
+    again = await call("part_regenerate", doc_name=doc, obj_name=raised["name"], changes={"text": "ABC"})
+    assert again["name"] == raised["name"] and again["warnings"] and again["volume_change"] > raised["volume_change"], again
+    assert abs(await volume_of(mcp, doc, raised["name"]) - before - 3.14159265 * 400 * 20 - again["volume_change"]
+               + raised["volume_change"]) < 0.5, again
+    for wrong in ({"obj_name": roll}, {"obj_name": raised["name"], "changes": {"face_selection": side}}):
+        assert (await mcp.call("part_regenerate", doc_name=doc, **wrong)).is_error, wrong
 
 
 async def surfaces(mcp, call, doc):
@@ -308,6 +317,11 @@ async def surfaces(mcp, call, doc):
     trimmed = await call("part_surface", doc_name=doc, kind="trim", keep=[2, 2, 1],
                          sources=[{"obj_name": flat["name"]}, {"obj_name": punch}])
     assert abs(trimmed["area"] - (1600 - 3.14159265 * 25)) < 1e-2, trimmed
+    await call("set_properties", doc_name=doc, obj_name=punch, values={"Radius": {"value": 8, "unit": "mm"}})
+    again = await call("part_regenerate", doc_name=doc, obj_name=trimmed["name"])
+    assert again["name"] == trimmed["name"] and abs(again["area"] - (1600 - 3.14159265 * 64)) < 1e-2, again
+    again = await call("part_regenerate", doc_name=doc, obj_name=trimmed["name"], changes={"keep": [20, 20, 1]})
+    assert abs(again["area"] - 3.14159265 * 64) < 1e-2, again
 
 
 async def frames(mcp, call, doc):
@@ -319,6 +333,13 @@ async def frames(mcp, call, doc):
     assert made["cut_list"] == [{"quantity": 2, "length_mm": 120.0, "cuts_deg": [45.0, 45.0]},
                                 {"quantity": 2, "length_mm": 80.0, "cuts_deg": [45.0, 45.0]}], made
     assert abs(await volume_of(mcp, doc, made["name"]) - (400 - 256) * 320) < 1e-3, made
+    await call("set_placement", doc_name=doc, obj_name=made["name"], x=0, y=0, z=40)
+    again = await call("part_regenerate", doc_name=doc, obj_name=made["name"],
+                       changes={"frame": {"section": "rect_tube", "width": 20, "thickness": 4}})
+    assert again["name"] == made["name"] and again["stock_length_mm"] == 400, again
+    assert abs(await volume_of(mcp, doc, made["name"]) - (400 - 144) * 320) < 1e-3, again
+    mass = await mcp.read("get_mass_properties", doc_name=doc, obj_names=[made["name"]])
+    assert "40.0" in json.dumps(mass), mass   # the frame stays where it was moved to
     post = (await call("draft_create_element", doc_name=doc, spec={"kind": "wire", "points": [[200, 0, 0], [200, 0, 100],
                                                                                                 [300, 0, 100]]}))
     made = await call("part_sweep", doc_name=doc, path_name=post["name"], frame={"section": "round_tube", "width": 20, "thickness": 2})

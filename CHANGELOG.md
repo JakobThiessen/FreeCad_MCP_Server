@@ -9,6 +9,19 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-30 - Plan Block B: Kopplungen, neu erzeugen, Werkzeugsuche
+
+- **Neu:** `part_regenerate(obj_name, changes?)` baut Rahmen, Schrift auf Flaechen und getrimmte Flaechen aus den heutigen
+  Quellen neu (oder mit geaenderten Werten) im selben Objekt. Nur fuer Objekte, die dieser Stand erzeugt hat.
+- **Neu:** `assembly_check_collisions(motion=...)` bewegt ueber `gears`, `belt`, `rack_pinion`, `screw` gekoppelte Teile
+  mit (`motion.coupled`); Schraube als Rechtsgewinde. Ein einzelnes `assembly_set_component_pose` bewegt sie weiter nicht.
+- **Geaendert:** `find_tools` ignoriert Fuellwoerter, nutzt Wortstaemme, gewichtet seltene Woerter hoeher und kennt
+  Alltagswoerter (z. B. bevel, merge, heavy). Messung ohne KI: `scripts/measure_tool_search.py`, 2 x 30 Aufgabensaetze;
+  unter den ersten fuenf von 15 auf 29 (Entwicklung) und von 18 auf 28 (Kontrolle). Grenze: Saetze und Wortliste stammen
+  vom selben Autor, nur englisch.
+- **Tests:** FreeCAD 1.1.4 und 26.3.0 (Windows): Host 202 (2 uebersprungen), Ruff sauber, nativ 15 betroffene Tests,
+  MCP-Gates stagef_options (neu erzeugen), stagef_assembly_motion (Zahnrad, Zahnstange, Schraube), stagef_batch_check gruen.
+
 ## 2026-12-29 - Plan Block A: Zeichnung, FEM, Helix, Meldungen
 
 - **Neu:** `techdraw_create_page(texts, keep_sample_texts)` fuellt das Schriftfeld; `tolerance.stacked`;

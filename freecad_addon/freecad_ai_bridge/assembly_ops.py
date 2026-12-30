@@ -642,33 +642,126 @@ def _tree_dof(components, grounded, edges):
     return total, None
 
 
-def _drive_placements(assembly, drive, steps):
-    """(component, [placement per step]) of a straight move and/or a turn about an axis, starting at the current pose."""
+def _drive(assembly, drive):
+    """One checked motion drive: component, straight move and turn (angle in degrees about a unit axis through center)."""
     if not isinstance(drive, dict) or set(drive) - {"component", "translate", "rotate"}:
         raise BridgeError("invalid_arguments", "every motion drive takes component and translate and/or rotate")
     component = _component(assembly, drive.get("component") or "")
     translate, rotate = drive.get("translate"), drive.get("rotate")
     if translate is None and rotate is None:
         raise BridgeError("invalid_arguments", "every motion drive needs translate and/or rotate")
-    move = _vector(translate, "motion.translate") if translate is not None else FreeCAD.Vector()
+    result = {"component": component, "angle": 0.0, "axis": FreeCAD.Vector(0, 0, 1), "center": FreeCAD.Vector(),
+              "move": _vector(translate, "motion.translate") if translate is not None else FreeCAD.Vector()}
     if rotate is not None:
         if not isinstance(rotate, dict) or set(rotate) != {"axis", "center", "angle"} or type(rotate["angle"]) not in (int, float) \
                 or not math.isfinite(rotate["angle"]) or abs(rotate["angle"]) > 3600:
             raise BridgeError("invalid_arguments", "motion.rotate takes axis, center and angle (degrees, at most 3600)")
-        axis, center = _vector(rotate["axis"], "motion.rotate.axis"), _vector(rotate["center"], "motion.rotate.center")
+        axis = _vector(rotate["axis"], "motion.rotate.axis")
         if axis.Length < 1e-9:
             raise BridgeError("invalid_arguments", "motion.rotate.axis must not be zero")
-    start = component.Placement.copy()
+        result.update(angle=float(rotate["angle"]), axis=axis.normalize(),
+                      center=_vector(rotate["center"], "motion.rotate.center"))
+    return result
+
+
+def _placements(drive, steps):
+    """Placement per step, starting at the current pose."""
+    start = drive["component"].Placement.copy()
     placements = []
     for step in range(steps + 1):
         part = step / steps
         placement = start.copy()
-        if rotate is not None:
-            turn = FreeCAD.Placement(FreeCAD.Vector(), FreeCAD.Rotation(axis, rotate["angle"] * part), center)
+        if drive["angle"]:
+            turn = FreeCAD.Placement(FreeCAD.Vector(), FreeCAD.Rotation(drive["axis"], drive["angle"] * part), drive["center"])
             placement = turn.multiply(placement)
-        placement.Base = placement.Base + move * part
+        placement.Base = placement.Base + drive["move"] * part
         placements.append(placement)
-    return component, placements
+    return placements
+
+
+def _guide(assembly, joints, name, kinds, coupling):
+    """(unit axis, point) in assembly coordinates of how a component is guided: its own joint of these kinds, else the coupling."""
+    for joint in [item for item in joints if item.JointType.lower() in kinds] + [coupling]:
+        for index, reference in ((1, joint.Reference1), (2, joint.Reference2)):
+            data = _reference_data(reference)
+            if data and data["component"] == name:
+                connector = _connector(assembly, joint, index)
+                inverse = assembly.getGlobalPlacement().inverse()
+                return inverse.Rotation.multVec(connector["z"]).normalize(), inverse.multVec(connector["origin"])
+    return None
+
+
+def _follow(assembly, drives):
+    """Drives that gears, belt, rack_pinion and screw joints add to the given ones (FreeCAD's solver does not move them)."""
+    import Part
+
+    joints = [item for item in _joint_group(assembly).Group if hasattr(item, "JointType") and not item.Suppressed]
+    couplings = [item for item in joints if item.JointType.lower().replace("rackpinion", "rack_pinion") in COUPLING_JOINTS]
+    grounded = {item.ObjectToGround.Name for item in _joint_group(assembly).Group
+                if hasattr(item, "ObjectToGround") and item.ObjectToGround is not None}
+    done = {drive["component"].Name for drive in drives}
+    queue, added, report, warnings = list(drives), [], [], []
+    while queue:
+        driver = queue.pop(0)
+        for joint in couplings:
+            kind = joint.JointType.lower().replace("rackpinion", "rack_pinion")
+            ends = [(_reference_data(joint.Reference1) or {}).get("component"), (_reference_data(joint.Reference2) or {}).get("component")]
+            name = driver["component"].Name
+            if name not in ends or None in ends:
+                continue
+            index = ends.index(name)
+            other = ends[1 - index]
+            if other in done or other in grounded:
+                continue
+            component = _component(assembly, other)
+            follower = {"component": component, "angle": 0.0, "axis": driver["axis"], "center": FreeCAD.Vector(), "move": FreeCAD.Vector()}
+            turns, moves = bool(driver["angle"]), driver["move"].Length > 1e-9
+            if kind in ("gears", "belt") and turns:
+                axis, center = _guide(assembly, joints, other, ("revolute", "cylindrical"), joint)
+                if abs(axis.dot(driver["axis"])) < 0.999:
+                    warnings.append(f"{joint.Label}: the axes are not parallel; '{other}' was not turned")
+                    continue
+                radii = (float(joint.Distance), float(joint.Distance2))
+                sign = -1.0 if kind == "gears" else 1.0
+                follower.update(angle=sign * driver["angle"] * radii[index] / radii[1 - index], center=center)
+            elif kind == "rack_pinion" and (turns or moves):
+                radius = float(joint.Distance)
+                if turns:
+                    slide, _point = _guide(assembly, joints, other, ("slider", "cylindrical"), joint)
+                    axis, center, rack = driver["axis"], driver["center"], component
+                else:
+                    slide = FreeCAD.Vector(driver["move"]).normalize()
+                    axis, center = _guide(assembly, joints, other, ("revolute", "cylindrical"), joint)
+                    rack = driver["component"]
+                toward = axis.cross(slide)
+                if toward.Length < 1e-6:
+                    warnings.append(f"{joint.Label}: rack and pinion axis are parallel; '{other}' was not moved")
+                    continue
+                toward.normalize()
+                if toward.dot(Part.getShape(rack).BoundBox.Center - center) < 0:
+                    toward = -toward
+                rim = axis.cross(toward * radius)   # velocity of the pitch point per radian of the pinion
+                if turns:
+                    follower["move"] = slide * (rim.dot(slide) * math.radians(driver["angle"]))
+                else:
+                    follower.update(axis=axis, center=center, angle=math.degrees(driver["move"].dot(rim) / rim.dot(rim)))
+            elif kind == "screw" and turns:     # right-hand thread
+                follower["move"] = driver["axis"] * (-float(joint.Distance) * driver["angle"] / 360.0)
+            elif kind == "screw" and moves:
+                axis, center = _guide(assembly, joints, other, ("revolute", "cylindrical"), joint)
+                follower.update(axis=axis, center=center, angle=-360.0 * driver["move"].dot(axis) / float(joint.Distance))
+            else:
+                continue
+            done.add(other)
+            added.append(follower)
+            queue.append(follower)
+            entry = {"component": other, "joint": joint.Name}
+            if follower["angle"]:
+                entry["rotate_deg"] = round(follower["angle"], 4)
+            if follower["move"].Length > 1e-9:
+                entry["translate_mm"] = [round(value, 4) for value in follower["move"]]
+            report.append(entry)
+    return added, report, warnings
 
 
 def _sweep_collisions(document, assembly, motion, contact_tolerance, volume_tolerance):
@@ -679,9 +772,11 @@ def _sweep_collisions(document, assembly, motion, contact_tolerance, volume_tole
     steps = motion.get("steps", 12)
     if type(steps) is not int or not 1 <= steps <= MAX_MOTION_STEPS:
         raise BridgeError("invalid_arguments", f"motion needs steps 1..{MAX_MOTION_STEPS}")
-    drives = [_drive_placements(assembly, drive, steps) for drive in motion["drives"]]
-    if len({component.Name for component, _ in drives}) != len(drives):
+    given = [_drive(assembly, drive) for drive in motion["drives"]]
+    if len({drive["component"].Name for drive in given}) != len(given):
         raise BridgeError("invalid_arguments", "every component may be driven only once")
+    followers, coupled, coupling_warnings = _follow(assembly, given)
+    drives = [(drive["component"], _placements(drive, steps)) for drive in given + followers]
     before = {item.Name: item.Placement.copy() for item in assembly.Group if _is_component(item)}
     colliding, unsolved = [], []
     animation = None
@@ -709,8 +804,8 @@ def _sweep_collisions(document, assembly, motion, contact_tolerance, volume_tole
         for name, placement in before.items():
             document.getObject(name).Placement = placement
         document.recompute()
-    result = {"driven": [component.Name for component, _ in drives], "steps_checked": steps + 1, "colliding_steps": colliding,
-              "unsolved_steps": unsolved, "collision_free": not colliding and not unsolved}
+    result = {"driven": [drive["component"].Name for drive in given], "coupled": coupled, "steps_checked": steps + 1, "colliding_steps": colliding,
+              "unsolved_steps": unsolved, "collision_free": not colliding and not unsolved, "coupling_warnings": coupling_warnings}
     if animation:
         result["animation"] = animation.save()
     return result
@@ -741,7 +836,8 @@ def check_collisions(doc_name: str, assembly_name: str, contact_tolerance: float
         swept = _sweep_collisions(document, assembly, motion, contact_tolerance, volume_tolerance)
         return {"reference": {"document": document.Name, "object": assembly.Name}, "motion": swept,
                 "contact_tolerance": contact_tolerance, "volume_tolerance": volume_tolerance,
-                "warnings": ["Collisions are checked at discrete steps only; a thin part can pass between two steps."]}
+                "warnings": ["Collisions are checked at discrete steps only; a thin part can pass between two steps.",
+                             *swept.pop("coupling_warnings")]}
     pairs = _collision_pairs(assembly, contact_tolerance, volume_tolerance, bool(interference_only), between)
     return {"reference": {"document": document.Name, "object": assembly.Name}, "pairs": pairs,
             "interferences": [pair for pair in pairs if pair["interference"]],

@@ -170,6 +170,8 @@ def assembly_check_collisions(
 ) -> ContractResponse:
     """Check every component pair for contact and intersection volume, at the current pose or step by step along a motion.
 
+    In a motion, parts joined by gears, belt, rack_pinion or screw joints move along by radius or pitch (listed in
+    motion.coupled; a screw is taken as right-hand).
     With more than 20 components, clearly separate pairs report the gap of their bounding boxes (distance_is_lower_bound).
     """
     return _assembly_call("check_collisions", doc_name=doc_name, assembly_name=assembly_name,

@@ -51,16 +51,16 @@ async def gate(base):
         # 1. toolset gating: default has no fem tools; fem is opt-in and counts are exact
         async with ops.mcp_session(ROOT / "src") as host:
             names = await tool_names(host)
-            assert len(names) == 226 and not FEM_TOOLS & set(names), len(names)
+            assert len(names) == 227 and not FEM_TOOLS & set(names), len(names)
             results["default_tools"] = len(names)
         async with ops.mcp_session(ROOT / "src", FREECAD_MCP_TOOLSETS="all,bim") as host:
-            assert len(await tool_names(host)) == 251
+            assert len(await tool_names(host)) == 252
         async with ops.mcp_session(ROOT / "src", FREECAD_MCP_TOOLSETS="all,bim,fem") as host:
-            assert len(await tool_names(host)) == 264
+            assert len(await tool_names(host)) == 265
             results["all_bim_fem_tools"] = 265
         async with ops.mcp_session(ROOT / "src", FREECAD_MCP_TOOLSETS="all,fem") as mcp:
             names = await tool_names(mcp)
-            assert len(names) == 239 and FEM_TOOLS <= set(names), len(names)
+            assert len(names) == 240 and FEM_TOOLS <= set(names), len(names)
             results["fem_tools"] = len(names)
             await mcp.ok("connect", port=PORT)
             capabilities, _ = await mcp.data("get_capabilities")

@@ -4,6 +4,7 @@ import difflib
 import functools
 import inspect
 import os
+import math
 import re
 import threading
 from typing import Annotated, get_args, get_origin
@@ -276,18 +277,57 @@ def listed_in_search_mode(tool):
     return tool.name in BASIC_TOOLS or tool.name in SEARCH_TOOLS or bool(tool.annotations and tool.annotations.destructive_hint)
 
 
+_STOP_WORDS = frozenset("a an and are as at be by can do does for from how i in into is it its leaving my of on or other so that the "
+                        "then there this to two up use using want with without".split())
+# Everyday words of a task -> words the tools use. General CAD vocabulary, not single tool names.
+_SYNONYMS = {
+    "bevel": "chamfer", "round": "fillet", "merge": "fuse union", "combine": "fuse union", "subtract": "cut", "hollow": "thickness shell",
+    "heavy": "mass", "weight": "mass", "overlap": "interference collision", "picture": "screenshot image", "photo": "screenshot image",
+    "measurement": "dimension", "hinge": "joint revolute", "cutter": "tool", "lettering": "text shapestring", "label": "annotation text",
+    "house": "bim", "building": "bim", "printing": "stl", "paint": "color", "bubble": "balloon", "stock": "job",
+    "raw": "job", "milling": "cam", "machining": "cam", "mill": "cam", "stress": "fem", "solver": "fem", "parts": "bom component",
+    "list": "bom", "drawing": "techdraw page", "sheet": "page", "metal": "sheetmetal", "repeat": "pattern", "row": "linear",
+    "ring": "polar", "enlarge": "detail", "staircase": "stairs", "start": "create",
+    "new": "create", "make": "create", "add": "add create", "insert": "add", "draw": "add sketch", "remove": "delete cut pocket",
+    "write": "export", "save": "save export", "file": "document", "project": "document", "look": "view", "variables": "varset",
+}
+
+
+def _stem(word):
+    for suffix in ("ing", "ed", "es", "s"):
+        if word.endswith(suffix) and len(word) - len(suffix) >= 3:
+            return word[:-len(suffix)]
+    return word[:-1] if word.endswith("e") and len(word) > 3 else word
+
+
+def _terms(text):
+    return [_stem(word) for word in re.split(r"[^a-z0-9]+", text.lower()) if len(word) > 1 and word not in _STOP_WORDS]
+
+
 def match_tools(tools, query, limit):
-    """Best matches of the query words in tool names (weighted) and descriptions."""
-    words = [word for word in re.split(r"[^a-z0-9]+", query.lower()) if len(word) > 1]
-    scored = []
+    """Best matches of the query words in tool names (weighted) and descriptions; rare words count more."""
+    documents = []
     for tool in tools:
         if tool.name in SEARCH_TOOLS:
             continue
-        name, text = tool.name.lower(), (tool.description or "").lower()
-        score = 100 if name == query.strip().lower() else 0
-        score += sum(5 * (word in name.split("_")) + 2 * (word in name) + (word in text) for word in words)
+        description = tool.description or ""
+        summary = description.split("\n", 1)[0]
+        documents.append((tool, set(_terms(tool.name)), set(_terms(summary)), set(_terms(description))))
+    wanted = {}  # term -> weight: the words of the query count fully, their synonyms less
+    for word in re.split(r"[^a-z0-9]+", query.lower()):
+        if len(word) > 1 and word not in _STOP_WORDS:
+            wanted[_stem(word)] = 1.0
+            for other in _terms(_SYNONYMS.get(word, "")):
+                wanted.setdefault(other, 0.8)
+    rarity = {term: math.log(1 + len(documents) / (1 + sum(term in name or term in text for _, name, _summary, text in documents)))
+              for term in wanted}
+    scored = []
+    for tool, name, summary, text in documents:
+        score = 1000.0 if tool.name == query.strip().lower() else 0.0
+        score += sum(weight * rarity[term] * (3.0 * (term in name) + 1.5 * (term in summary) + 0.5 * (term in text))
+                     for term, weight in wanted.items())
         if score:
-            scored.append((-score, len(name), name, tool))
+            scored.append((-score, len(tool.name), tool.name, tool))
     ordered = [item[-1] for item in sorted(scored, key=lambda item: item[:3])]
     return ordered[:limit], [tool.name for tool in ordered[limit:limit + 30]]
 

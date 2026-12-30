@@ -65,6 +65,10 @@ async def checks(mcp):
     swept = await mcp.read("assembly_check_collisions", doc_name=doc, assembly_name=assembly,
                            motion={"drives": [{"component": big, "rotate": turn}], "steps": 6})
     assert swept["motion"]["steps_checked"] == 7 and swept["motion"]["collision_free"], swept
+    # radius 20 drives radius 10: the small wheel turns twice as far, the other way
+    assert swept["motion"]["driven"] == [big] and [(item["component"], item["rotate_deg"]) for item in swept["motion"]["coupled"]] == [
+        (small, -180.0)], swept["motion"]
+    await couplings(mcp)
     gif = Path(tempfile.gettempdir()) / f"motion_{os.getpid()}.gif"
     gif.unlink(missing_ok=True)
     moved = await mcp.read("assembly_check_collisions", doc_name=doc, assembly_name=assembly,
@@ -79,6 +83,58 @@ async def checks(mcp):
         return [round(value, 6) for item in items for part in ("position", "quaternion") for value in item["placement"][part]]
 
     assert pose(restored) == pose(after), (after, restored)
+
+
+async def couplings(mcp):
+    """Pinion and rack, spindle and nut: the driven side moves the other one by radius or thread pitch."""
+    async def call(tool, **arguments):
+        return (await mcp.data(tool, **arguments))[0]
+
+    doc = (await mcp.read("create_document", name="Couplings"))["name"]
+
+    async def box(name, length, width, height):
+        return (await call("part_box", doc_name=doc, name=name, length=length, width=width, height=height))["name"]
+
+    assembly = (await call("assembly_create", doc_name=doc))["name"]
+
+    async def link(source, position):
+        return (await call("assembly_add_component", doc_name=doc, assembly_name=assembly, source_document=doc,
+                           source_object=source, position=position))["name"]
+
+    base = await link(await box("Frame", 10, 10, 2), [0, 0, -20])
+    await call("assembly_set_grounded", doc_name=doc, assembly_name=assembly, component_name=base)
+    wheel = await link(await box("Pinion", 4, 4, 4), [0, 0, 0])
+    rack = await link(await box("Rack", 40, 4, 4), [-20, -20, 0])
+    nut = await link(await box("Nut", 6, 6, 6), [0, 30, 0])
+    spindle = await link(await box("Spindle", 4, 4, 4), [0, 60, 0])
+
+    async def joint(kind, first, second, a, b, turn=(0, 0, 0), **options):
+        return await call("assembly_create_joint", doc_name=doc, assembly_name=assembly, joint_type=kind, component1=first,
+                          component2=second, offset1_position=a, offset2_position=b, offset1_rotation=list(turn),
+                          offset2_rotation=list(turn), **options)
+
+    await joint("revolute", base, wheel, [0, 0, 20], [0, 0, 0])
+    await joint("slider", base, rack, [-20, -20, 20], [0, 0, 0], turn=(0, 90, 0))
+    await joint("revolute", base, spindle, [0, 60, 20], [0, 0, 0], turn=(0, 90, 0))
+    await joint("slider", base, nut, [0, 30, 20], [0, 0, 0], turn=(0, 90, 0))
+    await joint("rack_pinion", rack, wheel, [0, 0, 0], [0, 0, 0], distance=10)
+    await joint("screw", nut, spindle, [0, 0, 0], [0, 0, 0], distance=5)
+
+    async def moved(drive):
+        result = await mcp.read("assembly_check_collisions", doc_name=doc, assembly_name=assembly,
+                                motion={"drives": [drive], "steps": 2})
+        return {item["component"]: item for item in result["motion"]["coupled"]}
+
+    # the rack lies below the pinion: turning counterclockwise pushes it towards +X by radius * angle
+    turned = await moved({"component": wheel, "rotate": {"axis": [0, 0, 1], "center": [0, 0, 0], "angle": 90}})
+    assert abs(turned[rack]["translate_mm"][0] - 15.708) < 1e-3, turned
+    pushed = await moved({"component": rack, "translate": [15.708, 0, 0]})
+    turn = pushed[wheel]["rotate_deg"]
+    assert abs(abs(turn) - 90) < 1e-2, pushed
+    two = await moved({"component": spindle, "rotate": {"axis": [1, 0, 0], "center": [0, 60, 0], "angle": 720}})
+    assert two[nut]["translate_mm"] == [-10.0, 0.0, 0.0], two
+    back = await moved({"component": nut, "translate": [-10, 0, 0]})
+    assert abs(abs(back[spindle]["rotate_deg"]) - 720) < 1e-6, back
 
 
 def local_of(y):

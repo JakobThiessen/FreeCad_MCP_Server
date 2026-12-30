@@ -1604,6 +1604,13 @@ Die Skizze haengt an der Flaeche und folgt spaeteren Aenderungen; die Ergebnisse
 | `cam_check(gouge=true)` | Werkzeug (Zylinder bzw. Kugel) gegen die Modellkoerper, Toleranz 0,05 mm; Gravur, Entgraten, V-Carve, Gewinde ausgenommen; Halter, Spannmittel, Rohteil nicht geprueft. |
 | `freecad-mcp serve --http [--port 8765]` | Streamable HTTP nur auf 127.0.0.1, `Authorization: Bearer <FREECAD_MCP_HTTP_TOKEN>` (min. 16 Zeichen). |
 
+## Block B vor Release 2.7.0 (2026-12-30)
+
+| Aufruf | Vertrag |
+|---|---|
+| `part_regenerate(obj_name, changes?)` | Objekt mit gespeichertem Rezept, sonst `precondition_failed`. `changes`: frame `path_name, frame`; lettering `text, height, depth, offset, tracking, font_file`; trim `keep`. Schrift sucht die naechste Flaeche gleicher Art und Richtung (Warnung, wenn verschoben; `selection_empty`, wenn keine passt). Name, Label, Farbe, Folgefeatures und spaeteres Verschieben bleiben. |
+| `assembly_check_collisions.motion` | `coupled[]` mit `component`, `joint`, `rotate_deg` oder `translate_mm`; Zahnraeder und Riemen nur bei parallelen Achsen (sonst Warnung); feste Teile werden nicht bewegt. |
+
 ## Block A vor Release 2.7.0 (2026-12-29)
 
 | Aufruf | Vertrag |
