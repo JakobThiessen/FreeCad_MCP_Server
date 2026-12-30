@@ -9,6 +9,12 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-30 - Release 2.7.0: Abschlusspruefung
+
+- Stand 6ac58e1: Release-Check Windows 56/56 und Linux/WSL2 55 bestanden, 0 Fehler, 1 uebersprungen (ruff dort nicht
+  installiert), jeweils FreeCAD 1.1.4 und 26.3.0; echtes Blech-Gate auf allen vier Kombinationen; GitHub-Workflow
+  `freecad-smoke` (Lauf 52712499818) gruen. Die fruehere Linux-Meldung "Connection refused" trat nicht wieder auf.
+
 ## 2026-12-30 - Release 2.7.0 vorbereitet
 
 - Version 2.7.0 (`pyproject.toml`, `package.xml`, `server.json`), Release-Text `docs/RELEASE_2.7.0.md` mit den

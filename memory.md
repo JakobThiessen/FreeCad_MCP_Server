@@ -14,6 +14,11 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 - Naechstes Release danach: Biegereihenfolge/-radien. Nur auf Anfrage: weitere Formate, Docker. Hinten: CAM-Abtragsimulation,
   FEM-Kontakt. Rendering entfaellt (glTF-Export fuer Blender vorhanden).
 
+## Abschlusspruefung Release 2.7.0 (2026-12-30)
+
+- 6ac58e1: Windows 56/56, Linux 55 gruen + 1 uebersprungen (ruff), je 1.1.4/26.3.0, echtes Blech-Gate viermal gruen;
+  `freecad-smoke` (GitHub, Lauf 52712499818) gruen. Naechster Schritt: Tag, GitHub-Release, PyPI, Registry (beauftragt).
+
 ## Normteilmasse abgeglichen (2026-12-30)
 
 - Gegen oeffentliche Tabellen (nicht die Normen) geprueft, alle passen; Senkschrauben-Sechskanttiefe korrigiert.

@@ -51,6 +51,17 @@ Release on top of 2.6.0. **229 default tools** (was 226; new: `part_regenerate`,
 
 ## Verification
 
-Release checks are running on this commit; the results are added before publishing.
+Release checks on 2026-12-30 on commit 6ac58e1, each in one full run:
+
+| Check | Windows 11, 1.1.4 and 26.3.0 | Ubuntu 24.04 (WSL2), 1.1.4 and 26.3.0 |
+|---|---|---|
+| Stage 12, both passes | 66/66 each | 66/66 each |
+| 24 opt-in, headless and multi-agent gates | 24/24 each | 24/24 each |
+| Native integration suite | 155/155 each | 155/155 each |
+| `freecad-smoke` (local) | 9/9 each | 9/9 each |
+
+Host tests pass on both systems; Ruff passes (not installed in the Linux environment, run on Windows). The sheet metal
+gate ran with the real SheetMetal add-on on all four combinations. The GitHub workflow `freecad-smoke` passed on the same
+commit.
 
 Details: [CHANGELOG.md](../CHANGELOG.md).
