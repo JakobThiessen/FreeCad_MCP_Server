@@ -200,7 +200,13 @@ def sheetmetal_bend_table(
         csv_path: Annotated[str | None, Field(max_length=1024, description="Also write the table to this absolute .csv path (semicolon separated) on the FreeCAD host.")] = None,
         overwrite: Annotated[bool, Field(strict=True, description="Replace an existing CSV file.")] = False,
 ) -> ContractResponse:
-    """List every bend of a sheet part: direction, angle, inner radius, length, allowance and deduction. Changes nothing."""
+    """List every bend of a sheet part and suggest a bend order. Changes nothing.
+
+    Per bend: direction, angle, inner radius, bend line length, flange length, allowance, deduction and, with a k-factor, the
+    bend line in the flat pattern (flat_line_mm, origin at the lower left corner of flat_size_mm, seen from the selected face).
+    bend_order is a heuristic from the geometry (outermost bends first) with a reason per step; there is no check against
+    punch, die or press brake. Different radii per flange: one sheetmetal_add_flange call per radius.
+    """
     return _sheet_call("bend_table", doc_name=doc_name, selection=selection.model_dump(), k_factor=k_factor,
                        material_sheet=material_sheet, csv_path=csv_path, overwrite=overwrite)
 

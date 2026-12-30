@@ -348,6 +348,70 @@ async def stage_three(mcp, doc, base_dir):
     return out
 
 
+async def stage_radii(mcp, doc):
+    """A radius of its own per flange, the bend lines in the flat pattern and the suggested bend order, against analytic values."""
+    out = {}
+    _, plate = await plate_body(mcp, doc, "Radii", 3000)
+
+    async def edge_at(obj, **position):
+        rows = (await mcp.read("list_subelements", doc_name=doc, obj_name=obj, kind="edge",
+                               filters={"geometry_type": "line", "length": {"min": 99.9, "max": 100.1}}))["items"]
+        return next(row["selection"] for row in rows
+                    if all(abs(row["position"]["xyz".index(axis)] - value) < 1e-6 for axis, value in position.items()))
+
+    async def flange(obj, radius, length, **position):
+        made, _ = await mcp.data("sheetmetal_add_flange", doc_name=doc, selections=[await edge_at(obj, **position)],
+                                 length_mm=length, radius_mm=radius)
+        return made["reference"]["object"]
+
+    async def base_face(obj):
+        return await one_face(mcp, doc, obj, geometry_type="plane", normal=[0, 0, 1], area={"min": 5000, "max": 7000})
+
+    async def read(obj, label):
+        data, _ = await mcp.data("sheetmetal_bend_table", doc_name=doc, selection=await base_face(obj), k_factor=0.4)
+        flat, _ = await mcp.data("sheetmetal_unfold", doc_name=doc, selection=await base_face(obj), k_factor=0.4, name=label)
+        assert all(abs(a - b) < 0.02 for a, b in zip(data["flat_size_mm"], flat["flat_size_mm"])), (data, flat)
+        return data
+
+    part = await flange(plate, 1, 20, y=0, z=1.5)
+    part = await flange(part, 4, 20, y=60, z=1.5)
+    data = await read(part, "RadiiFlat")
+    allowances = {radius: (radius + 0.4 * 1.5) * math.pi / 2 for radius in (1, 2, 4)}
+    bends = {bend["inner_radius_mm"]: bend for bend in data["bends"]}
+    assert sorted(bends) == [1, 4], data
+    height = 20 + allowances[1] + 60 + allowances[4] + 20
+    assert all(abs(a - b) < 0.002 for a, b in zip(data["flat_size_mm"], [height, 100])), (data, height)
+    for radius, y in ((1, 20 + allowances[1] / 2), (4, 20 + allowances[1] + 60 + allowances[4] / 2)):
+        bend = bends[radius]
+        assert abs(bend["allowance_mm"] - allowances[radius]) < 1e-3 and bend["flange_length_mm"] == 20, data
+        ends = bend["flat_line_mm"]
+        assert ends["from"][0] == 0 and ends["to"][0] == 100 and all(abs(end[1] - y) < 0.002 for end in ends.values()), (bend, y)
+    out["radii"] = {"flat": data["flat_size_mm"], "lines": [bend["flat_line_mm"]["from"][1] for bend in data["bends"]]}
+
+    # a lip on the first flange: the flange that carries it must still be flat when the lip is bent
+    part = await flange(part, 2, 8, y=-1, z=22.5)
+    data = await read(part, "LipFlat")
+    assert data["bend_count"] == 3, data
+    bends = {bend["inner_radius_mm"]: bend for bend in data["bends"]}
+    assert abs(data["flat_size_mm"][0] - (height + allowances[2] + 8)) < 0.002, data
+    order = [step["bend"] for step in data["bend_order"]]
+    assert order[0] == bends[2]["number"] and order.index(bends[1]["number"]) > 0 and bends[2]["step"] == 1, data
+    assert "carries" in data["bend_order"][bends[1]["step"] - 1]["reason"], data
+    assert any("heuristic" in text for text in data["warnings"]), data
+    out["lip_order"] = [(step["step"], step["bend"]) for step in data["bend_order"]]
+
+    # hat: the four outward lips come before the four walls
+    made, _ = await mcp.data("sheetmetal_create_shape", doc_name=doc, shape_type="Hat", thickness_mm=1, radius_mm=2,
+                             length_mm=100, width_mm=80, height_mm=20, flange_width_mm=10, name="OrderHat")
+    face = await one_face(mcp, doc, made["reference"]["object"], geometry_type="plane", normal=[0, 0, 1], area={"min": 3000})
+    data, _ = await mcp.data("sheetmetal_bend_table", doc_name=doc, selection=face, k_factor=0.4)
+    directions = [data["bends"][step["bend"] - 1]["direction"] for step in data["bend_order"]]
+    assert directions == ["down"] * 4 + ["up"] * 4, data
+    assert any("punch" in step["reason"] for step in data["bend_order"][4:]), data
+    out["hat_flat"] = data["flat_size_mm"]
+    return out
+
+
 async def forming_limits(mcp, doc):
     """Rounded and round tools, an open face, turning and offset, and unfolding a formed part that also has a bend."""
     out = {}
@@ -491,6 +555,8 @@ async def run(base):
 
             limits = await forming_limits(mcp, doc)
 
+            radii = await stage_radii(mcp, doc)
+
             saved = str(base / "sheet.FCStd")
             await mcp.data("save_document_safe", doc_name=doc, path=saved)
             await mcp.data("close_document_safe", doc_name=doc)
@@ -498,7 +564,7 @@ async def run(base):
             again = await mcp.read("inspect_object", doc_name=opened["name"], obj_name=flange)
             assert abs(again["shape"]["volume"] - flanged["volume_mm3"]) < 0.5, again["shape"]
             outcome = {"ok": True, "flange_volume_mm3": flanged["volume_mm3"], "flat_size_mm": flat["flat_size_mm"],
-                       "expected_flat_mm": expected, "stage1": stage1, "stage2": stage2, "stage3": stage3, "limits": limits, "wall_volume_mm3": wall["volume_mm3"], "stale_code": stale["code"]}
+                       "expected_flat_mm": expected, "stage1": stage1, "stage2": stage2, "stage3": stage3, "limits": limits, "radii": radii, "wall_volume_mm3": wall["volume_mm3"], "stale_code": stale["code"]}
     finally:
         gui.kill()
     return outcome

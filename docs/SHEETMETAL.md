@@ -27,7 +27,7 @@ Dokument braucht die Workbench auch zum Neuberechnen.
 | `sheetmetal_corner_relief` | Eckfreischnitt, wo zwei Biegungen zusammentreffen |
 | `sheetmetal_cutout` | Loecher und Ausschnitte, auch ueber die Biegung |
 | `sheetmetal_add_forming` | Praegung mit einem Werkzeugkoerper |
-| `sheetmetal_bend_table` | alle Biegungen mit Richtung, Winkel, Radius, Laenge, Zuschlag; CSV |
+| `sheetmetal_bend_table` | alle Biegungen mit Richtung, Winkel, Radius, Laenge, Zuschlag, Lage im Zuschnitt, Reihenfolge; CSV |
 | `sheetmetal_unfold` | Abwicklung mit Zuschnittmass und DXF |
 
 Nach jedem Schritt aendern sich Kanten- und Flaechennummern: neu auswaehlen (`list_subelements`, `select_subelement`).
@@ -71,11 +71,31 @@ braucht damit 77,77 mm Zuschnitt.
 ## Biegetabelle
 
 `direction` ist `up` oder `down`, gesehen mit der gewaehlten Flaeche oben. `pieces` > 1 heisst: eine Biegelinie ist durch
-Ausschnitte unterbrochen. Die Tabelle wird aus der Geometrie gelesen und aendert nichts. CSV mit Semikolon.
+Ausschnitte unterbrochen. `flange_length_mm` ist das gerade Stueck direkt hinter der Biegung, quer zur Biegelinie. Die Tabelle
+wird aus der Geometrie gelesen und aendert nichts. CSV mit Semikolon.
 
-**Keine Biegereihenfolge und keine Kollisionspruefung mit der Presse.** Dafuer braucht es die Masse von Stempel, Matrize und
-Maschine; die kennt der Server nicht. Ob sich ein Teil wirklich biegen laesst (kurze Schenkel, Loecher nahe der Biegung,
-Kollision mit dem Werkzeug), muss der Biegebetrieb beurteilen.
+Mit `k_factor` oder `material_sheet` kommen `flat_size_mm` und je Biegung `flat_line_mm` (Mittellinie der Biegezone) dazu.
+Koordinaten: Blick auf die gewaehlte Flaeche, x entlang global X (global Y, wenn die Flaeche quer zu X steht), Ursprung links
+unten am Zuschnitt. Die Lage im DXF von `sheetmetal_unfold` kann davon abweichen.
+
+### Biegereihenfolge (Vorschlag)
+
+`bend_order` nennt je Schritt Biegung und Grund (CSV-Spalte `step`). Regeln:
+
+1. Biegungen, die weiter von der gewaehlten Flaeche entfernt sind, zuerst: ein Schenkel wird gekantet, solange er noch flach
+   aufliegt.
+2. Bei gleichem Abstand: gleiche Richtung zusammen, kuerzerer Schenkel, dann kuerzere Biegelinie.
+3. Hinweise, wenn das Blech gewendet werden muss, neben der Linie schon Waende stehen oder der Winkel ueber 150 Grad liegt.
+
+**Das ist eine Faustregel aus der Geometrie, keine Kollisionspruefung.** Stempel, Matrize, Anschlag, Maschine und
+Mindestschenkel kennt der Server nicht; ob sich ein Teil so biegen laesst, muss der Biegebetrieb beurteilen. Kein Vorschlag bei
+ringfoermig geschlossenen Waenden und bei Teilen mit Praegungen (dort auch keine Zuschnittlinien).
+
+### Eigener Radius je Lasche
+
+`radius_mm` gilt je Aufruf von `add_flange` (auch `add_hem`, `fold`): fuer verschiedene Radien nacheinander aufrufen, dazwischen
+die Kante neu waehlen. Abwicklung und Biegetabelle rechnen je Biegung mit ihrem Radius. `create_shape` und `from_solid` haben
+einen Radius fuer alle Biegungen.
 
 ## Praegungen
 
@@ -102,6 +122,8 @@ Praegung. Rueckfederung und Verzug sind nicht beruecksichtigt.
 `tests/stagef_sheetmetal.py` auf FreeCAD 1.1.4 und 26.3.0, Windows und Linux/WSL2, SheetMetal 0.8.31:
 
 - Grundformen mit den angegebenen Aussenmassen; Biegerichtungen an L, Wanne, Hut und Kasten; Winkel 45 und 135 Grad.
+- Laschen mit Radius 1, 4 und 2 an einem Teil: Zuschnitt und Lage der Biegelinien wie gerechnet und wie `sheetmetal_unfold`;
+  Reihenfolge bei Lippe und Hut.
 - U-Profil: Abwicklung 115,54 x 100 mm, auch mit Ausschnitt; Biegezuschlag 3,77 mm.
 - Materialtabelle nach DIN, Tropfenumschlag, zwei Praegestempel.
 - Praegen mit gerundetem und rundem Werkzeug, offener Flaeche, um 90 Grad gedreht und versetzt; ein gebogenes und

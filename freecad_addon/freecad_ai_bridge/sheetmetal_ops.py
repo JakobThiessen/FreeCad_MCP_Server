@@ -363,34 +363,182 @@ def _normal(face, point):
     return face.normalAt(*face.Surface.parameter(point))
 
 
-def _bend_faces(shape, start):
-    """Cylindrical faces reached from the start face over tangent edges: the bends seen on that skin of the sheet."""
-    faces = shape.Faces
-    seen, queue, found = {start}, [start], []
-    while queue:
-        index = queue.pop()
-        for edge in faces[index].Edges:
-            point = edge.valueAt((edge.FirstParameter + edge.LastParameter) / 2.0)
-            for other in shape.ancestorsOfType(edge, _part().Face):
-                number = next(i for i, item in enumerate(faces) if item.isSame(other))
-                if number in seen or type(other.Surface).__name__ not in ("Plane", "Cylinder"):
-                    continue
-                if _normal(faces[index], point).dot(_normal(other, point)) < 0.9999:
-                    continue
-                seen.add(number)
-                queue.append(number)
-                if type(other.Surface).__name__ == "Cylinder":
-                    found.append(other)
-    return found
-
-
 def _same_axis(a, b):
     return a.Axis.cross(b.Axis).Length < 1e-6 and (b.Center - a.Center).cross(a.Axis).Length < 1e-5
 
 
+def _walk(shape, start):
+    """Walk one skin of the sheet from the start face over tangent edges, through plane and cylinder faces.
+
+    Returns the faces in breadth-first order (each with the bends passed to reach it), the bends (pieces on one axis are
+    one bend) and whether the walls form a closed loop (then there is no clear moved side per bend).
+    """
+    faces = shape.Faces
+    cylinders = [item for item in faces if type(item.Surface).__name__ == "Cylinder"]
+    groups, visits, closed = [], {start: {"index": start, "parent": None, "face": faces[start], "chain": (), "exit": (), "far": None, "piece": None}}, False
+    order = [start]
+    for index in order:                                     # grows while walking: breadth first
+        here = visits[index]
+        for edge in faces[index].Edges:
+            point = edge.valueAt((edge.FirstParameter + edge.LastParameter) / 2.0)
+            for other in shape.ancestorsOfType(edge, _part().Face):
+                number = next(i for i, item in enumerate(faces) if item.isSame(other))
+                kind = type(other.Surface).__name__
+                if number == index or kind not in ("Plane", "Cylinder"):
+                    continue
+                if _normal(faces[index], point).dot(_normal(other, point)) < 0.9999:
+                    continue
+                if number in visits:
+                    there = visits[number]
+                    closed = closed or not (here["exit"] == there["chain"] or there["exit"] == here["chain"])
+                    continue
+                visit = {"index": number, "parent": index, "face": other, "chain": here["exit"], "exit": here["exit"], "far": here["far"], "piece": None}
+                if kind == "Cylinder":
+                    piece = _bend_piece(other, edge, cylinders)
+                    if piece is not None:                   # else a tangent rounding without a second skin: not a bend
+                        piece["group"] = group = _bend_group(groups, piece)
+                        visit.update(piece=piece, exit=here["exit"] + (group,), far=(piece["far_point"], piece["far_direction"]))
+                visits[number] = visit
+                order.append(number)
+    return [visits[number] for number in order], groups, closed
+
+
+def _bend_piece(item, edge, cylinders):
+    """One cylindrical face entered over a straight edge: radius, thickness and how it unrolls."""
+    surface = item.Surface
+    partners = [abs(other.Surface.Radius - surface.Radius) for other in cylinders
+                if _same_axis(surface, other.Surface) and abs(other.Surface.Radius - surface.Radius) > 1e-6]
+    if not partners:
+        return None
+    u0, u1, v0, v1 = item.ParameterRange
+    point = item.valueAt((u0 + u1) / 2.0, (v0 + v1) / 2.0)
+    axis = surface.Axis if (surface.Axis.x, surface.Axis.y, surface.Axis.z) > (0, 0, 0) else surface.Axis * -1
+
+    def radial(of):
+        return of - surface.Center - axis * (of - surface.Center).dot(axis)
+
+    middle = radial(point)
+    concave = item.normalAt((u0 + u1) / 2.0, (v0 + v1) / 2.0).dot(middle) < 0
+    thickness = min(partners)
+    entry = edge.valueAt(edge.FirstParameter)
+    first = radial(entry)
+    sense = 1.0 if axis.dot(first.cross(middle)) > 0 else -1.0
+    tangent = axis.cross(first).normalize() * sense
+    turn = FreeCAD.Rotation(axis, sense * math.degrees(u1 - u0))
+    ends = sorted(vertex.Point.dot(axis) for vertex in item.Vertexes)
+    return {"surface": surface, "radius": surface.Radius, "concave": concave,
+            "inner": surface.Radius if concave else surface.Radius - thickness, "thickness": thickness, "angle": u1 - u0,
+            "low": ends[0], "high": ends[-1], "axis": axis, "entry": entry, "tangent": tangent, "sense": sense,
+            "far_point": entry - first + turn.multVec(first), "far_direction": turn.multVec(tangent)}
+
+
+def _bend_group(groups, piece):
+    for number, group in enumerate(groups):
+        if group["concave"] == piece["concave"] and abs(group["radius"] - piece["radius"]) < 1e-6 \
+                and _same_axis(group["surface"], piece["surface"]):
+            group["low"], group["high"] = min(group["low"], piece["low"]), max(group["high"], piece["high"])
+            group["angle"] = max(group["angle"], piece["angle"])
+            group["pieces"] += 1
+            return number
+    groups.append(dict(piece, pieces=1))
+    return len(groups) - 1
+
+
+def _flat_layout(visits, groups, allowances):
+    """Unroll the walked skin into the plane of the reference face; returns size and one bend line per bend.
+
+    Coordinates: seen from the reference side, x along global X (global Y if the face is normal to X), origin at the lower
+    left corner of the flat pattern.
+    """
+    start = visits[0]["face"]
+    normal = _normal(start, start.Vertexes[0].Point)
+    right = FreeCAD.Vector(1, 0, 0) if abs(normal.x) < 0.9 else FreeCAD.Vector(0, 1, 0)
+    right = (right - normal * right.dot(normal)).normalize()
+    up = normal.cross(right)
+    placed, boxes, lines = {}, [], {}
+    for visit in visits:
+        move = placed.get(visit["parent"], FreeCAD.Placement())     # takes a point of this face into the reference plane
+        piece = visit["piece"]
+        if piece is None:
+            placed[visit["index"]] = move
+            face = visit["face"].copy()
+            face.Placement = move.multiply(face.Placement)
+            points = [point for edge in face.Edges for point in edge.discretize(33)]
+            boxes += [(point.dot(right), point.dot(up)) for point in points]
+        else:
+            group = piece["group"]
+            allowance = allowances[group]
+            unturn = FreeCAD.Placement(FreeCAD.Vector(), FreeCAD.Rotation(piece["axis"], -piece["sense"] * math.degrees(piece["angle"])),
+                                       piece["surface"].Center)
+            shift = FreeCAD.Placement(piece["tangent"] * allowance, FreeCAD.Rotation())
+            placed[visit["index"]] = move.multiply(shift).multiply(unturn)
+            low, high = groups[group]["low"], groups[group]["high"]
+            ends = [move.multVec(piece["entry"] + piece["axis"] * (at - piece["entry"].dot(piece["axis"]))
+                                 + piece["tangent"] * (allowance / 2.0)) for at in (low, high)]
+            lines.setdefault(group, [(point.dot(right), point.dot(up)) for point in ends])
+    xs, ys = [x for x, _ in boxes], [y for _, y in boxes]
+    origin = (min(xs), min(ys))
+
+    def local(point):
+        return [round(point[0] - origin[0], 3) + 0.0, round(point[1] - origin[1], 3) + 0.0]
+
+    size = sorted([max(xs) - origin[0], max(ys) - origin[1]], reverse=True)
+    return size, {group: sorted(local(point) for point in ends) for group, ends in lines.items()}
+
+
+def _flange_lengths(visits, groups):
+    """Straight length of the flat directly behind each bend, square to the bend line."""
+    lengths = [0.0] * len(groups)
+    for visit in visits:
+        if visit["piece"] is None and visit["chain"]:
+            point, direction = visit["far"]
+            reach = max((at - point).dot(direction) for edge in visit["face"].Edges for at in edge.discretize(33))
+            lengths[visit["chain"][-1]] = max(lengths[visit["chain"][-1]], reach)
+    return lengths
+
+
+def _bend_order(visits, bends):
+    """Heuristic press order: outermost bends first, then by direction, shorter flange and shorter bend line."""
+    chains = {}
+    for visit in visits:
+        if visit["piece"] is not None:
+            chains.setdefault(visit["piece"]["group"], visit["exit"])
+    order = sorted(range(len(bends)), key=lambda g: (-len(chains[g]), bends[g]["direction"] != "up", bends[g]["flange_length_mm"],
+                                                     bends[g]["length_mm"], bends[g]["number"]))
+    steps, done, previous = [], [], None
+    for step, group in enumerate(order, 1):
+        bend, chain = bends[group], chains[group]
+        carried = sorted(bends[g]["number"] for g in done if group in chains[g])
+        if carried:
+            reason = f"carries the flange with bend(s) {carried}, which had to be formed while that flange was still flat"
+        elif len(chain) > 1:
+            reason = "outermost bend on its flange: form it before the bend(s) between it and the reference face"
+        else:
+            reason = "bend next to the reference face with nothing further out"
+        reason += f"; flange {bend['flange_length_mm']:g} mm, bend line {bend['length_mm']:g} mm"
+        if previous is not None and previous != bend["direction"]:
+            reason += "; other bend direction, turn the sheet over"
+        # walls already standing on the same side at an angle to this line limit the punch length
+        walls = sorted(bends[g]["number"] for g in done if bends[g]["direction"] == bend["direction"] and len(chains[g]) == len(chain)
+                       and chains[g][:-1] == chain[:-1] and _crosses(visits, g, group))
+        if walls:
+            reason += f"; wall(s) of bend(s) {walls} already stand beside this line, check that the punch fits between them"
+        if bend["angle_deg"] > 150:
+            reason += "; hem-like angle, usually pre-bent and then flattened with a hemming tool"
+        steps.append({"step": step, "bend": bend["number"], "reason": reason})
+        done.append(group)
+        previous = bend["direction"]
+    return steps
+
+
+def _crosses(visits, first, second):
+    axes = {visit["piece"]["group"]: visit["piece"]["axis"] for visit in visits if visit["piece"] is not None}
+    return axes[first].cross(axes[second]).Length > 0.2
+
+
 def bend_table(doc_name: str, selection: dict, k_factor: float = None, material_sheet: str = None, csv_path: str = None,
                overwrite: bool = False) -> dict:
-    """Angle, inner radius, direction, length and allowance of every bend, seen from a planar reference face. Read-only."""
+    """Every bend seen from a planar reference face, its line in the flat pattern and a suggested bend order. Read-only."""
     from freecad_ai_bridge import geometry_ops
 
     doc = _document(doc_name)
@@ -413,43 +561,17 @@ def bend_table(doc_name: str, selection: dict, k_factor: float = None, material_
             raise BridgeError("invalid_arguments", "csv_path must be an absolute .csv path in an existing folder")
         if os.path.exists(target) and not overwrite:
             raise BridgeError("file_exists", "Existing output requires overwrite=true")
-    shape = source.Shape
-    start = int(selection["subelement"][len("Face"):]) - 1
-    cylinders = [item for item in shape.Faces if type(item.Surface).__name__ == "Cylinder"]
-    groups = []
-    for item in _bend_faces(shape, start):
-        surface = item.Surface
-        partners = [abs(other.Surface.Radius - surface.Radius) for other in cylinders
-                    if _same_axis(surface, other.Surface) and abs(other.Surface.Radius - surface.Radius) > 1e-6]
-        if not partners:
-            continue                                    # tangent rounding without a second skin: not a bend
-        u0, u1, v0, v1 = item.ParameterRange
-        point = item.valueAt((u0 + u1) / 2.0, (v0 + v1) / 2.0)
-        radial = point - surface.Center - surface.Axis * (point - surface.Center).dot(surface.Axis)
-        concave = item.normalAt((u0 + u1) / 2.0, (v0 + v1) / 2.0).dot(radial) < 0
-        thickness = min(partners)
-        inner = surface.Radius if concave else surface.Radius - thickness
-        axis = surface.Axis if (surface.Axis.x, surface.Axis.y, surface.Axis.z) > (0, 0, 0) else surface.Axis * -1
-        ends = sorted(vertex.Point.dot(axis) for vertex in item.Vertexes)
-        for group in groups:
-            if group["concave"] == concave and abs(group["radius"] - surface.Radius) < 1e-6 and _same_axis(group["surface"], surface):
-                group["low"], group["high"] = min(group["low"], ends[0]), max(group["high"], ends[-1])
-                group["angle"] = max(group["angle"], u1 - u0)
-                group["pieces"] += 1
-                break
-        else:
-            groups.append({"surface": surface, "radius": surface.Radius, "concave": concave, "inner": inner, "thickness": thickness,
-                           "angle": u1 - u0, "low": ends[0], "high": ends[-1], "pieces": 1})
+    visits, groups, closed = _walk(source.Shape, int(selection["subelement"][len("Face"):]) - 1)
     linear = False
     if rows:
         commands, = _modules("SheetMetalUnfoldCmd")
         linear = getattr(commands, "NewUnfolderAvailable", False) and not _modules("SheetMetalTools")[0].use_old_unfolder()
-    bends = []
-    for group in groups:
+    bends, allowances, flanges = [], [], _flange_lengths(visits, groups)
+    for index, group in enumerate(groups):
         radius, thickness, angle = group["inner"], group["thickness"], group["angle"]
         bend = {"direction": "up" if group["concave"] else "down", "angle_deg": round(math.degrees(angle), 3),
                 "inner_radius_mm": round(radius, 4), "length_mm": round(group["high"] - group["low"], 3),
-                "pieces": group["pieces"]}
+                "pieces": group["pieces"], "flange_length_mm": round(flanges[index], 3) + 0.0}
         k = k_factor
         if rows:
             ratio = radius / thickness
@@ -462,25 +584,48 @@ def bend_table(doc_name: str, selection: dict, k_factor: float = None, material_
                 k /= 2.0
         if k is not None:
             allowance = (radius + k * thickness) * angle
+            allowances.append(allowance)
             bend.update(k_factor_ansi=round(k, 4), allowance_mm=round(allowance, 4),
                         deduction_mm=round(2 * (radius + thickness) * math.tan(angle / 2.0) - allowance, 4)
                         if angle < math.radians(175) else None)
         bends.append(bend)
     if not bends:
         raise BridgeError("unsupported_geometry", "No bend is connected to this face", [{"document": doc.Name}])
+    by_group = list(bends)
     bends.sort(key=lambda item: (item["direction"], -item["length_mm"], item["angle_deg"]))
     for number, bend in enumerate(bends, 1):
         bend["number"] = number
     result = {"reference": {"document": doc.Name, "object": source.Name}, "thickness_mm": round(min(g["thickness"] for g in groups), 4),
               "bend_count": len(bends), "bends": bends,
-              "warnings": ["Read from the solid's geometry; up/down is seen with the selected face on top. No bend order and no "
-                           "collision check with the press."]}
+              "warnings": ["Read from the solid's geometry; up/down is seen with the selected face on top."]}
+    if _formings(source):
+        result["warnings"].append("The part has formings: no flat bend lines and no bend order.")
+    else:
+        if allowances:
+            size, lines = _flat_layout(visits, groups, allowances)
+            result["flat_size_mm"] = [round(value, 3) for value in size]
+            for index, bend in enumerate(by_group):
+                bend["flat_line_mm"] = {"from": lines[index][0], "to": lines[index][1]}
+        else:
+            result["warnings"].append("Bend lines in the flat pattern need k_factor or material_sheet.")
+        if closed:
+            result["warnings"].append("The walls form a closed loop: no bend order is suggested.")
+        else:
+            result["bend_order"] = _bend_order(visits, by_group)
+            for step in result["bend_order"]:
+                bends[step["bend"] - 1]["step"] = step["step"]
+            result["warnings"].append("bend_order is a heuristic from the geometry only. No check of collisions with punch, die "
+                                      "or press brake, of gauging or of minimum flange length: let the bending shop confirm it.")
     if target is not None:
-        columns = ["number", "direction", "angle_deg", "inner_radius_mm", "length_mm", "k_factor_ansi", "allowance_mm", "deduction_mm"]
+        columns = ["number", "direction", "angle_deg", "inner_radius_mm", "length_mm", "k_factor_ansi", "allowance_mm", "deduction_mm",
+                   "flange_length_mm", "flat_x1_mm", "flat_y1_mm", "flat_x2_mm", "flat_y2_mm", "step"]
         with open(target, "w", newline="", encoding="utf-8") as handle:
             writer = csv.DictWriter(handle, columns, extrasaction="ignore", delimiter=";")
             writer.writeheader()
-            writer.writerows(bends)
+            for bend in bends:
+                line = bend.get("flat_line_mm")
+                ends = dict(zip(("flat_x1_mm", "flat_y1_mm", "flat_x2_mm", "flat_y2_mm"), line["from"] + line["to"])) if line else {}
+                writer.writerow(dict(bend, **ends))
         result["csv_path"] = target
     return result
 
