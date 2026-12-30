@@ -45,6 +45,19 @@ Release on top of 2.7.0. **229 default tools** (unchanged; everything new is an 
 
 ## Verification
 
-Pending.
+Release checks on 2026-12-30:
+
+| Check | Windows 11, 1.1.4 and 26.3.0 | Ubuntu 24.04 (WSL2), 1.1.4 and 26.3.0 |
+|---|---|---|
+| Stage 12, both passes | 66/66 each | 66/66 each |
+| 27 opt-in, headless and multi-agent gates | 27/27 each | 27/27 each (see below) |
+| Native integration suite | 155/155 each | 155/155 each |
+| `freecad-smoke` (local) | 9/9 each | 9/9 each |
+
+On Linux the full run had three failures: the new simulation gate looked for `freecadcmd` at the Windows place (both
+versions; path fixed in the test) and the token gate failed once on 26.3.0 with a connection error. The simulation gate
+then passed on both versions and the token gate three times in a row; the full run was not repeated. Host tests pass on
+both systems. Ruff found four unused names during the Windows run; they were removed and Ruff passes (not installed in
+the Linux environment). The sheet metal gate ran with the real SheetMetal add-on on all four combinations.
 
 Details: [CHANGELOG.md](../CHANGELOG.md).

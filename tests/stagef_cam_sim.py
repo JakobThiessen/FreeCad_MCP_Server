@@ -139,6 +139,8 @@ def run_core(freecad):
     command = freecad.with_name("freecadcmd.exe" if os.name == "nt" else "FreeCADCmd")
     if not command.exists():
         command = freecad.with_name("freecadcmd")
+    if not command.exists():   # an extracted AppImage starts through AppRun next to usr/bin
+        command = freecad.parent / "usr" / "bin" / "freecadcmd"
     with tempfile.TemporaryDirectory(prefix="camsim-core-") as directory:
         script = Path(directory) / "core.py"
         script.write_text(f"import sys\nsys.dont_write_bytecode = True\nsys.path.insert(0, {str(ROOT / 'tests')!r})\n"

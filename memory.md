@@ -3,6 +3,12 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
+## Release 2.8.0 (2026-12-30)
+
+Umgesetzt: L2-L5, L7, L8, L11, L12, L13 (USD, Rhino). Offen: L1 (zurueckgestellt), L6, L9, L10, Docker, Punktwolke.
+Gesamtlauf Windows und Linux wie in docs/RELEASE_2.8.0.md; Mausgate nicht wiederholt. Release folgt auf den Commit
+dieses Eintrags.
+
 ## Lueckenplan 2.8.0 (Benutzerauftrag 2026-12-30)
 
 - Umsetzen: L2 Haerten, L3 Zeichnungspruefung, L4 neu erzeugen, L5 Biegereihenfolge, L7 Tool-Suche messen, L8 Freiform,

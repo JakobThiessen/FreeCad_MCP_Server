@@ -9,6 +9,12 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-30 - Release 2.8.0: Abschlusspruefung
+
+- Windows (1.1.4, 26.3.0): 61 Schritte gruen; Ruff meldete vier ungenutzte Namen (behoben, erneut gruen).
+- Linux/WSL2: 58 gruen, 3 rot: `stagef_cam_sim` suchte `freecadcmd` am Windows-Ort (Test korrigiert, beide Versionen
+  gruen), `stagea3_token` einmal Verbindungsfehler auf 26.3.0 (danach 3/3 gruen). Kein neuer Gesamtlauf.
+
 ## 2026-12-30 - Release 2.8.0 vorbereitet
 
 Version 2.8.0 (Text: docs/RELEASE_2.8.0.md). Gesamtlauf Windows und Linux folgt; noch nicht veroeffentlicht.
