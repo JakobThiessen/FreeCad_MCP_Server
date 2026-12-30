@@ -16,7 +16,6 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 
-import gate_client  # noqa: E402
 import stage12c_operations as ops  # noqa: E402
 from stagef_fem_advanced import refused, results, solve  # noqa: E402
 from stagef_fem_thermal import add  # noqa: E402

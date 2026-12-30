@@ -1,5 +1,4 @@
 """Tool search of search mode: German wording and words from other CAD programs find the tool."""
-import asyncio
 import os
 import subprocess
 import sys

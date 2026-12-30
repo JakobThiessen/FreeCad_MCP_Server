@@ -75,7 +75,7 @@ async def checks(mcp):
     # nothing dimensioned: hole, all three extents and both views are reported; the pictorial view is not
     top = await view(page, plate, [0, 0, 1], 90, 150)
     front = await view(page, plate, [0, -1, 0], 90, 90, name="Front")
-    iso = await view(page, plate, [1, -1, 1], 230, 150, scale=1.0, name="Iso")
+    await view(page, plate, [1, -1, 1], 230, 150, scale=1.0, name="Iso")
     data, findings = await inspect(page)
     assert data["current"] and len(data["views"]) == 3, data
     assert axes(findings) == ["X", "Y", "Z"], findings

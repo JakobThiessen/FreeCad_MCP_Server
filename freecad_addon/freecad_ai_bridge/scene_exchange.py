@@ -12,7 +12,7 @@ import Mesh
 import Part
 
 from freecad_ai_bridge.contracts import BridgeError
-from freecad_ai_bridge.mesh_ops import _check_extent, _global_mesh, _mesh_shape
+from freecad_ai_bridge.mesh_ops import _check_extent, _mesh_shape
 
 
 MAX_FACETS = 100000
