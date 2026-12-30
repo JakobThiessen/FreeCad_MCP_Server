@@ -135,9 +135,16 @@ def techdraw_create_view(doc_name: DrawingName, page_name: DrawingName,
 
 
 @mcp.tool()
-def techdraw_inspect_page(doc_name: DrawingName, page_name: DrawingName) -> ContractResponse:
-    """Read bounded native views/layout/title fields without recompute; reject lost or unready sources."""
-    return _techdraw_call("inspect_page", doc_name=doc_name, page_name=page_name)
+def techdraw_inspect_page(doc_name: DrawingName, page_name: DrawingName,
+        check: Annotated[bool, Field(strict=True, description=(
+            "true: add completeness = findings (missing for manufacturing, wrong on the sheet) and what was not checked."))] = False,
+        ) -> ContractResponse:
+    """Read bounded native views/layout/title fields without recompute; reject lost or unready sources.
+
+    check=true reports such problems as findings instead (current=false, no view data). The findings are partly heuristics
+    and never show that a drawing is complete.
+    """
+    return _techdraw_call("inspect_page", doc_name=doc_name, page_name=page_name, check=check or None)
 
 
 @mcp.tool()

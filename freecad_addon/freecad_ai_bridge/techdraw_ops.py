@@ -1551,9 +1551,27 @@ def _view_data(view):
                                 source.Shape.BoundBox.ZLength] for source in view.Source]}
 
 
-def inspect_page(doc_name: str, page_name: str) -> dict:
+def inspect_page(doc_name: str, page_name: str, check: bool = False) -> dict:
     page = _typed(doc_name, page_name, "TechDraw::DrawPage")
-    _validate_page(page)
+    if type(check) is not bool:
+        raise BridgeError("invalid_arguments", "check must be a boolean")
+    if not check:
+        _validate_page(page)
+        return _page_data(page)
+    from freecad_ai_bridge.drawing_check import check_page
+
+    # a broken page is exactly what the check has to describe, so it is reported instead of refused
+    try:
+        _validate_page(page)
+        data = _page_data(page)
+    except BridgeError as error:
+        data = {"reference": _reference(page), "name": page.Name, "current": False,
+                "validation_error": {"code": error.code, "message": str(error)}}
+    data["completeness"] = check_page(page)
+    return data
+
+
+def _page_data(page):
     return {"reference": _reference(page), "name": page.Name, "paper_mm": _paper(page),
             "scale": float(page.Scale), "template": _reference(page.Template),
             "editable_texts": dict(page.Template.EditableTexts), "current": True,
