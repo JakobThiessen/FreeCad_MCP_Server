@@ -134,7 +134,8 @@ def gates_step(report, exe, tag, port, old_python):
             extra["FREECAD_12C_OLD_PYTHON"] = old_python
         else:
             command += ["--port", str(port + index)]
-        code, seconds, last = run(command, report.out / f"{tag}_{gate}.log", GATE_TIMEOUT, environment(**extra))
+        code, seconds, last = run(command, report.out / f"{tag}_{gate}.log",
+                                  GATE_TIMEOUT * (3 if gate == "stagef_sheetmetal" else 1), environment(**extra))
         note = "" if code == 0 else last
         if code == 0 and gate == "stagef_sheetmetal" and not os.environ.get("SHEETMETAL_DIR"):
             note = "only the missing-add-on path; set SHEETMETAL_DIR to the SheetMetal add-on for the real test"

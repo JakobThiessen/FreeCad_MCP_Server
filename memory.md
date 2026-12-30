@@ -14,6 +14,15 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 - Naechstes Release danach: Biegereihenfolge/-radien. Nur auf Anfrage: weitere Formate, Docker. Hinten: CAM-Abtragsimulation,
   FEM-Kontakt. Rendering entfaellt (glTF-Export fuer Blender vorhanden).
 
+## Gesamtlauf nach Block A-C (2026-12-30)
+
+- Windows 56/56 (1.1.4, 26.3.0). Linux 53 gruen, 2 auf 26.3.0 (`stagea2_locks`, `stagea3_token`, "Connection refused")
+  bei Wiederholung 2x gruen, Ursache offen. Ruff unter Linux nicht installiert.
+- Echtes Blech-Gate (SHEETMETAL_DIR) gruen auf allen vier Kombinationen; dabei Zeitlimit-Fehler gefunden und behoben
+  (sheetmetal_* jetzt 600 s). Windows+26.3.0: Hat/Box rund 30 s im Add-on, Gate 18 min.
+- Naechster Einstieg: Release 2.7.0 nur auf Auftrag. Vormerken: Biegeradien/Reihenfolge; Normmasse gegen Normblaetter
+  pruefen; `blend` nur an ebenen Flaechen geprueft.
+
 ## Block C erledigt (2026-12-30)
 
 - `part_standard` (`standard_ops.py`, eigene Nennmass-Tabellen), `part_weld` (`weld_ops.py`), `part_surface` blend/untrim/G2.
