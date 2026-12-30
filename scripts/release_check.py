@@ -33,7 +33,8 @@ GATES = ("headless_gate", "bom_m1_m2_gate", "bom_m4_techdraw_gate", "stage13a_ca
          "stage13f_cam_posts", "stage14a_bim", "stage15a_fem_runtime", "stage15b_fem_setup", "stage15c_fem_mesh",
          "stage15d_fem_solve", "stagea1_multi_instance", "stagea2_locks", "stagea3_token", "stagec7d_approval",
          "stage12c_operations", "stagef_fem_thermal", "stagef_fem_advanced", "stagef_sheetmetal", "stagef_batch_check", "stagef_assembly_motion",
-         "stagef_drawing_exchange", "stagef_options")
+         "stagef_drawing_exchange", "stagef_options",
+         "stagef_drawing_check", "stagef_cam_sim", "stagef_fem_contact")
 NATIVE_TIMEOUT, STAGE12_TIMEOUT, GATE_TIMEOUT = 3000, 3 * 3600, 1200
 
 
