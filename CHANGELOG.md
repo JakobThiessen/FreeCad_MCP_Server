@@ -9,6 +9,14 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-30 - Gesamtlauf: Zeitlimit der Blech-Werkzeuge
+
+- **Behoben:** Die `sheetmetal_*`-Aufrufe, die Geometrie erzeugen, duerfen jetzt 600 s statt 30 s dauern (Host und Addon).
+  Ursache: auf FreeCAD 26.3.0 brauchen die booleschen Operationen des SheetMetal-Add-ons (0.8.31) je Hat-/Box-Form rund
+  30 s (1.1.4 unter 1 s); der Aufruf endete mit `transport_error`, Zustand unbekannt. Die Laufzeit selbst bleibt.
+- **Tests:** Gesamtlauf Windows 56/56 (1.1.4 und 26.3.0, vor dieser Korrektur; Blech-Gate dort nur ohne Add-on).
+  Danach echtes Blech-Gate gruen: 1.1.4 (143 s), 26.3.0 (1077 s).
+
 ## 2026-12-30 - Plan Block C: Normteile, Schweissnaehte, Freiform
 
 - **Neu:** `part_standard` baut Zylinder-, Sechskant- und Senkschrauben (ISO 4762, ISO 4017, DIN 7991), Muttern

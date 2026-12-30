@@ -36,6 +36,10 @@ LONG_CALL_TIMEOUT_SECONDS = 600.0
 LONG_CALLS = frozenset({("freecad_ai_bridge.fem_ops", "solve_status"), ("freecad_ai_bridge.fem_ops", "get_results"),
                         ("freecad_ai_bridge.fem_ops", "show_results"), ("freecad_ai_bridge.fem_ops", "create_mesh"),
                         ("freecad_ai_bridge.cam_ops", "check_job")})
+# The SheetMetal add-on's booleans take about 30 s per hat or box shape on 26.3.0 (1.1.4: under 1 s).
+LONG_CALLS |= {("freecad_ai_bridge.sheetmetal_ops", name) for name in (
+    "create_base add_flange add_hem fold create_shape from_solid "
+    "rip corner_relief cutout add_forming bend_table unfold").split()}
 
 
 class FreeCADRemoteError(RuntimeError):
