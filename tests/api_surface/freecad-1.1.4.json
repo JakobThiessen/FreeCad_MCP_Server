@@ -102,6 +102,7 @@
     "ArcOfEllipse",
     "BRepOffsetAPI",
     "BSplineCurve",
+    "BezierCurve",
     "Circle",
     "Cylinder",
     "Ellipse",
@@ -121,6 +122,7 @@
     "makeBox",
     "makeCircle",
     "makeCompound",
+    "makeCone",
     "makeCylinder",
     "makeLine",
     "makeLoft",
@@ -166,7 +168,9 @@
     "Position",
     "Radius",
     "TypeId",
-    "parameter"
+    "parameter",
+    "toShape",
+    "value"
    ],
    "used": [
     "Axis",
@@ -174,7 +178,9 @@
     "Radius",
     "TypeId",
     "__class__",
-    "parameter"
+    "parameter",
+    "toShape",
+    "value"
    ]
   },
   "TechDraw": {

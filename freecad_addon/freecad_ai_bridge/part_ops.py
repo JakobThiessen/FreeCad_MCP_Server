@@ -1220,12 +1220,124 @@ def mirror_object(obj_name: str, plane: str = "XY", name: str = None,
     return _shape_result(mirror_obj)
 
 
-SURFACE_KINDS = ("filling", "geom_fill", "sections", "extend", "trim")
+SURFACE_KINDS = ("filling", "geom_fill", "sections", "extend", "trim", "blend", "untrim")
 SURFACE_FILL_TYPES = ("Stretched", "Coons", "Curved")
 
 
-def _tangent_patch(doc, sources, name):
-    """A patch that continues the neighbouring faces tangentially (OCC filling; the native feature cannot). Fixed copy."""
+def _side_curve(first, second, order):
+    """A smooth curve from the end of one edge to the end of another, continuing the faces they border.
+
+    first and second are (point, direction out of the face, face). For G2 the curve also takes over the curvature the
+    face has in that direction; else the filling cannot be curvature continuous at the corners.
+    """
+    (start, out_start, face_start), (end, out_end, face_end) = first, second
+    span = start.distanceToPoint(end)
+    if span < 1e-6:
+        return None
+    curve = Part.BezierCurve()
+    if order == 1:
+        curve.setPoles([start, start + out_start * (span / 3), end + out_end * (span / 3), end])
+        return curve.toShape()
+    handle = span / 5
+
+    def third(point, out, face):
+        normal = face.normalAt(*face.Surface.parameter(point))
+        step = span * 0.001
+        near = face.Surface.value(*face.Surface.parameter(point - out * step))
+        bend = 2 * (near - point).dot(normal) / step ** 2       # normal curvature of the face along out
+        return point + out * (2 * handle) + normal * (1.25 * bend * handle ** 2)
+
+    curve.setPoles([start, start + out_start * handle, third(start, out_start, face_start),
+                    third(end, out_end, face_end), end + out_end * handle, end])
+    return curve.toShape()
+
+
+def _leaving(face, edge, point, towards):
+    """Unit direction in the tangent plane of face at point, square to the edge, pointing away from the face."""
+    normal = face.normalAt(*face.Surface.parameter(point))
+    tangent = edge.tangentAt(edge.Curve.parameter(point))
+    direction = tangent.cross(normal)
+    direction.normalize()
+    probe = point - direction * (edge.Length * 0.01)
+    if face.distToShape(Part.Vertex(probe))[0] > face.distToShape(Part.Vertex(point + direction * (edge.Length * 0.01)))[0]:
+        direction = -direction
+    return direction if direction.dot(towards - point) >= -edge.Length else -direction
+
+
+def _blend_patch(doc, sources, order, name):
+    """Transition surface between one edge of each of two faces, tangent or curvature continuous to both."""
+    links = _surface_links(doc, [{key: value for key, value in source.items() if key != "faces"} for source in sources],
+                           "edge", 2, 2, "blend")
+    if [len(edges) for _obj, edges in links] != [1, 1]:
+        raise ValueError("blend needs two sources with one edge each")
+    support = _tangent_faces(links, [source.get("faces") for source in sources])
+    edges = [obj.Shape.Edges[int(names[0][4:]) - 1] for obj, names in links]
+    faces = [obj.Shape.Faces[int(face[4:]) - 1] for (obj, _names), face in zip(links, support)]
+    ends = [[edge.valueAt(edge.FirstParameter), edge.valueAt(edge.LastParameter)] for edge in edges]
+    if ends[0][0].distanceToPoint(ends[1][0]) + ends[0][1].distanceToPoint(ends[1][1]) > \
+            ends[0][0].distanceToPoint(ends[1][1]) + ends[0][1].distanceToPoint(ends[1][0]):
+        ends[1].reverse()
+    sides = []
+    for index in range(2):
+        first, second = ends[0][index], ends[1][index]
+        sides.append(_side_curve((first, _leaving(faces[0], edges[0], first, second), faces[0]),
+                                 (second, _leaving(faces[1], edges[1], second, first), faces[1]), order))
+    if any(side is None for side in sides):
+        raise ValueError("The two edges touch; use filling for a corner")
+    try:
+        # curvature continuity needs more constraint points and iterations than the defaults (26.3 misses otherwise)
+        filling = Part.BRepOffsetAPI.MakeFilling()
+        if order == 2:
+            filling.setResolParam(NbPtsOnCur=30, NbIter=4)
+            filling.setApproxParam(MaxDegree=10, MaxSegments=20)
+        for edge, face in zip(edges, faces):
+            filling.add(edge, face, order)
+        for side in sides:
+            filling.add(side, 0)
+        filling.build()
+        return links, filling.shape(), filling
+    except Exception as error:
+        raise ValueError(f"No transition surface fits between these edges ({error})") from error
+
+
+def _checked_patch(doc, patch, filling, order, links, name, kind):
+    gap, angle = filling.G0Error(), filling.G1Error()
+    curvature = filling.G2Error() if order == 2 else 0.0
+    if patch.isNull() or not patch.isValid() or gap > 0.01 or angle > 0.02 or curvature > 0.1:
+        raise ValueError(f"No G{order} surface fits these edges (gap {gap:.3g} mm, angle {angle:.3g} rad, "
+                         f"curvature {curvature:.3g})")
+    feature = doc.addObject("Part::Feature", name)
+    feature.Shape = patch
+    if kind == "filling":
+        for obj, _edges in links:
+            obj.Visibility = False
+    doc.recompute()
+    result = _shape_result(feature)
+    result.update(area=feature.Shape.Area, kind=kind, continuity=f"G{order}", tangent_error_rad=angle, gap_mm=gap)
+    if order == 2:
+        result["curvature_error"] = curvature
+    return result
+
+
+def _untrim(doc, sources, name):
+    """The underlying surface of a face in its full parameter rectangle: holes and cut outlines are gone."""
+    links = _surface_links(doc, sources, "face", 1, 1, "untrim")
+    if len(links[0][1]) != 1:
+        raise ValueError("untrim needs exactly one face")
+    source = links[0][0]
+    face = source.Shape.Faces[int(links[0][1][0][4:]) - 1]
+    patch = face.Surface.toShape(*face.ParameterRange)
+    feature = doc.addObject("Part::Feature", name)
+    feature.Shape = patch
+    source.Visibility = False
+    doc.recompute()
+    result = _shape_result(feature)
+    result.update(area=feature.Shape.Area, kind="untrim", area_before=face.Area)
+    return result
+
+
+def _tangent_patch(doc, sources, name, order=1):
+    """A patch that continues the neighbouring faces smoothly (OCC filling; the native feature cannot). Fixed copy."""
     if not isinstance(sources, list):
         raise ValueError("filling needs 1..16 sources")
     sources = [dict(source) if isinstance(source, dict) else source for source in sources]
@@ -1234,25 +1346,18 @@ def _tangent_patch(doc, sources, name):
     support = iter(_tangent_faces(links, neighbours))
     try:
         filling = Part.BRepOffsetAPI.MakeFilling()
+        if order == 2:
+            filling.setResolParam(NbPtsOnCur=30, NbIter=4)
+            filling.setApproxParam(MaxDegree=10, MaxSegments=20)
         for obj, edges in links:
             for edge_name in edges:
                 face = obj.Shape.Faces[int(next(support)[4:]) - 1]
-                filling.add(obj.Shape.Edges[int(edge_name[4:]) - 1], face, 1)
+                filling.add(obj.Shape.Edges[int(edge_name[4:]) - 1], face, order)
         filling.build()
         patch = filling.shape()
-        errors = (filling.G0Error(), filling.G1Error())
     except Exception as error:
         raise ValueError(f"No tangent patch fits these edges ({error})") from error
-    if patch.isNull() or not patch.isValid() or errors[0] > 0.01 or errors[1] > 0.02:
-        raise ValueError(f"No tangent patch fits these edges (gap {errors[0]:.3g} mm, angle {errors[1]:.3g} rad)")
-    feature = doc.addObject("Part::Feature", name)
-    feature.Shape = patch
-    for obj, _edges in links:
-        obj.Visibility = False
-    doc.recompute()
-    result = _shape_result(feature)
-    result.update(area=feature.Shape.Area, kind="filling", tangent_error_rad=errors[1], gap_mm=errors[0])
-    return result
+    return _checked_patch(doc, patch, filling, order, links, name, "filling")
 
 
 def _tangent_faces(links, neighbours):
@@ -1331,7 +1436,8 @@ def _surface_links(doc, sources, element, minimum, maximum, label):
 
 
 def create_surface(kind: str, sources: list, fill_type: str = "Stretched", extend_ratio: float = 0.0,
-                   name: str = "Surface", doc_name: str = None, tangent: bool = False, keep: list = None) -> dict:
+                   name: str = "Surface", doc_name: str = None, tangent: bool = False, keep: list = None,
+                   continuity: str = None) -> dict:
     """Create a native Surface workbench face (filling, geom_fill, sections), extend a face, or trim a surface."""
     doc = _get_doc(doc_name)
     if kind not in SURFACE_KINDS:
@@ -1350,12 +1456,22 @@ def create_surface(kind: str, sources: list, fill_type: str = "Stretched", exten
         raise ValueError("fill_type is only used with kind 'geom_fill'")
     if tangent and kind != "filling":
         raise ValueError("tangent is only used with kind 'filling'")
+    if continuity not in (None, "G1", "G2") or (continuity is not None and not (kind == "blend" or tangent)):
+        raise ValueError("continuity is 'G1' or 'G2', for kind 'blend' or a tangent filling")
+    order = 2 if continuity == "G2" else 1
+    if kind == "untrim":
+        return _untrim(doc, sources, name)
+    if kind == "blend":
+        if not isinstance(sources, list) or len(sources) != 2:
+            raise ValueError("blend needs two sources: {obj_name, edges: [edge], faces: [face]} each")
+        links, patch, filling = _blend_patch(doc, sources, order, name)
+        return _checked_patch(doc, patch, filling, order, links, name, "blend")
     if (keep is not None) != (kind == "trim"):
         raise ValueError("keep (a point on the piece that stays) is used exactly with kind 'trim'")
     if kind == "trim":
         return _trim_surface(doc, sources, keep, name)
     if tangent:
-        return _tangent_patch(doc, sources, name)
+        return _tangent_patch(doc, sources, name, order)
     if kind == "extend":
         links = _surface_links(doc, sources, "face", 1, 1, "extend")
         if len(links[0][1]) != 1:

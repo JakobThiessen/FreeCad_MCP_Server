@@ -14,6 +14,12 @@ Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md
 - Naechstes Release danach: Biegereihenfolge/-radien. Nur auf Anfrage: weitere Formate, Docker. Hinten: CAM-Abtragsimulation,
   FEM-Kontakt. Rendering entfaellt (glTF-Export fuer Blender vorhanden).
 
+## Block C erledigt (2026-12-30)
+
+- `part_standard` (`standard_ops.py`, eigene Nennmass-Tabellen), `part_weld` (`weld_ops.py`), `part_surface` blend/untrim/G2.
+  Default 229 Tools. G2 braucht fuenftgradige Seitenkurven mit der Flaechenkruemmung, sonst lehnt 26.3 knapp ab.
+- Naechster Einstieg: Gesamtlauf Windows und Linux, Bericht. Kein Release ohne Auftrag.
+
 ## Block B erledigt (2026-12-30)
 
 - `part_regenerate` (`recipes.py`, Rezept in `MCPRecipe`), Mitbewegung gekoppelter Teile in der Bewegungspruefung,

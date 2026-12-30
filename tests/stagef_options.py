@@ -80,6 +80,9 @@ async def checks(mcp):
     await lettering(mcp, call, doc)
     await surfaces(mcp, call, doc)
     await frames(mcp, call, doc)
+    await standard_parts(mcp, call, doc)
+    await welds(mcp, call, doc)
+    await freeform(mcp, call, doc)
     await bolt_circle(mcp, call, doc)
     await linked_colors(mcp, call, doc)
 
@@ -322,6 +325,80 @@ async def surfaces(mcp, call, doc):
     assert again["name"] == trimmed["name"] and abs(again["area"] - (1600 - 3.14159265 * 64)) < 1e-2, again
     again = await call("part_regenerate", doc_name=doc, obj_name=trimmed["name"], changes={"keep": [20, 20, 1]})
     assert abs(again["area"] - 3.14159265 * 64) < 1e-2, again
+
+
+async def standard_parts(mcp, call, doc):
+    screw = await call("part_standard", doc_name=doc, kind="socket_head_screw", size="M6", length=20, position=[0, 0, 100])
+    assert screw["designation"] == "ISO 4762 M6x20" and screw["warnings"], screw
+    washer = await call("part_standard", doc_name=doc, kind="washer", size="m8")
+    assert abs(await volume_of(mcp, doc, washer["name"]) - 3.14159265 / 4 * (16 ** 2 - 8.4 ** 2) * 1.6) < 1e-3, washer
+    # head 10 x 6 mm, shank 6 x 20 mm, less a hexagon socket of 5 mm, 3 mm deep
+    expected = 3.14159265 * (25 * 6 + 9 * 20) - 3 ** 0.5 / 2 * 25 * 3
+    assert abs(await volume_of(mcp, doc, screw["name"]) - expected) < 1e-2, screw
+    for wrong in ({"kind": "washer", "size": "M7"}, {"kind": "washer", "size": "M8", "length": 5},
+                  {"kind": "hex_head_screw", "size": "M8"}):
+        assert (await mcp.call("part_standard", doc_name=doc, **wrong)).is_error, wrong
+
+
+async def welds(mcp, call, doc):
+    """A rib standing on a plate: two seams of a3 along its long sides."""
+    plate = (await call("part_box", doc_name=doc, name="Base", length=100, width=60, height=8))["name"]
+    rib = (await call("part_box", doc_name=doc, name="Rib", length=80, width=6, height=30))["name"]
+    await call("set_placement", doc_name=doc, obj_name=rib, x=10, y=27, z=8)
+
+    async def face(name, normal):
+        data = await mcp.read("list_subelements", doc_name=doc, obj_name=name, kind="face",
+                              filters={"geometry_type": "plane", "normal": normal})
+        return data["items"][0]["selection"]
+
+    top = await face(plate, [0, 0, 1])
+    seams = [{"face1": await face(rib, normal), "face2": top, "a_mm": 3} for normal in ([0, 1, 0], [0, -1, 0])]
+    made = await call("part_weld", doc_name=doc, seams=seams, sheet_name="Seams")
+    assert [item["length_mm"] for item in made["seams"]] == [80, 80] and made["total"]["length_mm"] == 160, made
+    assert made["seams"][0]["leg_mm"] == round(3 * 2 ** 0.5, 3), made
+    # triangle of two legs 4.243 mm = 9 mm^2 over 80 mm; outside the rib, on the plate
+    assert abs(await volume_of(mcp, doc, made["seams"][0]["object"]) - 720) < 1e-6, made
+    for seam in made["seams"]:   # the bead lies against both parts without sharing volume with them
+        for part in (plate, rib):
+            hit = await mcp.read("check_interference", first={"document": doc, "object": part},
+                                 second={"document": doc, "object": seam["object"]})
+            assert hit["interference"] is False, hit
+    cells = json.dumps(await mcp.read("read_spreadsheet", doc_name=doc, obj_name=made["sheet"], cell_range="A1:G4"))
+    assert "160" in cells, cells
+    seams = [{"face1": await face(rib, [0, 1, 0]), "face2": await face(plate, [0, 0, -1]), "a_mm": 3}]
+    assert (await mcp.call("part_weld", doc_name=doc, seams=seams)).is_error
+
+
+async def freeform(mcp, call, doc):
+    """Untrim a face with a hole; bridge two plates at different heights with a G2 transition surface."""
+    holed = (await call("part_box", doc_name=doc, name="Holed", length=40, width=30, height=5))["name"]
+    drill = (await call("part_cylinder", doc_name=doc, radius=6, height=10, name="Drill"))["name"]
+    await call("set_placement", doc_name=doc, obj_name=drill, x=20, y=15, z=-2)
+    cut = (await call("boolean_cut", doc_name=doc, base_name=holed, tool_name=drill))["name"]
+
+    async def face(name, normal):
+        data = await mcp.read("list_subelements", doc_name=doc, obj_name=name, kind="face",
+                              filters={"geometry_type": "plane", "normal": normal})
+        return data["items"][0]["selection"]["subelement"]
+
+    whole = await call("part_surface", doc_name=doc, kind="untrim", sources=[{"obj_name": cut, "faces": [await face(cut, [0, 0, 1])]}])
+    assert abs(whole["area"] - 1200) < 1e-6 and whole["area_before"] < 1100, whole
+    sources = []
+    for name, x, z, side in (("Left", 100, 0, 30), ("Right", 160, 12, 160)):
+        plate = (await call("part_box", doc_name=doc, name=name, length=30, width=40, height=2))["name"]
+        await call("set_placement", doc_name=doc, obj_name=plate, x=x if name == "Left" else x, y=0, z=z)
+        top = await face(plate, [0, 0, 1])
+        edges = await mcp.read("list_subelements", doc_name=doc, obj_name=plate, kind="edge")
+        wanted = 130 if name == "Left" else 160
+        edge = next(item["selection"]["subelement"] for item in edges["items"]
+                    if abs(item["position"][0] - wanted) < 1e-6 and abs(item["position"][2] - (z + 2)) < 1e-6)
+        sources.append({"obj_name": plate, "edges": [edge], "faces": [top]})
+    for continuity in ("G1", "G2"):
+        bridge = await call("part_surface", doc_name=doc, kind="blend", sources=sources, continuity=continuity)
+        # 30 mm apart and 12 mm up, 40 mm wide: an S-shaped surface a little longer than the straight ramp of 1292 mm^2
+        assert 1290 < bridge["area"] < 1500 and bridge["continuity"] == continuity, bridge
+    assert (await mcp.call("part_surface", doc_name=doc, kind="untrim", continuity="G2",
+                           sources=[{"obj_name": cut, "faces": ["Face1"]}])).is_error
 
 
 async def frames(mcp, call, doc):

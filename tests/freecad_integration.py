@@ -8709,6 +8709,22 @@ class FreeCADIntegrationTests(unittest.TestCase):
         self.assertEqual(objects["Box"]["shape_type"], "Solid")
         self.assertNotIn("shape_type", objects["MeshLike"])
 
+    def test_every_standard_part_builds(self):
+        from freecad_ai_bridge import standard_ops
+
+        built = 0
+        for kind, (_standard, table, with_length) in standard_ops.KINDS.items():
+            for size in table:
+                length = None
+                if with_length:
+                    length = 3 * table[size][0] if kind == "parallel_key" else 30
+                    length = max(length, 16)
+                result = standard_ops.create_standard_part(kind, size, length, doc_name=self.doc.Name)
+                shape = self.doc.getObject(result["name"]).Shape
+                self.assertTrue(shape.isValid() and len(shape.Solids) == 1 and shape.Volume > 0, (kind, size))
+                built += 1
+        self.assertGreater(built, 80)
+
     def test_link_color_and_drawing_center_marks_and_hidden_lines(self):
         from freecad_ai_bridge import view_ops
         from freecad_ai_bridge.gui_executor import GuiExecutor

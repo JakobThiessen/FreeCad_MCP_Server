@@ -8327,9 +8327,9 @@ async def check_stage12b_legacy(session, call, directory):
         for direction, expected in aspects.items():
             await invoke("set_view", direction="top" if direction != "top" else "front", doc_name=doc)
             await invoke("set_view", direction=direction, doc_name=doc)
-            close(_png_aspect(await shot(doc, width=240, height=180)), expected, 0.35 if expected < 3 else 0.7, "aspect after set_view " + direction)
+            close(_png_aspect(await shot(doc, width=242, height=180)), expected, 0.35 if expected < 3 else 0.7, "aspect after set_view " + direction)
         for direction, expected in aspects.items():
-            close(_png_aspect(await shot(doc, width=240, height=180, view=direction)), expected, 0.35 if expected < 3 else 0.7, "aspect via view " + direction)
+            close(_png_aspect(await shot(doc, width=242, height=180, view=direction)), expected, 0.35 if expected < 3 else 0.7, "aspect via view " + direction)
             quaternion_close(await camera(doc), quaternions[direction], "screenshot view " + direction)
         same(await objects(other), other_before)
 
@@ -9713,7 +9713,7 @@ async def check_stage12b_core(session, call, directory):
                      "dependency_deletion_preview", "static_interference"):
             assert capabilities["features"][flag] is True, flag
         listed = (await session.list_tools()).tools
-        assert len(listed) == 227 and len({tool.name for tool in listed}) == 227
+        assert len(listed) == 229 and len({tool.name for tool in listed}) == 229
         assert "execute_python" not in {tool.name for tool in listed} or capabilities["features"]["raw_python_enabled"] is False
         for tool in listed:
             assert tool.description and tool.input_schema.get("type") == "object", tool.name

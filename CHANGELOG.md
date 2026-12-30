@@ -9,6 +9,20 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-30 - Plan Block C: Normteile, Schweissnaehte, Freiform
+
+- **Neu:** `part_standard` baut Zylinder-, Sechskant- und Senkschrauben (ISO 4762, ISO 4017, DIN 7991), Muttern
+  (ISO 4032), Scheiben (ISO 7089), Rillenkugellager, Passfedern (DIN 6885 A) und Zylinderstifte (ISO 2338) aus im Addon
+  eingetragenen Nennmassen; keine fremden Dateien, keine Downloads. Grenzen: kein Gewinde, Lager vereinfacht, Masse vor
+  einer Fertigung gegen die Norm pruefen.
+- **Neu:** `part_weld` erzeugt Kehlnaehte als Koerper an der Beruehrlinie zweier Flaechen mit Nahtliste (a, Schenkel,
+  Laenge, Volumen, Stahlgewicht), auf Wunsch als Spreadsheet. Keine Nahtvorbereitung, kein Festigkeitsnachweis.
+- **Neu:** `part_surface` `blend` (Uebergangsflaeche G1 oder G2 zwischen je einer Kante zweier Flaechen), `untrim` und
+  `continuity` fuer die tangentiale Fuellflaeche. Passt die Stetigkeit nicht, wird abgelehnt. `blend` ist nur an ebenen
+  Nachbarflaechen geprueft und kann keine geschlossenen Kanten.
+- **Tests:** FreeCAD 1.1.4 und 26.3.0 (Windows): Host 202 (2 uebersprungen), Ruff sauber, API-Abzuege neu erzeugt,
+  nativ 7 betroffene Tests (darunter alle Normteilgroessen), MCP-Gate stagef_options (Normteile, Naht, Untrim, Blend) gruen.
+
 ## 2026-12-30 - Plan Block B: Kopplungen, neu erzeugen, Werkzeugsuche
 
 - **Neu:** `part_regenerate(obj_name, changes?)` baut Rahmen, Schrift auf Flaechen und getrimmte Flaechen aus den heutigen

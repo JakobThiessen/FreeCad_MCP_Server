@@ -1604,6 +1604,14 @@ Die Skizze haengt an der Flaeche und folgt spaeteren Aenderungen; die Ergebnisse
 | `cam_check(gouge=true)` | Werkzeug (Zylinder bzw. Kugel) gegen die Modellkoerper, Toleranz 0,05 mm; Gravur, Entgraten, V-Carve, Gewinde ausgenommen; Halter, Spannmittel, Rohteil nicht geprueft. |
 | `freecad-mcp serve --http [--port 8765]` | Streamable HTTP nur auf 127.0.0.1, `Authorization: Bearer <FREECAD_MCP_HTTP_TOKEN>` (min. 16 Zeichen). |
 
+## Block C vor Release 2.7.0 (2026-12-30)
+
+| Aufruf | Vertrag |
+|---|---|
+| `part_standard(kind, size, length?, position?, direction?, name?)` | Ein Solid mit Property `Designation`; Schrauben: Kopfauflage (Senkkopf: Oberseite) bei `position`, Schaft entgegen `direction`. `length` genau bei Schrauben, Passfedern, Stiften. Unbekannte Groesse -> `invalid_arguments` mit Liste. |
+| `part_weld(seams[{face1, face2, a_mm}], name?, sheet_name?)` | 1..64 Ecken; Flaechen aus Auswahlen; `a_mm` 0,5..100. Ergebnis `seams[]`, `total`, ggf. `sheet`. Flaechen ohne Beruehrlinie -> `precondition_failed`. |
+| `part_surface(kind="blend"/"untrim", continuity?)` | blend: zwei Quellen mit je einer Kante (`faces` falls mehrdeutig). untrim: eine Flaeche, Ergebnis mit `area_before`. Feste Kopien. |
+
 ## Block B vor Release 2.7.0 (2026-12-30)
 
 | Aufruf | Vertrag |

@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field
 from freecad_mcp.contracts import ContractResponse, success
 from freecad_mcp.app import (
+    Vector3,
     SubelementSelection,
     EdgeFilterArgument,
     EdgeSelections,
@@ -169,6 +170,56 @@ def part_regenerate(doc_name: InternalName, obj_name: Annotated[str, Field(min_l
 
 
 @mcp.tool()
+def part_standard(
+    doc_name: InternalName,
+    kind: Literal["socket_head_screw", "hex_head_screw", "countersunk_screw", "hex_nut", "washer", "ball_bearing",
+                  "parallel_key", "parallel_pin"],
+    size: Annotated[str, Field(min_length=1, max_length=12, description=(
+        "Screws, nuts, washers: M3..M20; bearings: e.g. 608, 6204; keys: width x height, e.g. 8x7; pins: diameter."))],
+    length: Annotated[float | None, Field(gt=0, le=1000, allow_inf_nan=False,
+                                          description="mm; screws (under the head, countersunk overall), keys and pins.")] = None,
+    position: Annotated[Vector3 | None, Field(description="Screw: bearing face of the head (countersunk: its top).")] = None,
+    direction: Annotated[Vector3 | None, Field(description="Axis, default +Z; a screw's shank points against it.")] = None,
+    name: Annotated[str | None, Field(min_length=1, max_length=100, description="Label, default the designation.")] = None,
+) -> ContractResponse:
+    """Create a standard part (ISO/DIN screw, nut, washer, ball bearing, key, pin) from built-in nominal dimensions.
+
+    One solid with the designation (e.g. ISO 4762 M6x20) as Label and property, so parts lists show it. Threads are not
+    modelled and bearings are simplified. Unknown sizes are refused and the message lists the available ones.
+    """
+    return _created(_call("freecad_ai_bridge.standard_ops", "create_standard_part", kind=kind, size=size, length=length,
+                          position=position, direction=direction, name=name, doc_name=doc_name), doc_name)
+
+
+class WeldSeam(BaseModel):
+    """Fillet weld where two faces of (touching) solids meet."""
+    model_config = ConfigDict(extra="forbid")
+
+    face1: Annotated[SubelementSelection, Field(description="Face of the first part next to the corner, e.g. the side of a rib.")]
+    face2: Annotated[SubelementSelection, Field(description="Face of the second part, e.g. the top of the plate.")]
+    a_mm: Annotated[float, Field(ge=0.5, le=100, allow_inf_nan=False, description="Throat thickness a in mm.")]
+
+
+@mcp.tool()
+def part_weld(
+    doc_name: InternalName,
+    seams: Annotated[list[WeldSeam], Field(min_length=1, max_length=64, description="One entry per corner to weld.")],
+    name: Annotated[str, Field(min_length=1, max_length=60, description="Label prefix of the weld bodies.")] = "Weld",
+    sheet_name: Annotated[str | None, Field(min_length=1, max_length=60,
+                                            description="Also write the seam list into a new Spreadsheet with this Label.")] = None,
+) -> ContractResponse:
+    """Model fillet welds as bodies along the lines where two faces meet, and return the seam list.
+
+    The result lists per seam: parts, a, leg, length, volume and steel mass, plus totals. Penetration and weld
+    preparation are not modelled and nothing is checked against strength. Weld symbols for drawings:
+    techdraw_create_leader.
+    """
+    result = _call("freecad_ai_bridge.weld_ops", "create_welds", seams=[seam.model_dump() for seam in seams], name=name,
+                   sheet_name=sheet_name, doc_name=doc_name)
+    return success(result, doc_name)
+
+
+@mcp.tool()
 def part_wire(doc_name: InternalName, obj_name: str,
               edges: Annotated[list, Field(min_length=1, max_length=256,
                                            description="Ordered edge indices/names or revision-checked edge selections from obj_name.")],
@@ -181,26 +232,31 @@ def part_wire(doc_name: InternalName, obj_name: str,
 
 @mcp.tool()
 def part_surface(
-    doc_name: InternalName, kind: Annotated[Literal["filling", "geom_fill", "sections", "extend", "trim"], Field(description=(
+    doc_name: InternalName, kind: Annotated[Literal["filling", "geom_fill", "sections", "extend", "trim", "blend", "untrim"], Field(description=(
         "filling: N-sided patch bounded by edges (Surface::Filling); geom_fill: face from 3-4 boundary edges (Surface::GeomFillSurface); "
         "sections: surface through two or more section curves (Surface::Sections); extend: enlarge one face (Surface::Extend); "
-        "trim: cut a surface with a second shape and keep the piece next to `keep`."))],
+        "trim: cut a surface with a second shape and keep the piece next to `keep`; blend: transition surface between one edge "
+        "of each of two faces; untrim: the underlying surface of one face without holes or cut outlines."))],
     sources: Annotated[list[dict], Field(min_length=1, max_length=32, description=(
         "Entries {obj_name, edges: [...]} (kinds filling/geom_fill/sections; edge names such as 'Edge2' or revision-checked selections) "
-        "or {obj_name, faces: ['Face1']} (kind extend, exactly one face); trim: [{obj_name: surface}, {obj_name: tool}]."))],
+        "or {obj_name, faces: ['Face1']} (kinds extend/untrim, exactly one face); blend: two entries with one edge each, plus "
+        "faces: [the face next to it] if the edge touches two; trim: [{obj_name: surface}, {obj_name: tool}]."))],
     fill_type: Annotated[Literal["Stretched", "Coons", "Curved"], Field(description="Only for geom_fill. Coons needs consistently oriented, end-to-end connected edges and fails otherwise (Curved/Stretched are tolerant).")] = "Stretched",
     extend_ratio: Annotated[float, Field(ge=0, le=5, allow_inf_nan=False, description="Only for extend: fraction of the face size added on every side (> 0).")] = 0.0,
     name: str = "Surface",
     tangent: Annotated[bool, Field(description="filling: continue the neighbouring faces tangentially; if an edge touches "
                                                "two faces add faces: [one per edge] to that source. Gives a fixed copy.")] = False,
     keep: Annotated[list[float] | None, Field(min_length=3, max_length=3, description="trim: point on the piece that stays.")] = None,
+    continuity: Annotated[Literal["G1", "G2"] | None, Field(description=(
+        "blend or tangent filling: G1 (tangent, default) or G2 (curvature continuous to the neighbouring faces)."))] = None,
 ) -> ContractResponse:
     """Create a native Surface-workbench face (an open shell face, not a solid; close it with part_sew/part_solid when needed).
 
     The boundary edges must be connected; a failed recompute is rolled back (no leftover feature).
     """
     return _created(_call("freecad_ai_bridge.part_ops", "create_surface", kind=kind, sources=sources, fill_type=fill_type,
-                         extend_ratio=extend_ratio, name=name, doc_name=doc_name, tangent=tangent, keep=keep), doc_name)
+                         extend_ratio=extend_ratio, name=name, doc_name=doc_name, tangent=tangent, keep=keep,
+                         continuity=continuity), doc_name)
 
 
 @mcp.tool()

@@ -35,7 +35,7 @@ async def gate(base):
     try:
         async with ops.mcp_session(ROOT / "src", FREECAD_MCP_TOOLSETS="all,fem") as mcp:
             names = [tool.name for tool in (await mcp.session.list_tools()).tools]
-            assert len(names) == 240 and {"fem_create_mesh", "fem_mesh_info"} <= set(names), len(names)
+            assert len(names) == 242 and {"fem_create_mesh", "fem_mesh_info"} <= set(names), len(names)
             await mcp.ok("connect", port=PORT)
             doc = (await mcp.read("create_document", name="MeshGate"))["name"]
             try:
