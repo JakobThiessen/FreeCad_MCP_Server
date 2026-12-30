@@ -9,6 +9,15 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-30 - Lueckenplan L12: FEM-Kontakt (fuer 2.8.0)
+
+- **Neu:** `fem_create_mesh` mit `joint="separate"` und Randbedingung `contact` (Abheben, Gleiten, Reibung); nur
+  statisch, nur ebene Flaechen ohne Spalt. Ergebnisse werden nur geladen, wenn die Auflagerkraefte zur Last passen.
+- **Behoben:** `reaction_forces`/`reaction_sum_n` enthielten bei mehreren Lastschritten (z. B. `yield_curve`) jeden
+  Schritt und waren dadurch zu gross (betraf auch 2.7.0).
+- **Grenzen:** Abheben konvergiert langsam und bei feinem Netz schwerer; keine Festigkeitsfreigabe (docs/FEM.md).
+- **Tests:** `stagef_fem_contact` gegen Handrechnung (1.1.4, 26.3.0, Windows; auf main 1.1.4); Host 203 OK.
+
 ## 2026-12-30 - Lueckenplan L7: Tool-Suche auf Deutsch und mit fremden Begriffen (fuer 2.8.0)
 
 - **Geaendert:** `find_tools` (Suchmodus) versteht deutsche Anfragen (auch zusammengesetzte Woerter und Umlaute) und
