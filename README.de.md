@@ -58,7 +58,7 @@ Fertigungszeichnungen, Stückliste, Fräsprogrammen und Festigkeitsrechnung. Noc
 <p align="center"><img src="demos/06_step_by_step/preview.gif" width="400" alt="Ein Flansch entsteht Schritt für Schritt über MCP-Tools">
 <img src="demos/05_vise/motion.gif" width="426" alt="Eine Schraubstock-Baugruppe schließt sich, auf Kollisionen geprüft"></p>
 
-**Stand:** Version 2.7.0 (Bridge-API 1.0.0), Referenzlaufzeit FreeCAD 1.1.4; FreeCAD 26.3.0 ist ebenfalls geprueft (Windows und Linux/WSL2). Neu in 2.7.0: Normteile, Kehlnähte, Übergangsflächen G1/G2, Neu-Erzeugen generierter Objekte, gekoppelte Bewegung, Schriftfeldtexte, lokale FEM-Netzverfeinerung (229 Standard-Tools; siehe [Release-Text](docs/RELEASE_2.7.0.md)). Versionsverlauf: [CHANGELOG.md](CHANGELOG.md) und die Release-Texte in [docs](docs/); Umstieg von 1.x siehe [Umstieg von 1.x](#umstieg-von-1x).
+**Stand:** Version 2.8.0 (Bridge-API 1.0.0), Referenzlaufzeit FreeCAD 1.1.4; FreeCAD 26.3.0 ist ebenfalls geprueft (Windows und Linux/WSL2). Neu in 2.8.0: Zeichnungsprüfung, Freiformfläche aus Punkten, CAM-Abtragssimulation, FEM-Kontakt, Vorschlag zur Biegereihenfolge, USD- und Rhino-Netzaustausch (229 Standard-Tools; siehe [Release-Text](docs/RELEASE_2.8.0.md)). Versionsverlauf: [CHANGELOG.md](CHANGELOG.md) und die Release-Texte in [docs](docs/); Umstieg von 1.x siehe [Umstieg von 1.x](#umstieg-von-1x).
 Details: [CHANGELOG.md](CHANGELOG.md), [docs/CONTRACTS.md](docs/CONTRACTS.md), [docs/COVERAGE.md](docs/COVERAGE.md), [memory.md](memory.md); verbleibende Grenzen: [Offene Punkte](#offene-punkte-und-roadmap).
 
 ## Umstieg von 1.x

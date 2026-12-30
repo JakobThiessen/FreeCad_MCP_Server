@@ -60,7 +60,7 @@ manufacturing drawings, parts list, milling programs and strength calculation. N
 - Collision and contact checks are static; there is no continuous collision or safety guarantee. Valid CAD geometry is no statement about strength or manufacturability.
 - Free Python execution is disabled in normal mode.
 
-**Status:** Version 2.7.0 (Bridge API 1.0.0), reference runtime FreeCAD 1.1.4; FreeCAD 26.3.0 is also verified (Windows and Linux/WSL2). New in 2.7.0: standard parts, weld seams, G1/G2 transition surfaces, rebuilding of generated objects, coupled motion, title block texts, local FEM mesh refinement (229 default tools; see [release notes](docs/RELEASE_2.7.0.md)). Version history: [CHANGELOG.md](CHANGELOG.md) and the release notes in [docs](docs/); coming from 1.x see [Upgrading from 1.x](#upgrading-from-1x).
+**Status:** Version 2.8.0 (Bridge API 1.0.0), reference runtime FreeCAD 1.1.4; FreeCAD 26.3.0 is also verified (Windows and Linux/WSL2). New in 2.8.0: drawing completeness check, freeform surfaces from points, CAM material removal simulation, FEM contact, bend order suggestion, USD and Rhino mesh exchange (229 default tools; see [release notes](docs/RELEASE_2.8.0.md)). Version history: [CHANGELOG.md](CHANGELOG.md) and the release notes in [docs](docs/); coming from 1.x see [Upgrading from 1.x](#upgrading-from-1x).
 Details: [CHANGELOG.md](CHANGELOG.md), [docs/CONTRACTS.md](docs/CONTRACTS.md), [docs/COVERAGE.md](docs/COVERAGE.md), [memory.md](memory.md); remaining limits: [Open items](#open-items-and-roadmap).
 
 ## Upgrading from 1.x

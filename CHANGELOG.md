@@ -9,6 +9,10 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-30 - Release 2.8.0 vorbereitet
+
+Version 2.8.0 (Text: docs/RELEASE_2.8.0.md). Gesamtlauf Windows und Linux folgt; noch nicht veroeffentlicht.
+
 ## 2026-12-30 - Lueckenplan L12: FEM-Kontakt (fuer 2.8.0)
 
 - **Neu:** `fem_create_mesh` mit `joint="separate"` und Randbedingung `contact` (Abheben, Gleiten, Reibung); nur
