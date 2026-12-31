@@ -9713,7 +9713,7 @@ async def check_stage12b_core(session, call, directory):
                      "dependency_deletion_preview", "static_interference"):
             assert capabilities["features"][flag] is True, flag
         listed = (await session.list_tools()).tools
-        assert len(listed) == 229 and len({tool.name for tool in listed}) == 229
+        assert len(listed) == 232 and len({tool.name for tool in listed}) == 232
         assert "execute_python" not in {tool.name for tool in listed} or capabilities["features"]["raw_python_enabled"] is False
         for tool in listed:
             assert tool.description and tool.input_schema.get("type") == "object", tool.name

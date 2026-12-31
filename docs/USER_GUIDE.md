@@ -133,6 +133,9 @@ Jeder Ablauf beginnt mit `connect`. Jeder weitere Aufruf nennt sein Dokument mit
 `open_document`); die Nutzdaten stehen in `structuredContent.data`, Fehler erkennt man an `isError` und `error.code`. Werte sind Beispiele; Einheiten sind mm und Grad. Zur Kontrolle jeweils `get_mass_properties`,
 `measure` oder `screenshot` verwenden und das Ergebnis mit der eigenen Erwartung vergleichen (Volumen, Bounding Box).
 
+Varianten eines Teils: `manage_configurations` (speichern, anwenden, je Variante exportieren). Vorhandene feste Maße
+werden mit `manage_parameters(action="promote")` zu Variablen. Anleitungen für die KI liefert `get_skill`.
+
 ### 4.1 Parametrisches Gehaeuse mit Tabelle
 1. "Lege ein Dokument 'Gehaeuse' an und eine Tabelle mit den Aliasen `laenge=80`, `breite=50`, `hoehe=30`, `wand=2`."
    (`create_document`, `create_spreadsheet`, `set_spreadsheet_cells`, `set_spreadsheet_alias`)

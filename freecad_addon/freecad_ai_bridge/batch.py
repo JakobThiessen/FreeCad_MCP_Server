@@ -76,6 +76,15 @@ REFERENCE_LISTS = {"feature_names": "feature_name", "sketch_names": "sketch_name
 _SKETCH_STEPS = {"create_sketch", "sketch_add_profile"}
 _FEATURE_STEPS = {"partdesign_pad", "partdesign_pocket", "partdesign_revolution", "partdesign_groove", "partdesign_hole",
                   "partdesign_loft", "partdesign_subtractive_loft", "partdesign_helix", "partdesign_primitive"}
+# numeric arguments that also take {"expression": "..."}, evaluated when the step runs (the operation checks the range)
+_EXTRUDE = {"length", "second_length"}
+_TURN = {"angle", "second_angle"}
+EXPRESSION_PARAMETERS = {
+    "partdesign_pad": _EXTRUDE, "partdesign_pocket": _EXTRUDE, "partdesign_revolution": _TURN, "partdesign_groove": _TURN,
+    "partdesign_hole": {"diameter", "depth", "cut_diameter", "cut_depth", "countersink_angle"},
+    "partdesign_fillet": {"radius"}, "partdesign_chamfer": {"size", "second_size"},
+    "partdesign_linear_pattern": {"length", "occurrences"}, "partdesign_polar_pattern": {"angle", "occurrences"},
+}
 # parameters whose reference must point to a step returning this kind of object
 REFERENCE_SOURCES = {"sketch_name": _SKETCH_STEPS, "body_name": {"partdesign_body"}, "feature_name": _FEATURE_STEPS,
                      "axis_name": {"partdesign_datum"}, "direction_name": {"partdesign_datum"}, "plane_name": {"partdesign_datum"}}
@@ -218,6 +227,10 @@ def _validate(steps, atomic):
             if name.endswith("_selection"):
                 _invalid(f"{operation}.{name}: face and edge selections are not available in a batch because the first step makes "
                          "them stale; use the single tool")
+            if isinstance(value, dict) and set(value) == {"expression"} and name in EXPRESSION_PARAMETERS.get(operation, ()):
+                if not isinstance(value["expression"], str) or not value["expression"].strip():
+                    _invalid(f"{operation}.{name}.expression must be a nonempty text")
+                continue
             if isinstance(value, dict):
                 _check_reference(operation, name, value, document, seen)
                 continue

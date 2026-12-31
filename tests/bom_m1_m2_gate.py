@@ -47,7 +47,7 @@ async def gate(base):
         # 1. toolsets: the five tools are part of the default set; core alone has the property tools only
         async with ops.mcp_session(ROOT / "src") as host:
             names = await tool_names(host)
-            assert len(names) == 229 and NEW_TOOLS <= set(names), (len(names), NEW_TOOLS - set(names))
+            assert len(names) == 232 and NEW_TOOLS <= set(names), (len(names), NEW_TOOLS - set(names))
             results["default_tools"] = len(names)
         async with ops.mcp_session(ROOT / "src", FREECAD_MCP_TOOLSETS="all,procurement") as host:
             names = await tool_names(host)

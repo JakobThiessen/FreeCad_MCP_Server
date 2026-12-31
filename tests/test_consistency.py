@@ -136,5 +136,18 @@ class SmokeSubsetTests(unittest.TestCase):
         self.assertEqual([name for name in wanted if name not in defined], [], "renamed native test in the C4 smoke subset")
 
 
+class SkillTests(unittest.TestCase):
+    def test_every_shipped_skill_is_listed_and_readable(self):
+        from typing import get_args
+
+        from freecad_mcp import server
+        folders = {path.parent.name for path in (ROOT / "src" / "freecad_mcp" / "skills").glob("*/SKILL.md")}
+        self.assertEqual(set(get_args(server.SkillName)), folders)
+        listed = server.get_skill().data["skills"]
+        self.assertEqual({item["name"] for item in listed}, folders)
+        for item in listed:
+            self.assertTrue(item["description"] and len(server.get_skill(item["name"]).data["text"]) > 500, item["name"])
+
+
 if __name__ == "__main__":
     unittest.main()

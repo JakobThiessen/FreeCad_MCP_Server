@@ -232,6 +232,9 @@ class GuiExecutor:
             mutates = function not in {"inspect_job", "preview_delete", "check_job", "export_gcode", "analyze_gcode"}
             if doc and function == "export_gcode" and (doc.HasPendingTransaction or FreeCAD.getActiveTransaction()):
                 raise BridgeError("transaction_conflict", "Cannot export during another caller's transaction", [{"document": doc.Name}])
+        if module == "freecad_ai_bridge.parameter_ops":
+            # export_configurations and check_parameter_ranges manage their own aborted transactions
+            mutates = function in {"manage_configurations", "manage_parameters"}
         if module == "freecad_ai_bridge.lint_ops":
             mutates = False  # read-only model lint
         if module == "freecad_ai_bridge.mesh_ops":

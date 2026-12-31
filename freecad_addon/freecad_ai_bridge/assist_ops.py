@@ -451,6 +451,12 @@ def _hole_profile(pattern, diameter, size):
     return profile, points
 
 
+def _length_expression(sketch, label, spec):
+    """(millimetres, expression that is a length) of a bound length; a unitless result counts as millimetres."""
+    number, text, carries = partdesign_ops._evaluate(sketch, label, spec, "mm")
+    return number, text if carries else f"({text}) * 1 mm"
+
+
 def _bound_circle(sketch, pattern):
     """A bolt circle whose count or diameter is an {expression}: current values and the sketch binding of the first hole."""
     if not isinstance(pattern, dict) or pattern.get("kind") != "bolt_circle":
@@ -490,47 +496,143 @@ def _bound_circle(sketch, pattern):
     return {"count": int(round(number)), "pitch_diameter": diameter, "position": position, "count_expression": count_expression}
 
 
+def _bound_grid(sketch, pattern, size, diameter):
+    """A grid or corner pattern with expressions: numbers for the checks and, when a count is bound, the seed hole and the
+    directions of the LinearPattern that repeats it. A bound pitch or inset alone stays a dimension of the sketch."""
+    if not isinstance(pattern, dict) or pattern.get("kind") not in ("grid", "corners"):
+        return None
+    keys = ("inset",) if pattern["kind"] == "corners" else ("count_x", "count_y", "pitch_x", "pitch_y")
+    if not any(isinstance(pattern.get(key), dict) for key in keys):
+        return None
+    numbers = dict(pattern)
+    if pattern["kind"] == "corners":
+        inset, text = _length_expression(sketch, "inset", pattern["inset"])
+        numbers["inset"] = _number(inset, "inset")
+        if size[0] <= 2 * inset or size[1] <= 2 * inset:
+            _invalid(f"inset {inset:g} leaves no room on a face of {size[0]:g} x {size[1]:g} mm")
+        profile = {"kind": "hole_grid", "count_x": 2, "count_y": 2, "position": _position(None)}
+        for key, extent in zip(("pitch_x", "pitch_y"), size):  # the face size is taken as it is now
+            profile[key] = {"expression": f"{extent:.9f} mm - 2 * ({text})"}
+        return {"numbers": numbers, "profile": profile, "seed": None}
+    texts, counts = {}, {}
+    for axis in "xy":
+        count, pitch = f"count_{axis}", f"pitch_{axis}"
+        if isinstance(pattern.get(count), dict):
+            number, texts[count], _carries = partdesign_ops._evaluate(sketch, count, pattern[count], None)
+            if abs(number - round(number)) > 1e-9 or not 1 <= number <= 100:
+                _invalid(f"{count} must be a whole number 1..100, got {number:g}")
+            numbers[count], counts[axis] = int(round(number)), texts[count]
+            if pattern.get(pitch) is None:
+                _invalid(f"{pitch} is required when {count} is an expression")
+        if isinstance(pattern.get(pitch), dict):
+            number, texts[pitch] = _length_expression(sketch, pitch, pattern[pitch])
+            numbers[pitch] = _number(number, pitch)
+        elif pattern.get(pitch) is not None:
+            texts[pitch] = f"{_number(pattern[pitch], pitch):.9f} mm"
+    if not counts:
+        profile = {key: value for key, value in pattern.items() if value is not None}
+        profile.update(kind="hole_grid", position=_position(pattern.get("at")))
+        for key in ("pitch_x", "pitch_y"):
+            if key in texts:
+                profile[key] = {"expression": texts[key]}
+        profile.pop("at", None)
+        return {"numbers": numbers, "profile": profile, "seed": None}
+    if numbers.get("count_x") is None or numbers.get("count_y") is None:
+        _invalid("A grid needs count_x and count_y")
+    if not 2 <= numbers["count_x"] * numbers["count_y"] <= 100:
+        _invalid("The grid needs 2..100 holes")
+    at, position, directions = _position(pattern.get("at")), [], []
+    for index, (axis, direction) in enumerate((("x", "H_Axis"), ("y", "V_Axis"))):
+        count, pitch = numbers[f"count_{axis}"], numbers.get(f"pitch_{axis}")
+        if axis not in counts and (count > 1) != (pitch is not None):
+            _invalid(f"pitch_{axis} is required exactly when its count is larger than 1")
+        if pitch is None:
+            position.append(at[index])
+            continue
+        if pitch <= diameter:
+            _invalid(f"pitch_{axis} must be larger than the hole diameter")
+        steps = f"(({counts[axis]}) - 1)" if axis in counts else f"{count - 1}"
+        position.append({"expression": f"{at[index]:.9f} mm - {steps} * ({texts[f'pitch_{axis}']}) / 2"})
+        if axis in counts or count > 1:
+            directions.append({"axis": direction, "occurrences": count, "count_expression": counts.get(axis),
+                               "length": pitch * (count - 1), "length_expression": f"{steps} * ({texts[f'pitch_{axis}']})"})
+    return {"numbers": numbers, "profile": None, "seed": {"position": position, "directions": directions}}
+
+
+def _repeat(doc, body, sketch, seed, name, kind, directions):
+    """Pattern of the seed hole: a full circle, or one or two straight directions of the sketch."""
+    pattern = doc.addObject(f"PartDesign::{kind}Pattern", name)
+    pattern.Originals = [seed]
+    if kind == "Polar":
+        pattern.Angle = 360.0
+        pattern.Axis = (sketch, ["N_Axis"])
+        pattern.Occurrences = directions[0]["occurrences"]
+    else:
+        for suffix, item in zip(("", "2"), directions):
+            setattr(pattern, f"Direction{suffix}", (sketch, [item["axis"]]))
+            setattr(pattern, f"Length{suffix}", item["length"])
+            setattr(pattern, f"Occurrences{suffix}", item["occurrences"])
+    body.addObject(pattern)
+    body.Tip = pattern
+    seed.Visibility = False
+    for suffix, item in zip(("", "2"), directions):
+        if item["count_expression"]:
+            set_expression(doc.Name, pattern.Name, f"Occurrences{suffix}", item["count_expression"])
+        if item.get("length_expression"):
+            set_expression(doc.Name, pattern.Name, f"Length{suffix}", item["length_expression"])
+    doc.recompute()
+    return pattern
+
+
 def hole_pattern(face_selection: dict, pattern: dict, diameter: float, depth: float = None, through_all: bool = False,
                  cut_type: str = "simple", cut_diameter: float = None, cut_depth: float = None,
                  countersink_angle: float = 90, threaded: bool = False, thread_size: str = "M6",
                  modeled_thread: bool = False, name: str = "Holes", doc_name: str = None) -> dict:
     """Drill a pattern of holes into a planar face: a dimensioned sketch plus one Hole feature."""
     doc = _document(doc_name)
-    diameter = _number(diameter, "diameter")
+    if not isinstance(diameter, dict):
+        diameter = _number(diameter, "diameter")
     if through_all == (depth is not None):
         _invalid("Give either depth or through_all")
     body, sketch, face, frame, info = _sketch_on_face(doc, face_selection, name + "Sketch")
+    # hole() binds the feature dimensions; the numbers are needed here for the sketch and the fit on the face
+    drill = partdesign_ops._dimension(sketch, "diameter", diameter)[0]
+    recess = partdesign_ops._dimension(sketch, "cut_diameter", cut_diameter)[0]
+    circle = diameter if isinstance(diameter, dict) else drill
     bound = _bound_circle(sketch, pattern)
+    grid = _bound_grid(sketch, pattern, info["size"], drill)
     if bound:
         pattern = dict(pattern, count=bound["count"], pitch_diameter=bound["pitch_diameter"])
-    profile, points = _hole_profile(pattern, diameter, info["size"])
-    radius = max(diameter, cut_diameter or 0) / 2
+    elif grid:
+        pattern = grid["numbers"]
+    profile, points = _hole_profile(pattern, drill, info["size"])
+    radius = max(drill, recess or 0) / 2
     for point in points:
         world = frame.multVec(FreeCAD.Vector(point[0], point[1], 0))
         if not face.isInside(world, 1e-7, True) or any(
                 Part.Vertex(world).distToShape(wire)[0] < radius - 1e-7 for wire in face.Wires):
             _invalid(f"A hole at [{point[0]:g}, {point[1]:g}] does not lie completely on the face "
                      f"({info['size'][0]:g} x {info['size'][1]:g} mm, origin in the middle)")
+    repeat = None
     if bound:
-        profile = {"kind": "circle", "diameter": diameter, "position": bound["position"]}
+        profile = {"kind": "circle", "diameter": circle, "position": bound["position"]}
+        repeat = ("Polar", [{"occurrences": len(points), "count_expression": bound["count_expression"]}])
+    elif grid and grid["seed"]:
+        profile = {"kind": "circle", "diameter": circle, "position": grid["seed"]["position"]}
+        repeat = ("Linear", grid["seed"]["directions"])
+    else:
+        if grid:
+            profile = grid["profile"]
+        profile["diameter" if profile["kind"] == "circle" else "hole_diameter"] = circle
     add_profile(sketch, "Pattern", profile, False)
-    result = partdesign_ops.hole(sketch.Name, diameter, depth or 1.0, name=name + ("Seed" if bound else ""), threaded=threaded, thread_size=thread_size,
+    result = partdesign_ops.hole(sketch.Name, diameter, 1.0 if depth is None else depth,
+                                 name=name + ("Seed" if repeat else ""), threaded=threaded, thread_size=thread_size,
                                  through_all=through_all, cut_type=cut_type, cut_diameter=cut_diameter,
                                  cut_depth=cut_depth, countersink_angle=countersink_angle,
                                  modeled_thread=modeled_thread, doc_name=doc.Name)
-    if bound:
+    if repeat:
         seed = doc.getObject(result["name"])
-        ring = doc.addObject("PartDesign::PolarPattern", name)
-        ring.Originals = [seed]
-        ring.Occurrences = len(points)
-        ring.Angle = 360.0
-        ring.Axis = (sketch, ["N_Axis"])
-        body.addObject(ring)
-        body.Tip = ring
-        seed.Visibility = False
-        if bound["count_expression"]:
-            set_expression(doc.Name, ring.Name, "Occurrences", bound["count_expression"])
-        doc.recompute()
+        ring = _repeat(doc, body, sketch, seed, name, *repeat)
         result = dict(partdesign_ops._pattern_result(ring, [seed]), hole_feature=seed.Name)
     result.update(sketch=sketch.Name, holes=len(points), face=info)
     return result

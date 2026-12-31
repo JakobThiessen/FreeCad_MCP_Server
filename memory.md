@@ -3,6 +3,14 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
+## Skills und Parametrik (2026-12-31, committet und auf main gepusht, noch nicht veroeffentlicht)
+
+Umgesetzt wie im CHANGELOG-Eintrag (`get_skill`, `manage_configurations`, `manage_parameters`, Ausdruecke beim Erzeugen;
+232 Standard-Tools). Gates `stagef_parameters`, `stagef_expressions`, `stagef_options` auf 1.1.4 und 26.3.0, Host-Tests 204, Stage-12-PartDesign/Draft/Mesh 7/7 (1.1.4). Nicht geprueft: Linux, Headless;
+neue Werkzeuge unter Dokumentsperren/Freigabedialog; Skills nicht als Ablauf in FreeCAD
+durchgespielt (Zahnrad-Aufbau und Phasenregel nur rechnerisch; 3D-Druck-Masse sind Erfahrungswerte); echte Excel-XLSX;
+die neuen Werkzeuge sind keine `execute_batch`-Schritte. Gesamtlauf offen. Commit/Push/Release nur auf Auftrag.
+
 ## Biegeradien, Normteile (L6), Punktwolke, Gerber, MJCF (2026-12-31, committet und auf main gepusht, noch nicht veroeffentlicht)
 
 Umgesetzt wie im CHANGELOG-Eintrag. Geprueft auf FreeCAD 1.1.4 (Windows): Host-Tests 203 OK (2 uebersprungen), Gates

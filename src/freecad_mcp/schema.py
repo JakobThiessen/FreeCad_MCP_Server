@@ -174,7 +174,7 @@ DEFAULT_TOOLSETS = ("core",) + OPTIONAL_TOOLSETS
 # "basic" is a hand-picked selection across the default sets for normal parts; it replaces "core" instead of adding to it.
 BASIC_TOOLSET = "basic"
 BASIC_TOOLS = frozenset("""
-    connect get_status get_capabilities create_document open_document save_document_safe close_document_safe
+    connect get_status get_capabilities get_skill create_document open_document save_document_safe close_document_safe
     list_objects inspect_object inspect_document
     execute_batch get_properties set_properties preview_delete delete_objects undo redo
     create_sketch sketch_add_profile sketch_info sketch_set_constraint_value sketch_set_attachment

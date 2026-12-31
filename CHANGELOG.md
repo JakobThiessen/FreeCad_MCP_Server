@@ -9,6 +9,30 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-31 - Skills, Konfigurationen und Parameter, Ausdruecke beim Erzeugen (noch nicht veroeffentlicht)
+
+**Neu** (drei Standard-Werkzeuge, jetzt 232)
+
+- `get_skill`: 17 Skills abrufbar (13 neu, 4 bestehende ausgebaut); auch ueber den Prompt `freecad_workflow`.
+- `manage_configurations`: `list`, `save`, `apply`, `delete`, `export` (STEP/STL je Variante), `import_table` (CSV/XLSX);
+  unterdrueckte PartDesign-Features je Konfiguration.
+- `manage_parameters`: `list`, `promote`, `set_range`, `check_ranges`.
+- `run_parameter_study`: Ergebnisgroessen `mass_kg` (mit `density_kg_m3`) und `interference_volume_mm3` (mit `other_object`).
+- `{"expression": ...}` fuer Masse von Pad, Pocket, Revolution, Groove, Hole, Lochbild, Fillet, Chamfer, Thickness,
+  Linear-/Polarmuster und `partdesign_edit_feature`, auch in `execute_batch` (dort ohne Hole-Lochbild, Thickness, Edit).
+
+**Geaendert**
+
+- `partdesign_edit_feature` lehnt eine Zahl auf ein ausdrucksgebundenes Mass mit `expression_driven` ab (vorher wirkungslos).
+- `edit_varset` haelt gespeicherte Wertebereiche ein. `set_properties`, `set_expression` und Spreadsheet-Schreiben nicht.
+
+**Behoben**
+
+- PLY- und PCD-Punktwolken liessen sich nicht importieren (`Unknown ending`), auch im zuvor gepushten Stand `2dcd254`:
+  `Points.Points.read` kann nur ASC; jetzt `Points.insert`.
+
+**Tests** (FreeCAD 1.1.4, Windows): Host-Tests gruen; Gates `stagef_parameters`, `stagef_expressions`, `stagef_options` auf 1.1.4 und 26.3.0; Stage 12 PartDesign, Draft, Mesh 7/7 (1.1.4).
+
 ## 2026-12-30 - Biegeradien je Biegung, Normteile aus der Bohrung, Punktwolke, Gerber, MJCF (noch nicht veroeffentlicht)
 
 **Neu** (keine neuen Werkzeuge, nur Argumente und Formate)

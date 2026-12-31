@@ -10,6 +10,8 @@ import FreeCAD
 import FreeCADGui  # noqa: F401  (imported for its side effects / availability check)
 from FreeCAD import Vector
 
+from freecad_ai_bridge.contracts import BridgeError
+
 
 MAX_PATTERN_OCCURRENCES = 100
 MAX_TRANSFORM_INSTANCES = 100
@@ -152,6 +154,8 @@ def pad(sketch_name: str, length: float, name: str = "Pad",
     doc = _get_doc(doc_name)
     sketch, body = _profile_sketch(sketch_name, doc_name)
 
+    lengths = _extrusion_lengths(sketch, str(end_condition).lower(), length, second_length)
+    length, second_length = lengths["Length"][0], lengths["Length2"][0]
     condition = _validate_extrusion(end_condition, length, symmetric,
                                     second_length, target_selection, False)
     target, redirect = _resolve_extrusion_target(target_selection, doc, body) if condition == "up_to_face" else (None, None)
@@ -165,6 +169,7 @@ def pad(sketch_name: str, length: float, name: str = "Pad",
 
     sketch.Visibility = False
     doc.recompute()
+    _bind(pad_obj, lengths)
     return {**_feature_result(pad_obj), **({"redirected_support": redirect} if redirect else {})}
 
 
@@ -191,6 +196,8 @@ def pocket(sketch_name: str, length: float = None, name: str = "Pocket",
         if str(condition).lower() not in {"through_all", "up_to_first", "up_to_face"}:
             raise ValueError("length is required for this end condition")
         length = 10.0  # unused by these end conditions
+    lengths = _extrusion_lengths(sketch, str(condition).lower(), length, second_length)
+    length, second_length = lengths["Length"][0], lengths["Length2"][0]
     condition = _validate_extrusion(condition, length, symmetric,
                                     second_length, target_selection, True)
     _require_base_solid(body, "Pocket")
@@ -204,6 +211,7 @@ def pocket(sketch_name: str, length: float = None, name: str = "Pocket",
 
     sketch.Visibility = False
     doc.recompute()
+    _bind(pocket_obj, lengths)
     return {**_feature_result(pocket_obj), **({"redirected_support": redirect} if redirect else {})}
 
 
@@ -223,6 +231,9 @@ def revolution(sketch_name: str, angle: float = 360.0, name: str = "Revolution",
     doc = _get_doc(doc_name)
     sketch, body = _profile_sketch(sketch_name, doc_name)
 
+    angles = {"Angle": _dimension(sketch, "angle", angle, "angle"),
+              "Angle2": _dimension(sketch, "second_angle", second_angle, "angle")}
+    angle, second_angle = angles["Angle"][0], angles["Angle2"][0]
     _validate_rotation(angle, symmetric, second_angle)
     axis_reference = _rotation_axis_reference(sketch, body, axis, axis_name, doc)
     rev = doc.addObject("PartDesign::Revolution", name)
@@ -236,6 +247,7 @@ def revolution(sketch_name: str, angle: float = 360.0, name: str = "Revolution",
 
     sketch.Visibility = False
     doc.recompute()
+    _bind(rev, angles)
     return _feature_result(rev)
 
 
@@ -247,6 +259,9 @@ def groove(sketch_name: str, angle: float = 360.0, name: str = "Groove",
     doc = _get_doc(doc_name)
     sketch, body = _profile_sketch(sketch_name, doc_name)
 
+    angles = {"Angle": _dimension(sketch, "angle", angle, "angle"),
+              "Angle2": _dimension(sketch, "second_angle", second_angle, "angle")}
+    angle, second_angle = angles["Angle"][0], angles["Angle2"][0]
     _validate_rotation(angle, symmetric, second_angle)
     axis_reference = _rotation_axis_reference(sketch, body, axis, axis_name, doc)
     _require_base_solid(body, "Groove")
@@ -261,6 +276,7 @@ def groove(sketch_name: str, angle: float = 360.0, name: str = "Groove",
 
     sketch.Visibility = False
     doc.recompute()
+    _bind(grv, angles)
     return _feature_result(grv)
 
 
@@ -342,6 +358,20 @@ def hole(sketch_name: str, diameter: float, depth: float,
     sketch, body = _profile_sketch(sketch_name, doc_name)
     cut_types = {"simple": "None", "counterbore": "Counterbore", "countersink": "Countersink"}
     normalized_cut = str(cut_type).lower()
+    if through_all:
+        _unused("depth", depth, "a through-all hole has no depth")
+    if normalized_cut == "simple":
+        _unused("cut_diameter", cut_diameter, "cut_type simple has no recess")
+    if normalized_cut != "counterbore":
+        _unused("cut_depth", cut_depth, "only a counterbore has a cut depth")
+    if normalized_cut != "countersink":
+        _unused("countersink_angle", countersink_angle, "only a countersink has an angle")
+    dimensions = {"Diameter": _dimension(sketch, "diameter", diameter),
+                  "Depth": _dimension(sketch, "depth", depth),
+                  "HoleCutDiameter": _dimension(sketch, "cut_diameter", cut_diameter),
+                  "HoleCutDepth": _dimension(sketch, "cut_depth", cut_depth),
+                  "HoleCutCountersinkAngle": _dimension(sketch, "countersink_angle", countersink_angle, "countersink")}
+    diameter, depth, cut_diameter, cut_depth, countersink_angle = (value for value, _text in dimensions.values())
     if _positive_or_none(diameter) is None or _positive_or_none(depth) is None:
         raise ValueError("Hole diameter and depth must be positive")
     if normalized_cut not in cut_types:
@@ -409,6 +439,7 @@ def hole(sketch_name: str, diameter: float, depth: float,
 
     sketch.Visibility = False
     doc.recompute()
+    _bind(hole_obj, dimensions)
     if modeled_thread:
         plain_volume = _feature_result(hole_obj)["volume"]
         hole_obj.ModelThread = True
@@ -494,6 +525,7 @@ def fillet(base_name: str, edges: list = None, radius: float = None,
     doc = _get_doc(doc_name)
     base = _get_object(base_name, doc_name)
     edges = _dressup_selection(doc, base, edges, "edge", edge_filter)
+    radius, expression = _dimension(base, "radius", radius)
     radius = _positive("Fillet radius", radius)
     base_volume = _dressup_base_volume(base)
     _settle_element_names(doc, base, edges)
@@ -504,6 +536,7 @@ def fillet(base_name: str, edges: list = None, radius: float = None,
 
     _add_to_body(base, fillet_obj, doc)
     doc.recompute()
+    _bind(fillet_obj, {"Radius": (radius, expression)})
     result = _feature_result(fillet_obj, f"radius {radius:g} mm may be too large for the selected edges")
     return {**_dressup_effect(result, fillet_obj, base_volume, "Fillet"), "selected_edges": edges}
 
@@ -523,6 +556,8 @@ def chamfer(base_name: str, edges: list = None, size: float = None,
     doc = _get_doc(doc_name)
     base = _get_object(base_name, doc_name)
     edges = _dressup_selection(doc, base, edges, "edge", edge_filter)
+    sizes = {"Size": _dimension(base, "size", size), "Size2": _dimension(base, "second_size", second_size)}
+    size, second_size = sizes["Size"][0], sizes["Size2"][0]
     size = _positive("Chamfer size", size)
     if second_size is not None:
         second_size = _positive("second_size", second_size)
@@ -538,6 +573,7 @@ def chamfer(base_name: str, edges: list = None, size: float = None,
 
     _add_to_body(base, chamfer_obj, doc)
     doc.recompute()
+    _bind(chamfer_obj, sizes)
     result = _feature_result(chamfer_obj, "chamfer distances may be too large for the selected edges")
     return {**_dressup_effect(result, chamfer_obj, base_volume, "Chamfer"), "selected_edges": edges}
 
@@ -557,6 +593,7 @@ def thickness(base_name: str, faces: list, value: float,
     doc = _get_doc(doc_name)
     base = _get_object(base_name, doc_name)
     faces = _dressup_selection(doc, base, faces, "face")
+    value, expression = _dimension(base, "value", value)
     value = _positive("Thickness value", value)
     if direction not in {"inside", "outside"}:
         raise ValueError("direction must be inside or outside")
@@ -573,6 +610,7 @@ def thickness(base_name: str, faces: list, value: float,
 
     _add_to_body(base, thick_obj, doc)
     doc.recompute()
+    _bind(thick_obj, {"Value": (value, expression)})
     result = _feature_result(thick_obj, f"thickness {value:g} mm may be too large for this geometry")
     return _dressup_effect(result, thick_obj, base_volume, "Thickness")
 
@@ -642,6 +680,9 @@ def linear_pattern(feature_name: str, direction: str = "X",
     feature = _get_object(feature_name, doc_name)
     originals, body = _pattern_originals(feature, feature_names, doc)
     reference = _pattern_reference(feature, direction, direction_name, ("X", "Y", "Z"), "Axis", doc)
+    dimensions = {"Length": _dimension(feature, "length", length),
+                  "Occurrences": _dimension(feature, "occurrences", occurrences, "count")}
+    length, occurrences = dimensions["Length"][0], dimensions["Occurrences"][0]
     if not _finite(length) or length <= 0 or not _valid_count(occurrences):
         raise ValueError("Pattern requires at least two occurrences and positive length")
     _check_occurrence_limit(occurrences)
@@ -656,6 +697,7 @@ def linear_pattern(feature_name: str, direction: str = "X",
 
     _add_to_body(feature, pattern, doc)
     doc.recompute()
+    _bind(pattern, dimensions)
     return _pattern_result(pattern, originals)
 
 
@@ -676,6 +718,9 @@ def polar_pattern(feature_name: str, axis: str = "Z",
     feature = _get_object(feature_name, doc_name)
     originals, body = _pattern_originals(feature, feature_names, doc)
     reference = _pattern_reference(feature, axis, axis_name, ("X", "Y", "Z"), "Axis", doc)
+    dimensions = {"Angle": _dimension(feature, "angle", angle, "angle"),
+                  "Occurrences": _dimension(feature, "occurrences", occurrences, "count")}
+    angle, occurrences = dimensions["Angle"][0], dimensions["Occurrences"][0]
     if not _valid_count(occurrences) or not (_finite(angle) and 0 < angle <= 360):
         raise ValueError("Pattern requires at least two occurrences and an angle in (0, 360]")
     _check_occurrence_limit(occurrences)
@@ -688,6 +733,7 @@ def polar_pattern(feature_name: str, axis: str = "Z",
 
     _add_to_body(feature, pattern, doc)
     doc.recompute()
+    _bind(pattern, dimensions)
     return _pattern_result(pattern, originals)
 
 
@@ -794,7 +840,20 @@ def edit_feature(feature_name: str, profile_names: list = None,
         raise ValueError("profile_names or parameters is required")
     if parameters is not None and not isinstance(parameters, dict):
         raise ValueError("parameters must be an object")
-    edits = _validate_edit_parameters(feature, parameters or {})
+    numbers, texts = dict(parameters or {}), {}
+    for key, value in numbers.items():
+        if isinstance(value, dict) and key in _EDIT_PARAMETERS and key != "reversed":
+            kind = "count" if key == "occurrences" else "length"
+            if key in {"angle", "second_angle"}:
+                kind = "draft" if feature.TypeId == "PartDesign::Draft" else "angle"
+            numbers[key], texts[_edit_property(feature, key)] = _dimension(feature, key, value, kind)
+    edits = _validate_edit_parameters(feature, numbers)
+    bound = {name: (edits[name], text) for name, text in texts.items()}
+    # a number written over a bound property would be undone by the next recompute
+    driven = {path.lstrip(".") for path, _ in feature.ExpressionEngine} & (set(edits) - set(texts))
+    if driven:
+        raise BridgeError("expression_driven", f"{', '.join(sorted(driven))} is driven by an expression; change the variable, "
+                          "pass a new expression or remove it with set_expression", [{"document": doc.Name, "object": feature.Name}])
     profiles = None
     if profile_names is not None:
         if not isinstance(profile_names, list) or not profile_names:
@@ -827,6 +886,7 @@ def edit_feature(feature_name: str, profile_names: list = None,
         setattr(feature, property_name, value)
     old_tip = body.Tip
     doc.recompute()
+    _bind(feature, bound)
     if body.Tip != old_tip:
         raise ValueError("Editing changed the Body Tip unexpectedly")
     for member in body.Group:
@@ -1120,6 +1180,87 @@ def _validate_rotation(angle, symmetric, second_angle):
         raise ValueError("symmetric and second_angle are mutually exclusive")
     if second_angle is not None and angle + second_angle > 360:
         raise ValueError("angle + second_angle must not exceed 360")
+
+
+# Kind of a bound dimension: accepted unit besides a plain number, range check and its wording.
+_DIMENSIONS = {
+    "length": ("mm", lambda value: value > 0, "larger than 0"),
+    "angle": ("deg", lambda value: 0 < value <= 360, "in (0, 360]"),
+    "draft": ("deg", lambda value: value != 0 and abs(value) < 90, "nonzero with |angle| < 90"),
+    "countersink": ("deg", lambda value: 0 < value < 180, "in (0, 180)"),
+    "count": (None, lambda value: 2 <= value <= MAX_PATTERN_OCCURRENCES, f"a whole number 2..{MAX_PATTERN_OCCURRENCES}"),
+}
+
+
+def _evaluate(anchor, label, spec, unit):
+    """(number, expression text, carries a unit) of an {"expression": text} evaluated on the object ``anchor``."""
+    from freecad_ai_bridge.document_ops import _expression
+
+    if set(spec) != {"expression"}:
+        raise BridgeError("invalid_arguments", f'{label} must be a number or {{"expression": text}}')
+    text = _expression(spec["expression"])
+    try:
+        result = anchor.evalExpression(text)
+        number = float(getattr(result, "Value", result))
+    except Exception as error:
+        hint = (". A VarSet or variable name that is also a unit or constant (N, T, W, A, mm, pi, ...) cannot be used in "
+                "expressions; rename it") if "parse" in str(error) else ""
+        raise BridgeError("invalid_expression", f"{label}: {error}{hint}") from error
+    if not math.isfinite(number):
+        raise BridgeError("invalid_expression", f"{label}: expression result is not a finite number")
+    found = getattr(result, "Unit", None)
+    carries = found is not None and found != FreeCAD.Units.Quantity(1).Unit
+    if carries and (unit is None or found != FreeCAD.Units.Quantity(f"1 {unit}").Unit):
+        wanted = {"mm": "a length", "deg": "an angle", None: "a plain number"}[unit]
+        raise BridgeError("invalid_expression", f"{label}: result {result} is not {wanted}")
+    return number, text, carries
+
+
+def _dimension(anchor, label, spec, kind="length"):
+    """(number, expression) of a dimension given as a number (returned unchanged, expression None) or {"expression": text}.
+
+    An expression is checked against the same range as a number, before anything is created.
+    """
+    if not isinstance(spec, dict):
+        return spec, None
+    unit, valid, wording = _DIMENSIONS[kind]
+    number, text, _carries = _evaluate(anchor, label, spec, unit)
+    if kind == "count":
+        if abs(number - round(number)) > 1e-9:
+            raise BridgeError("invalid_arguments", f"{label} must be {wording}, got {number:g}")
+        number = int(round(number))
+    if not valid(number):
+        raise BridgeError("invalid_arguments", f"{label} must be {wording}, got {number:g}")
+    return number, text
+
+
+def _unused(label, spec, reason):
+    """A number that the chosen mode ignores stays ignored; a binding that would never act is refused."""
+    if isinstance(spec, dict):
+        raise BridgeError("invalid_arguments", f"{label} cannot be bound to an expression: {reason}")
+
+
+def _extrusion_lengths(sketch, condition, length, second_length):
+    if condition not in {"dimension", "two_lengths"}:
+        _unused("length", length, f"the end condition {condition} does not use it")
+    return {"Length": _dimension(sketch, "length", length), "Length2": _dimension(sketch, "second_length", second_length)}
+
+
+def _bind(feature, dimensions):
+    """Bind {property: (number, expression)} of a feature; entries without an expression are left alone."""
+    bound = {name: item for name, item in dimensions.items() if item[1] is not None}
+    if not bound:
+        return
+    try:
+        for name, (_number, text) in bound.items():
+            feature.setExpression(name, text)
+    except Exception as error:
+        raise BridgeError("invalid_expression", f"Expression cannot be bound to {feature.Name}: {error}") from error
+    feature.Document.recompute()
+    for name, (number, text) in bound.items():
+        value = getattr(feature, name)
+        if abs(float(getattr(value, "Value", value)) - number) > 1e-6 * max(1.0, abs(number)):
+            raise BridgeError("invalid_expression", f"'{text}' does not give {feature.Name}.{name} the value {number:g}")
 
 
 def _finite(value):

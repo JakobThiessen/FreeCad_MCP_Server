@@ -1402,6 +1402,10 @@ reproduzierbare Testbefehle stehen in [memory.md](../memory.md).
 - `get_mass_properties(doc_name, obj_names[1..50], density_kg_m3?, densities?, combine=true)`: nur geschlossene Solids; Einheiten mm, mm^2, mm^3, kg, kg*mm^2 (Tensor um den Schwerpunkt), Dichte in kg/m^3 (0 < d <= 30000). `total` bei mehreren Objekten (Masse/Schwerpunkt/Tensor nur mit Dichte fuer alle). Fehler: `object_not_found`, `unsupported_geometry`, `invalid_geometry`, `invalid_arguments`.
 - `assembly_create_exploded_view(doc_name, assembly_name, mode=radial|axis|manual, factor, distance, axis, offsets, name)`: erzeugt ein `Part::Feature` mit Properties `MCPExploded*`; `offsets_mm` je Komponente im Ergebnis; `assembly_update_exploded_view` berechnet mit gespeicherten Parametern neu (`moved`, `removed_components`). Fehler: `empty_assembly`, `invalid_reference`, `invalid_arguments`, `drawing_reference_lost`.
 - `run_parameter_study(doc_name, parameters[1..8], outputs[1..24], mode=grid|zip, max_runs<=200, apply_run?)`: Laeufe `runs[].values/results/error`, `baseline`, `restored`, `applied`. Ein Fehlerlauf bricht die Studie nicht ab. Fehler: `limit_exceeded`, `property_not_found`, `invalid_alias`, `transaction_conflict`, `invalid_arguments`.
+- `run_parameter_study` outputs `mass_kg` (`density_kg_m3`) and `interference_volume_mm3` (`other_object`).
+- `manage_configurations(doc_name, action=list|save|apply|delete|export|import_table, name?, values?, suppressed?, overwrite?, path?, directory?, format?, obj_names?, step_schema?)`: values are addressed as `Object.parameter`; stored in the document object `MCP_Parameters`; `apply` is one undo step with rollback. Errors include `configuration_not_found`, `configuration_exists`, `range_violation`, `expression_driven`, `file_exists`.
+- `manage_parameters(doc_name, action=list|promote|set_range|check_ranges, items?, ranges?, varset?)`: ranges apply to numeric VarSet variables and are enforced by `edit_varset` and configuration apply/export only.
+- `get_skill(name?)`: without `name` the list of skills with descriptions, else the text. No FreeCAD access.
 
 ## Surface, ShapeBinder (2026-12-16)
 

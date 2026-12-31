@@ -411,7 +411,8 @@ STUDY_MAX_RUNS = 200
 STUDY_MAX_PARAMETERS = 8
 STUDY_MAX_OUTPUTS = 24
 STUDY_METRICS = ("volume_mm3", "area_mm2", "bbox_x_mm", "bbox_y_mm", "bbox_z_mm",
-                 "center_of_mass_x_mm", "center_of_mass_y_mm", "center_of_mass_z_mm")
+                 "center_of_mass_x_mm", "center_of_mass_y_mm", "center_of_mass_z_mm", "mass_kg", "interference_volume_mm3")
+_STUDY_METRIC_ARGUMENTS = {"mass_kg": "density_kg_m3", "interference_volume_mm3": "other_object"}
 
 
 def _study_parameters(document, parameters, mode):
@@ -456,7 +457,8 @@ def _study_outputs(document, outputs):
         raise BridgeError("invalid_arguments", f"outputs must contain 1..{STUDY_MAX_OUTPUTS} entries")
     prepared, labels = [], set()
     for entry in outputs:
-        if not isinstance(entry, dict) or "object" not in entry or set(entry) - {"object", "metric", "property", "label"} \
+        if not isinstance(entry, dict) or "object" not in entry \
+                or set(entry) - {"object", "metric", "property", "label", "density_kg_m3", "other_object"} \
                 or ("metric" in entry) == ("property" in entry):
             raise BridgeError("invalid_arguments", "Each output needs object and exactly one of metric or property")
         obj = _object(document.Name, entry["object"])
@@ -466,15 +468,30 @@ def _study_outputs(document, outputs):
             if getattr(obj, "Shape", None) is None:
                 raise BridgeError("unsupported_geometry", f"'{obj.Name}' has no shape", [_reference(obj)])
             kind, name = "metric", entry["metric"]
+            required = _STUDY_METRIC_ARGUMENTS.get(name)
+            if {key for key in ("density_kg_m3", "other_object") if key in entry} != ({required} if required else set()):
+                raise BridgeError("invalid_arguments", "mass_kg needs density_kg_m3, interference_volume_mm3 needs other_object; "
+                                  "other metrics take neither")
         else:
+            if {"density_kg_m3", "other_object"} & set(entry):
+                raise BridgeError("invalid_arguments", "density_kg_m3 and other_object belong to metrics, not to a property")
             if not isinstance(entry["property"], str) or entry["property"] not in obj.PropertiesList:
                 raise BridgeError("property_not_found", f"'{obj.Name}' has no property '{entry['property']}'", [_reference(obj)])
             kind, name = "property", entry["property"]
-        label = entry.get("label", f"{obj.Name}.{name}")
+        density, other = None, None
+        if "density_kg_m3" in entry:
+            density = _number(entry["density_kg_m3"])
+            if not 0 < density <= 30000:
+                raise BridgeError("invalid_arguments", "density_kg_m3 must be within (0, 30000]")
+        if "other_object" in entry:
+            other = _object(document.Name, entry["other_object"])
+            if other is obj or getattr(other, "Shape", None) is None:
+                raise BridgeError("unsupported_geometry", "other_object must be a second object with a shape", [_reference(other)])
+        label = entry.get("label", f"{obj.Name}.{name}" + (f".{other.Name}" if other is not None else ""))
         if not isinstance(label, str) or not label.strip() or len(label) > 96 or label in labels:
             raise BridgeError("invalid_arguments", "Output labels must be unique non-empty strings")
         labels.add(label)
-        prepared.append({"object": obj, "kind": kind, "name": name, "label": label})
+        prepared.append({"object": obj, "kind": kind, "name": name, "label": label, "density": density, "other": other})
     return prepared
 
 
@@ -486,10 +503,19 @@ def _study_read(output):
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise BridgeError("unsupported_property", f"Property '{output['name']}' of '{obj.Name}' is not numeric", [_reference(obj)])
         return float(value)
+    metric = output["name"]
+    if metric == "interference_volume_mm3":
+        from freecad_ai_bridge.geometry_ops import _shape
+
+        shapes = [_shape(item.Document.Name, item.Name)[2] for item in (obj, output["other"])]
+        for item, solid in zip((obj, output["other"]), shapes):
+            if not solid.Solids:
+                raise BridgeError("unsupported_geometry", f"'{item.Name}' has no solids", [_reference(item)])
+        common = shapes[0].common(shapes[1])
+        return 0.0 if common.isNull() else float(common.Volume)
     shape = obj.Shape
     if shape.isNull():
         raise BridgeError("unsupported_geometry", f"'{obj.Name}' has an empty shape", [_reference(obj)])
-    metric = output["name"]
     if metric == "area_mm2":
         return float(shape.Area)
     if metric.startswith("bbox_"):
@@ -499,6 +525,8 @@ def _study_read(output):
         raise BridgeError("unsupported_geometry", f"'{obj.Name}' has no solids for {metric}", [_reference(obj)])
     if metric == "volume_mm3":
         return float(sum(solid.Volume for solid in shape.Solids))
+    if metric == "mass_kg":
+        return float(sum(solid.Volume for solid in shape.Solids)) * output["density"] * 1e-9
     from freecad_ai_bridge.geometry_ops import _solid_inertia
 
     center, _ = _solid_inertia(shape.Solids)
@@ -1238,6 +1266,11 @@ def edit_varset(doc_name: str, varset_name: str, add: list = None, set_values: d
                     raise BridgeError("invalid_arguments", "A quantity value takes only value and unit")
                 value, unit = spec["value"], spec.get("unit")
             changes[variable] = _varset_value(kind, None, value, unit, None, varset, variable)
+    if changes:
+        from freecad_ai_bridge.parameter_ops import _enforce_ranges
+
+        _enforce_ranges(varset.Document, {f"{varset.Name}.{variable}": getattr(value, "Value", value)
+                                          for variable, value in changes.items()})
     removals = []
     if remove is not None:
         if (not isinstance(remove, list) or not 1 <= len(remove) <= 64 or
@@ -1263,6 +1296,10 @@ def edit_varset(doc_name: str, varset_name: str, add: list = None, set_values: d
         setattr(varset, variable, value)
     for variable in removals:
         varset.removeProperty(variable)
+    if removals:
+        from freecad_ai_bridge.parameter_ops import _forget_ranges
+
+        _forget_ranges(varset.Document, [f"{varset.Name}.{variable}" for variable in removals])
     varset.Document.recompute()
     _validate_document(varset.Document)
     result = _varset_summary(varset, list(_expression_uses(varset.Document)))

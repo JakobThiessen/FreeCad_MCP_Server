@@ -8,7 +8,7 @@ import base64
 import json
 import xmlrpc.client
 from importlib.resources import files
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, get_args
 from mcp.server.mcpserver import Image
 from pydantic import BaseModel, ConfigDict, Field
 from freecad_mcp.connection import AUTH_HINT, FreeCADConnection, FreeCADRemoteError, bearer_header, default_endpoint
@@ -33,10 +33,10 @@ from freecad_mcp.app import (
     _package_version,
     mcp,
 )
-from freecad_mcp.tools import assembly, bim, cam, draft, exchange, fem, mesh, part, partdesign, sheetmetal, sketcher, techdraw  # noqa: F401  (importing registers the tools)
+from freecad_mcp.tools import assembly, bim, cam, draft, exchange, fem, mesh, parameters, part, partdesign, sheetmetal, sketcher, techdraw  # noqa: F401  (importing registers the tools)
 
 # Tools and argument types live in app.py and tools/*.py; this module stays the one place to reach all of them by name.
-for _module in (app, assembly, bim, cam, draft, exchange, fem, mesh, part, partdesign, sketcher, techdraw):
+for _module in (app, assembly, bim, cam, draft, exchange, fem, mesh, parameters, part, partdesign, sketcher, techdraw):
     for _name, _value in vars(_module).items():
         if not _name.startswith("__"):
             globals().setdefault(_name, _value)
@@ -697,7 +697,7 @@ class StudyParameter(BaseModel):
 
 
 StudyMetric = Literal["volume_mm3", "area_mm2", "bbox_x_mm", "bbox_y_mm", "bbox_z_mm",
-                      "center_of_mass_x_mm", "center_of_mass_y_mm", "center_of_mass_z_mm"]
+                      "center_of_mass_x_mm", "center_of_mass_y_mm", "center_of_mass_z_mm", "mass_kg", "interference_volume_mm3"]
 
 
 class StudyOutput(BaseModel):
@@ -707,6 +707,8 @@ class StudyOutput(BaseModel):
     object: InternalName
     metric: Annotated[StudyMetric | None, Field(default=None, description="Shape metric in global mm (solids needed for volume/center of mass).")] = None
     property: Annotated[str | None, Field(default=None, min_length=1, max_length=128, description="Numeric property (Quantity values are read in their base unit).")] = None
+    density_kg_m3: Annotated[float | None, Field(default=None, gt=0, le=30000, description="Density in kg/m^3; required for metric mass_kg.")] = None
+    other_object: Annotated[str | None, Field(default=None, min_length=1, pattern=r"\S", description="Second object Name; required for metric interference_volume_mm3 (static overlap of object with it).")] = None
     label: Annotated[str | None, Field(default=None, min_length=1, max_length=96, description="Result column name.")] = None
 
     def payload(self):
@@ -1333,17 +1335,39 @@ _ERROR_GUIDE = (
     "a mutating call; never blindly duplicate it.")
 
 
-def _skill(name: str) -> str:
-    """Text of a shipped skill without its front matter."""
+SkillName = Literal["modeling", "changing", "checking", "design", "parametric", "drawing", "mechanisms", "sheetmetal", "printing",
+                    "standard-parts", "gears", "enclosure", "import-repair", "cam", "fem", "bim", "reporting"]
+
+
+def _skill_parts(name: str) -> tuple[str, str]:
+    """(description, text without front matter) of a shipped skill."""
     text = (files("freecad_mcp") / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
-    return text.split("---", 2)[2].strip()
+    _, header, body = text.split("---", 2)
+    description = next(line.split(":", 1)[1].strip() for line in header.splitlines() if line.startswith("description:"))
+    return description, body.strip()
+
+
+def _skill(name: str) -> str:
+    return _skill_parts(name)[1]
+
+
+@mcp.tool()
+def get_skill(
+    name: Annotated[SkillName | None, Field(description="Skill to read; omit to list all skills with their use.")] = None,
+) -> ContractResponse:
+    """How-to guides for this server: steps, checks and known traps for modeling, sheet metal, drawings, assemblies, 3D printing,
+    parameters, gears, enclosures, CAM, FEM, BIM and more. Read the matching one before a larger task."""
+    if name is None:
+        data = {"skills": [{"name": item, "description": _skill_parts(item)[0]} for item in get_args(SkillName)]}
+    else:
+        data = {"name": name, "text": _skill(name)}
+    return ContractResponse(status="success", data=data)
 
 
 @mcp.prompt()
-def freecad_workflow(topic: Literal["modeling", "assembly", "drawing", "changing", "checking", "design"] = "modeling") -> str:
-    """Step-by-step workflow: modeling, assembly, drawing, changing an existing model, checking a result, or design detail."""
-    text = _WORKFLOW_GUIDES.get(topic)
-    return _skill(topic) if text is None else text
+def freecad_workflow(topic: SkillName | Literal["assembly"] = "modeling") -> str:
+    """Step-by-step workflow: one of the shipped skills (see the get_skill tool) or the short assembly overview."""
+    return _WORKFLOW_GUIDES[topic] if topic == "assembly" else _skill(topic)
 
 
 @mcp.prompt()

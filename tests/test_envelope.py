@@ -84,7 +84,7 @@ class EnvelopeTests(unittest.TestCase):
         tools = self.every["tools"]
         optional = [t["name"] for t in tools if "doc_name" in t["inputSchema"].get("properties", {})
                     and "doc_name" not in t["inputSchema"].get("required", [])]
-        self.assertEqual((len(tools), optional), (287, []))
+        self.assertEqual((len(tools), optional), (290, []))
         self.assertEqual({t["name"] for t in tools if t.get("outputSchema") != contracts.OUTPUT_SCHEMA}, set())
 
     def test_default_tool_list_is_smaller_than_before(self):
@@ -112,8 +112,8 @@ class EnvelopeTests(unittest.TestCase):
         for method in ("call_function", "execute", "start_job", "get_job", "cancel_job", "get_document_state", "claim_document",
                        "release_document", "get_document_locks", "get_activity_log"):
             getattr(bridge, method).side_effect = failure
-        names = [t["name"] for t in self.every["tools"] if t["name"] != "connect"]
-        self.assertEqual(len(names), 286)
+        names = [t["name"] for t in self.every["tools"] if t["name"] not in ("connect", "get_skill")]  # get_skill never calls the bridge
+        self.assertEqual(len(names), 288)
         for name in names:
             function = getattr(server, name)
             with self.subTest(tool=name), patch.object(app, "_conn", bridge):
@@ -213,7 +213,7 @@ class RequiredDocumentTests(unittest.TestCase):
             "execute_batch", "start_batch_job", "get_job", "cancel_job",  # document per step
             "resolve_subelement", "measure_distance", "measure_angle", "check_interference",  # document in the selection
             "bim_inspect_ifc", "cam_analyze_gcode", "techdraw_list_templates",  # files
-            "get_capabilities", "get_console_log", "get_document_locks", "get_activity_log"})
+            "get_capabilities", "get_console_log", "get_document_locks", "get_activity_log", "get_skill"})
 
     def test_rpc_keeps_the_parameter_name_of_save_and_close(self):
         with patch.object(app._conn, "call_function", side_effect=bridge_result) as bridge:

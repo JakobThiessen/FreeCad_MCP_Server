@@ -35,7 +35,8 @@ EXPECTED_BRIDGE_API_VERSION = "1.0.0"
 SEARCH_NOTES = ("Only common tools are listed. The server has many more (assemblies, drawings, surfaces, sketch constraints, ...): "
                 "find them with find_tools and run them with call_tool before concluding that something is missing.")
 USAGE_NOTES = ("Model with the structured tools; free Python code is not part of them. "
-               "For parts with several steps use execute_batch (one call, one undo step) and draw profiles with sketch_add_profile.")
+               "For parts with several steps use execute_batch (one call, one undo step) and draw profiles with sketch_add_profile. "
+               "Before a larger task read the matching how-to with get_skill.")
 
 # Initialize MCP server
 mcp = SchemaMCP("FreeCAD AI Server", version=_package_version("freecad-mcp-server"),

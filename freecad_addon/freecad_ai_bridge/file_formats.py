@@ -22,23 +22,21 @@ def read_points(document, path, format):
     """A Points::Feature from an XYZ/ASC, PLY or PCD file (read by FreeCAD's Points module), coordinates taken as mm."""
     import Points
 
-    cloud = Points.Points()
+    before = {obj.Name for obj in document.Objects}
     try:
-        if format == "xyz":
-            with tempfile.TemporaryDirectory(prefix="freecad-points-") as directory:
-                staged = Path(directory) / "cloud.asc"
-                shutil.copyfile(path, staged)
-                cloud.read(str(staged))
-        else:
-            cloud.read(str(path))
+        # Points.Points().read() only knows ASC; the module's insert() also reads PLY and PCD
+        with tempfile.TemporaryDirectory(prefix="freecad-points-") as directory:
+            staged = Path(directory) / ("cloud.asc" if format == "xyz" else f"cloud.{format}")
+            shutil.copyfile(path, staged)
+            Points.insert(str(staged), document.Name)
     except Exception as error:
         raise BridgeError("invalid_geometry", f"Cannot read the point cloud: {error}") from error
-    if not 1 <= cloud.CountPoints <= POINT_LIMIT:
-        raise BridgeError("empty_import" if not cloud.CountPoints else "exchange_limit",
-                          f"A point cloud needs 1..{POINT_LIMIT} points")
-    obj = document.addObject("Points::Feature", path.stem)
-    obj.Points = cloud
-    return obj
+    added = [obj for obj in document.Objects if obj.Name not in before]
+    count = added[0].Points.CountPoints if added else 0
+    if not 1 <= count <= POINT_LIMIT:
+        raise BridgeError("exchange_limit" if count else "empty_import", f"A point cloud needs 1..{POINT_LIMIT} points")
+    added[0].Label = path.stem
+    return added[0]
 
 
 def has_faces(path):

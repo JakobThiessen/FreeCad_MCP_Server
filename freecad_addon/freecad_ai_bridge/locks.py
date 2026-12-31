@@ -50,6 +50,7 @@ READ_OPERATIONS = frozenset({
     ("view_ops", "measure_object"), ("view_ops", "get_console_log"),
     ("part_ops", "validate_shape"),
     ("lint_ops", "lint_document"), ("lint_ops", "compare_document_state"),
+    ("parameter_ops", "list_configurations"), ("parameter_ops", "list_parameters"),
 })
 
 # Session and view operations: allowed for everyone. They create or open documents or change only the active document and the

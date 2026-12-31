@@ -52,6 +52,7 @@ ALLOWED_MODULES = [
     "freecad_ai_bridge.exchange_ops",
     "freecad_ai_bridge.view_ops",
     "freecad_ai_bridge.lint_ops",
+    "freecad_ai_bridge.parameter_ops",
 ]
 
 

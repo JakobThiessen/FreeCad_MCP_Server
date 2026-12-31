@@ -167,7 +167,8 @@
    "used": [
     "BoundBox",
     "CountPoints",
-    "Points"
+    "Points",
+    "insert"
    ]
   },
   "Sketcher": {
