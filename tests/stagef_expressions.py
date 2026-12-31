@@ -152,7 +152,7 @@ def drill(diameter, depth):
 async def holes(mcp):
     part = await Part(mcp, "Holes").start(Depth=("length", 6), Wall=("length", 5), SinkDia=("length", 11), SinkDepth=("length", 2),
                                           Turn=("angle", 90))
-    block = await part.block()
+    await part.block()
     points = await part.sketch("Points", kind="circle", diameter=4)
     await part.refused("invalid_arguments", "partdesign_hole", sketch_name=points, diameter=e("P.Depth - P.Depth"), depth=5)
     await part.refused("invalid_arguments", "partdesign_hole", sketch_name=points, diameter=6, depth=e("P.Wall"), through_all=True)
