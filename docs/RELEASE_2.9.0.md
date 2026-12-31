@@ -51,6 +51,20 @@ restart FreeCAD and the MCP client.
 
 ## Verification
 
-Full release run not finished yet; results are added here before the release is published.
+Release checks on 2026-12-31:
+
+| Check | Windows 11, 1.1.4 and 26.3.0 | Ubuntu 24.04 (WSL2), 1.1.4 and 26.3.0 |
+|---|---|---|
+| Stage 12, both passes | 66/66 each | 66/66 each |
+| 34 opt-in, headless, multi-agent and update gates | 34/34 each (see below) | 34/34 each (see below) |
+| Native integration suite | 155/155 each | 155/155 each |
+| `freecad-smoke` (local) | 9/9 each | 9/9 each |
+
+Three gates failed once in the full runs and passed when repeated alone, without code changes: on Windows the document
+lock gate on 1.1.4 (timeout while the machine was fully loaded), on Linux the document lock and token gates on 26.3.0
+(FreeCAD bridge not reachable; cause not found). The full runs were not repeated. The update gate with MCP 1.30.0 was
+run separately on Windows; on 26.3.0 it first timed out twice under load and then passed unchanged. Host tests: 204
+pass on both systems (2 skipped on Windows). Ruff runs in CI (not installed on the two test systems). The sheet metal
+gate ran with the real SheetMetal add-on.
 
 Details: [CHANGELOG.md](../CHANGELOG.md).

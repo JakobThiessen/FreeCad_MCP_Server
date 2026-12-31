@@ -9,10 +9,13 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
-## 2026-12-31 - Release 2.9.0 (vorbereitet, noch nicht veroeffentlicht)
+## 2026-12-31 - Release 2.9.0
 
 - Version 2.9.0 in `pyproject.toml`, `package.xml`, `server.json`; READMEs und `docs/RELEASE_2.9.0.md`.
-- Offen: Release-Testlauf, Tag und Veroeffentlichung.
+- **Tests:** Release-Check mit zwei Stage-12-Durchgaengen unter Windows und Linux/WSL2, FreeCAD 1.1.4 und 26.3.0:
+  Host 204, nativ 155/155, Stage 12 66/66, Smoke 9/9. Drei Gates fielen im Gesamtlauf je einmal aus (Zeitueberschreitung
+  bzw. Bridge nicht erreichbar) und bestanden unveraendert einzeln; Ursache unter Linux nicht gefunden. Details in
+  `docs/RELEASE_2.9.0.md`.
 
 ## 2026-12-31 - Text und Gravur, Freiform, Flaechenwerkzeuge, Fehler aus dem Durchspielen der Skills (noch nicht veroeffentlicht)
 

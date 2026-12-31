@@ -3,6 +3,27 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
+## Release 2.9.0 (2026-12-31): Release-Check bestanden
+
+Windows und Linux/WSL2, 1.1.4 und 26.3.0, zwei Stage-12-Durchgaenge; Ergebnisse in `docs/RELEASE_2.9.0.md`. Einzeln
+wiederholt: `stagea2_locks` (Windows 1.1.4; Linux 26.3.0), `stagea3_token` (Linux 26.3.0). Bei Wiederholung offen
+untersuchen, warum eine als bereit gemeldete Instanz unter Linux keine Verbindung annahm. Benutzerfreigabe zur
+Veroeffentlichung: "wenn alles gruen ist".
+
+ Flaechen und Blech (Benutzerauftrag 2026-12-31, noch nicht begonnen)
+
+Alle am 2026-12-31 genannten Luecken aufgenommen. Umsetzung nur auf Auftrag. Reihenfolge ist ein Vorschlag:
+1. Trim: bei mehrteiligen Flaechen alle zusammenhaengenden Stuecke behalten (laut Code bleibt nur eine Teilflaeche,
+   zuerst mit einem Test nachstellen).
+2. Trim mit projizierter Skizze/Kurve (Richtung waehlbar).
+3. Gegenseitiges Trimmen zweier Flaechen mit Vernaehen.
+4. Tangentiale Fuellflaeche nicht mehr nur als feste Kopie (`part_regenerate`).
+5. Blend an geschlossenen Kanten (z.B. runder Zapfen auf Platte); Stand der Grenze (aus 2.7.0) zuerst pruefen.
+6. Blend bei rechtwinkligem Uebergang; Erfolg mit dem CAD-Kern unsicher.
+7. Editierbarer Text auf Freiformflaechen (bisher zurueckgestellt); Machbarkeit zuerst pruefen.
+8. Blech: Pressenkollision zur Biegereihenfolge (Reihenfolge selbst gibt es seit 2.8.0 als Faustregel).
+Nicht aufnehmbar: G3 und hoeher lehnt der CAD-Kern ab.
+
 ## Text/Gravur, Freiform, Flaechenwerkzeuge und Skill-Luecken (2026-12-31, committet und auf main gepusht, noch nicht veroeffentlicht)
 
 Umgesetzt wie im CHANGELOG-Eintrag (233 Standard-Tools, 19 Skills). Gesamtlauf `release_check.py --passes 1`:
