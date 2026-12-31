@@ -15,7 +15,7 @@ import FreeCAD
 import Part
 
 from freecad_ai_bridge import gdt_symbols, iso_fits
-from freecad_ai_bridge.contracts import BridgeError
+from freecad_ai_bridge.contracts import BridgeError, exact_bounds
 from freecad_ai_bridge.document_ops import _document, _object, _reference
 
 
@@ -1547,8 +1547,8 @@ def _view_data(view):
             "scale": float(view.Scale), "rotation_deg": float(view.Rotation),
             "visible_edges": len(view.getVisibleEdges()),
             "projected_bbox_mm": [projected.XLength / float(view.Scale), projected.YLength / float(view.Scale)],
-            "source_bbox_mm": [[source.Shape.BoundBox.XLength, source.Shape.BoundBox.YLength,
-                                source.Shape.BoundBox.ZLength] for source in view.Source]}
+            "source_bbox_mm": [[box.XLength, box.YLength, box.ZLength]
+                               for box in (exact_bounds(source.Shape) for source in view.Source)]}
 
 
 def inspect_page(doc_name: str, page_name: str, check: bool = False) -> dict:

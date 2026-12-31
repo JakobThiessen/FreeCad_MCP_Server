@@ -31,7 +31,8 @@ guarantees: recommend a small test print for fits.
    `measure_distance`.
 6. Orientation: choose a large flat face on the bed; load along the layers, not across. Find downward faces with
    `list_subelements(kind="face", filters={"normal": [0,0,-1]})` (planar, pointing straight down only). Turn a `copy_object`
-   copy or the finished object with `set_placement` / `rotate_object` and read the size with `measure`.
+   copy or the finished object with `set_placement` / `rotate_object` and read the size with `measure`. `copy_object` also copies
+   the variables of the part: the copy does not follow later `edit_varset` calls, so make the print copy last.
 7. Export with `exchange_export`:
    `{"format": "stl", "encoding": "binary", "linear_deflection": 0.05}` or `{"format": "3mf", "linear_deflection": 0.05}`
    (also `angular_deflection` in radians). Without toolset exchange use `export_stl`. One file per printed part.

@@ -7,11 +7,12 @@ import os
 import re
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 import FreeCAD
 
-from freecad_ai_bridge.contracts import BridgeError
+from freecad_ai_bridge.contracts import BridgeError, exact_bounds
 
 
 JOINT_TYPES = {"fixed": 0, "revolute": 1, "cylindrical": 2, "slider": 3, "ball": 4,
@@ -23,6 +24,7 @@ MAX_MOTION_STEPS = 72
 JOINT_DOF = {"Fixed": 0, "Revolute": 1, "Cylindrical": 2, "Slider": 1, "Ball": 3, "Parallel": 4, "Angle": 5}
 MAX_DISTANCE = 1e6
 MAX_POSITION = 1e6
+MOTION_SECONDS = 540.0  # a motion check ends itself before the 600 s call limit (LONG_CALLS)
 LIMIT_KEYS = ("length_min", "length_max", "angle_min", "angle_max")
 _SUBELEMENT = re.compile(r"(Face|Edge|Vertex)[1-9][0-9]*\Z")
 
@@ -454,6 +456,62 @@ def _require_satisfied(assembly, joint, angle):
                           f"The solver did not satisfy the {joint.JointType} joint; other joints of the part may forbid it")
 
 
+LIMIT_TOLERANCE = 0.001  # mm or degrees
+
+
+def _limit_state(joint, previous=None):
+    """Position of a limited joint: connector 2 seen from connector 1, as the solver's limits measure it.
+
+    previous: the angle of the step before, so that a motion keeps counting past 180 degrees. None without limits.
+    """
+    enabled = {key: getattr(joint, "Enable" + prop) for key, prop in
+               (("length_min", "LengthMin"), ("length_max", "LengthMax"), ("angle_min", "AngleMin"), ("angle_max", "AngleMax"))}
+    if not any(enabled.values()) or joint.Suppressed or joint.Reference1 is None or joint.Reference2 is None:
+        return None
+    import UtilsAssembly
+
+    first = UtilsAssembly.getJcsGlobalPlc(joint.Placement1, joint.Reference1)
+    second = UtilsAssembly.getJcsGlobalPlc(joint.Placement2, joint.Reference2)
+    relative = first.inverse().multiply(second)
+    x = relative.Rotation.multVec(FreeCAD.Vector(1, 0, 0))
+    angle = math.degrees(math.atan2(x.y, x.x))
+    low = joint.AngleMin.Value if enabled["angle_min"] else None
+    high = joint.AngleMax.Value if enabled["angle_max"] else None
+    if previous is not None:
+        angle += 360.0 * round((previous - angle) / 360.0)
+    elif low is not None and high is not None:  # the same pose a full turn away may be inside the range
+        angle += 360.0 * math.ceil((low - LIMIT_TOLERANCE - angle) / 360.0)
+        if angle > high + LIMIT_TOLERANCE and angle - high > low - (angle - 360.0):
+            angle -= 360.0
+    state = {"angle_deg": angle, "length_mm": relative.Base.z, "exceeded": {}}
+    for kind, value, minimum, maximum in (
+            ("angle", angle, low, high),
+            ("length", relative.Base.z, joint.LengthMin.Value if enabled["length_min"] else None,
+             joint.LengthMax.Value if enabled["length_max"] else None)):
+        if minimum is not None and value < minimum - LIMIT_TOLERANCE:
+            state["exceeded"][kind] = {"value": round(value, 4), "min": minimum}
+        elif maximum is not None and value > maximum + LIMIT_TOLERANCE:
+            state["exceeded"][kind] = {"value": round(value, 4), "max": maximum}
+    return state
+
+
+def _limit_states(assembly, previous=None):
+    """{joint Name: state} of every active joint that has limits."""
+    states = {}
+    for joint in _joint_group(assembly).Group:
+        if hasattr(joint, "JointType"):
+            state = _limit_state(joint, (previous or {}).get(joint.Name, {}).get("angle_deg"))
+            if state is not None:
+                states[joint.Name] = state
+    return states
+
+
+def _limit_text(name, kind, data):
+    bound = f"minimum {data['min']:g}" if "min" in data else f"maximum {data['max']:g}"
+    unit = "degrees" if kind == "angle" else "mm"
+    return f"joint '{name}': {kind} {data['value']:g} {unit} passes the {bound}"
+
+
 def _joint_value(assembly, joint):
     if joint.JointType not in ("Distance", "Angle"):
         return {}
@@ -572,14 +630,18 @@ def set_component_pose(doc_name: str, assembly_name: str, component_name: str,
     assembly = _assembly(document, assembly_name)
     component = _component(assembly, component_name)
     component.Placement = _placement(position, rotation)
+    warnings = []
     if solve:
         document.recompute()
         solver_code = _solve(assembly)
+        # FreeCAD stores limits but its static solve does not hold a set pose inside them: say so
+        warnings = ["The pose passes a joint limit: " + _limit_text(name, kind, data)
+                    for name, state in _limit_states(assembly).items() for kind, data in state["exceeded"].items()]
     else:
         solver_code = None
+        warnings = ["Assembly was not solved after setting the component pose."]
     return {"reference": {"document": document.Name, "object": component.Name},
-            "placement": _placement_data(component.Placement), "solver_code": solver_code,
-            "warnings": [] if solve else ["Assembly was not solved after setting the component pose."]}
+            "placement": _placement_data(component.Placement), "solver_code": solver_code, "warnings": warnings}
 
 
 def inspect_assembly(doc_name: str, assembly_name: str) -> dict:
@@ -596,7 +658,10 @@ def inspect_assembly(doc_name: str, assembly_name: str) -> dict:
         first = _reference_data(joint.Reference1)
         second = _reference_data(joint.Reference2)
         active = not bool(joint.Suppressed)
-        joint_data.append({"name": joint.Name, "joint_type": joint.JointType,
+        state = _limit_state(joint)
+        joint_data.append({**({"position": {"angle_deg": round(state["angle_deg"], 4), "length_mm": round(state["length_mm"], 4)},
+                               "limits_exceeded": state["exceeded"]} if state else {}),
+                           "name": joint.Name, "joint_type": joint.JointType,
                            "relative_dof": _joint_dof(joint), **_joint_value(assembly, joint), "suppressed": not active,
                            "reference1": first, "reference2": second,
                            "limits": {"length_min": joint.LengthMin.Value if joint.EnableLengthMin else None,
@@ -766,7 +831,7 @@ def _follow(assembly, drives):
 
 def _sweep_collisions(document, assembly, motion, contact_tolerance, volume_tolerance):
     """Check every step of a motion, then put every component back."""
-    if not isinstance(motion, dict) or set(motion) - {"drives", "steps", "gif_path"} or not isinstance(motion.get("drives"), list) \
+    if not isinstance(motion, dict) or set(motion) - {"drives", "steps", "gif_path", "max_seconds"} or not isinstance(motion.get("drives"), list) \
             or not 1 <= len(motion["drives"]) <= 8:
         raise BridgeError("invalid_arguments", "motion takes drives (1..8) and steps")
     steps = motion.get("steps", 12)
@@ -778,7 +843,11 @@ def _sweep_collisions(document, assembly, motion, contact_tolerance, volume_tole
     followers, coupled, coupling_warnings = _follow(assembly, given)
     drives = [(drive["component"], _placements(drive, steps)) for drive in given + followers]
     before = {item.Name: item.Placement.copy() for item in assembly.Group if _is_component(item)}
-    colliding, unsolved = [], []
+    colliding, unsolved, beyond = [], [], []
+    budget = motion.get("max_seconds", MOTION_SECONDS)
+    if type(budget) not in (int, float) or not 0 < budget <= MOTION_SECONDS:
+        raise BridgeError("invalid_arguments", f"motion.max_seconds takes 0..{MOTION_SECONDS:g}")
+    deadline, checked, limits = time.monotonic() + budget, 0, {}
     animation = None
     if motion.get("gif_path") is not None:
         from freecad_ai_bridge.view_ops import Animation
@@ -786,6 +855,9 @@ def _sweep_collisions(document, assembly, motion, contact_tolerance, volume_tole
         animation = Animation(document.Name, motion["gif_path"])
     try:
         for index in range(steps + 1):
+            if index and time.monotonic() > deadline:  # a running check cannot be cancelled, so it ends itself
+                break
+            checked += 1
             for component, placements in drives:
                 component.Placement = placements[index]
             document.recompute()
@@ -793,6 +865,11 @@ def _sweep_collisions(document, assembly, motion, contact_tolerance, volume_tole
                 _solve(assembly)
             except BridgeError:
                 unsolved.append(index)
+            limits = _limit_states(assembly, limits)
+            passed = [{"joint": name, "kind": kind, "value": data["value"]} for name, state in limits.items()
+                      for kind, data in state["exceeded"].items()]
+            if passed:
+                beyond.append({"step": index, "fraction": index / steps, "joints": passed})
             if animation:
                 animation.frame()
             hits = [pair for pair in _collision_pairs(assembly, contact_tolerance, volume_tolerance, True) if pair["interference"]]
@@ -804,8 +881,16 @@ def _sweep_collisions(document, assembly, motion, contact_tolerance, volume_tole
         for name, placement in before.items():
             document.getObject(name).Placement = placement
         document.recompute()
-    result = {"driven": [drive["component"].Name for drive in given], "coupled": coupled, "steps_checked": steps + 1, "colliding_steps": colliding,
-              "unsolved_steps": unsolved, "collision_free": not colliding and not unsolved, "coupling_warnings": coupling_warnings}
+    complete = checked == steps + 1
+    if not complete:
+        coupling_warnings = [*coupling_warnings, f"Stopped after {budget:g} s with {checked} of {steps + 1} steps checked; use "
+                             "fewer steps or a shorter part of the motion"]
+    if beyond:
+        coupling_warnings = [*coupling_warnings, "The motion passes joint limits (limit_violations); drives do not stop there"]
+    result = {"driven": [drive["component"].Name for drive in given], "coupled": coupled, "steps_checked": checked,
+              "complete": complete, "colliding_steps": colliding, "unsolved_steps": unsolved, "limit_violations": beyond,
+              "within_limits": not beyond, "collision_free": complete and not colliding and not unsolved,
+              "coupling_warnings": coupling_warnings}
     if animation:
         result["animation"] = animation.save()
     return result
@@ -866,7 +951,7 @@ def _collision_pairs(assembly, contact_tolerance, volume_tolerance, only_interfe
         shape = getattr(component, "Shape", None)
         if shape is None or shape.isNull():
             raise BridgeError("invalid_geometry", f"Component '{component.Name}' has no resolved Shape")
-        shapes.append((component.Name, shape, shape.BoundBox))
+        shapes.append((component.Name, shape, exact_bounds(shape)))  # a smaller tessellation box would hide overlaps
     bounded = only_interference or len(shapes) > LARGE_ASSEMBLY
     pairs = []
     for index, (first, shape, box) in enumerate(shapes):

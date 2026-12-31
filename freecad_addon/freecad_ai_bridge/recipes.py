@@ -13,7 +13,8 @@ from freecad_ai_bridge.contracts import BridgeError
 
 _PROPERTY = "MCPRecipe"
 CHANGEABLE = {"frame": ("path_name", "frame"),
-              "lettering": ("text", "height", "depth", "offset", "tracking", "font_file"),
+              "lettering": ("text", "height", "depth", "offset", "tracking", "font_file", "line_spacing", "angle",
+                            "align_x", "align_y"),
               "trim": ("keep",),
               "standard": ("kind", "size", "length"),
               "blend": ("continuity",),
@@ -170,10 +171,15 @@ def regenerate(doc_name: str, obj_name: str, changes: dict = None) -> dict:
         raise BridgeError("object_not_found", "Object does not exist", [{"document": doc.Name}])
     reference = [{"document": doc.Name, "object": obj.Name}]
     if _PROPERTY not in obj.PropertiesList or not obj.MCPRecipe:
-        raise BridgeError("precondition_failed", "Only frames, lettering on faces, trimmed and blend surfaces, standard "
-                          "parts and weld bodies made by this server can be regenerated", reference)
+        raise BridgeError("precondition_failed", "Only frames, lettering on faces, trimmed, blend, point and fitted surfaces, "
+                          "splines, standard parts and weld bodies made by this server can be regenerated", reference)
     data = json.loads(obj.MCPRecipe)
     kind, arguments = data["kind"], dict(data["arguments"])
+    from freecad_ai_bridge import surface_tools
+
+    if kind in surface_tools.FREEFORM_KINDS:
+        doc.recompute()
+        return {**surface_tools.edit(doc, obj, data, changes), "reference": {"document": doc.Name, "object": obj.Name}}
     if changes is not None:
         unknown = sorted(set(changes) - set(CHANGEABLE[kind])) if isinstance(changes, dict) else ["?"]
         if unknown:

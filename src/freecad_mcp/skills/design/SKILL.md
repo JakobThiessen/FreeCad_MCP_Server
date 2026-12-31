@@ -29,6 +29,8 @@ description: Design an object that looks and works like the real thing, not a ba
 
 ## Known traps
 
+- A feature added to a Body keeps the object colour; colours of single faces do not survive it (the most common one becomes
+  the object colour): colour faces last.
 - Fillet and chamfer late: early rounding makes later selections and features harder.
 - Thickness/shell after the outer fillets, inside features after the shell, cuts through walls last.
 - Model the space a bought part needs (connector, board, motor) before the cutout; do not guess sizes, ask for the datasheet.

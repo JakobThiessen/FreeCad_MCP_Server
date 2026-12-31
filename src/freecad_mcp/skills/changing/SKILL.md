@@ -30,6 +30,11 @@ description: Change an existing FreeCAD model safely with the structured MCP too
 - A dimension bound to an expression answers `expression_driven`. Change the variable, or remove the binding with
   `set_expression(expression=null)` if the user wants that.
 - Selections go stale after every change: query faces and edges again.
+- Sketches made with an `offset` stay where they are when a thickness below them changes (see the modeling skill).
+- One feature of a Body: `preview_delete(features_only=true)`, then `delete_objects` with `features_only=true` and that list.
+  The following feature is rebuilt on the one before; sketches stay. `blockers` names what still uses the feature (a fillet on
+  its edges, a sketch on its face, a pattern of it): delete those in the same call or move their references first. Without
+  `features_only`, `preview_delete` of a feature lists the whole Body.
 - Fillets and chamfers store edge names. After a change to an earlier feature check that they still sit where they should.
 - Copies made by lettering, frames, standard parts and exploded views do not follow their source: `part_regenerate` or
   `assembly_update_exploded_view`. Drawings need `techdraw_update_page`.
@@ -41,7 +46,7 @@ description: Change an existing FreeCAD model safely with the structured MCP too
 | Sign | What it means | Do |
 |---|---|---|
 | Call succeeded, volume unchanged | Edited the wrong object or a value that is overridden | Check `get_expressions` and dependencies |
-| `recompute_failed` | A later feature cannot follow | Nothing changed; find the dependent feature |
+| `recompute_failed` | A later feature cannot follow | Nothing changed; the message names it (`Invalid edge link`: its edge is gone) |
 | `dependency_conflict` | Something still refers to it | Show the user, do not force it |
 | Error state `unknown` / timeout | The change may have happened | Read the document before retrying |
 | You are about to delete and recreate a part | Links, drawings and joints will break | Edit its inputs instead |

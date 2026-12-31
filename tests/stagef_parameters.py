@@ -171,8 +171,9 @@ async def checks(mcp, directory):
         archive.writestr("xl/sharedStrings.xml", f'<sst xmlns="{ns}"><si><t>name</t></si><si><t>Variables.Width</t></si>'
                          '<si><t>Book</t></si></sst>')
         archive.writestr("xl/worksheets/sheet1.xml", f'<worksheet xmlns="{ns}"><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c>'
-                         '<c r="B1" t="s"><v>1</v></c></row><row r="2"><c r="A2" t="s"><v>2</v></c><c r="B2"><v>45.0</v></c></row>'
-                         '</sheetData></worksheet>')
+                         '<c r="B1" t="s"><v>1</v></c><c r="C1" s="1"/><c r="D1" s="1"/></row><row r="2"><c r="A2" t="s"><v>2</v></c><c r="B2"><v>45.0</v></c></row>'
+                         # formatted and cleared cells, as Excel and LibreOffice keep them
+                         '<row r="3"><c r="A3" s="1"/><c r="D3" s="1"/></row></sheetData></worksheet>')
     await configurations("import_table", path=str(book))
     await configurations("apply", name="Book")
     await configurations("apply", name="Standard")

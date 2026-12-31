@@ -22,7 +22,8 @@ beam deflection F L^3 / 3 E I) so you can spot a wrong setup. Unknown material d
    plasticity only with real material data.
 3. Faces from `list_subelements` / `select_subelement`; `fem_add_constraint(kind="fixed"|"force"|"pressure"|"gravity", ...)`.
    `force` acts along the face normal unless `direction` (edge or planar face) is given: give it for bending, check `reverse`.
-   `force_n` is the total on the faces; `gravity` acts along -Z.
+   `force_n` is the total on the faces; `gravity` acts along -Z. Adding a constraint changes the document: query the faces again
+   before the next call, or it fails with `stale_selection` (faces and `direction` in one call must come from the same query).
 4. `fem_create_mesh(shape_name, max_element_size_mm, element_order="2nd", refine=[{"references":[...],"element_size_mm":1}])`;
    at least two elements across thin walls. Check `fem_mesh_info` (mesh vs shape volume).
 5. `fem_check`, `fem_inspect`, then `fem_solve` and poll `fem_solve_status` with the same `job_id`.
@@ -37,7 +38,9 @@ or slide: static only, without gravity, plasticity or large deflection.
 - `reaction_sum_n` must balance the applied load. If not, find out why before anything else (loaded faces next to fixed faces lose
   a share).
 - Displacement against the hand estimate; large compared with the thickness means `nonlinear_geometry=true`.
-- `stale=true`: solve again. Frequencies near 0 Hz = unsupported body. Buckling factors multiply the applied loads (ideal part).
+- `stale=true`: solve again. It covers material, constraints, mesh and edits or moves of the meshed shape; after a shape edit
+  `fem_check` reports `mesh_outdated`: run `fem_create_mesh` again, then solve.
+- Frequencies near 0 Hz = unsupported body. Buckling factors multiply the applied loads (ideal part).
 - Convergence: refine at the peak (half the size), solve again, compare displacement and peak stress. Report both runs. A peak that
   keeps rising at a sharp inner corner or fixed edge is a singularity, not a value: add a fillet or read stress away from it.
 - Compare stress with a yield strength only as information, naming where the strength value came from.

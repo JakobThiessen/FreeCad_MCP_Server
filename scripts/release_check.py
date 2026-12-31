@@ -32,9 +32,11 @@ STEPS = ("host", "native", "stage12", "gates", "smoke")
 GATES = ("headless_gate", "bom_m1_m2_gate", "bom_m4_techdraw_gate", "stage13a_cam_runtime", "stage13b_cam_job", "stage13e_cam_reference",
          "stage13f_cam_posts", "stage14a_bim", "stage15a_fem_runtime", "stage15b_fem_setup", "stage15c_fem_mesh",
          "stage15d_fem_solve", "stagea1_multi_instance", "stagea2_locks", "stagea3_token", "stagec7d_approval",
-         "stage12c_operations", "stagef_fem_thermal", "stagef_fem_advanced", "stagef_sheetmetal", "stagef_batch_check", "stagef_assembly_motion",
+         "stage12c_operations", "stagef_fem_thermal", "stagef_fem_advanced", "stagef_sheetmetal", "stagef_batch_check", "stagef_assembly_motion", "stagef_bugfixes",
          "stagef_drawing_exchange", "stagef_options",
-         "stagef_drawing_check", "stagef_cam_sim", "stagef_fem_contact")
+         "stagef_drawing_check", "stagef_cam_sim", "stagef_fem_contact",
+         "stagef_parameters", "stagef_expressions", "stagef_freeform", "stagef_surfaces", "stagef_text", "stagef_gaps")
+USER_HOME = tempfile.mkdtemp(prefix="freecad-release-home-")
 NATIVE_TIMEOUT, STAGE12_TIMEOUT, GATE_TIMEOUT = 3000, 3 * 3600, 1200
 
 
@@ -42,6 +44,8 @@ def environment(**extra):
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONPATH=os.pathsep.join([str(ROOT / "src"), str(ROOT / "tests")]))
     for name in ("FREECAD_MCP_PORT", "FREECAD_MCP_HOST", "FREECAD_MCP_TOOLSETS", "FREECAD_MCP_TOKEN", "FREECAD_MCP_CONFIRM"):
         env.pop(name, None)
+    # an add-on installed in the user's FreeCAD profile would otherwise be loaded instead of the checkout
+    env.setdefault("FREECAD_USER_HOME", USER_HOME)
     env.update(extra)
     return env
 

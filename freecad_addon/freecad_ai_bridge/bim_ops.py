@@ -11,7 +11,7 @@ import FreeCAD
 
 from freecad_ai_bridge.contracts import BridgeError
 from freecad_ai_bridge.document_ops import _document, _object, _reference
-from freecad_ai_bridge.bim_ifc import IFC_MAX_BYTES, IFC_MAX_ELEMENTS, MAX_LISTED, _ifc_path, _ifc_summary  # noqa: F401
+from freecad_ai_bridge.bim_ifc import IFC_MAX_BYTES, IFC_MAX_ELEMENTS, MAX_LISTED, _ifc_path, _ifc_summary, _orient_breps  # noqa: F401
 
 
 MAX_COORDINATE = 1e9      # mm
@@ -178,6 +178,8 @@ def _inspect_object(obj):
         result["members"] = members[:MAX_LISTED]
         result["member_count"] = len(members)
         result["truncated"] = len(members) > MAX_LISTED
+    if kind == "space" and not obj.Shape.isNull():
+        result["area_m2"] = _mm(obj.Area) / 1e6
     if kind == "level":
         result["elevation_mm"] = _mm(obj.Elevation)
         result["height_mm"] = _mm(obj.Height)
@@ -602,6 +604,7 @@ def create_opening(doc_name: str, host: str, preset: str, width: float, height: 
     if void <= 0 or abs(void - expected) > 1e-4 * expected + 1.0:
         raise BridgeError("invalid_geometry", f"Opening does not cut the expected void ({void:.6g} of {expected:.6g} mm^3)",
                           [_reference(window), _reference(wall)])
+    _refresh_spaces(document, wall)
     result = inspect(doc_name, window.Name)
     result["void_volume_mm3"] = void
     result["host_volume_mm3"] = {"before": before, "after": _host_volume(wall)}
@@ -631,6 +634,8 @@ def set_hosting(doc_name: str, obj_name: str, host: str = None) -> dict:
     else:
         opening.Hosts = [target] if target is not None else []
         document.recompute()
+        for item in affected.values():
+            _refresh_spaces(document, item)
     if any("Invalid" in item.State or not item.Shape.isValid() for item in affected.values()):
         raise BridgeError("invalid_geometry", "A host became invalid after changing the opening host",
                           [_reference(item) for item in affected.values()])
@@ -958,6 +963,8 @@ def edit_element(doc_name: str, obj_name: str, changes: dict) -> dict:
                 member.Placement = own
                 member.Base.Placement = FreeCAD.Placement(base_placement.Base + shift, base_placement.Rotation)
     document.recompute()
+    if kind == "wall":
+        _refresh_spaces(document, obj)
     if "Invalid" in obj.State:
         raise BridgeError("invalid_geometry", "The edit produced an invalid object", [_reference(obj)])
     if kind != "level" and (obj.Shape.isNull() or not obj.Shape.isValid() or not obj.Shape.Solids or obj.Shape.Volume <= 0):
@@ -1105,11 +1112,32 @@ def set_material(doc_name: str, obj_name: str, name: str = None, layers: list = 
     else:
         obj.Material = None
     document.recompute()
+    _refresh_spaces(document, obj)
     if _volume(obj) is not None and (obj.Shape.isNull() or not obj.Shape.isValid()):
         raise BridgeError("invalid_geometry", "The material assignment produced an invalid shape", [_reference(obj)])
     return {"reference": _reference(obj), "name": obj.Name, "material": _material_summary(obj.Material),
             "volume_before_mm3": before, "volume_after_mm3": _volume(obj),
             "solids": len(obj.Shape.Solids) if _volume(obj) is not None else 0, "warnings": []}
+
+
+def _refresh_spaces(document, wall):
+    """Spaces bound a room by face numbers of their walls; layers, openings and edits renumber them (a space then has a
+    null shape or cuts with the wrong face). Pick the faces again for every space of `wall` and refuse a broken one."""
+    for space in document.Objects:
+        if _kind(space) != "space" or not getattr(space, "Boundaries", None):
+            continue
+        walls = [item[0] for item in space.Boundaries]
+        if wall not in walls or any(_kind(item) != "wall" for item in walls):
+            continue
+        try:
+            boundaries, _, convex = _wall_inner_faces(walls)
+        except BridgeError:  # the ring is no longer closed (or was never built from base lines): only the check below
+            convex = False
+        if convex:
+            space.Boundaries = boundaries
+            document.recompute()
+        if "Invalid" in space.State or space.Shape.isNull() or not space.Shape.Solids or not space.Shape.isValid():
+            raise BridgeError("invalid_geometry", f"The change would break space '{space.Label}'", [_reference(space)])
 
 
 def _leaves(root, seen=None):
@@ -1602,6 +1630,7 @@ def export_ifc(doc_name: str, objects: list, path: str, overwrite: bool = False)
         exporter.export(roots, str(staged), preferences=preferences)
         if not staged.is_file() or not staged.stat().st_size:
             raise BridgeError("file_write_failed", "The native IFC exporter produced no file")
+        _orient_breps(staged)
         summary = _ifc_summary(staged)
         if summary["schema"] != "IFC4":
             raise BridgeError("unsupported_feature", f"The exporter wrote {summary['schema']}, not IFC4")
@@ -1669,7 +1698,10 @@ def import_ifc(doc_name: str, path: str, separate_elements: bool = False) -> dic
     solids = [obj for obj in created if hasattr(obj, "Shape") and not obj.Shape.isNull() and obj.Shape.Solids]
     if not solids:
         raise BridgeError("invalid_geometry", "The IFC import produced no solid geometry", [_reference(obj) for obj in created[:8]])
-    volume = sum(obj.Shape.Volume for obj in solids)
+    # windows, doors and stairs may arrive as face sets without a solid: count every shape with faces, as the file does
+    volumes = {obj.Name: abs(obj.Shape.Volume) for obj in created
+               if hasattr(obj, "Shape") and not obj.Shape.isNull() and obj.Shape.Faces}
+    volume = sum(volumes.values())
     expected = summary["total_volume_mm3"]
     deviation = abs(volume - expected) / expected if expected else 0.0
     warnings = list(IFC_IMPORT_LOSSES) + summary["warnings"]
@@ -1684,7 +1716,7 @@ def import_ifc(doc_name: str, path: str, separate_elements: bool = False) -> dic
         losses = ["Elements are NativeIFC objects (own geometry, IFC class, level), not parametric Arch walls or windows",
                   "bim_edit_element/bim_set_* do not apply to the imported objects"]
         result["losses"], result["warnings"] = losses, losses + warnings[len(IFC_IMPORT_LOSSES):]
-        # everything with faces except containers and axis annotations; windows arrive as faces without a solid
+        # everything with faces except containers and axis annotations
         elements = [obj for obj in created if getattr(obj, "IfcClass", "") not in ("IfcProject", "IfcAnnotation")
                     and hasattr(obj, "Shape") and not obj.Shape.isNull() and obj.Shape.Faces]
         result["elements"] = []
@@ -1693,7 +1725,7 @@ def import_ifc(doc_name: str, path: str, separate_elements: bool = False) -> dic
                            or getattr(item, "IfcClass", "") == "IfcBuildingStorey"), None)
             result["elements"].append({"reference": _reference(obj), "label": obj.Label,
                                        "ifc_class": getattr(obj, "IfcClass", None),
-                                       "volume_mm3": obj.Shape.Volume if obj.Shape.Solids else None,
+                                       "volume_mm3": volumes[obj.Name] or None,
                                        "level": parent.Label if parent else None})
         result["listed_elements"] = len(result["elements"])
         result["element_objects"] = len(elements)

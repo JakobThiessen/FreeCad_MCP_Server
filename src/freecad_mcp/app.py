@@ -12,7 +12,7 @@ from freecad_mcp.schema import CONTRACT_NOTES, SchemaMCP, reduced_toolsets_notic
 
 JobId = Annotated[str, Field(strict=True, min_length=36, max_length=36,
                              pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
-                             description="Opaque process-local job ID returned by start_batch_job.")]
+                             description="Opaque process-local job ID returned by the tool that started the job (start_batch_job or fem_solve).")]
 
 
 Vector3 = Annotated[list[float], Field(min_length=3, max_length=3, description="Exactly three finite values.")]

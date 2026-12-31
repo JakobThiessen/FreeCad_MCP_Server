@@ -11,10 +11,12 @@ drawing texts. File nothing and send nothing without the user's explicit approva
 ## Steps
 
 1. Save the facts right away: tool name, arguments, `error.code`, `error` message, state (`unchanged`, `rolled_back`, `unknown`),
-   warnings. `get_console_log(level="error")` for tracebacks.
+   warnings. `get_console_log(level="error")` for tracebacks. The log covers the whole session: take only entries that belong to
+   the failure (`since_cursor` = the `next_cursor` of a call made just before reproducing).
 2. Rule out the usual causes first: stale selection (`stale_selection`), missing recompute (`geometry_not_ready`), toolset not
    loaded, missing workbench or solver (`unsupported_feature`), timeout (the call may still finish), wrong plane or direction.
-3. `get_capabilities`: FreeCAD version and build, bridge and host versions. Add operating system and enabled toolsets.
+3. `get_capabilities`: FreeCAD version and build (`freecad_version`), `bridge_api_version`, `mcp_server_version`,
+   `host_toolsets.enabled`. Add the operating system.
 4. Reproduce in a new document (`create_document` with a neutral name such as `Repro`) using invented simple geometry
    (boxes, round numbers). Do not copy the user's model.
 5. Shrink it: remove one step or argument at a time and keep only what is needed for the failure. Run it twice from a new
@@ -43,7 +45,8 @@ Workaround: <if one was verified>
 
 ## Known traps
 
-- A wrong result without an error is worth reporting: give expected and measured numbers (`measure`, `get_mass_properties`).
+- A wrong result without an error is worth reporting: give expected and measured numbers (`get_mass_properties`,
+  `measure_distance`).
 - If the fault needs the user's geometry and cannot be reproduced with invented shapes, say that; do not attach their file.
 - State guesses about the cause as guesses.
 

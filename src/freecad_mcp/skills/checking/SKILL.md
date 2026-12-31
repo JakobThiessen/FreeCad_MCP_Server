@@ -9,7 +9,7 @@ A successful tool call only says that FreeCAD accepted it, not that the result i
 
 ## Steps
 
-1. Numbers: `measure` (bounding box) and `get_mass_properties` against the values you worked out beforehand. Volume check example:
+1. Numbers: `get_mass_properties` (volume and `bounding_box_mm`) against the values you worked out beforehand. Volume check example:
    plate 100 x 50 x 5 with one 10 mm through hole is 25000 - 392.7 = 24607.3 mm3.
 2. `lint_document`: invalid or zero-volume shapes, open profiles, under-constrained or conflicting sketches, empty bodies,
    `solids_overlap`, `part_disconnected`, drawing problems. `part_validate` for a suspicious shape.

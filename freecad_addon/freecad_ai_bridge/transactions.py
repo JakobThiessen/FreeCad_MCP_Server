@@ -129,11 +129,19 @@ def document_transaction(doc, label, owned=False, recompute=True):
         raise BridgeError("transaction_conflict", "Document has an open transaction owned by another caller",
                           [{"document": doc.Name}])
     visibility = {obj.Name: obj.ViewObject.Visibility for obj in doc.Objects if obj.ViewObject}
+    looks = None
+    if getattr(FreeCAD, "GuiUp", False):
+        from freecad_ai_bridge import view_ops
+
+        looks = view_ops._body_tips(doc)
     # selections can only exist once geometry_ops is loaded
     revisions = getattr(sys.modules.get("freecad_ai_bridge.geometry_ops"), "_revisions", None)
     if revisions:
         revisions.token(doc)
         revision = list(revisions.documents[doc.Name])
+    from freecad_ai_bridge import lettering_guard
+
+    letterings = lettering_guard.snapshot(doc) if recompute else {}
     doc.UndoMode = 1
     doc.openTransaction(label)
     application_transaction = FreeCAD.getActiveTransaction()
@@ -149,6 +157,9 @@ def document_transaction(doc, label, owned=False, recompute=True):
         yield
         if recompute:
             doc.recompute()
+            lettering_guard.verify(doc, letterings)
+        if looks is not None:
+            view_ops._carry_body_looks(doc, looks)
         doc.commitTransaction()
         close_application_transaction(False)
     except Exception as error:

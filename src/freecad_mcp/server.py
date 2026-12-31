@@ -502,7 +502,10 @@ def capture_view(doc_name: InternalName,
                   perspective: Annotated[bool, Field(strict=True, description="Perspective instead of parallel projection.")] = False,
                   edges: Annotated[bool, Field(strict=True, description="Draw the black edge lines; false shows the surfaces only.")] = True,
                   views: Annotated[list[Literal["isometric", "front", "back", "top", "bottom", "left", "right"]] | None, Field(
-                      min_length=2, max_length=4, description="Two to four sides in one picture, row by row; replaces view.")] = None
+                      min_length=2, max_length=4, description="Two to four sides in one picture, row by row; replaces view.")] = None,
+                  shading: Annotated[Literal["zebra", "curvature"] | None, Field(description=(
+                      "Surface quality: zebra stripes (reflections, to judge how faces join) or curvature colours (red "
+                      "concave, blue convex; scale in data.shading). One view, without section."))] = None
                   ) -> list[ContractResponse | Image]:
     """PNG of the 3D model or of a TechDraw page, plus the result envelope. Use it to check your work: section shows walls and holes
     inside, direction any viewing angle, objects isolates parts, page_name the drawing. No recompute; stale geometry fails.
@@ -512,7 +515,7 @@ def capture_view(doc_name: InternalName,
                        view=view, selections=[selection.model_dump() for selection in selections] if selections is not None else None,
                        direction=direction, objects=objects, page_name=page_name,
                        section=section.model_dump() if section else None, views=views,
-                       perspective=perspective or None, edges=None if edges else False)
+                       perspective=perspective or None, edges=None if edges else False, shading=shading)
         image = Image(data=base64.b64decode(result.pop("image_base64")), format="png")
         response = ContractResponse(status="success", data=result, references=[result["reference"]], warnings=result.get("warnings", []))
         return [response, image]
@@ -925,17 +928,22 @@ def create_link(doc_name: InternalName, name: InternalName, source_document: Int
 
 @mcp.tool()
 def preview_delete(doc_name: InternalName,
-                    obj_names: Annotated[list[InternalName], Field(min_length=1, max_length=100, description="Root object Names; preview includes dependents and owned container contents.")]) -> ContractResponse:
+                    obj_names: Annotated[list[InternalName], Field(min_length=1, max_length=100, description="Root object Names; preview includes dependents and owned container contents.")],
+                    features_only: Annotated[bool, Field(description="Only these PartDesign features leave their Body, which "
+                                                         "re-links the ones after them; blockers lists what still uses them.")] = False) -> ContractResponse:
     """Read complete deletion set and required confirmation without mutation. External dependents block deletion."""
-    return _document_call("preview_delete", doc_name=doc_name, obj_names=obj_names)
+    return _document_call("preview_delete", doc_name=doc_name, obj_names=obj_names, features_only=features_only)
 
 
 @mcp.tool()
 def delete_objects(doc_name: InternalName,
                     obj_names: Annotated[list[InternalName], Field(min_length=1, max_length=100, description="Root object Names from preview.")],
-                    confirmed_objects: Annotated[list[InternalName], Field(description="Every Name in the current preview confirmation, without duplicates. Revalidated immediately before mutation.")]) -> ContractResponse:
+                    confirmed_objects: Annotated[list[InternalName], Field(description="Every Name in the current preview confirmation, without duplicates. Revalidated immediately before mutation.")],
+                    features_only: Annotated[bool, Field(description="As in preview_delete: delete single PartDesign features "
+                                                         "and keep the rest of the Body.")] = False) -> ContractResponse:
     """Delete exactly the confirmed dependency/ownership closure in one transaction. Changed confirmation or external references fail safely."""
-    return _document_call("delete_objects", doc_name=doc_name, obj_names=obj_names, confirmed_objects=confirmed_objects)
+    return _document_call("delete_objects", doc_name=doc_name, obj_names=obj_names, confirmed_objects=confirmed_objects,
+                          features_only=features_only)
 
 
 @mcp.tool()
@@ -1336,7 +1344,7 @@ _ERROR_GUIDE = (
 
 
 SkillName = Literal["modeling", "changing", "checking", "design", "parametric", "drawing", "mechanisms", "sheetmetal", "printing",
-                    "standard-parts", "gears", "enclosure", "import-repair", "cam", "fem", "bim", "reporting"]
+                    "standard-parts", "gears", "enclosure", "import-repair", "cam", "fem", "bim", "reporting", "freeform", "lettering"]
 
 
 def _skill_parts(name: str) -> tuple[str, str]:

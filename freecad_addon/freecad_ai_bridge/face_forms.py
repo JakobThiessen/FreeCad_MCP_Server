@@ -138,33 +138,44 @@ def lettering_face(doc, face_selection):
     return owner, face.copy()
 
 
+def lettering_values(depth, offset):
+    """(along, around) of the text anchor; rejects a missing or zero depth."""
+    if isinstance(depth, bool) or not isinstance(depth, (int, float)) or not math.isfinite(depth) or depth == 0:
+        _invalid("face_selection needs depth: positive raises the text, negative engraves it")
+    return _point(offset or [0, 0], "offset")
+
+
+def text_frame(face, along, around):
+    """(placement, normal) of the text anchor on a planar face: X reads along +X (+Y on faces looking along X)."""
+    u_min, u_max, v_min, v_max = face.ParameterRange
+    normal = face.normalAt((u_min + u_max) / 2, (v_min + v_max) / 2)
+    reference = FreeCAD.Vector(0, 1, 0) if abs(normal.x) > 0.99 else FreeCAD.Vector(1, 0, 0)
+    x_axis = reference - normal * reference.dot(normal)
+    x_axis.normalize()
+    y_axis = normal.cross(x_axis)
+    return (FreeCAD.Placement(face.CenterOfMass + x_axis * along + y_axis * around,
+                              FreeCAD.Rotation(x_axis, y_axis, normal, "XYZ")), normal)
+
+
 def emboss(target, text_shape, depth, offset):
     """Raise (depth > 0) or engrave (depth < 0) flat lettering on a planar or cylindrical face; returns (base, solid).
 
-    On a cylinder the letters are projected radially, so wide text stretches toward its ends.
+    text_shape lies in the XY plane with its anchor (the offset point) at the origin. On a cylinder the letters are
+    projected radially, so wide text stretches toward its ends.
     """
-    if isinstance(depth, bool) or not isinstance(depth, (int, float)) or not math.isfinite(depth) or depth == 0:
-        _invalid("face_selection needs depth: positive raises the text, negative engraves it")
-    along, around = _point(offset or [0, 0], "offset")
+    along, around = lettering_values(depth, offset)
     owner, face = target
     box = text_shape.BoundBox
     letters = text_shape.copy()
-    letters.translate(FreeCAD.Vector(-box.Center.x, -box.Center.y, -box.Center.z))
     height = abs(float(depth))
     u_min, u_max, v_min, v_max = face.ParameterRange
     if isinstance(face.Surface, Part.Plane):
-        normal = face.normalAt((u_min + u_max) / 2, (v_min + v_max) / 2)
-        reference = FreeCAD.Vector(0, 1, 0) if abs(normal.x) > 0.99 else FreeCAD.Vector(1, 0, 0)
-        x_axis = reference - normal * reference.dot(normal)
-        x_axis.normalize()
-        y_axis = normal.cross(x_axis)
-        letters.Placement = FreeCAD.Placement(face.CenterOfMass + x_axis * along + y_axis * around,
-                                              FreeCAD.Rotation(x_axis, y_axis, normal, "XYZ"))
+        letters.Placement, normal = text_frame(face, along, around)
         tool = letters.extrude(normal * (height if depth > 0 else -height))
     elif isinstance(face.Surface, Part.Cylinder):
         surface = face.Surface
         axis, radius = FreeCAD.Vector(surface.Axis), float(surface.Radius)
-        if box.XLength > 1.6 * radius:
+        if max(abs(box.XMin), abs(box.XMax)) > 0.8 * radius:
             _invalid(f"The text is {box.XLength:.1f} mm wide, too wide for radius {radius:g} mm")
         if depth < 0 and height >= radius:
             _invalid("The engraving is deeper than the radius")
@@ -180,8 +191,9 @@ def emboss(target, text_shape, depth, offset):
                                               FreeCAD.Rotation(tangent, axis, radial, "XYZ"))
         prism = letters.extrude(radial * (radius * 0.6 + height + 1))
         inner, outer = (radius, radius + height) if depth > 0 else (radius - height, radius)
-        start = middle - axis * (abs(v_max - v_min) + abs(along) + box.YLength)
-        length = 2 * (abs(v_max - v_min) + abs(along) + box.YLength)
+        reach = abs(v_max - v_min) + abs(along) + max(abs(box.YMin), abs(box.YMax))
+        start = middle - axis * reach
+        length = 2 * reach
         ring = Part.makeCylinder(outer, length, start, axis).cut(Part.makeCylinder(inner, length, start, axis))
         tool = prism.common(ring)
     else:

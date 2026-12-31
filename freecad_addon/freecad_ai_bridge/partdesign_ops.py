@@ -1767,6 +1767,9 @@ _ADDSUB_TYPES |= {f"PartDesign::{prefix}{type_name}" for prefix in ("Additive", 
                   for type_name, _mapping in _PRIMITIVES.values()}
 
 
+_CUT_TYPES = {"PartDesign::Pocket", "PartDesign::Groove", "PartDesign::SubtractiveLoft", "PartDesign::SubtractivePipe"}
+
+
 def _feature_result(obj, hint=None) -> dict:
     """Build a standard result dict for a feature."""
     if "Invalid" in obj.State:
@@ -1790,8 +1793,12 @@ def _feature_result(obj, hint=None) -> dict:
     if hasattr(obj, "Shape") and obj.Shape and not obj.Shape.isNull():
         result["shape_valid"] = obj.Shape.isValid()
         result["volume"] = obj.Shape.Volume
-        # What this feature did to the solid it builds on; 0 for a pocket or groove that missed the part.
-        result["volume_change"] = obj.Shape.Volume - _dressup_base_volume(getattr(obj, "BaseFeature", None))
+        # What this feature did to the solid it builds on; 0 (with a warning) for a cut that missed the part.
+        base_volume = _dressup_base_volume(getattr(obj, "BaseFeature", None))
+        result["volume_change"] = obj.Shape.Volume - base_volume
+        if obj.TypeId in _CUT_TYPES and abs(result["volume_change"]) <= max(1e-6, 1e-9 * base_volume):
+            result["warnings"] = [f"{obj.TypeId.split('::')[1]} '{obj.Name}' had no effect on the solid: the cut misses it; "
+                                  "check the direction (reversed) and the position of the profile"]
         # Exact BRep bounds: BoundBox can follow the coarse display mesh of curved solids.
         box = obj.Shape.optimalBoundingBox(False, False)
         result["bounding_box"] = {"min": [round(value, 9) for value in (box.XMin, box.YMin, box.ZMin)],

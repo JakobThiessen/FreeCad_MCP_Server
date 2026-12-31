@@ -297,6 +297,9 @@ _FONT_SUFFIXES = {".ttf", ".otf", ".ttc"}
 _FONT_SIGNATURES = (b"\x00\x01\x00\x00", b"true", b"OTTO", b"ttcf")
 _MAX_FONT_BYTES = 64 * 1024 * 1024
 _MAX_TEXT = 200
+_MAX_LINES = 20
+_ALIGN_X = {"left": "Left", "center": "Center", "right": "Right"}
+_ALIGN_Y = {"top": "Top", "middle": "Middle", "bottom": "Bottom"}
 
 
 def _bundled_font():
@@ -334,67 +337,256 @@ def _explicit_font(font_file):
 
 def make_shapestring(text: str, height: float, font_file: str = None, tracking: float = 0.0,
                      x: float = 0, y: float = 0, z: float = 0, name: str = "ShapeString", doc_name: str = None,
-                     face_selection: dict = None, depth: float = None, offset: list = None) -> dict:
-    """Create a Draft ShapeString (planar faces from text) in the XY plane at (x, y, z); height = capital height in mm.
+                     face_selection: dict = None, depth: float = None, offset: list = None,
+                     line_spacing: float = None, angle: float = 0.0, align_x: str = None, align_y: str = None,
+                     editable: bool = False) -> dict:
+    """Create text (Draft ShapeString, planar faces) in the XY plane at (x, y, z), or raise/engrave it on a face.
 
-    Draft fixes the internal Name; `name` becomes the Label, so use the returned `name` to reference the object."""
+    height = capital height in mm. One ShapeString per line; several lines are collected in a Part::Compound. Draft fixes
+    the internal Name; `name` becomes the Label, so use the returned `name` to reference the object."""
     from freecad_ai_bridge.contracts import BridgeError
 
     if not isinstance(text, str) or not text.strip() or len(text) > _MAX_TEXT or "\x00" in text:
         raise ValueError(f"text must be a nonempty string of at most {_MAX_TEXT} characters")
-    if any(ord(char) < 32 and char not in "\t" for char in text):
-        raise ValueError("text must not contain control characters (single line only)")
+    lines = text.replace("\r\n", "\n").split("\n")
+    if len(lines) > _MAX_LINES:
+        raise ValueError(f"text must have at most {_MAX_LINES} lines")
+    if any(ord(char) < 32 and char != "\t" for line in lines for char in line):
+        raise ValueError("text must not contain control characters other than tab and line breaks")
     _positive("height", height)
     _finite("tracking", tracking)
+    spacing = 1.6 * height if line_spacing is None else _positive("line_spacing", line_spacing)
+    _finite("angle", angle)
+    if align_x not in (None, *_ALIGN_X) or align_y not in (None, *_ALIGN_Y):
+        raise ValueError("align_x is left, center or right; align_y is top, middle or bottom")
+    if type(editable) is not bool:
+        raise ValueError("editable must be boolean")
     for label, value in (("x", x), ("y", y), ("z", z)):
         _finite(label, value)
+    if face_selection is None and (depth is not None or offset is not None or editable):
+        raise BridgeError("invalid_arguments", "depth, offset and editable need face_selection (flat text without a face "
+                          "is an editable ShapeString anyway)")
     font = _bundled_font() if font_file is None else _explicit_font(font_file)
     doc = _get_doc(doc_name)
-    target = None
-    if face_selection is not None:
-        from freecad_ai_bridge.face_forms import lettering_face
+    turn = Rotation(Vector(0, 0, 1), angle)
+    if face_selection is None:
+        made = _text_lines(doc, lines, height, font, tracking, spacing, align_x, align_y)
+        for obj, shift in made["lines"]:
+            obj.Placement = Placement(Vector(x, y, z), turn).multiply(Placement(Vector(0, shift, 0), Rotation()))
+        obj = _text_profile(doc, made["lines"], name)
+        obj.Label = name  # Draft fixes the internal Name ("ShapeString"); the requested name becomes the Label
+        doc.recompute()
+        result, area = _shape_result(obj), obj.Shape.Area
+        if len(made["lines"]) > 1:
+            result["text_objects"] = [item.Name for item, _shift in made["lines"]]
+    else:
+        from freecad_ai_bridge.face_forms import emboss, lettering_face, lettering_values
 
         target = lettering_face(doc, face_selection)
-    import Draft
-    from freecad_ai_bridge.draft_ops import _active
+        along, around = lettering_values(depth, offset)
+        if editable:
+            _editable_target(target, depth)
+        made = _text_lines(doc, lines, height, font, tracking, spacing, align_x or "center", align_y or "middle")
+        if editable:
+            obj, result, area = _editable_lettering(doc, target, face_selection["subelement"], made["lines"], depth,
+                                                    along, around, turn, name)
+        else:
+            shapes = []
+            for item, shift in made["lines"]:
+                shape = item.Shape.copy()
+                shape.translate(Vector(0, shift, 0))
+                shapes.append(shape)
+            letters = shapes[0] if len(shapes) == 1 else Part.makeCompound(shapes)
+            letters.rotate(Vector(0, 0, 0), Vector(0, 0, 1), angle)
+            area = letters.Area
+            owner, shape = emboss(target, letters, depth, offset)
+            for item, _shift in made["lines"]:
+                doc.removeObject(item.Name)
+            obj = doc.addObject("Part::Feature", "Lettering")
+            obj.Label = name
+            obj.Shape = shape
+            if owner.ViewObject:
+                owner.ViewObject.Visibility = False
+            doc.recompute()
+            from freecad_ai_bridge import recipes
 
-    with _active(doc):  # Draft creates the object in the active document
-        obj = Draft.make_shapestring(String=text, FontFile=str(font), Size=height, Tracking=tracking)
-    if obj is None or obj.Document is not doc:
-        raise BridgeError("operation_failed", "Native Draft did not create a ShapeString in the requested document")
-    obj.Label = name  # Draft fixes the internal Name ("ShapeString"); the requested name becomes the Label
-    obj.Placement.Base = Vector(x, y, z)
-    doc.recompute()
-    if obj.Shape.isNull() or not obj.Shape.Faces:
-        doc.removeObject(obj.Name)
-        raise BridgeError("operation_failed", "The font produced no outline for this text (missing glyphs?)")
-    if face_selection is None:
-        if depth is not None or offset is not None:
-            raise BridgeError("invalid_arguments", "depth and offset need face_selection")
-        result = _shape_result(obj)
-    else:
-        from freecad_ai_bridge.face_forms import emboss
-
-        owner, shape = emboss(target, obj.Shape, depth, offset)
-        flat_area, flat_name = obj.Shape.Area, obj.Name
-        doc.removeObject(flat_name)
-        obj = doc.addObject("Part::Feature", "Lettering")
-        obj.Label = name
-        obj.Shape = shape
-        if owner.ViewObject:
-            owner.ViewObject.Visibility = False
-        doc.recompute()
-        from freecad_ai_bridge import recipes
-
-        recipes.record(obj, "lettering", {"text": text, "height": height, "depth": depth, "offset": offset,
-                                          "tracking": tracking, "font_file": font_file}, recipes.face_mark(*target))
-        result = {**_shape_result(obj), "base": owner.Name, "volume_change": shape.Volume - owner.Shape.Volume,
-                  "warnings": ["Lettering on a face is a fixed copy: after changing the base part run part_regenerate."]}
+            recipes.record(obj, "lettering", {"text": text, "height": height, "depth": depth, "offset": offset,
+                                              "tracking": tracking, "font_file": font_file, "line_spacing": line_spacing,
+                                              "angle": angle, "align_x": align_x, "align_y": align_y},
+                           recipes.face_mark(*target))
+            result = {**_shape_result(obj), "base": owner.Name, "volume_change": shape.Volume - owner.Shape.Volume,
+                      "warnings": ["Lettering on a face is a fixed copy: after changing the base part run part_regenerate."]}
     result["font_file"] = str(font)
     result["bundled_font"] = font_file is None
-    result["area"] = obj.Shape.Area if face_selection is None else flat_area
+    result["area"] = area
+    result["text_box_mm"] = made["box"]
     result["bounding_box_mm"] = _bounding_box(obj.Shape)
     return result
+
+
+def _text_lines(doc, lines, height, font, tracking, spacing, align_x, align_y):
+    """One native ShapeString per non-blank line at the origin.
+
+    Returns lines = [(object, y shift that puts it in the block around the anchor)] and box = [width, height] of the
+    unrotated block. Horizontal alignment, and the vertical one of a single line, is the ShapeString's own
+    Justification, so it stays when its String is edited.
+    """
+    from freecad_ai_bridge.contracts import BridgeError
+    from freecad_ai_bridge.draft_ops import _active
+
+    import Draft
+
+    single = len(lines) == 1
+    horizontal = _ALIGN_X[align_x or "left"]
+    made = []
+    for number, line in enumerate(lines):
+        if not line.strip():
+            continue
+        with _active(doc):  # Draft creates the object in the active document
+            obj = Draft.make_shapestring(String=line, FontFile=str(font), Size=height, Tracking=tracking)
+        if obj is None or obj.Document is not doc:
+            raise BridgeError("operation_failed", "Native Draft did not create a ShapeString in the requested document")
+        if single and align_y:
+            obj.Justification = f"{_ALIGN_Y[align_y]}-{horizontal}"
+            obj.JustificationReference = "Shape Height"
+        else:
+            obj.Justification = f"Bottom-{horizontal}"
+        doc.recompute()
+        if obj.Shape.isNull() or not obj.Shape.Faces:
+            doc.removeObject(obj.Name)
+            raise BridgeError("operation_failed", "The font produced no outline for this text (missing glyphs?)")
+        made.append((obj, -number * spacing, obj.Shape.BoundBox))
+    bottom = min(base + box.YMin for _obj, base, box in made)
+    top = max(base + box.YMax for _obj, base, box in made)
+    for (_upper, upper_base, upper_box), (_lower, lower_base, lower_box) in zip(made, made[1:]):
+        if upper_base + upper_box.YMin < lower_base + lower_box.YMax:
+            raise BridgeError("invalid_arguments", "Lines of the text overlap; increase line_spacing")
+    move = 0.0
+    if align_y and not single:
+        move = {"top": -top, "middle": -(top + bottom) / 2, "bottom": -bottom}[align_y]
+    width = max(box.XMax for _obj, _base, box in made) - min(box.XMin for _obj, _base, box in made)
+    return {"lines": [(obj, base + move) for obj, base, _box in made], "box": [width, top - bottom]}
+
+
+def _text_profile(doc, lines, name):
+    """The single ShapeString, or a Part::Compound over the line ShapeStrings."""
+    if len(lines) == 1:
+        return lines[0][0]
+    compound = doc.addObject("Part::Compound", "TextBlock")
+    compound.Links = [obj for obj, _shift in lines]
+    for number, (obj, _shift) in enumerate(lines, 1):
+        obj.Label = f"{name} line {number}"
+        if obj.ViewObject:
+            obj.ViewObject.Visibility = False
+    doc.recompute()
+    return compound
+
+
+def _editable_target(target, depth):
+    """Reject faces on which the native ShapeString chain cannot stay correct."""
+    from freecad_ai_bridge.contracts import BridgeError
+
+    owner, face = target
+    surface = face.Surface
+    if not isinstance(surface, (Part.Plane, Part.Cylinder)):
+        raise BridgeError("unsupported_feature", "editable text needs a planar or cylindrical face")
+    if owner.getParentGeoFeatureGroup() is not None:
+        raise BridgeError("unsupported_feature", "editable text needs a face of a top-level object: for a Body select the face "
+                          "on the Body itself; parts inside a container are not supported")
+    if isinstance(surface, Part.Cylinder) and depth < 0 and -depth >= surface.Radius:
+        raise BridgeError("invalid_arguments", "The engraving is deeper than the radius")
+
+
+def _cylinder_frame(face, along, around):
+    """Anchor on the axis of the cylinder: X around it, Y along it, Z (the push direction) towards the face."""
+    from freecad_ai_bridge.contracts import BridgeError
+
+    surface = face.Surface
+    u_min, u_max, v_min, v_max = face.ParameterRange
+    angle, middle_v = (u_min + u_max) / 2 + math.radians(around), (v_min + v_max) / 2
+    axis = Vector(surface.Axis)
+    point = face.valueAt(angle, middle_v)
+    middle = surface.Center + axis * (point - surface.Center).dot(axis)
+    radial = point - middle
+    radial.normalize()
+    if face.normalAt(angle, middle_v).dot(radial) < 0:
+        raise BridgeError("invalid_arguments", "Lettering goes on the outside of a cylinder, not into a bore")
+    return Placement(middle + axis * along, Rotation(axis.cross(radial), axis, radial, "XYZ"))
+
+
+def _editable_lettering(doc, target, subelement, lines, depth, along, around, turn, name):
+    """Native features only, so a new String recomputes the part.
+
+    Plane: ShapeStrings attached to the face -> Part::Extrusion -> Part::Fuse or Part::Cut with the part.
+    Cylinder: ShapeStrings in a plane through the axis, attached to the part's placement -> Part::Extrusion radially
+    outwards -> Part::Common with a thick shell of the face (SubShapeBinder -> Part::Offset, so the depth is radial and
+    follows the radius) -> Part::Fuse or Part::Cut.
+    """
+    from freecad_ai_bridge import lettering_guard
+    from freecad_ai_bridge.contracts import BridgeError
+    from freecad_ai_bridge.face_forms import text_frame
+
+    owner, face = target
+    wrapped = isinstance(face.Surface, Part.Cylinder)
+    frame = _cylinder_frame(face, along, around) if wrapped else text_frame(face, along, around)[0]
+    frame = frame.multiply(Placement(Vector(0, 0, 0), turn))
+    for obj, shift in lines:
+        obj.AttachmentSupport = [(owner, "" if wrapped else subelement)]
+        obj.MapMode = "ObjectXY" if wrapped else "FlatFace"
+        doc.recompute()
+        obj.AttachmentOffset = obj.Placement.inverse().multiply(frame.multiply(Placement(Vector(0, shift, 0), Rotation())))
+        doc.recompute()
+    profile = _text_profile(doc, lines, name)
+    area = profile.Shape.Area
+    prism = doc.addObject("Part::Extrusion", "TextPrism" if wrapped else "TextSolid")
+    prism.Base = profile
+    prism.DirMode = "Normal"
+    # on a cylinder long enough to still reach the face after the radius has grown
+    prism.LengthFwd = max(20 * face.Surface.Radius, 500.0) if wrapped else abs(float(depth))
+    prism.Reversed = not wrapped and depth < 0
+    prism.Solid = True
+    prism.Label = f"{name} {'prism' if wrapped else 'solid'}"
+    doc.recompute()
+    tool, helpers = prism, [prism]
+    if wrapped:
+        import PartDesign  # noqa: F401  (registers PartDesign::SubShapeBinder)
+
+        binder = doc.addObject("PartDesign::SubShapeBinder", "TextFace")
+        binder.Support = [(owner, (subelement,))]
+        binder.Label = f"{name} face"
+        doc.recompute()
+        shell = doc.addObject("Part::Offset", "TextShell")
+        shell.Source = binder
+        shell.Value = float(depth)
+        shell.Fill = True
+        shell.Label = f"{name} depth"
+        doc.recompute()
+        tool = doc.addObject("Part::Common", "TextSolid")
+        tool.Base = prism
+        tool.Tool = shell
+        tool.Label = f"{name} solid"
+        doc.recompute()
+        helpers = [prism, binder, shell, tool]
+    obj = doc.addObject("Part::Fuse" if depth > 0 else "Part::Cut", "Lettering")
+    obj.Base = owner
+    obj.Tool = tool
+    obj.Refine = True
+    obj.Label = name
+    lettering_guard.mark(obj)
+    doc.recompute()
+    reason = lettering_guard.problem(obj)
+    if reason:
+        raise BridgeError("invalid_arguments", f"Lettering refused: {reason}")
+    result = _shape_result(obj, "check offset, size and depth")
+    for item in (owner, profile, *helpers, *(line for line, _shift in lines)):
+        if item.ViewObject:
+            item.ViewObject.Visibility = False
+    result.update(base=owner.Name, volume_change=obj.Shape.Volume - owner.Shape.Volume, editable=True,
+                  text_objects=[line.Name for line, _shift in lines],
+                  warnings=["To change the text, set String (also Size or Tracking) of a text_objects entry with "
+                            "set_properties: a text that leaves the face, overlaps another line or cannot be built is "
+                            "refused. Changes made by hand in the FreeCAD GUI are not checked."])
+    return obj, result, area
 
 
 # =============================================================================
@@ -542,15 +734,20 @@ def make_solid(shell_name: str, name: str = "Solid",
     return _shape_result(result)
 
 
+def _only_faces(shape):
+    """A compound of faces, possibly nested."""
+    return (not shape.isNull() and shape.ShapeType == "Compound" and bool(shape.SubShapes)
+            and all(item.ShapeType == "Face" or _only_faces(item) for item in shape.SubShapes))
+
+
 def extrude(obj_name: str, vector_x: float, vector_y: float, vector_z: float,
             solid: bool = True, name: str = "Extrusion",
             doc_name: str = None) -> dict:
     """Extrude a wire, a face or a compound of faces along a non-zero vector."""
     doc = _get_doc(doc_name)
     source = _get_object(obj_name, doc.Name)
-    faces_only = (hasattr(source, "Shape") and not source.Shape.isNull() and source.Shape.ShapeType == "Compound"
-                  and bool(source.Shape.SubShapes) and all(item.ShapeType == "Face" for item in source.Shape.SubShapes))
-    # a compound that consists only of faces (ShapeString lettering) extrudes face by face
+    faces_only = hasattr(source, "Shape") and _only_faces(source.Shape)
+    # a compound that consists only of faces (ShapeString lettering, also several lines) extrudes face by face
     shape = _require_shape(source) if faces_only else _require_shape(source, {"Wire", "Face"})
     vector = Vector(_finite("vector_x", vector_x), _finite("vector_y", vector_y), _finite("vector_z", vector_z))
     if vector.Length <= 0:
@@ -606,13 +803,31 @@ def revolve(obj_name: str, axis_x: float = 0, axis_y: float = 0,
 
 def loft(section_names: list, solid: bool = True, ruled: bool = False,
          closed: bool = False, name: str = "Loft",
-         doc_name: str = None) -> dict:
-    """Loft through ordered wire sections; closed=True needs at least three sections."""
+         doc_name: str = None, guide_names: list = None) -> dict:
+    """Loft through ordered wire sections; closed=True needs at least three sections. With guide_names: curve network."""
     doc = _get_doc(doc_name)
     if len(section_names) < 2:
         raise ValueError("Loft requires at least two sections")
     if closed and len(section_names) < 3:
         raise ValueError("A closed loft requires at least three sections")
+    if guide_names is not None:
+        if ruled or closed:
+            raise ValueError("A loft with guides is smooth and open in loft direction: leave ruled and closed false")
+        if not 1 <= len(guide_names) <= 16 or len(set(guide_names) | set(section_names)) != \
+                len(guide_names) + len(section_names) or len(section_names) > 32:
+            raise ValueError("A loft with guides takes 2..32 sections and 1..16 guides, all different objects")
+        from freecad_ai_bridge import network_surface
+
+        curves = [[_require_shape(_get_object(item, doc.Name), {"Wire"}) for item in group]
+                  for group in (section_names, guide_names)]
+        shape, measured = network_surface.network_loft(curves[0], curves[1], solid)
+        names = list(section_names) + list(guide_names)
+        result = _feature_from_shape(doc, name, shape, names)
+        for item in names:
+            _get_object(item, doc.Name).Visibility = False
+        answer = _shape_result(result)
+        answer.update(measured, area=shape.Area)
+        return answer
     sections = []
     for section_name in section_names:
         section = _get_object(section_name, doc.Name)
@@ -648,10 +863,29 @@ def _tangent_continuous(path, tolerance=1e-7):
     return True
 
 
+def make_spline(points: list, method: str = "interpolate", closed: bool = False, start_tangent: list = None,
+                end_tangent: list = None, tolerance: float = None, name: str = "Spline", doc_name: str = None) -> dict:
+    """A 3D B-spline wire through (or close to) points; editable with regenerate."""
+    from freecad_ai_bridge import freeform_forms, recipes, surface_tools
+
+    doc = _get_doc(doc_name)
+    wire, curve, miss = freeform_forms.spline_wire(
+        points, method, closed, start_tangent, end_tangent,
+        None if tolerance is None else _positive("tolerance", tolerance))
+    feature = _feature_from_shape(doc, name, wire)
+    recipes.record(feature, "spline", {"points": points, "method": method, "closed": closed, "start_tangent": start_tangent,
+                                       "end_tangent": end_tangent, "tolerance": tolerance},
+                   extra={"control": surface_tools.curve_control(curve)})
+    result = _shape_result(feature)
+    result.update(length_mm=wire.Length, max_point_distance_mm=miss, degree=curve.Degree, poles=curve.NbPoles,
+                  planar=wire.findPlane() is not None)
+    return result
+
+
 def sweep(profile_name: str, path_name: str, solid: bool = True,
           frenet: bool = False, transition: str = "transformed",
-          name: str = "Sweep", doc_name: str = None) -> dict:
-    """Sweep one constant wire profile along a wire path."""
+          name: str = "Sweep", doc_name: str = None, guide_names: list = None, guide_mode: str = None) -> dict:
+    """Sweep one constant wire profile along a wire path, optionally following guide wires."""
     doc = _get_doc(doc_name)
     profile_obj = _get_object(profile_name, doc.Name)
     path_obj = _get_object(path_name, doc.Name)
@@ -661,6 +895,11 @@ def sweep(profile_name: str, path_name: str, solid: bool = True,
         raise ValueError("A solid sweep requires a closed profile")
     if transition not in _SWEEP_TRANSITIONS:
         raise ValueError("Transition must be transformed, right_corner, or round")
+    if guide_names is not None:
+        return _guided(doc, profile_obj, path_obj, [_get_object(item, doc.Name) for item in guide_names], solid, frenet,
+                       transition, guide_mode or ("orientation" if len(guide_names) == 1 else "boundary"), name)
+    if guide_mode is not None:
+        raise ValueError("guide_mode is only used together with guide_names")
     if transition == "transformed" and not _tangent_continuous(path):
         # FreeCAD 1.1 silently sweeps only the first segment of a path with a non-tangent joint.
         raise ValueError("transition 'transformed' requires a tangent-continuous path; "
@@ -680,12 +919,37 @@ def sweep(profile_name: str, path_name: str, solid: bool = True,
     return _shape_result(result)
 
 
+def _guided(doc, profile_obj, path_obj, guide_objs, solid, frenet, transition, mode, name):
+    from freecad_ai_bridge import freeform_forms
+
+    items = [profile_obj, path_obj] + list(guide_objs)
+    if len({item.Name for item in items}) != len(items):
+        raise ValueError("Profile, path and guides must all be different objects")
+    if frenet or transition != "transformed":
+        raise ValueError("A guide sets the orientation itself: leave frenet and transition at their defaults")
+    path = _require_shape(path_obj, {"Wire"})
+    if not _tangent_continuous(path):
+        raise ValueError("A guided sweep needs a tangent-continuous path")
+    shape, measured = freeform_forms.guided_sweep(_require_shape(profile_obj, {"Wire"}), path,
+                                                  [_require_shape(item, {"Wire"}) for item in guide_objs], solid, mode)
+    if solid and len(shape.Solids) != 1:
+        raise ValueError("Sweep did not produce one solid")
+    _require_extent(shape, "Sweep", solid, "the profile must not lie along the path")
+    result = _feature_from_shape(doc, name, shape, [item.Name for item in items])
+    for item in items:
+        item.Visibility = False
+    answer = _shape_result(result)
+    answer.update(measured, guide_mode=mode)
+    return answer
+
+
 # =============================================================================
 # Part analysis, intersection, offsets, and repair
 # =============================================================================
 
 
-def validate_shape(obj_name: str, doc_name: str = None) -> dict:
+def validate_shape(obj_name: str, doc_name: str = None, curvature: bool = False, faces: list = None,
+                   continuity_edges: list = None, control_points: bool = False) -> dict:
     """Return bounded BRep validity and topology diagnostics without mutation."""
     doc = _get_doc(doc_name)
     obj = _get_object(obj_name, doc.Name)
@@ -703,7 +967,19 @@ def validate_shape(obj_name: str, doc_name: str = None) -> dict:
         diagnostics.append("open_shell")
     if quality.get("num_solids", 0) > 1:
         diagnostics.append("multiple_solids")
-    return {"name": obj.Name, "quality": quality, "diagnostics": diagnostics}
+    answer = {"name": obj.Name, "quality": quality, "diagnostics": diagnostics}
+    from freecad_ai_bridge import freeform_forms
+
+    guides = None if quality["null"] else freeform_forms.filling_guide_state(obj)
+    if guides is not None:
+        answer["guide_check_mm"] = guides[0]
+        if not guides[1]:
+            diagnostics.append("guides_not_followed")
+    if curvature or faces is not None or continuity_edges is not None or control_points:
+        from freecad_ai_bridge.surface_tools import analyse
+
+        answer.update(analyse(obj, curvature, faces, continuity_edges, control_points))
+    return answer
 
 
 def section(first_name: str, second_name: str, name: str = "Section",
@@ -886,9 +1162,12 @@ def sew_faces(face_names: list, tolerance: float = 0.01,
     before = []
     faces = []
     for face_name in face_names:
-        face = _require_shape(_get_object(face_name, doc.Name), {"Face"})
-        before.append(_shape_quality(face))
-        faces.append(face)
+        source = _require_shape(_get_object(face_name, doc.Name))
+        # imported geometry arrives as a shell (STEP) or a compound of faces (IGES); its faces are sewn like single ones
+        if source.ShapeType not in ("Face", "Shell") and not _only_faces(source):
+            raise ValueError(f"Object '{face_name}' must be one of: Face, Shell or a compound of faces")
+        before.append(_shape_quality(source))
+        faces.extend(source.Faces)
     sewed = Part.makeCompound(faces)
     sewed.sewShape(tolerance)
     if sewed.isNull() or not sewed.isValid():
@@ -1220,7 +1499,7 @@ def mirror_object(obj_name: str, plane: str = "XY", name: str = None,
     return _shape_result(mirror_obj)
 
 
-SURFACE_KINDS = ("filling", "geom_fill", "sections", "extend", "trim", "blend", "untrim", "points")
+SURFACE_KINDS = ("filling", "geom_fill", "sections", "extend", "trim", "blend", "untrim", "points", "fit")
 SURFACE_FILL_TYPES = ("Stretched", "Coons", "Curved")
 
 
@@ -1425,49 +1704,41 @@ def _trim_surface(doc, sources, keep, name):
 
 
 def _points_surface(doc, points, thickness, name):
-    """A smooth B-spline surface through a grid of points, optionally thickened to a solid (a fixed copy)."""
-    if (not isinstance(points, list) or not 2 <= len(points) <= 64 or not all(isinstance(row, list) for row in points)
-            or not 2 <= len(points[0]) <= 64 or any(len(row) != len(points[0]) for row in points)):
-        raise ValueError("points needs 2..64 rows of the same number (2..64) of [x, y, z] points")
-    rows = []
-    for row in points:
-        converted = []
-        for point in row:
-            if not isinstance(point, (list, tuple)) or len(point) != 3:
-                raise ValueError("every point is [x, y, z]")
-            converted.append(Vector(*(_finite("points", value) for value in point)))
-        rows.append(converted)
-    grid = rows + [list(column) for column in zip(*rows)]
-    if any(a.distanceToPoint(b) < 1e-6 for line in grid for a, b in zip(line, line[1:])):
-        raise ValueError("Neighbouring points of the grid must not coincide")
+    """A smooth B-spline surface through a grid of points, optionally thickened to a solid; editable with regenerate."""
+    from freecad_ai_bridge import surface_tools
+
     if thickness is not None:
         thickness = _finite("thickness", thickness)
-        if not 0.05 <= abs(thickness) <= 1000:
-            raise ValueError("thickness must be 0.05..1000 mm, negative to grow against the surface normal")
-    try:
-        surface = Part.BSplineSurface()
-        surface.interpolate(rows)
-        shape = surface.toShape()
-    except Exception as error:
-        raise ValueError(f"No smooth surface passes through these points ({error})") from error
-    if shape.isNull() or not shape.isValid():
-        raise ValueError("No valid surface passes through these points")
-    miss = max(shape.distToShape(Part.Vertex(point))[0] for row in rows for point in row)
+    shape, surface, miss = surface_tools.grid_surface(points)
+    result = _freeform_feature(doc, name, shape, thickness, "points", {"points": points, "thickness": thickness}, surface)
+    result["max_point_distance_mm"] = miss
+    return result
+
+
+def _fit_surface(doc, sources, tolerance, direction, thickness, name):
+    """A surface fitted to scanned points, with its measured deviation; editable with regenerate."""
+    from freecad_ai_bridge import surface_tools
+
+    shape, surface, report, objects = surface_tools.fit_surface(doc, sources, tolerance, direction)
+    arguments = {"sources": sources, "tolerance": tolerance, "direction": direction, "thickness": thickness}
+    result = _freeform_feature(doc, name, shape, thickness, "fit", arguments, surface)
+    result.update(report)
+    for obj in objects:
+        obj.Visibility = False
+    return result
+
+
+def _freeform_feature(doc, name, shape, thickness, kind, arguments, surface):
+    from freecad_ai_bridge import recipes, surface_tools
+
     if thickness is not None:
-        try:
-            solid = shape.makeOffsetShape(thickness, 1e-3, fill=True)
-        except Exception as error:
-            raise ValueError(f"The surface cannot be thickened by {thickness:g} mm (too strongly curved?) ({error})") from error
-        if len(solid.Solids) != 1 or not solid.isValid() or abs(solid.Solids[0].Volume) < 1e-9:
-            raise ValueError(f"The surface cannot be thickened by {thickness:g} mm (too strongly curved?)")
-        shape = solid.Solids[0]
-        if shape.Volume < 0:
-            shape.reverse()
+        shape = surface_tools.thicken(shape, thickness)
     feature = doc.addObject("Part::Feature", name)
     feature.Shape = shape
+    recipes.record(feature, kind, arguments, extra={"control": surface_tools.surface_control(surface)})
     doc.recompute()
     result = _shape_result(feature)
-    result.update(kind="points", area=feature.Shape.Area, max_point_distance_mm=miss)
+    result.update(kind=kind, area=feature.Shape.Area)
     if thickness is not None:
         result["volume"] = feature.Shape.Volume
     return result
@@ -1502,7 +1773,8 @@ def _surface_links(doc, sources, element, minimum, maximum, label):
 
 def create_surface(kind: str, sources: list, fill_type: str = "Stretched", extend_ratio: float = 0.0,
                    name: str = "Surface", doc_name: str = None, tangent: bool = False, keep: list = None,
-                   continuity: str = None, points: list = None, thickness: float = None) -> dict:
+                   continuity: str = None, points: list = None, thickness: float = None, guides: list = None,
+                   tolerance: float = None, direction: list = None) -> dict:
     """Create a native Surface workbench face (filling, geom_fill, sections), extend a face, or trim a surface."""
     doc = _get_doc(doc_name)
     if kind not in SURFACE_KINDS:
@@ -1524,10 +1796,16 @@ def create_surface(kind: str, sources: list, fill_type: str = "Stretched", exten
     if continuity not in (None, "G1", "G2") or (continuity is not None and not (kind == "blend" or tangent)):
         raise ValueError("continuity is 'G1' or 'G2', for kind 'blend' or a tangent filling")
     order = 2 if continuity == "G2" else 1
+    if guides is not None and (kind != "filling" or tangent):
+        raise ValueError("guides are only used with kind 'filling' without tangent")
     if (points is not None) != (kind == "points"):
         raise ValueError("points (a grid of [x, y, z]) is used exactly with kind 'points'")
-    if thickness is not None and kind != "points":
-        raise ValueError("thickness is only used with kind 'points'")
+    if thickness is not None and kind not in ("points", "fit"):
+        raise ValueError("thickness is only used with kind 'points' or 'fit'")
+    if (tolerance is not None or direction is not None) and kind != "fit":
+        raise ValueError("tolerance and direction are only used with kind 'fit'")
+    if kind == "fit":
+        return _fit_surface(doc, sources, tolerance, direction, thickness, name)
     if kind == "points":
         if sources:
             raise ValueError("kind 'points' takes no sources")
@@ -1562,8 +1840,14 @@ def create_surface(kind: str, sources: list, fill_type: str = "Stretched", exten
             setattr(feature, "Extend" + side, float(extend_ratio))
     elif kind == "filling":
         links = _surface_links(doc, sources, "edge", 1, 16, "filling")
+        guide_links = [] if guides is None else _surface_links(doc, guides, "edge", 1, 16, "guides")
+        boundary = {(obj.Name, item) for obj, items in links for item in items}
+        if any((obj.Name, item) in boundary for obj, items in guide_links for item in items):
+            raise ValueError("A guide edge must not also be a boundary edge")
         feature = doc.addObject("Surface::Filling", name)
         feature.BoundaryEdges = links
+        if guide_links:
+            feature.UnboundEdges = guide_links
     elif kind == "geom_fill":
         links = _surface_links(doc, sources, "edge", 1, 4, "geom_fill")
         if sum(len(item[1]) for item in links) not in (3, 4):
@@ -1578,15 +1862,23 @@ def create_surface(kind: str, sources: list, fill_type: str = "Stretched", exten
             raise ValueError("sections needs at least two curves")
         feature = doc.addObject("Surface::Sections", name)
         feature.NSections = flat
+    measured = None
     try:
         doc.recompute()
         result = _shape_result(feature, "check that the boundary edges form a closed, connected loop (or the section curves are compatible)")
+        if kind == "filling" and guides is not None:
+            from freecad_ai_bridge import freeform_forms
+
+            measured = freeform_forms.check_guides(feature.Shape, guide_links)
     except Exception as error:
         doc.removeObject(feature.Name)
         doc.recompute()
         raise ValueError(str(error)) from error
     result["area"] = feature.Shape.Area
     result["kind"] = kind
+    if measured is not None:
+        result["guide_check_mm"] = measured
+        links = links + guide_links
     for obj, _ in links:
         obj.Visibility = False
     return result

@@ -1381,7 +1381,7 @@ class FreeCADIntegrationTests(unittest.TestCase):
                 walls = [item for item in imported["elements"] if item["ifc_class"].startswith("IfcWall")]
                 self.assertEqual(len(walls), inspected["element_types"]["IfcWall"])
                 self.assertTrue(all(item["level"] for item in imported["elements"]), imported["elements"])
-                self.assertEqual([item["ifc_class"] for item in imported["elements"] if item["volume_mm3"] is None], ["IfcWindow"])
+                self.assertEqual([item["ifc_class"] for item in imported["elements"] if item["volume_mm3"] is None], [])
                 self.assertAlmostEqual(sum(item["volume_mm3"] or 0 for item in imported["elements"]), inspected["total_volume_mm3"],
                                        delta=inspected["total_volume_mm3"] * 0.005)
             finally:
@@ -7235,7 +7235,7 @@ class FreeCADIntegrationTests(unittest.TestCase):
                     call("make_shapestring", text="A", height=5, **arguments)
                 self.assertEqual(caught.exception.code, code)
             self.assertEqual(len(self.doc.Objects), before)
-        for arguments in (dict(text="", height=5), dict(text="   ", height=5), dict(text="a\nb", height=5),
+        for arguments in (dict(text="", height=5), dict(text="   ", height=5), dict(text="a\x01b", height=5),
                           dict(text="x" * 201, height=5), dict(text="A", height=0), dict(text="A", height=float("inf")),
                           dict(text="A", height=5, tracking=float("nan"))):
             with self.subTest(arguments=arguments), self.assertRaises(ValueError):
@@ -7832,9 +7832,10 @@ class FreeCADIntegrationTests(unittest.TestCase):
         check(pocket, -250 * math.pi, *box)
         # a later change of an earlier feature reports that feature's own contribution
         check(partdesign("edit_feature", feature_name=pad["name"], parameters=dict(length=20)), 2 * disc, [-30, -30, 0], [30, 30, 20])
-        # a pocket beside the part succeeds as before, and now says that it removed nothing
+        # a pocket beside the part succeeds as before, says that it removed nothing and warns
         missed = partdesign("pocket", sketch_name=circle("Beside", body, 4, [80, 0]), length=5, reversed=True)
         self.assertAlmostEqual(missed["volume_change"], 0, 6)
+        self.assertIn("no effect on the solid", missed["warnings"][0])
 
     def test_dimension_change_that_breaks_a_later_feature_is_rejected(self):
         sketcher, partdesign = self._bridge_caller("sketcher_ops"), self._bridge_caller("partdesign_ops")

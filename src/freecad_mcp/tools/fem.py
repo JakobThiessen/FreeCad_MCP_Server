@@ -200,7 +200,7 @@ def fem_mesh_info(doc_name: DrawingName, analysis_name: FemAnalysisName) -> Cont
 
 @mcp.tool()
 def fem_check(doc_name: DrawingName, analysis_name: FemAnalysisName) -> ContractResponse:
-    """Check whether an analysis can be solved: structured problem list (mesh_missing, material_missing, no_fixed_constraint, no_load, ...).
+    """Check whether an analysis can be solved: structured problem list (mesh_missing, mesh_outdated, material_missing, no_fixed_constraint, no_load, ...).
 
     Read-only: writes no files and changes nothing. ready=true means fem_solve will start; it does not predict success.
     """

@@ -41,6 +41,14 @@ def error_response(error):
     return response
 
 
+def exact_bounds(shape):
+    """Bounding box of the exact geometry; shape.BoundBox follows the display triangulation of curved faces."""
+    try:
+        return shape.optimalBoundingBox(False, False)
+    except (AttributeError, TypeError, RuntimeError):
+        return shape.BoundBox
+
+
 def has_shape(obj):
     """True for a non-empty CAD shape. The ``Shape`` property of FEM Gmsh meshes (and of some FEM results in 26.3) is
     something else, usually a link to another object, and has no ``isNull``."""

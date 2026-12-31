@@ -1038,6 +1038,9 @@ def create_mesh(doc_name: str, analysis_name: str, shape_name: str = None, max_e
         region = objects_fem.makeMeshRegion(_document(doc_name), mesh, size, "Refinement")
         region.References = [(shape_obj, tuple(faces))]
     _run_gmsh(mesh)
+    if "McpShapeFingerprint" not in mesh.PropertiesList:
+        mesh.addProperty("App::PropertyString", "McpShapeFingerprint", "FEM", "Shape the mesh was made from, written by the MCP server")
+    mesh.McpShapeFingerprint = _shape_fingerprint(shape_obj)
     if mesh.FemMesh.VolumeCount == 0:
         raise BridgeError("operation_failed", "Gmsh returned no volume elements", [_reference(shape_obj)])
     if mesh.FemMesh.VolumeCount > MAX_MESH_ELEMENTS:
@@ -1359,6 +1362,8 @@ def _problems(analysis):
             add("material_missing", "The material has no thermal values; run fem_set_material again with a preset or all three thermal values")
     elif analysis_type != "frequency" and not any(kind in ("force", "pressure", "gravity") for _, kind in constraints):
         add("no_load", "No load (force, pressure or self-weight)")
+    if _mesh_outdated(analysis):
+        add("mesh_outdated", "The meshed shape changed after meshing; run fem_create_mesh again")
     for member, kind in constraints:
         if kind != "gravity" and not member.References:
             add("empty_reference", f"Constraint '{member.Name}' has no face references")
@@ -1408,7 +1413,29 @@ def _signature(analysis):
     mesh = _mesh_object(analysis)
     if mesh is not None:
         parts["mesh"] = [mesh.FemMesh.NodeCount, mesh.FemMesh.VolumeCount, round(float(mesh.FemMesh.Volume), 3)]
+        if "McpShapeFingerprint" in mesh.PropertiesList:  # remeshed after a shape change, even with equal counts
+            parts["shape"] = mesh.McpShapeFingerprint
     return hashlib.sha1(json.dumps(parts, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def _shape_fingerprint(shape_obj):
+    shape = shape_obj.Shape
+    # exact vertex positions catch moves; no bounding box, which changes once the viewer has tessellated curved faces
+    points = sorted(tuple(round(float(value), 4) + 0.0 for value in vertex.Point) for vertex in shape.Vertexes)
+    values = [len(shape.Faces), len(shape.Edges), round(float(shape.Volume), 3) + 0.0, round(float(shape.Area), 3) + 0.0, points]
+    return hashlib.sha1(json.dumps(values).encode()).hexdigest()
+
+
+def _mesh_outdated(analysis):
+    """Whether the meshed shape changed after meshing (False for meshes made before the fingerprint was recorded)."""
+    mesh = _mesh_object(analysis)
+    if mesh is None or "McpShapeFingerprint" not in mesh.PropertiesList or mesh.Shape is None:
+        return False
+    return mesh.McpShapeFingerprint != _shape_fingerprint(mesh.Shape)
+
+
+def _stale(analysis, info):
+    return info.get("signature") != _signature(analysis) or _mesh_outdated(analysis)
 
 
 def _cleanup_solves():
@@ -1702,7 +1729,7 @@ def get_results(doc_name: str, analysis_name: str) -> dict:
     reactions = [{**item, "magnitude_n": math.sqrt(sum(c * c for c in item["force_n"]))} for item in info.get("reactions", [])]
     total = [sum(item["force_n"][i] for item in reactions) for i in range(3)]
     applied = sum(float(m.Force.getValueAs("N")) for m in _members(analysis, "force"))
-    stale = info.get("signature") != _signature(analysis)
+    stale = _stale(analysis, info)
     warnings = [_SOLVE_NOTE, _RESULT_NOTE]
     if stale:
         warnings.append("The analysis changed after this result was computed; solve again before relying on it.")
@@ -1749,7 +1776,7 @@ def _mode_results(analysis):
     if not text:
         raise BridgeError("results_missing", "The analysis has no result; run fem_solve and poll fem_solve_status", [_reference(analysis)])
     info = json.loads(text)
-    stale = info.get("signature") != _signature(analysis)
+    stale = _stale(analysis, info)
     warnings = [_SOLVE_NOTE, _RESULT_NOTE]
     result = {"reference": _reference(analysis), "analysis": _reference(analysis), "analysis_type": kind, "stale": stale,
               "solve_seconds": info.get("solve_seconds"), "ccx_version": info.get("ccx_version"), "warnings": warnings}
@@ -1805,7 +1832,7 @@ def show_results(doc_name: str, analysis_name: str, field: str = "von_mises", de
     else:
         scale = _number(deformation_scale, "deformation_scale", 0.0, 1e9)
     info = json.loads(result.McpSolveInfo) if "McpSolveInfo" in result.PropertiesList and result.McpSolveInfo else {}
-    stale = info.get("signature") != _signature(analysis)
+    stale = _stale(analysis, info)
     document = analysis.Document
     mesh = result.Mesh
     provider = mesh.ViewObject

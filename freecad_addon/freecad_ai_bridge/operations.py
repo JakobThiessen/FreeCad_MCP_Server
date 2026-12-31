@@ -7,7 +7,7 @@ These functions run on the GUI thread and have full access to FreeCAD/FreeCADGui
 import FreeCAD
 import FreeCADGui
 
-from freecad_ai_bridge.contracts import BRIDGE_API_VERSION, CONTRACT_VERSION, BridgeError, has_shape
+from freecad_ai_bridge.contracts import BRIDGE_API_VERSION, CONTRACT_VERSION, BridgeError, has_shape, exact_bounds
 
 # Patch versions whose Draft/Mesh/exchange/TechDraw drawing gates passed (1.1.4 since W2).
 TESTED_PATCH_VERSIONS = ("1.1.1", "1.1.4", "26.3.0")
@@ -440,7 +440,7 @@ def list_objects(doc_name: str = None) -> list:
         }
         if has_shape(obj):
             info["shape_type"] = obj.Shape.ShapeType
-            bb = obj.Shape.BoundBox
+            bb = exact_bounds(obj.Shape)
             info["bounding_box"] = {
                 "x_min": bb.XMin, "y_min": bb.YMin, "z_min": bb.ZMin,
                 "x_max": bb.XMax, "y_max": bb.YMax, "z_max": bb.ZMax,

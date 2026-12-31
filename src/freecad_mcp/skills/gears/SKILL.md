@@ -21,38 +21,58 @@ Treat the result as a model for layout, motion and prototypes, not as a manufact
   A larger centre distance also adds about 2 da_c tan(a).
 
 Flank point at radius r (rb..ra), half tooth angle: psi(r) = s / d + inv(a) - inv(acos(rb / r)), inv(x) = tan x - x.
-Points are (r cos(+-psi), r sin(+-psi)). Below rb continue radially with psi(rb) down to the root.
+Points are (r cos(+-psi), r sin(+-psi)). Start the involute at r_s = max(rb, df/2 - 0.5); if r_s is above df/2 - 0.5, add one point
+at radius df/2 - 0.5 with the angle psi(r_s), so the tooth overlaps the root cylinder. Order: that point (-psi), the flank from
+r_s to da/2 (-psi), the tip point (da/2, 0), the other flank back to r_s (+psi), the last point (+psi).
 
 ## Build one gear
 
 1. Store m, z, width, bore in `create_varset` (the tooth points do not follow later changes: say so).
 2. `partdesign_body`; `partdesign_primitive(kind="cylinder", radius=df/2, height=width)`.
-3. Sketch on XY in that body: `sketch_add_polygon` with ONE tooth (6-10 points per flank, tip point, and a start slightly inside
-   df/2 so the pad overlaps the cylinder). Centre it on +X. `partdesign_pad`.
+3. Sketch on XY in that body: `sketch_add_polygon` with ONE tooth (6-8 points per flank; more only makes the checks slower).
+   Centre it on +X. `partdesign_pad`.
 4. `partdesign_polar_pattern(feature_name=<pad>, axis="Z", occurrences=z)` (limit 100 teeth).
-5. Bore and keyway with `partdesign_pocket`; a key with `part_standard(kind="parallel_key")`.
+5. Bore and keyway with `partdesign_pocket(through_all=true, reversed=true)` from a sketch on XY: without `reversed` it cuts
+   below the gear and only warns ("had no effect", `volume_change` 0). A key is `part_standard(kind="parallel_key")`.
 6. Check the bounding box against da, `part_validate`, and `capture_view(views=["top","isometric"])`.
 
 ## Assemble and move
 
+The order matters: a revolute joint turns the gear back to the rotation of its connector, so phase AFTER the revolute joints.
+
 1. `assembly_create`; `assembly_add_component` for a frame/shaft carrier and each gear, centres a_c apart, axes parallel.
    `assembly_set_grounded` on the carrier.
-2. Phase the second gear so a space faces the first tooth: with centres along +X, rotate it about its axis by 180/z2 degrees if z2
-   is even, 0 if odd (`assembly_set_component_pose`).
-3. `assembly_create_joint(joint_type="revolute")` for each gear against the carrier.
-4. `assembly_create_joint(joint_type="gears", distance=r1, distance2=r2)` with the pitch radii. `belt` (same direction, same
-   arguments), `rack_pinion` (`distance` = pinion radius, rack on a `slider`) and `screw` (`distance` = pitch) work likewise.
-5. `assembly_check_collisions(motion={"drives":[{"component": <gear1>, "rotate": {"axis":[0,0,1], "center":[x,y,z],
-   "angle": 360/z1}}], "steps": 36, "gif_path": <new .gif>})`. Drive only the input; coupled parts follow and are listed in
-   `motion.coupled`. One tooth pitch is enough for the mesh; sweep further only for housing clearance.
+2. `assembly_create_joint(joint_type="revolute")` for each gear: cylinder face of the shaft on the carrier, cylinder face of the
+   bore on the gear. The joint puts the middles of the two faces together, so the gear moves along the axis: make the shaft seat as
+   long as the gear is wide, then read the new `Placement` (`get_properties`) and keep that z.
+3. Phase with `assembly_set_component_pose` (angles in degrees, pitch p2 = 360/z2). Gear1 turned by t1, direction from gear1 to
+   gear2 b (0 = +X):
+   t2 = (b + 180 - 180/z2 + (z1/z2) x (b - t1)) mod p2.
+   With b = 0 and t1 = 0 this is 180/z2 for even z2 and 0 for odd z2.
+4. Check the pose before coupling: `assembly_check_collisions(between=[["<gear1>"],["<gear2>"]], interference_only=true)` must be
+   empty. Turned by another half pitch (p2/2) it must report overlap: that proves the check detects contact.
+5. `assembly_create_joint(joint_type="gears", distance=r1, distance2=r2)` with the pitch radii and no subelements. `belt` (same
+   direction, same arguments), `rack_pinion` (`distance` = pinion radius, rack on a `slider`) and `screw` (`distance` = pitch) work
+   likewise.
+6. `assembly_check_collisions(motion={"drives":[{"component": <gear1>, "rotate": {"axis":[0,0,1], "center":[x,y,z],
+   "angle": 360/z1}}], "steps": 36})`, optionally `gif_path` (new .gif). Drive only the input; coupled parts follow and are listed
+   in `motion.coupled`. One tooth pitch is enough for the mesh; sweep further only for housing clearance.
 
-Verify: `collision_free`, the coupled `rotate_deg` equals -360/z2 per pitch of gear1, no `coupling_warnings`.
-Also check once with a gear deliberately out of phase if you need proof that the check detects contact.
+Verify: `motion.collision_free`, `motion.coupled` shows `rotate_deg` = -360/z2 for one pitch of gear1, no `coupling_warnings`.
+
+## Run time
+
+Each step costs seconds on toothed solids (measured: about 2 s per pose for 20/30 teeth with 8 points per flank, 90 s for 36
+steps). A collision check may run up to 10 minutes and a motion ends itself after `motion.max_seconds` (default 540): then
+`complete` is false and `collision_free` false although nothing may collide; check fewer steps or a part of the motion. It cannot
+be cancelled and other calls wait for it. Overlapping teeth (wrong phase) make every step much slower, so check the static pose
+first.
 
 ## Traps
 
 - The coupling is kinematic: setting a pose alone does not turn the partner, and tooth contact does not drive anything.
-- Zero backlash flanks report touching or tiny overlaps from the chord approximation; give jt > 0 and more points per flank.
+- The chords lie inside the involute, so jt = 0 shows no overlap either: a clean check says nothing about real backlash. Give the
+  jt the process needs.
 - Few steps can jump over a collision.
 
 ## Red flags

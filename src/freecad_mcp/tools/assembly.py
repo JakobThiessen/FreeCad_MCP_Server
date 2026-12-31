@@ -152,6 +152,8 @@ class CollisionMotion(BaseModel):
                                          "(gears, rack, screw) their own drive with the right ratio.")
     steps: int = Field(default=12, ge=1, le=72)
     gif_path: str | None = Field(default=None, description="Also save the steps as an animated GIF: new absolute .gif path.")
+    max_seconds: float | None = Field(default=None, gt=0, le=540, description="Stop after this time and report the steps checked "
+                                      "(complete=false); default 540.")
 
 
 @mcp.tool()

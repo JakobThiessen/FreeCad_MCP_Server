@@ -13,6 +13,7 @@ description: Keep a model driven by named values, offer variants and check them.
    `action="promote"` turns named sketch dimensions or feature properties into variables without changing the geometry.
 
 ## Limits
+- A `create_sketch` offset does not follow variables; bind `Placement.Base.z` (XY) with `set_expression`.
 - `manage_parameters(action="set_range")` stores min/max of numeric VarSet variables. `edit_varset` and applying a configuration
   enforce them. `set_properties`, `set_expression`, `run_parameter_study` and spreadsheet writes do not.
 - `action="check_ranges"` tries each end of each range on its own, not combinations. Cover combinations with `run_parameter_study`.
@@ -21,7 +22,8 @@ description: Keep a model driven by named values, offer variants and check them.
 - `manage_configurations`: `save` (name, optional `values` and `suppressed` PartDesign features), `list`, `apply`, `delete`.
 - A parameter is written `Object.parameter`: VarSet variable, spreadsheet alias or cell, using internal object Names.
 - `export` writes one STEP or STL file per configuration and restores the current state. `import_table` reads CSV or XLSX with the
-  header `name, Object.parameter, ..., suppressed`; it imports all rows or none.
+  header `name, Object.parameter, ..., suppressed`; it imports all rows or none. A row outside a stored range is still imported,
+  with a warning; applying it fails with `range_violation`.
 - `run_parameter_study` compares values without keeping them; `mass_kg` needs `density_kg_m3`,
   `interference_volume_mm3` needs `other_object`.
 

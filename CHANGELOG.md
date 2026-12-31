@@ -9,6 +9,62 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-31 - Text und Gravur, Freiform, Flaechenwerkzeuge, Fehler aus dem Durchspielen der Skills (noch nicht veroeffentlicht)
+
+**Neu** (ein Standard-Werkzeug, jetzt 233; zwei Skills, jetzt 19)
+
+- `part_spline`: 3D-Spline durch 2..1000 Punkte (interpolieren oder annaehern, geschlossen, Endtangenten).
+- `part_shapestring`: bis 20 Zeilen, `line_spacing`, `angle`, `align_x`, `align_y`, `editable` (ebene Flaechen und aeussere
+  Zylinderflaechen; spaetere Aenderungen, die den Text ungueltig machen, werden abgelehnt und zurueckgenommen).
+- `part_loft` mit `guide_names` (Kurvennetz, 1..16 Fuehrungskurven); `part_sweep` mit bis zu 3 `guide_names` und `guide_mode`.
+- `part_surface`: `kind=fit` (Punktwolke/Netz), `filling` mit `guides`; `part_validate`: Kruemmung, Stetigkeit, Kontrollpunkte,
+  Pruefung der Fuehrungskurven; `part_regenerate` aendert Splines und Punktflaechen; `capture_view(shading="zebra"|"curvature")`.
+- Skills `freeform` und `lettering`.
+
+**Geaendert**
+
+- Zeilenumbruch in `part_shapestring` erzeugt eine neue Zeile (bisher abgelehnt).
+- `part_sew` naeht auch Schalen und Flaechen-Compounds (z. B. STEP/IGES-Importe).
+- `fem_check` meldet `mesh_outdated` nach Geometrieaenderungen; `fem_solve` verlangt dann neues Vernetzen.
+- `bim_inspect` nennt bei Raeumen `area_m2`; `bim_import_ifc` zaehlt alle Formen mit Flaechen.
+
+**Behoben**
+
+- BIM: Raum brach nach Schichtmaterial (Flaechennummern der Waende); Satteldach im IFC-Export mit nur einem Drittel Volumen.
+- FEM: `stale` blieb nach Geometrieaenderungen `false`.
+- `manage_configurations import_table`: formatierte leere Zellen in XLSX.
+- `cam_delete`: falscher Hinweis in der Vorschau.
+- CAM: Operationen anlegen/aendern (z. B. 3D-Oberflaeche) brach unter Linux nach 30 s ab, obwohl FreeCAD weiterrechnete;
+  die Frist ist jetzt 600 s (trat schon mit dem letzten Commit auf).
+- 17 vorhandene Skills an echten Aufgaben durchgespielt und korrigiert; im Zahnrad-Skill war die Reihenfolge falsch.
+
+**Tests**: neue Gates `stagef_text`, `stagef_freeform`, `stagef_surfaces`, `stagef_gaps` und die Parametrik-Gates in
+`release_check.py`; der Lauf nutzt ein eigenes FreeCAD-Profil, damit kein installiertes Addon den Arbeitsstand ueberdeckt.
+
+## 2026-12-31 - Luecken aus dem Durchspielen der Skills (noch nicht veroeffentlicht)
+
+**Neu**
+
+- `preview_delete` / `delete_objects`: `features_only=true` loescht einzelne PartDesign-Features; das folgende Feature wird auf
+  dem vorherigen neu aufgebaut, `blockers` nennt, was das Feature noch benutzt.
+- `assembly_check_collisions`: `motion.max_seconds` (Standard 540); Ergebnis mit `complete`, `within_limits`, `limit_violations`.
+- `assembly_inspect`: `position` und `limits_exceeded` bei Gelenken mit Grenzen.
+
+**Geaendert** (nur zusaetzliche Angaben, keine neue Ablehnung bisher gueltiger Aufrufe ausser dem Ausdruck unten)
+
+- `assembly_set_component_pose` warnt, wenn die Pose eine Gelenkgrenze ueberschreitet (setzt sie weiterhin).
+- Pocket, Groove, Subtractive Loft/Pipe ohne Volumenaenderung melden eine Warnung.
+- `set_expression` auf `AttachmentOffset` eines nicht befestigten Objekts wird abgelehnt (`invalid_arguments`); bisher wirkungslos.
+- Kollisionspruefungen duerfen 600 s laufen.
+
+**Behoben**
+
+- Huellmasse (`get_mass_properties`, Batch `expect`, Parameterstudie, TechDraw `source_bbox_mm`) und der Vorfilter der
+  Kollisionspruefung nutzten `BoundBox` (folgt der Darstellungs-Triangulierung: 80er Scheibe 79,88).
+- Ein neues Feature in einem gefaerbten Body erschien grau.
+
+**Tests**: neues Gate `tests/stagef_bugfixes.py` auf 1.1.4 und 26.3.0 (in `release_check.py` aufgenommen).
+
 ## 2026-12-31 - Skills, Konfigurationen und Parameter, Ausdruecke beim Erzeugen (noch nicht veroeffentlicht)
 
 **Neu** (drei Standard-Werkzeuge, jetzt 232)

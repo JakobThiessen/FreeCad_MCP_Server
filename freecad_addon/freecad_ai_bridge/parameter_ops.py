@@ -487,7 +487,8 @@ def _xlsx_rows(path):
                         if text.endswith(".0"):
                             text = text[:-2]
                     cells[column] = text
-                if cells:
+                # spreadsheet programs keep formatted or cleared cells, which are not table rows
+                if any(text.strip() for text in cells.values()):
                     rows.append([cells.get(index, "") for index in range(max(cells) + 1)])
             return rows, False
     except (zipfile.BadZipFile, ET.ParseError, ValueError, IndexError, KeyError) as error:
@@ -521,7 +522,9 @@ def _read_configurations(document, path):
     if len(rows) - 1 > MAX_CONFIGURATIONS:
         raise BridgeError("limit_exceeded", f"At most {MAX_CONFIGURATIONS} configurations")
     header = [cell.strip() for cell in rows[0]]
-    if header[0].lower() not in ("name", "configuration") or len(header) < 2 or len(set(header)) != len(header):
+    while header and not header[-1]:
+        header.pop()
+    if len(header) < 2 or header[0].lower() not in ("name", "configuration") or len(set(header)) != len(header):
         raise BridgeError("invalid_arguments", "The first column must be 'name', followed by unique 'Object.parameter' "
                           "columns and optionally 'suppressed'")
     result = {}

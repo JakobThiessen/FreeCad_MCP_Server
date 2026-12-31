@@ -19,15 +19,20 @@ centre of a view or table.
 5. Set `hidden_lines`, `center_marks`, `center_lines` with `techdraw_set_layout` before dimensioning.
 6. `techdraw_list_geometry` per view, then `techdraw_create_dimension` with those selections: overall sizes first, then hole
    positions from one reference edge (`chain_x`, `ordinate_x` and the _y forms), then diameters and radii (x, y may be omitted).
-   `tolerance` for fits, `count` for repeated holes. Each size once.
+   `tolerance` for fits, `count` for repeated holes. Each size once. The centre of every full circle is listed as a vertex:
+   use these for hole distances.
 7. Notes: `techdraw_create_annotation`, `techdraw_create_leader` (weld symbol, GD&T frame).
 8. Assembly: `assembly_create_bom`, `techdraw_create_bom_table`, then `techdraw_create_balloons` on a view that shows the
-   assembly or its exploded view.
+   assembly or its exploded view. The table takes all BOM columns; `cell_range` (e.g. `A1:D9`) cuts it to the needed ones.
+   Keep the view well inside the sheet: balloons without room are reported as `unplaced` (`out_of_paper`); move the view and
+   call again with `items`.
 9. Check: `techdraw_inspect_page(check=true)` and `capture_view(page_name=..., width=1600)`; fix with `techdraw_set_layout`.
 10. `techdraw_export_page` (pdf, svg, dxf), absolute path.
 
 ## Known traps
 
+- A diameter placed without x, y can cross a neighbouring view; `check=true` does not see text overlaps. Look at the picture and
+  give x, y.
 - Only the view centre is checked against the sheet: a large view can hang over the edge. Read the warnings of the projection
   group and the findings `view_off_paper`, `text_off_paper`, `views_overlap`, `view_overlaps_title_block`.
 - The BOM table does not check the title block or views; balloons do not check occlusion. Read `unmatched` and `unplaced`.

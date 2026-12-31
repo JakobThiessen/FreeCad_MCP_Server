@@ -9598,7 +9598,7 @@ async def check_part_additions(session, call, directory):
         await invoke("part_shapestring", error="schema", doc_name=doc, text="", height=5)
         await invoke("part_shapestring", error="schema", doc_name=doc, text="A", height=0)
         await invoke("part_shapestring", error="schema", doc_name=doc, text="A" * 201, height=5)
-        await invoke("part_shapestring", error="text:control characters", doc_name=doc, text="a\nb", height=5)
+        await invoke("part_shapestring", error="text:control characters", doc_name=doc, text="a\x01b", height=5)
         assert await objects(doc) == before
         await invoke("undo", doc_name=doc)  # undoes TextSlab
         assert slab["name"] not in await objects(doc) and explicit["name"] in await objects(doc)
@@ -9713,7 +9713,7 @@ async def check_stage12b_core(session, call, directory):
                      "dependency_deletion_preview", "static_interference"):
             assert capabilities["features"][flag] is True, flag
         listed = (await session.list_tools()).tools
-        assert len(listed) == 232 and len({tool.name for tool in listed}) == 232
+        assert len(listed) == 233 and len({tool.name for tool in listed}) == 233
         assert "execute_python" not in {tool.name for tool in listed} or capabilities["features"]["raw_python_enabled"] is False
         for tool in listed:
             assert tool.description and tool.input_schema.get("type") == "object", tool.name

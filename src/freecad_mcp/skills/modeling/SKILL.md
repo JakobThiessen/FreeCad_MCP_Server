@@ -25,6 +25,10 @@ description: Build a new part in FreeCAD with the structured MCP tools. Use when
 
 ## Known traps
 
+- `create_sketch(offset=...)` sets a fixed placement, not an attachment: it does not follow variables, and an expression on
+  `AttachmentOffset` is refused. To keep a sketch on top of a variable thickness, bind it with `set_expression` on
+  `Placement.Base.z` (XY; `.y` on XZ, `.x` on YZ).
+- `capture` does not go with `dry_run`. In `edge_filter`, `radius` and `length` are ranges: `{"min": 19.9, "max": 20.1}`.
 - `create_sketch` local axes: on XZ, sketch +Y points to global -Z; on YZ, sketch +X points to -Z. Use `z_up=true` for upright
   sketches. `offset` is along the positive global axis; a pad goes along the sketch normal.
 - Face and edge selections carry a revision and go stale after any change (`stale_selection`). Inside a batch there are none:
@@ -42,8 +46,9 @@ description: Build a new part in FreeCAD with the structured MCP tools. Use when
 
 | Sign | What it means | Do |
 |---|---|---|
-| Pocket or hole leaves the volume unchanged | It cut away from the solid | Reverse it or move the sketch |
+| Pocket, groove or hole "had no effect" (warning or error) | It cut away from the solid | Reverse it or move the sketch |
 | `solids` greater than 1 | Features do not touch | Fix positions, do not just fuse |
 | `fully_constrained` false | Sketch can still move | Add the missing dimension |
 | `selection_count_mismatch` | Filter hit other edges than planned | Read the listed matches, narrow the filter |
+| Pocket from an XY sketch on a part standing on it: warning "had no effect on the solid" | It cut downward, out of the part | `reversed=true` |
 | Result differs from your numbers | Wrong plane, direction or size | Find the cause before adding features |

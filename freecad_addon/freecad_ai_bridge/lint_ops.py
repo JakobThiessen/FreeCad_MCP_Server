@@ -8,7 +8,7 @@ import math
 
 import FreeCAD  # noqa: F401  (imported for its side effects / availability check)
 
-from freecad_ai_bridge.contracts import BridgeError
+from freecad_ai_bridge.contracts import BridgeError, exact_bounds
 
 DEFAULT_LIMIT = 200
 MAX_LIMIT = 1000
@@ -442,7 +442,7 @@ def _lint_parts(objects, findings):
     for i, first in enumerate(shapes):
         for j in range(i + 1, len(shapes)):
             second = shapes[j]
-            if _bbox_gap(first.BoundBox, second.BoundBox) > CONTACT_TOLERANCE:
+            if _bbox_gap(exact_bounds(first), exact_bounds(second)) > CONTACT_TOLERANCE:
                 continue
             if first.distToShape(second)[0] > CONTACT_TOLERANCE:
                 continue
@@ -493,6 +493,14 @@ def lint_document(doc_name: str, object_names: list = None, limit: int = DEFAULT
             elif features and obj.Tip is not features[-1]:
                 findings.add("info", "tip_not_last", obj, "Body Tip is not the last feature; later features are not part of the result",
                              tip=obj.Tip.Name if obj.Tip else None, last_feature=features[-1].Name)
+        if obj.TypeId == "Surface::Filling" and not obj.Shape.isNull():
+            from freecad_ai_bridge import freeform_forms
+
+            guides = freeform_forms.filling_guide_state(obj)
+            if guides is not None and not guides[1]:
+                findings.add("warning", "guide_not_followed", obj, "Filling surface no longer runs through its guide curves"
+                             if guides[0] is not None else "A guide reference of the filling surface is lost",
+                             distance_mm=guides[0])
         if _is_result_object(obj) and (obj.TypeId == "PartDesign::Body" or not _consumers(obj)):
             _lint_shape(obj, findings)
     _lint_parts(objects, findings)

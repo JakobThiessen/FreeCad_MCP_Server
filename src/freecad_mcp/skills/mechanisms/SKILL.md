@@ -13,7 +13,10 @@ Toolset `assembly` (part of the default set).
 2. `assembly_create`, `assembly_add_component` per part (position, rotation), then `assembly_set_grounded` for the base.
 3. `assembly_create_joint`: fixed, revolute, slider, cylindrical, ball, distance, parallel, angle. Connectors are `FaceN`,
    `EdgeN` or `VertexN` names from `list_subelements` of the component. Set limits (`angle_min`/`angle_max`,
-   `length_min`/`length_max`) at once.
+   `length_min`/`length_max`) at once. A joint puts the two connectors onto each other (middle of a face or edge) and turns the
+   part to their directions, so it jumps there: pick matching elements (cylinder faces of pin and bore, parallel edges), then read
+   the `Placement` and check the position. A slider travels along the direction of its connectors (edge direction or face normal);
+   limits count from the joined position.
 4. Couplings: gears, belt (`distance`, `distance2` = radii), rack_pinion (`distance` = pinion radius), screw (`distance` =
    pitch). Each part needs its own revolute or slider joint first.
 5. `assembly_inspect`: joints, solver state, degrees of freedom (`independent_dof`; `dof_exact` false for loops).
@@ -35,6 +38,14 @@ The pose at export time is the zero position. One density for all links; URDF ef
 
 - Coupled parts do not move when you set a pose; only the motion check carries gears, belt, rack and screw along (screw as
   right-hand). Read `motion.coupled` and `coupling_warnings`.
+- Joint limits do not stop anything: `assembly_set_component_pose` sets the pose and warns, a motion runs on and lists
+  `limit_violations` with `within_limits: false`; `collision_free` speaks about collisions only. `assembly_inspect` shows each
+  limited joint's `position`: connector 2 seen from connector 1, so read the sign of the angle there instead of guessing it.
+- Motion checks of many faces (gear teeth) take seconds per step and cannot be cancelled; they stop after `motion.max_seconds`
+  (default 540) with `complete: false`.
+- `lint_document` also reports overlaps between the source bodies lying at their modelling positions; judge the assembly with
+  `assembly_check_collisions`.
+- URDF and MJCF of one assembly need different file names: both write `<name>_meshes`.
 - Motion is checked at discrete steps: a thin part can pass between two. Use more steps near contact.
 - The end pose being free does not mean it can be assembled: check the insertion paths as motions too.
 - The exploded view is a static snapshot, not linked to the joints.

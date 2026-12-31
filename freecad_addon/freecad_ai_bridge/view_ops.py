@@ -191,6 +191,38 @@ def _set_link_appearance(obj, color=None, transparency=None):
     return True
 
 
+def _body_tips(doc):
+    """{Body Name: Tip Name} and the object Names before a change, for _carry_body_looks (GUI only)."""
+    if not getattr(FreeCAD, "GuiUp", False):
+        return None
+    return ({body.Name: body.Tip.Name for body in doc.Objects if body.TypeId == "PartDesign::Body" and body.Tip},
+            {obj.Name for obj in doc.Objects})
+
+
+def _carry_body_looks(doc, before):
+    """A feature added to a Body starts in the default grey and hides the colour set before: give it the old Tip's look.
+
+    Colours of single faces cannot follow (the faces are numbered anew); the most common one becomes the object colour.
+    """
+    if before is None:
+        return
+    tips, names = before
+    for body_name, tip_name in tips.items():
+        body, old = doc.getObject(body_name), doc.getObject(tip_name)
+        tip = body.Tip if body else None
+        if old is None or tip is None or tip.Name in names or not (old.ViewObject and tip.ViewObject):
+            continue
+        if "ShapeAppearance" not in old.ViewObject.PropertiesList:
+            continue
+        materials = list(old.ViewObject.ShapeAppearance)
+        look = materials[0]
+        if len(materials) > 1:
+            colors = [tuple(material.DiffuseColor) for material in materials]
+            look = materials[colors.index(max(set(colors), key=colors.count))]
+        tip.ViewObject.ShapeAppearance = (look,)
+        tip.ViewObject.Transparency = old.ViewObject.Transparency
+
+
 def set_color(obj_name: str, r: float, g: float, b: float,
               doc_name: str = None, faces: list = None) -> dict:
     """Set color of an object (RGB values 0.0-1.0)."""

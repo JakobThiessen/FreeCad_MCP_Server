@@ -11,7 +11,7 @@ import FreeCAD
 import FreeCADGui
 
 from freecad_ai_bridge import render
-from freecad_ai_bridge.contracts import BridgeError, has_shape
+from freecad_ai_bridge.contracts import BridgeError, has_shape, exact_bounds
 
 
 class _Revisions:
@@ -562,10 +562,10 @@ def _mass_item(document, name, density):
     if not volume > 0:
         _fail("invalid_geometry", "The solids have zero or negative volume", document.Name, name)
     center, unit = _solid_inertia(shape.Solids)
+    box = exact_bounds(shape)
     item = {"reference": {"document": document.Name, "object": obj.Name}, "label": obj.Label, "solids": len(shape.Solids),
             "volume_mm3": volume, "area_mm2": float(shape.Area), "center_of_mass_mm": [center.x, center.y, center.z],
-            "bounding_box_mm": {"min": [shape.BoundBox.XMin, shape.BoundBox.YMin, shape.BoundBox.ZMin],
-                                "max": [shape.BoundBox.XMax, shape.BoundBox.YMax, shape.BoundBox.ZMax]},
+            "bounding_box_mm": {"min": [box.XMin, box.YMin, box.ZMin], "max": [box.XMax, box.YMax, box.ZMax]},
             "density_kg_m3": density}
     if density is not None:
         factor = density * 1e-9  # kg/mm^3
@@ -701,7 +701,8 @@ def get_view_state(doc_name: str, obj_names: list) -> dict:
 
 def capture_view(doc_name: str, width: int = 800, height: int = 600, view: str = "isometric",
                  selections: list = None, direction: list = None, objects: list = None, section: dict = None,
-                 page_name: str = None, perspective: bool = False, edges: bool = True, views: list = None) -> dict:
+                 page_name: str = None, perspective: bool = False, edges: bool = True, views: list = None,
+                 shading: str = None) -> dict:
     """Capture an explicit document without recompute, preserving geometry revision; replace highlight only when supplied.
 
     objects/section draw shape copies (user view untouched); page_name draws a TechDraw page instead of the 3D model."""
@@ -735,6 +736,9 @@ def capture_view(doc_name: str, width: int = 800, height: int = 600, view: str =
     styled = perspective or not edges or views is not None
     if styled and (selections is not None or page_name is not None):
         _fail("invalid_arguments", "perspective, edges and views cannot be combined with selections or page_name", doc_name)
+    if shading is not None and (shading not in ("zebra", "curvature")
+                                or any(value is not None for value in (section, page_name, selections, views))):
+        _fail("invalid_arguments", "shading is zebra or curvature, without section, page_name, selections and views", doc_name)
     look = direction if direction is not None else render.DIRECTIONS[view]
     label = "custom" if direction is not None else view
     if page_name is not None:
@@ -749,11 +753,13 @@ def capture_view(doc_name: str, width: int = 800, height: int = 600, view: str =
         return {"reference": {"document": doc.Name}, "revision": _revisions.token(doc), "views": views,
                 "image_base64": render.render_grid([shot[0] for shot in shots], width, height), "format": "png",
                 "width": width, "height": height, "objects": objects, "warnings": shots[0][3]}
-    if objects is not None or section is not None or styled:
-        image, quaternion, report, warnings = render.render_copy(doc, width, height, look, objects, section, perspective, edges)
+    if objects is not None or section is not None or styled or shading is not None:
+        image, quaternion, report, warnings = render.render_copy(doc, width, height, look, objects, section, perspective, edges,
+                                                                 shading)
         return {"reference": {"document": doc.Name}, "revision": _revisions.token(doc), "view": label,
                 "image_base64": image, "format": "png", "width": width, "height": height,
-                "camera_quaternion": quaternion, "objects": objects, "section": report, "warnings": warnings}
+                "camera_quaternion": quaternion, "objects": objects, "warnings": warnings,
+                **({"section": report} if shading is None else {"shading": report})}
     if selections is not None:
         highlight_subelements(doc.Name, selections)
     selected = [(entry.DocumentName, entry.ObjectName, list(entry.SubElementNames))

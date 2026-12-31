@@ -158,6 +158,10 @@ Weitere Part-Primitive: `part_wedge` (Keil/Pyramidenstumpf aus Grund- und Deckre
 fuer `part_sweep`) und `part_shapestring` (Text als ebene Flaechen; ohne `font_file` wird die mit FreeCAD gelieferte Schrift benutzt, sonst nur
 der von Ihnen genannte absolute Pfad einer `.ttf`/`.otf`/`.ttc`-Datei; mit `part_extrude` entstehen daraus Volumenbuchstaben).
 
+Text auf Teile (graviert oder erhaben, mehrzeilig, auf Ebenen und Aussenzylindern aenderbar): `part_shapestring` mit `face_selection`,
+siehe Skill `lettering`. Freiformen aus Punkten, mit Fuehrungskurven oder als Kurvennetz (`part_spline`, `part_loft`, `part_sweep`,
+`part_surface`): Skill `freeform`.
+
 ### 4.3 Baugruppe mit Gelenk und Stueckliste
 Zwei Bauteil-Dokumente speichern, in der Baugruppe `assembly_create`, `assembly_add_component`, `assembly_set_grounded`,
 `assembly_create_joint` (z. B. Drehgelenk), Bewegung ueber `assembly_set_joint`, `assembly_check_collisions`. Eigenschaften je Bauteil mit

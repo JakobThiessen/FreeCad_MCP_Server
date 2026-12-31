@@ -7,7 +7,7 @@ from pathlib import Path
 import FreeCAD
 import FreeCADGui
 
-from freecad_ai_bridge.contracts import BridgeError
+from freecad_ai_bridge.contracts import BridgeError, exact_bounds
 
 
 def _document(doc_name):
@@ -519,7 +519,7 @@ def _study_read(output):
     if metric == "area_mm2":
         return float(shape.Area)
     if metric.startswith("bbox_"):
-        box = shape.BoundBox
+        box = exact_bounds(shape)
         return float({"x": box.XLength, "y": box.YLength, "z": box.ZLength}[metric[5]])
     if not shape.Solids:
         raise BridgeError("unsupported_geometry", f"'{obj.Name}' has no solids for {metric}", [_reference(obj)])
@@ -779,6 +779,9 @@ def set_expression(doc_name: str, obj_name: str, property_name: str, expression:
         raise BridgeError("property_read_only", "Expression target is read-only or managed", [_reference(obj)])
     if expression is not None:
         _expression(expression)
+        if root == "AttachmentOffset" and getattr(obj, "MapMode", None) == "Deactivated":
+            raise BridgeError("invalid_arguments", f"'{obj.Name}' is not attached (MapMode Deactivated), so AttachmentOffset has "
+                              "no effect. Bind Placement.Base.x/y/z instead, or attach the object first", [_reference(obj)])
     expected_unit = _target_unit(obj, property_name)  # before the binding can change what the property holds
     try:
         if expression is not None:
@@ -1025,7 +1028,63 @@ def _deletion_set(doc_name, obj_names):
     return [objects[key] for key in sorted(objects)]
 
 
-def preview_delete(doc_name: str, obj_names: list) -> dict:
+# A Body whose first solid feature is one of these has a solid of its own; a cut or dress-up would silently turn into one.
+_ADDING_TYPES = {"PartDesign::Pad", "PartDesign::Revolution", "PartDesign::AdditiveLoft", "PartDesign::AdditivePipe",
+                 "PartDesign::AdditiveHelix"}
+
+
+def _links_to(holder, target):
+    """Names of the properties of holder that refer to target, by link or expression."""
+    found = []
+    for name in holder.PropertiesList:
+        if not holder.getTypeIdOfProperty(name).startswith(("App::PropertyLink", "App::PropertyXLink")):
+            continue
+        pending = [getattr(holder, name)]
+        while pending:
+            value = pending.pop()
+            if value is target:
+                found.append(name)
+                break
+            if isinstance(value, (list, tuple)):
+                pending.extend(value)
+    pattern = rf"(?<![A-Za-z0-9_])(?:{re.escape(target.Name)}(?![A-Za-z0-9_])|<<{re.escape(target.Label)}>>)"
+    found.extend(path for path, expression, *_ in getattr(holder, "ExpressionEngine", ()) if re.search(pattern, expression))
+    return found
+
+
+def _single_features(doc_name, obj_names):
+    """The features themselves and everything that keeps them from leaving their Body alone."""
+    if not isinstance(obj_names, list) or not 1 <= len(obj_names) <= 100 or any(not isinstance(name, str) for name in obj_names) or len(set(obj_names)) != len(obj_names):
+        raise BridgeError("invalid_arguments", "Select 1..100 unique object Names")
+    objects = [_object(doc_name, name) for name in obj_names]
+    blockers = []
+    for obj in objects:
+        body = obj.getParentGeoFeatureGroup()
+        if not obj.isDerivedFrom("PartDesign::Feature") or body is None or body.TypeId != "PartDesign::Body":
+            raise BridgeError("invalid_arguments", f"features_only takes solid features of a PartDesign Body, not '{obj.Name}' "
+                              f"({obj.TypeId})", [_reference(obj)])
+        for holder in {item.Document.Name + "#" + item.Name: item for item in obj.InList}.values():
+            if holder in objects:
+                continue
+            allowed = {"BaseFeature"} if holder is not body else {"Group", "Tip"}
+            # the next feature follows its predecessor through BaseFeature; the Body re-links that itself
+            used = sorted(set(_links_to(holder, obj)) - allowed)
+            if used or holder.Document is not obj.Document:
+                blockers.append({"object": holder.Name, "uses": obj.Name, "properties": used})
+    return objects, sorted(blockers, key=lambda item: (item["object"], item["uses"]))
+
+
+def preview_delete(doc_name: str, obj_names: list, features_only: bool = False) -> dict:
+    if features_only:
+        objects, blockers = _single_features(doc_name, obj_names)
+        profiles = sorted({obj.Profile[0].Name for obj in objects if getattr(obj, "Profile", None)})
+        return {"reference": {"document": doc_name}, "requested": obj_names, "references": [_reference(obj) for obj in objects],
+                "can_delete": not blockers, "confirmation": None if blockers else sorted(obj.Name for obj in objects),
+                "blockers": blockers, "kept_profiles": profiles,
+                "warnings": ["Other objects use these features (blockers): delete them too, move their references, or delete "
+                             "the whole set without features_only."] if blockers else
+                            ["The following features are built anew on the feature before; the call rolls back if one fails.",
+                             *(["Profile sketches stay in the Body."] if profiles else [])]}
     objects = _deletion_set(doc_name, obj_names)
     references = [_reference(obj) for obj in objects]
     external = any(obj.Document.Name != doc_name for obj in objects)
@@ -1036,8 +1095,42 @@ def preview_delete(doc_name: str, obj_names: list) -> dict:
                         ["Execution recalculates this set; pass every Name in confirmation explicitly."]}
 
 
-def delete_objects(doc_name: str, obj_names: list, confirmed_objects: list) -> dict:
+def _delete_features(document, obj_names, confirmed_objects):
+    objects, blockers = _single_features(document.Name, obj_names)
+    if blockers:
+        raise BridgeError("dependency_conflict", "Other objects use these features: " + "; ".join(
+            f"{item['object']}.{'/'.join(item['properties'])} -> {item['uses']}" for item in blockers),
+            [_reference(obj) for obj in objects])
+    if not isinstance(confirmed_objects, list) or sorted(map(str, confirmed_objects)) != sorted(obj_names):
+        raise BridgeError("confirmation_required", "Confirm the exact current preview deletion set", [_reference(obj) for obj in objects])
+    bodies = {obj.getParentGeoFeatureGroup() for obj in objects}
+    shown = {body.Name: bool(body.Tip and body.Tip.ViewObject and body.Tip.ViewObject.Visibility) for body in bodies
+             if FreeCAD.GuiUp}
+    for obj in objects:
+        name = obj.Name
+        obj.getParentGeoFeatureGroup().removeObject(obj)  # re-links the next feature and the Tip
+        document.removeObject(name)
+    document.recompute()
+    for body in bodies:
+        features = [item for item in body.Group if item.isDerivedFrom("PartDesign::Feature")]
+        for item in features:
+            if "Invalid" in item.State or item.Shape.isNull() or len(item.Shape.Solids) != 1:
+                raise BridgeError("operation_failed", f"Without the deleted features '{item.Name}' cannot be built: "
+                                  f"{item.getStatusString()}", [_reference(item)])
+        if features and body.BaseFeature is None and features[0].TypeId not in _ADDING_TYPES \
+                and not features[0].TypeId.split("::")[1].startswith("Additive"):
+            raise BridgeError("dependency_conflict", f"'{features[0].Name}' would become the first feature but needs a solid "
+                              "before it", [_reference(features[0])])
+        if shown.get(body.Name) and body.Tip:
+            body.Tip.ViewObject.Visibility = True
+    return {"reference": {"document": document.Name}, "deleted": sorted(obj_names),
+            "tips": {body.Name: body.Tip.Name if body.Tip else None for body in bodies}}
+
+
+def delete_objects(doc_name: str, obj_names: list, confirmed_objects: list, features_only: bool = False) -> dict:
     document = _document(doc_name)
+    if features_only:
+        return _delete_features(document, obj_names, confirmed_objects)
     objects = _deletion_set(doc_name, obj_names)
     if any(obj.Document is not document for obj in objects):
         raise BridgeError("dependency_conflict", "External dependents prevent single-document deletion",

@@ -3,6 +3,25 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
+## Text/Gravur, Freiform, Flaechenwerkzeuge und Skill-Luecken (2026-12-31, committet und auf main gepusht, noch nicht veroeffentlicht)
+
+Umgesetzt wie im CHANGELOG-Eintrag (233 Standard-Tools, 19 Skills). Gesamtlauf `release_check.py --passes 1`:
+- Windows 1.1.4 und 26.3.0: Host 204 (2 uebersprungen), nativ 155/155, alle Gates, Smoke 9/9; Stage 12 je 33/33.
+  Zwei Fehlschlaege auf 1.1.4 waren Testfehler (gemeinsames Testprofil in Stage 12, alte Werkzeugzahl im BOM-Gate),
+  korrigiert und einzeln wiederholt.
+- Linux/WSL2 (nur Gates und Smoke, 1.1.4 und 26.3.0): 67 bestanden. `stagef_cam_sim` 1.1.4 lief in die 30-s-Frist
+  (auch mit dem letzten Commit); `cam_ops.create_operation/edit_operation` jetzt in `LONG_CALLS`, Gate danach auf beiden
+  Linux-Runtimes einzeln gruen.
+Nicht gelaufen: stage12c (braucht Umgebung mit mcp 1.30.0), native Suite unter Linux, zweiter Stage-12-Durchgang, ruff
+lokal (prueft CI). Text nicht geprueft bei Handaenderungen in der GUI und in Zwischenstaenden von Parameterstudien.
+Naechster Einstieg: Release nur auf Auftrag (dann mit zwei Stage-12-Durchgaengen).
+
+## Luecken aus dem Skill-Durchlauf (2026-12-31, im Eintrag oben enthalten)
+
+Sieben Punkte behoben (CHANGELOG), Gate `tests/stagef_bugfixes.py` auf 1.1.4 und 26.3.0. Offen: ein laufender GUI-Aufruf ist
+nicht abbrechbar (weitere Aufrufe warten; die langen Blockaden kamen von ueberlappenden Zaehnen, je Schritt sehr teuer);
+Flaechenfarben gehen bei neuem Feature verloren (nur Objektfarbe bleibt); Poses/Antriebe halten Grenzen nicht ein (nur Meldung).
+
 ## Skills und Parametrik (2026-12-31, committet und auf main gepusht, noch nicht veroeffentlicht)
 
 Umgesetzt wie im CHANGELOG-Eintrag (`get_skill`, `manage_configurations`, `manage_parameters`, Ausdruecke beim Erzeugen;

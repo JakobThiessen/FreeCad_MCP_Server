@@ -23,6 +23,70 @@ def _ifc_path(path, writing=False):
     return target.resolve()
 
 
+def _orient_breps(path) -> int:
+    """Turn the faces of every faceted body in the file the same way (outwards); returns the number of repaired bodies.
+
+    FreeCAD's exporter decides the loop direction from the face's centre of mass, which is wrong for non-convex faces
+    (the chevron ends of a gable roof): the shell is then inconsistent and every reader gets a wrong volume. Shells whose
+    edges are not shared by exactly two loops are left as they are."""
+    import ifcopenshell
+
+    model = ifcopenshell.open(str(path))
+    repaired = 0
+    for brep in model.by_type("IfcFacetedBrep"):
+        faces = []
+        for face in brep.Outer.CfsFaces:
+            loops = []
+            for bound in face.Bounds:
+                points = [tuple(round(value, 6) for value in point.Coordinates) for point in bound.Bound.Polygon]
+                loops.append(points if bound.Orientation else points[::-1])
+            faces.append((face, loops))
+        edges = {}
+        for index, (_, loops) in enumerate(faces):
+            for points in loops:
+                for first, second in zip(points, points[1:] + points[:1]):
+                    edges.setdefault(frozenset((first, second)), []).append((index, first))
+        if any(len(uses) != 2 for uses in edges.values()):
+            continue
+        neighbours = [[] for _ in faces]
+        for (one, start), (other, other_start) in edges.values():
+            differ = start == other_start  # a consistent shell runs through a shared edge in opposite directions
+            neighbours[one].append((other, differ))
+            neighbours[other].append((one, differ))
+        flip = [None] * len(faces)
+        flipped = []
+        for seed in range(len(faces)):
+            if flip[seed] is not None:
+                continue
+            flip[seed], part, queue = False, [seed], [seed]
+            while queue:
+                current = queue.pop()
+                for other, differ in neighbours[current]:
+                    if flip[other] is None:
+                        flip[other] = flip[current] != differ
+                        part.append(other)
+                        queue.append(other)
+            volume = 0.0
+            for index in part:
+                for points in faces[index][1]:
+                    points = points[::-1] if flip[index] else points
+                    a = points[0]
+                    for b, c in zip(points[1:], points[2:]):
+                        volume += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0])
+                                   + a[2] * (b[0] * c[1] - b[1] * c[0]))
+            if volume < 0:
+                for index in part:
+                    flip[index] = not flip[index]
+            flipped.extend(index for index in part if flip[index])
+        for index in flipped:
+            for bound in faces[index][0].Bounds:
+                bound.Orientation = not bound.Orientation
+        repaired += bool(flipped)
+    if repaired:
+        model.write(str(path))
+    return repaired
+
+
 def _mesh_volume(verts, faces):
     total = 0.0
     for index in range(0, len(faces), 3):

@@ -7,7 +7,7 @@ import re
 
 import FreeCAD
 
-from freecad_ai_bridge.contracts import BridgeError, error_response
+from freecad_ai_bridge.contracts import BridgeError, error_response, exact_bounds
 from freecad_ai_bridge.security import resolve_function
 from freecad_ai_bridge.transactions import document_transaction
 
@@ -317,7 +317,7 @@ def _measure(obj):
     shape = getattr(obj, "Shape", None)
     if shape is None or not hasattr(shape, "isNull") or shape.isNull() or not shape.BoundBox.isValid():
         return None
-    box = shape.BoundBox
+    box = exact_bounds(shape)
     return {"volume_mm3": round(float(shape.Volume) if shape.Solids else 0.0, 6),
             "size_mm": [round(box.XLength, 6), round(box.YLength, 6), round(box.ZLength, 6)], "solids": len(shape.Solids)}
 

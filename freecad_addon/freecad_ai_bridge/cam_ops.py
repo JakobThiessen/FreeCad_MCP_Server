@@ -803,7 +803,7 @@ def preview_delete(doc_name: str, obj_name: str) -> dict:
     obj, kind, objects = _delete_plan(doc_name, obj_name)
     names = sorted(item.Name for item in objects)
     return {"reference": _reference(obj), "kind": kind, "would_delete": names, "count": len(names),
-            "warnings": ["Nothing was deleted; call cam_delete with confirm=true and the same object to delete this set."]}
+            "warnings": ["Nothing was deleted; call cam_delete again with confirmed_objects set to would_delete to delete this set."]}
 
 
 def delete(doc_name: str, obj_name: str, confirmed_objects: list) -> dict:
@@ -811,7 +811,7 @@ def delete(doc_name: str, obj_name: str, confirmed_objects: list) -> dict:
     obj, kind, objects = _delete_plan(doc_name, obj_name)
     names = sorted(item.Name for item in objects)
     if not isinstance(confirmed_objects, list) or sorted(confirmed_objects) != names:
-        raise BridgeError("confirmation_required", "confirmed_objects must equal the current would_delete set of cam_delete (confirm=false)",
+        raise BridgeError("confirmation_required", "confirmed_objects must equal the current would_delete set of cam_delete (call it without confirmed_objects)",
                           [{"document": doc_name, "object": name} for name in names])
     document = obj.Document
     job = _job_of_controller(obj) if kind == "controller" else None

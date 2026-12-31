@@ -18,16 +18,19 @@ scaled copy of a shape (not of a mesh: convert first).
 
 ## STEP / IGES (BRep)
 
-1. `part_validate`. Count solids; IGES often arrives as open surfaces.
+1. `part_validate`. Count solids and check `closed`; the volume of an open shape means nothing. IGES faces that close are sewn into
+   one solid on import, otherwise the import warns about open surfaces.
 2. Invalid: `part_repair(tolerance, max_tolerance)` makes a repaired object; compare the before/after report.
-3. Loose faces: `part_sew` (Face objects, tolerance at most 1 mm), then `part_shell` / `part_solid` for a closed shell.
+3. Open geometry: `part_sew(face_names)` (tolerance at most 1 mm) takes faces, shells and compounds of faces, also imported
+   ones; a closed result is a solid. A missing face is not invented: model it (`part_face`, `part_surface`) and sew it along.
 4. `part_refine` removes splitter edges.
 
 ## STL / mesh
 
 1. `mesh_inspect`: facets, components, closed, orientation, duplicates, degenerate, non-manifold, self-intersections.
 2. `mesh_repair(remove_duplicates, remove_degenerate, orient_normals, max_hole_edges, require_closed)`. Holes are only filled when
-   `max_hole_edges` > 0. Non-manifold or self-intersecting meshes are refused: ask for a better export.
+   `max_hole_edges` > 0. Removing duplicates can already cure non-manifold edges; a mesh that stays non-manifold or self-intersecting
+   is refused: ask for a better export.
 3. `mesh_modify(operation="decimate", reduction, tolerance)` before converting a dense mesh.
 4. `mesh_to_shape(target="solid", tolerance)` needs one closed, outward, defect-free component; `target="shape"` otherwise.
 5. Then `part_refine` and `part_validate`. The result is faceted: cylinders stay polygons, holes have no axis or radius. For

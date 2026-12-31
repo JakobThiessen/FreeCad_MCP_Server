@@ -66,6 +66,8 @@ def start_freecad(freecad, port, work):
     env = {**os.environ, "FREECAD_TEST_PORT": str(port), "FREECAD_MCP_ALLOW_RAW_PYTHON": "0", "FREECAD_TEST_READY": str(ready),
            "FREECAD_MCP_GUI_TIMEOUT_SECONDS": "600"}
     env.pop("FREECAD_MCP_LOCKS", None)
+    (work / "home").mkdir(exist_ok=True)
+    env["FREECAD_USER_HOME"] = str(work / "home")  # a shared profile makes further instances hand over and exit
     command = [str(freecad), "-u", str(work / "user.cfg"), "-s", str(work / "system.cfg"), str(ROOT / "tests" / "start_bridge.FCMacro")]
     process = freecad_process.start(command, env=env, cwd=str(work))
     deadline = time.monotonic() + 240

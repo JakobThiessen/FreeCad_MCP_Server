@@ -1683,3 +1683,18 @@ Danach die Umgebungsvariable `FREECAD_MCP_PYLIBS=<Ordner>` setzen und FreeCAD ne
 
 Pruefung: `tests/stagef_drawing_exchange.py` (optional `USD_PYTHON` = Python einer eigenen venv mit `usd-core` als
 unabhaengiger Pruefer, `FREECAD_TEST_RHINO_LIBS` = rhino3dm-Ordner).
+
+## Text, Freiform und Flaechenwerkzeuge (2026-12-31)
+
+Ersetzt fuer `part_shapestring` die Angabe "einzeilig".
+
+- `part_shapestring`: `text` bis 200 Zeichen in bis zu 20 Zeilen; `line_spacing` (null = 1.6 x Hoehe), `angle`, `align_x`,
+  `align_y`, `editable` (braucht `face_selection`; native Kette ShapeString, Extrusion, Cut/Fuse; ebene und aeussere
+  Zylinderflaechen, Breite bis 0.8 x r je Seite). Spaetere Aenderungen ueber die Bridge werden in der Transaktion geprueft;
+  nicht geprueft: Handaenderungen in FreeCAD und Zwischenstaende von Parameterstudie, Export und Bereichspruefung.
+- `part_spline(doc_name, points, method=interpolate|approximate, closed, start_tangent, end_tangent, tolerance, name)`.
+- `part_loft(guide_names)`: 2..32 Schnitte, 1..16 Fuehrungskurven, die jeden Schnitt auf 0.01 mm treffen; `ruled`/`closed` false.
+  `part_sweep(guide_names, guide_mode=orientation|boundary)`: bis 3 Fuehrungskurven, mehrere nur mit `boundary`. Feste Kopien.
+- `part_surface(kind="fit", sources, tolerance, direction, thickness)`: Hoehenfeld, keine Hinterschnitte, hoechstens 150000 Punkte.
+- `part_regenerate`: `points`, `set_points`, `set_poles` und Spline-Angaben; Ergebnis mit `dependents`, `stale_copies`.
+- `part_validate(curvature, faces, continuity_edges, control_points)`; `capture_view(shading="zebra"|"curvature")`.

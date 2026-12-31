@@ -233,7 +233,7 @@ def render_grid(images, width, height):
     return base64.b64encode(bytes(buffer.data())).decode("ascii")
 
 
-def render_copy(doc, width, height, direction, object_names=None, section=None, perspective=False, edges=True):
+def render_copy(doc, width, height, direction, object_names=None, section=None, perspective=False, edges=True, shading=None):
     """PNG of shape copies of the given or all visible objects, optionally sectioned."""
     parts, skipped = _parts(doc, object_names)
     warnings = [f"No displayable geometry: {', '.join(skipped)}"] if skipped else []
@@ -253,6 +253,11 @@ def render_copy(doc, width, height, direction, object_names=None, section=None, 
     scratch = FreeCAD.newDocument("MCP_Render", "MCP_Render", False, True)
     path = None
     try:
+        if shading is not None:
+            from freecad_ai_bridge.surface_tools import shade
+
+            report = shade(scratch, [shape for shape, _colors in drawn], shading, look_rotation(direction), edges)
+            drawn = []
         for index, (shape, colors) in enumerate(drawn):
             item = scratch.addObject("Part::Feature", f"Part{index}")
             item.Shape = shape

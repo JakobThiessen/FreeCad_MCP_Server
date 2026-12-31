@@ -53,6 +53,10 @@ Insert with `exchange_import` (`format="fcstd"` copies the finished solids, `"st
 ## Traps
 
 - Seat on a counterbore: pick the small through-hole edge at the bottom. The large outer edge can be read as a bigger screw.
+- A washer inside a `socket_head` counterbore makes the head stick out: the counterbore is only as deep as the head plus a
+  little (M5: depth 5.4, head 5, washer 1). Deepen the counterbore (`partdesign_hole_pattern`) or leave the washer out.
+- `part_regenerate` with a new `length` does not check the hole depth: compare with `max_screw_length` of the screw connection
+  (and `clamped_thickness`, `thread_depth`).
 - Core holes often fit two sizes (3.3, 4.2 mm): pass `size`.
 - The seat edge needs exactly one flat face around it; hidden objects are ignored for the automatic length.
 - Face and edge references go stale after every change: query again.

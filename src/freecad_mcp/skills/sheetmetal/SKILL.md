@@ -24,13 +24,17 @@ user (Addon Manager). Without the workbench the tools answer `unsupported_featur
 
 - `radius_mm` is the inner radius. `length_spec` of a flange says what `length_mm` measures: `Leg` (default, straight part only),
   `Outer Sharp`, `Inner Sharp`, `Tangential`.
+- `bend_type` decides the outer size of the part: `Material Outside` (default) adds radius + thickness beyond the selected edge
+  (100 mm base with two flanges, r=2, t=1.5: 107 mm outside); `Material Inside` keeps the base outline as the outer size.
 - Bend allowance = (radius + k x thickness) x angle in radians. Deduction = 2 x (radius + thickness) x tan(angle/2) - allowance.
   t=1, r=2, 90 degrees, k=0.4: allowance 3.77, deduction 2.23; outer legs 50 + 30 give a blank of 77.77 mm.
 - k is usually 0.3 to 0.5. Material sheet: A1 `Radius / Thickness`, B1 `K-factor (ANSI)` or `K-factor (DIN)` (DIN is twice ANSI),
-  ascending rows below.
+  ascending rows below (radius/thickness in A, k in B). The result's `table_rule` says how a ratio between rows is used
+  (`next_higher_row` in the test run).
 
 ## Known traps
 
+- Flange and hem side follows the chosen edge (upper or lower face of the sheet end): look at a picture, `invert=true` flips it.
 - Edge and face numbers change after every feature; in a PartDesign Body select on the Tip.
 - One `add_flange` call has one radius; different radii need separate calls (or `radii_mm` in `create_shape`, which builds plate
   plus flanges: corners between them stay open).
