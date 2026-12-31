@@ -60,7 +60,7 @@ manufacturing drawings, parts list, milling programs and strength calculation. N
 - Collision and contact checks are static; there is no continuous collision or safety guarantee. Valid CAD geometry is no statement about strength or manufacturability.
 - Free Python execution is disabled in normal mode.
 
-**Status:** Version 2.8.0 (Bridge API 1.0.0), reference runtime FreeCAD 1.1.4; FreeCAD 26.3.0 is also verified (Windows and Linux/WSL2). New in 2.8.0: drawing completeness check, freeform surfaces from points, CAM material removal simulation, FEM contact, bend order suggestion, USD and Rhino mesh exchange (229 default tools; see [release notes](docs/RELEASE_2.8.0.md)). On `main`, not yet released: loadable skills, configurations and parameters, expressions at creation, editable lettering, freeform curve networks and guide curves, surface editing, scan fitting and curvature analysis (233 default tools). Version history: [CHANGELOG.md](CHANGELOG.md) and the release notes in [docs](docs/); coming from 1.x see [Upgrading from 1.x](#upgrading-from-1x).
+**Status:** Version 2.9.0 (Bridge API 1.0.0), reference runtime FreeCAD 1.1.4; FreeCAD 26.3.0 is also verified (Windows and Linux/WSL2). New in 2.9.0: loadable skills, configurations and parameters, expressions at creation, editable lettering, curve networks and guide curves, surface editing, scan fitting and curvature analysis, per-bend radii, more standard parts, point clouds, Gerber outline and MJCF (233 default tools; see [release notes](docs/RELEASE_2.9.0.md)).
 Details: [CHANGELOG.md](CHANGELOG.md), [docs/CONTRACTS.md](docs/CONTRACTS.md), [docs/COVERAGE.md](docs/COVERAGE.md), [memory.md](memory.md); remaining limits: [Open items](#open-items-and-roadmap).
 
 ## Upgrading from 1.x
@@ -785,7 +785,7 @@ The project can also be used directly with **GitHub Copilot** (VS Code). `.vscod
 
 ## Comparison with other CAD MCP servers
 
-This overview is **for orientation only** and is not meant to make any project look worse. The projects have different goals and strengths, and each of them is good work. As of 2026-12-31 (our state on `main`; the released version is 2.8.0 with 229 tools). We compiled it ourselves; what it says about others mostly comes from their documentation, not from our own tests, and may be outdated or wrong. Corrections are welcome as an [issue](https://github.com/JakobThiessen/FreeCad_MCP_Server/issues).
+This overview is **for orientation only** and is not meant to make any project look worse. The projects have different goals and strengths, and each of them is good work. As of 2026-12-31 (our state our version 2.9.0 with 233 tools). We compiled it ourselves; what it says about others mostly comes from their documentation, not from our own tests, and may be outdated or wrong. Corrections are welcome as an [issue](https://github.com/JakobThiessen/FreeCad_MCP_Server/issues).
 
 "Other FreeCAD" is what at least one other FreeCAD server can do. SolidWorks means community servers. Product names belong to their owners; there is no affiliation with the vendors named.
 
@@ -814,7 +814,7 @@ This overview is **for orientation only** and is not meant to make any project l
 | Several instances | ✅ | ✅ blwfish | ✅ | ✅ | ◐ |
 | Token, approvals, locks | ✅ | ✅ spkane | ✅ | ◐ Autodesk sign-in (cloud) | ✅ |
 | Docker | – | ✅ neka-nat, spkane | ◐ web app only | – | – |
-| Skills for the AI | ✅ 19 (from the next release) | ✅ freecad-ai | ✅ 6 | ◐ Assistant skills | ✅ |
+| Skills for the AI | ✅ 19 | ✅ freecad-ai | ✅ 6 | ◐ Assistant skills | ✅ |
 
 ### Modelling
 
@@ -823,13 +823,13 @@ This overview is **for orientation only** and is not meant to make any project l
 | Constrained sketches | ✅ | ✅ | ✅ | ✅ cloud beta | ✅ |
 | Extrude, revolve, pattern, hole | ✅ | ✅ | ✅ | ✅ cloud beta | ✅ |
 | Loft, sweep | ✅ | ✅ | ✅ | S | ✅ |
-| Parametrics | ✅ spreadsheet, variables, study, configurations (from the next release) | ✅ | ✅ | S | ✅ equations, configurations |
+| Parametrics | ✅ spreadsheet, variables, study, configurations | ✅ | ✅ | S | ✅ equations, configurations |
 | Variable fillet | ✅ | – | ✅ also G2 | S | ✅ |
 | Rib, dome, press-pull | ✅ | ◐ rib | ✅ | S | ✅ |
 | Screw boss, snap hook | ✅ | ◐ freecad-ai | ✅ | S screw boss | – |
-| Text/engraving on faces | ✅ editable on flat/cylindrical faces (from the next release) | ✅ | ✅ | S | ✅ |
+| Text/engraving on faces | ✅ editable on flat/cylindrical faces | ✅ | ✅ | S | ✅ |
 | Surfaces: fill, blend, trim | ◐ up to G2 | ◐ basics | ✅ up to G4, freeform | S | ◐ |
-| Freeform from points / guide curves | ✅ incl. curve networks (from the next release) | – | ✅ Forms | S | ✅ |
+| Freeform from points / guide curves | ✅ incl. curve networks | – | ✅ Forms | S | ✅ |
 | Sheet metal | ◐ needs add-on | ✅ AnkusDrive | ✅ | S | ✅ |
 | Welds | ◐ fillet weld + list | – | ✅ | ? | ✅ |
 | Frames with cut list | ✅ | – | ◐ no cut list yet | ◐ preview | ✅ |
@@ -859,7 +859,7 @@ This overview is **for orientation only** and is not meant to make any project l
 | Mesh editing, Draft | ✅ | ✅ | ◐ meshes | S | – |
 | STEP, STL, 3MF, DXF | ✅ | ◐ | ✅ | ✅ | ✅ |
 | URDF (robotics) | ✅ | – | ✅ | ? | ✅ |
-| USD, Rhino, point cloud, Gerber | ◐ USD export, Rhino meshes, point clouds, Gerber outline (from the next release) | – | ✅ | S USD | – |
+| USD, Rhino, point cloud, Gerber | ◐ USD export, Rhino meshes, point clouds, Gerber outline | – | ✅ | S USD | – |
 | Rendering | – glTF for Blender | ✅ AnkusDrive | ✅ | S | ◐ |
 
 Sources: [neka-nat](https://github.com/neka-nat/freecad-mcp), [spkane](https://github.com/spkane/freecad-addon-robust-mcp-server), [blwfish](https://github.com/blwfish/freecad-mcp), [freecad-ai](https://github.com/ghbalf/freecad-ai), [bonninr](https://github.com/bonninr/freecad_mcp), [contextform](https://github.com/contextform/freecad-mcp), [SolidCraft](https://github.com/tangency-labs/solidcraft), [Autodesk Fusion MCP](https://help.autodesk.com/view/ADSKMCP/ENU/), [soheil](https://github.com/soheil-mp/solidworks-mcp), [rockandsalt](https://github.com/rockandsalt/solidworks_mcp), [Eduardof0nt](https://github.com/Eduardof0nt/Solidworks-MCP-Server), [AnkusDrive](https://github.com/gchen19/AnkusDrive), [sergiudanstan](https://github.com/sergiudanstan/freecad-mcp), [andrewbartels1](https://github.com/andrewbartels1/SolidworksMCP-python), [hjbaard](https://github.com/hjbaard/SolidWorks-MCP), [wzyn20051216](https://github.com/wzyn20051216/solidworks-automation-skill), [rdolan5](https://github.com/rdolan5/solidworks-mcp-2), [yunylll](https://github.com/yunylll/solidworks-urdf-tool), [Haitang47](https://github.com/Haitang47/sw-ai-toolkit)

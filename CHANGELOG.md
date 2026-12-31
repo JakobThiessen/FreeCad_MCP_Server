@@ -9,6 +9,11 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-31 - Release 2.9.0 (vorbereitet, noch nicht veroeffentlicht)
+
+- Version 2.9.0 in `pyproject.toml`, `package.xml`, `server.json`; READMEs und `docs/RELEASE_2.9.0.md`.
+- Offen: Release-Testlauf, Tag und Veroeffentlichung.
+
 ## 2026-12-31 - Text und Gravur, Freiform, Flaechenwerkzeuge, Fehler aus dem Durchspielen der Skills (noch nicht veroeffentlicht)
 
 **Neu** (ein Standard-Werkzeug, jetzt 233; zwei Skills, jetzt 19)
