@@ -401,6 +401,23 @@ class RhinoExchange(BaseModel):
     angular_deflection: MeshAngle = 0.5
 
 
+class PointsExchange(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    format: Literal["xyz", "ply", "pcd"] = Field(description="Point cloud in mm (ASCII): points of a cloud, mesh vertices or the triangulation vertices of shapes.")
+    linear_deflection: MeshLinear = 0.1
+
+
+class GerberExchange(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    format: Literal["gerber"] = Field(description="Gerber RS-274X board outline (.gbr/.gko/.gm1) from the upward face of a plate or flat wires; lines and arcs only.")
+
+
+class MjcfExchange(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    format: Literal["mjcf"] = Field(description="MuJoCo model (.xml) of one assembly; meshes go to <name>_meshes beside it.")
+    density: float = Field(default=1000.0, gt=0, le=30000, description="kg/m^3 for body masses.")
+
+
 class PlanarExchange(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     format: Literal["dxf", "svg"] = Field(description="Native planar lines/polylines/circles/arcs in global XY at Z=0, mm.")

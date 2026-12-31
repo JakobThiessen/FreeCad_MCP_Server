@@ -75,6 +75,7 @@
    "missing": [
     "CountFacets",
     "FemMesh",
+    "Points",
     "Topology",
     "copy"
    ],
@@ -82,6 +83,7 @@
     "CountFacets",
     "FemMesh",
     "Mesh",
+    "Points",
     "Topology",
     "copy",
     "insert"
@@ -98,6 +100,7 @@
    "importable": true,
    "missing": [],
    "used": [
+    "Arc",
     "ArcOfCircle",
     "ArcOfEllipse",
     "BRepOffsetAPI",
@@ -153,6 +156,18 @@
     "Op",
     "Post",
     "Tool"
+   ]
+  },
+  "Points": {
+   "importable": true,
+   "missing": [
+    "BoundBox",
+    "CountPoints"
+   ],
+   "used": [
+    "BoundBox",
+    "CountPoints",
+    "Points"
    ]
   },
   "Sketcher": {
@@ -2706,6 +2721,18 @@
     "Path": "Path::PropertyPath",
     "Placement": "App::PropertyPlacement",
     "Proxy": "App::PropertyPythonObject",
+    "Visibility": "App::PropertyBool",
+    "_ElementMapVersion": "App::PropertyString"
+   }
+  },
+  "Points::Feature": {
+   "exists": true,
+   "properties": {
+    "ExpressionEngine": "App::PropertyExpressionEngine",
+    "Label": "App::PropertyString",
+    "Label2": "App::PropertyString",
+    "Placement": "App::PropertyPlacement",
+    "Points": "Points::PropertyPointKernel",
     "Visibility": "App::PropertyBool",
     "_ElementMapVersion": "App::PropertyString"
    }

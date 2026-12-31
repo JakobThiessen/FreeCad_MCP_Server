@@ -173,15 +173,20 @@ def part_regenerate(doc_name: InternalName, obj_name: Annotated[str, Field(min_l
 @mcp.tool()
 def part_standard(
     doc_name: InternalName,
-    kind: Literal["socket_head_screw", "hex_head_screw", "countersunk_screw", "hex_nut", "washer", "ball_bearing",
-                  "parallel_key", "parallel_pin"],
-    size: Annotated[str, Field(min_length=1, max_length=12, description=(
-        "Screws, nuts, washers: M3..M20; bearings: e.g. 608, 6204; keys: width x height, e.g. 8x7; pins: diameter."))],
+    kind: Literal["socket_head_screw", "hex_head_screw", "countersunk_screw", "button_head_screw", "set_screw", "hex_nut",
+                  "thin_hex_nut", "washer", "large_washer", "ball_bearing", "parallel_key", "parallel_pin"],
+    size: Annotated[str | None, Field(min_length=1, max_length=12, description=(
+        "Screws, nuts, washers: M3..M20; bearings: e.g. 608, 6204; keys: width x height, e.g. 8x7; pins: diameter. "
+        "Optional with seat."))] = None,
     length: Annotated[float | None, Field(gt=0, le=1000, allow_inf_nan=False,
                                           description="mm; screws (under the head, countersunk overall), keys and pins.")] = None,
     position: Annotated[Vector3 | None, Field(description="Screw: bearing face of the head (countersunk: its top).")] = None,
     direction: Annotated[Vector3 | None, Field(description="Axis, default +Z; a screw's shank points against it.")] = None,
     name: Annotated[str | None, Field(min_length=1, max_length=100, description="Label, default the designation.")] = None,
+    seat: Annotated[SubelementSelection | None, Field(description=(
+        "Circular hole edge where the part sits, instead of position and direction. Size follows from the hole; a screw "
+        "without length gets the next standard length for the coaxial holes below (tapped: one diameter deep; else with a nut)."))] = None,
+    seat_offset: Annotated[float, Field(ge=0, le=100, allow_inf_nan=False, description="mm above the seat, e.g. the washer thickness.")] = 0.0,
 ) -> ContractResponse:
     """Create a standard part (ISO/DIN screw, nut, washer, ball bearing, key, pin) from built-in nominal dimensions.
 
@@ -190,7 +195,8 @@ def part_standard(
     themselves: check the standard before making or buying parts. Unknown sizes are refused, with the available ones.
     """
     return _created(_call("freecad_ai_bridge.standard_ops", "create_standard_part", kind=kind, size=size, length=length,
-                          position=position, direction=direction, name=name, doc_name=doc_name), doc_name)
+                          position=position, direction=direction, name=name, doc_name=doc_name,
+                          seat=None if seat is None else seat.model_dump(), seat_offset=seat_offset), doc_name)
 
 
 class WeldSeam(BaseModel):

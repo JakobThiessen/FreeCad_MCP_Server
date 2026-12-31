@@ -82,6 +82,9 @@ async def checks(mcp):
     await surfaces(mcp, call, doc)
     await frames(mcp, call, doc)
     await standard_parts(mcp, call, doc)
+    await seated_parts(mcp, call, doc)
+    with tempfile.TemporaryDirectory(prefix="freecad-formats-") as directory:
+        await other_formats(mcp, call, doc, Path(directory))
     await welds(mcp, call, doc)
     await freeform(mcp, call, doc)
     await bolt_circle(mcp, call, doc)
@@ -352,6 +355,66 @@ async def standard_parts(mcp, call, doc):
     assert longer["name"] == screw["name"] and longer["label"] == "ISO 4762 M6x30", longer
     assert abs(await volume_of(mcp, doc, screw["name"]) - expected - 3.14159265 * 90) < 1e-2, longer
     assert (await mcp.call("part_regenerate", doc_name=doc, obj_name=screw["name"], changes={"size": "M7"})).is_error
+
+
+async def hole_edge(mcp, doc, obj, diameter, z):
+    rows = (await mcp.read("list_subelements", doc_name=doc, obj_name=obj, kind="edge", filters={"geometry_type": "circle"}))["items"]
+    found = [row for row in rows if abs(row["position"][2] - z) < 1e-6 and abs(row["length"] - 3.14159265 * diameter) < 1e-3]
+    assert len(found) == 1, (obj, diameter, z, rows)
+    return found[0]["selection"]
+
+
+async def seated_parts(mcp, call, doc):
+    """Size and length from the holes: a 10 mm plate with a 6.6 hole on a block with a tapped hole (5.0), and a through hole."""
+    async def drilled(name, z, height, holes):
+        plate = (await call("part_box", doc_name=doc, name=name, length=60, width=30, height=height, x=300, y=0, z=z))["name"]
+        for number, (x, diameter) in enumerate(holes):
+            tool = (await call("part_cylinder", doc_name=doc, name=f"{name}Drill{number}", radius=diameter / 2, height=height,
+                               x=x, y=15, z=z))["name"]
+            plate = (await call("boolean_cut", doc_name=doc, base_name=plate, tool_name=tool, name=f"{name}Cut{number}"))["name"]
+        return plate
+
+    lid = await drilled("SeatLid", 20, 10, ((315, 6.6), (345, 9)))
+    await drilled("SeatBase", 0, 20, ((315, 5.0), (345, 9)))
+    screw = await call("part_standard", doc_name=doc, kind="socket_head_screw", seat=await hole_edge(mcp, doc, lid, 6.6, 30))
+    assert screw["designation"] == "ISO 4762 M6x16", screw        # 10 clamped + 6 in the thread
+    edge = await hole_edge(mcp, doc, lid, 9, 30)
+    bolt = await call("part_standard", doc_name=doc, kind="hex_head_screw", seat=edge, seat_offset=1.6)
+    assert bolt["designation"] == "ISO 4017 M8x45", bolt          # 30 through + 1.6 washer + 6.8 nut + 2.5
+    washer = await call("part_standard", doc_name=doc, kind="large_washer", seat=await hole_edge(mcp, doc, lid, 9, 30))
+    assert washer["designation"] == "ISO 7093-1 M8", washer
+    for kind, size, length in (("button_head_screw", "M5", 12), ("set_screw", "M6", 10), ("thin_hex_nut", "M8", None),
+                               ("ball_bearing", "6900", None)):
+        extra = {} if length is None else {"length": length}
+        made = await call("part_standard", doc_name=doc, kind=kind, size=size, position=[400, 0, 0], **extra)
+        assert await volume_of(mcp, doc, made["name"]) > 0, made
+    assert (await mcp.call("part_standard", doc_name=doc, kind="washer")).is_error
+
+
+async def other_formats(mcp, call, doc, directory):
+    """Point clouds, a deviation check against the solid they came from, and a Gerber board outline."""
+    plate = (await call("part_box", doc_name=doc, name="Board", length=50, width=30, height=2, x=500, y=0, z=0))["name"]
+    drill = (await call("part_cylinder", doc_name=doc, name="BoardDrill", radius=3, height=2, x=510, y=10, z=0))["name"]
+    board = (await call("boolean_cut", doc_name=doc, base_name=plate, tool_name=drill, name="BoardCut"))["name"]
+    for kind in ("xyz", "ply", "pcd"):
+        path = str(directory / f"cloud.{kind}")
+        written = await call("exchange_export", doc_name=doc, obj_names=[board], path=path, options={"format": kind})
+        assert written["bytes"] > 50, written
+        read = await call("exchange_import", doc_name=doc, path=path, format=kind)
+        cloud = read["objects"][0]
+        assert cloud["points"] > 20 and abs(cloud["bbox_mm"]["max"][0] - 550) < 1e-4, cloud
+        checked = await call("mesh_inspect", doc_name=doc, obj_name=read["references"][0]["object"], compare_to=board)
+        assert checked["deviation"]["max_mm"] < 1e-4, checked
+    far = (await call("part_box", doc_name=doc, name="Shifted", length=50, width=30, height=3, x=500, y=0, z=0))["name"]
+    checked = await call("mesh_inspect", doc_name=doc, obj_name=read["references"][0]["object"], compare_to=far)
+    assert checked["deviation"]["max_mm"] > 0.9, checked
+    path = str(directory / "board.gbr")
+    await call("exchange_export", doc_name=doc, obj_names=[board], path=path, options={"format": "gerber"})
+    text = Path(path).read_text()
+    assert "%MOMM*%" in text and ("G02*" in text or "G03*" in text) and text.rstrip().endswith("M02*"), text
+    read = await call("exchange_import", doc_name=doc, path=path, format="gerber")
+    lengths = sorted(sum(curve["length_mm"] for curve in item["curves"]) for item in read["objects"])
+    assert len(lengths) == 2 and abs(lengths[0] - 6 * 3.14159265) < 1e-3 and abs(lengths[1] - 160) < 1e-3, read
 
 
 async def welds(mcp, call, doc):

@@ -9,6 +9,16 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2026-12-30 - Biegeradien je Biegung, Normteile aus der Bohrung, Punktwolke, Gerber, MJCF (noch nicht veroeffentlicht)
+
+**Neu** (keine neuen Werkzeuge, nur Argumente und Formate)
+
+- `sheetmetal_create_shape` `radii_mm`: eigener Innenradius je Biegung. Die Form entsteht dann aus Grundplatte und Laschen;
+  Ecken zwischen Features bleiben offen, obere Box-Laschen stehen je Ende 1 mm zurueck.
+- `part_standard`: `seat`/`seat_offset` (Groesse und Schraubenlaenge aus der Bohrung), ISO 7380-1, ISO 4026, ISO 4035,
+  ISO 7093-1, Lager 63xx/68xx/69xx. `size` ist mit `seat` optional.
+- `exchange_import`/`exchange_export`: Punktwolken XYZ/PLY/PCD, Gerber-Umriss; Export MJCF. `mesh_inspect` `compare_to`.
+
 ## 2026-12-30 - README: Vergleich mit anderen CAD-MCP-Servern
 
 - Neuer, eingeklappter Abschnitt in README.md und README.de.md, nur zur Orientierung. Fremdangaben vorher gegen deren

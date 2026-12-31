@@ -504,7 +504,7 @@ Normteile und eigene Teile als Bibliothek: siehe [docs/PART_LIBRARY.md](docs/PAR
 - `assembly_create`, `assembly_add_component`, `assembly_set_grounded`
 - `assembly_create_joint`, `assembly_set_joint`, `assembly_set_component_pose`
 - `part_surface`: Flaechen der Surface-Workbench (filling, geom_fill mit Stretched/Curved/Coons, sections, extend); offene Flaechen, fehlgeschlagene Neuberechnung hinterlaesst kein Feature.
-- `part_standard`: Schrauben (ISO 4762, ISO 4017, DIN 7991), Muttern, Scheiben, Kugellager, Passfedern, Stifte aus eingebauten Nennmassen (keine fremden Dateien; Gewinde nicht modelliert; mit oeffentlichen Haendlertabellen verglichen, nicht mit den Normen)
+- `part_standard`: Schrauben (ISO 4762, ISO 4017, DIN 7991, ISO 7380-1, ISO 4026), Muttern, Scheiben, Kugellager, Passfedern, Stifte; an einer Bohrungskante (`seat`) waehlt es Groesse und Schraubenlaenge; aus eingebauten Nennmassen (keine fremden Dateien; Gewinde nicht modelliert; mit oeffentlichen Haendlertabellen verglichen, nicht mit den Normen)
 - `part_weld`: Kehlnaehte als Koerper an der Ecke zweier Teile, mit Nahtliste (auf Wunsch als Spreadsheet)
 - `part_surface` auch: `blend` (Uebergangsflaeche G1/G2 zwischen zwei Flaechen) und `untrim`
 - `part_regenerate`: Rahmen, Schrift auf Flaechen oder getrimmte Flaeche aus den heutigen Quellen neu bauen, im selben Objekt
@@ -779,7 +779,7 @@ Die Übersicht dient **nur zur Orientierung** und soll kein Projekt schlechter d
 | Blech | ◐ braucht Add-on | ✅ AnkusDrive | ✅ | S | ✅ |
 | Schweißnähte | ◐ Kehlnaht + Liste | – | ✅ | ? | ✅ |
 | Rahmen mit Zuschnittliste | ✅ | – | ◐ noch ohne Zuschnittliste | ◐ Vorschau | ✅ |
-| Normteile | ◐ 8 Arten, nicht gegen Normblätter geprüft | ✅ Teilebibliothek: neka-nat, spkane | ✅ | ◐ Befestiger-Bibliothek | ✅ soheil |
+| Normteile | ◐ 12 Arten, Größe und Länge aus der Bohrung; nicht gegen Normblätter geprüft | ✅ Teilebibliothek: neka-nat, spkane | ✅ | ◐ Befestiger-Bibliothek | ✅ soheil |
 
 ### Baugruppe und Zeichnung
 
@@ -805,7 +805,7 @@ Die Übersicht dient **nur zur Orientierung** und soll kein Projekt schlechter d
 | Mesh bearbeiten, Draft | ✅ | ✅ | ◐ Netze | S | – |
 | STEP, STL, 3MF, DXF | ✅ | ◐ | ✅ | ✅ | ✅ |
 | URDF (Robotik) | ✅ | – | ✅ | ? | ✅ |
-| USD, Rhino, Punktwolke, Gerber | ◐ USD-Export, Rhino-Netze | – | ✅ | S USD | – |
+| USD, Rhino, Punktwolke, Gerber | ◐ USD-Export, Rhino-Netze, Punktwolken, Gerber-Umriss (ab nächstem Release) | – | ✅ | S USD | – |
 | Rendering | – glTF für Blender | ✅ AnkusDrive | ✅ | S | ◐ |
 
 Quellen: [neka-nat](https://github.com/neka-nat/freecad-mcp), [spkane](https://github.com/spkane/freecad-addon-robust-mcp-server), [blwfish](https://github.com/blwfish/freecad-mcp), [freecad-ai](https://github.com/ghbalf/freecad-ai), [bonninr](https://github.com/bonninr/freecad_mcp), [contextform](https://github.com/contextform/freecad-mcp), [SolidCraft](https://github.com/tangency-labs/solidcraft), [Autodesk Fusion MCP](https://help.autodesk.com/view/ADSKMCP/ENU/), [soheil](https://github.com/soheil-mp/solidworks-mcp), [rockandsalt](https://github.com/rockandsalt/solidworks_mcp), [Eduardof0nt](https://github.com/Eduardof0nt/Solidworks-MCP-Server), [AnkusDrive](https://github.com/gchen19/AnkusDrive), [sergiudanstan](https://github.com/sergiudanstan/freecad-mcp), [andrewbartels1](https://github.com/andrewbartels1/SolidworksMCP-python), [hjbaard](https://github.com/hjbaard/SolidWorks-MCP), [wzyn20051216](https://github.com/wzyn20051216/solidworks-automation-skill), [rdolan5](https://github.com/rdolan5/solidworks-mcp-2), [yunylll](https://github.com/yunylll/solidworks-urdf-tool), [Haitang47](https://github.com/Haitang47/sw-ai-toolkit)

@@ -168,7 +168,7 @@ Passungen und Toleranzen: `techdraw_create_dimension` mit `tolerance={"fit":"H7"
 Nach Modellaenderungen `techdraw_update_page`.
 
 ### 4.5 Austausch und Netze
-`exchange_export` (STEP, IGES, STL, OBJ, 3MF, DXF, SVG, ASCII-USD, Rhino `.3dm` nur als Netz und mit optionalem `rhino3dm`) und `exchange_import` (USD nicht; Details in [CONTRACTS.md](CONTRACTS.md)); Netze mit `mesh_inspect`, `mesh_repair`, `mesh_to_shape`.
+`exchange_export` (STEP, IGES, STL, OBJ, 3MF, DXF, SVG, ASCII-USD, Rhino `.3dm` nur als Netz und mit optionalem `rhino3dm`, Punktwolken XYZ/PLY/PCD, Gerber-Platinenumriss, MJCF einer Baugruppe; `mesh_inspect` mit `compare_to` misst die Abweichung eines Scans vom Modell) und `exchange_import` (USD nicht; Details in [CONTRACTS.md](CONTRACTS.md)); Netze mit `mesh_inspect`, `mesh_repair`, `mesh_to_shape`.
 Verluste bei der Konvertierung (Einheiten, Farben, Struktur) meldet der Server in den Warnungen des Ergebnisses; nicht stillschweigend davon ausgehen,
 dass alles erhalten bleibt.
 

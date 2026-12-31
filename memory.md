@@ -3,6 +3,14 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
+## Biegeradien, Normteile (L6), Punktwolke, Gerber, MJCF (2026-12-31, committet und auf main gepusht, noch nicht veroeffentlicht)
+
+Umgesetzt wie im CHANGELOG-Eintrag. Geprueft auf FreeCAD 1.1.4 (Windows): Host-Tests 203 OK (2 uebersprungen), Gates
+`stagef_options`, `stagef_sheetmetal` (mit Workbench), `stagef_assembly_motion`, Stage 12 `mesh_exchange` und `draft`;
+API-Snapshots 1.1.4/26.3.0 neu. Nicht geprueft: die neuen Funktionen auf 26.3.0 und Linux, Gesamtlauf; Gerber nicht in
+einem Leiterplattenprogramm, MJCF nicht in MuJoCo geoeffnet. `from_solid` hat weiter einen Radius. Naechster Einstieg:
+Commit/Push und Release nur auf Auftrag; dann L1.
+
 ## Release 2.8.0 veroeffentlicht (2026-12-30)
 
 Tag v2.8.0 auf 4667e68; PyPI, MCP-Registry und Release-Dateien nachgeprueft. Naechster Einstieg: nur auf Auftrag

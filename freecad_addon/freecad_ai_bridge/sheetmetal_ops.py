@@ -192,9 +192,17 @@ def fold(doc_name: str, selection: dict, sketch_name: str, angle_deg: float = 90
 
 
 def create_shape(doc_name: str, shape_type: str, thickness_mm: float, length_mm: float, width_mm: float, height_mm: float = 10.0,
-                 flange_width_mm: float = 5.0, radius_mm: float = 1.0, fill_gaps: bool = True, name: str = "Shape") -> dict:
-    """A ready-made bent shape (flat, L, U, tub, hat, box); outer dimensions, centred on the origin, base at z = 0."""
+                 flange_width_mm: float = 5.0, radius_mm: float = 1.0, fill_gaps: bool = True, name: str = "Shape",
+                 radii_mm: dict = None) -> dict:
+    """A ready-made bent shape (flat, L, U, tub, hat, box); outer dimensions, centred on the origin, base at z = 0.
+
+    radii_mm gives single bends their own inner radius; the others use radius_mm.
+    """
     doc = _document(doc_name)
+    radii = {key: value for key, value in (radii_mm or {}).items() if value is not None and value != radius_mm}
+    if radii:
+        return _shape_with_radii(doc, shape_type, thickness_mm, length_mm, width_mm, height_mm, flange_width_mm,
+                                 radius_mm, radii, fill_gaps, name)
     bend = thickness_mm + radius_mm
     folds = {"Flat": 0, "L-Shape": 1, "U-Shape": 2}.get(shape_type, 4)
     needed = 4 * bend if shape_type in ("Hat", "Box") else 2 * bend
@@ -211,6 +219,100 @@ def create_shape(doc_name: str, shape_type: str, thickness_mm: float, length_mm:
         commands.SMBaseShapeViewProviderFlat(obj.ViewObject)
     _check_solid(doc, obj)
     return _summary(doc, obj)
+
+
+# side of the base plate: (axis, sign) as SheetMetal's own shapes use them
+_SIDES = {"plus_y": (1, 1), "minus_y": (1, -1), "plus_x": (0, 1), "minus_x": (0, -1)}
+BOX_LIP_GAP = 1.0     # mm at each end of a Box lip; with less the workbench cannot unfold differing radii
+_SHAPE_SIDES = {"Flat": (), "L-Shape": ("plus_y",), "U-Shape": ("plus_y", "minus_y"), "Tub": tuple(_SIDES),
+                "Hat": tuple(_SIDES), "Box": tuple(_SIDES)}
+
+
+def _side_face(shape, side, point, top):
+    """The planar face nearest to the computed point that looks to that side (top: the upward end of the wall there)."""
+    axis, sign = _SIDES[side]
+    wanted = FreeCAD.Vector(0, 0, 1) if top else FreeCAD.Vector(sign if axis == 0 else 0, sign if axis == 1 else 0, 0)
+    found = [((face.CenterOfGravity - FreeCAD.Vector(*point)).Length, number) for number, face in enumerate(shape.Faces, 1)
+             if face.Surface.TypeId == "Part::GeomPlane" and face.normalAt(0, 0).dot(wanted) > 0.9999]
+    if not found:
+        raise BridgeError("operation_failed", f"Could not find the {side} face of the shape")
+    return f"Face{min(found)[1]}"
+
+
+def _shape_with_radii(doc, shape_type, thickness, length, width, height, flange_width, radius, radii, fill_gaps, name):
+    """The same shape as SheetMetal's, built as a flat plate plus flange features, one per wall level and radius."""
+    sides = _SHAPE_SIDES[shape_type]
+    two_levels = shape_type in ("Hat", "Box")
+    allowed = list(sides) + (["flange_" + side for side in sides] if two_levels else [])
+    unknown = sorted(set(radii) - set(allowed))
+    if unknown:
+        raise BridgeError("invalid_arguments", f"{shape_type} has no bend {', '.join(unknown)}; "
+                          f"its bends are: {', '.join(allowed) or 'none'}")
+    wall = {side: radii.get(side, radius) for side in sides}
+    lip = {side: radii.get("flange_" + side, radius) for side in sides} if two_levels else {}
+    taken = {side: thickness + wall.get(side, 0) if side in wall else 0 for side in _SIDES}
+    legs = {side: height - taken[side] - (thickness + lip[side] if two_levels else 0) for side in sides}
+    base_x = length - taken["plus_x"] - taken["minus_x"]
+    base_y = width - taken["plus_y"] - taken["minus_y"]
+    if min([base_x, base_y] + list(legs.values()) + [flange_width - value for value in lip.values()]) <= 1e-6:
+        raise BridgeError("invalid_arguments", "width, length, height and flange width are outer sizes and must leave room "
+                          "for the bends (each bend takes its radius + thickness)")
+    commands, base_commands = _modules("SheetMetalCmd", "SheetMetalBaseShapeCmd")
+    plate = doc.addObject("Part::FeaturePython", name + "Plate")
+    base_commands.SMBaseShape(plate)
+    plate.Label = name + " plate"
+    plate.shapeType, plate.thickness, plate.radius = "Flat", thickness, radius
+    plate.length, plate.width, plate.originLoc = base_x, base_y, "0,0"
+    # like SheetMetal's shapes: the outer sizes are centred, an L shape centres its base plate
+    shift_x = (taken["minus_x"] - taken["plus_x"]) / 2.0
+    shift_y = 0.0 if shape_type == "L-Shape" else (taken["minus_y"] - taken["plus_y"]) / 2.0
+    plate.Placement.Base = FreeCAD.Vector(shift_x, shift_y, 0)
+    if FreeCAD.GuiUp:
+        base_commands.SMBaseShapeViewProviderFlat(plate.ViewObject)
+    _check_solid(doc, plate)
+
+    levels = [(False, wall)] + ([(True, lip)] if two_levels else [])
+    current, number = plate, 0
+    for top, values in levels:
+        for value in sorted(set(values.values())):
+            group = [side for side in sides if values[side] == value]
+            # walls of equal radius can still differ in leg length if their wall radius differs
+            for leg in sorted({flange_width - value if top else legs[side] for side in group}):
+                members = [side for side in group if (flange_width - value if top else legs[side]) == leg]
+                faces = []
+                for side in members:
+                    axis, sign = _SIDES[side]
+                    reach = (base_x, base_y)[axis] / 2.0 + (wall[side] + thickness / 2.0 if top else 0.0)
+                    point = [shift_x, shift_y, thickness + wall[side] + legs[side] if top else thickness / 2.0]
+                    point[axis] += sign * reach
+                    faces.append(_side_face(current.Shape, side, point, top))
+                together = len(members) == len(sides)     # one feature for all sides can mitre and close its corners
+                number += 1
+                obj = doc.addObject("Part::FeaturePython", f"{name}Bend")
+                commands.SMBendWall(obj, current, faces)
+                obj.Label = f"{name} bend {number}"
+                obj.length, obj.angle, obj.radius = leg, 90.0, value
+                obj.invert = top and shape_type == "Hat"
+                obj.LengthSpec, obj.BendType, obj.AutoMiter = "Leg", "Material Outside", fill_gaps and together
+                obj.gap1 = obj.gap2 = 0.0
+                if top and shape_type == "Box":     # inward lips: mitre with a small gap, touching lips break the unfolding
+                    obj.miterangle1 = obj.miterangle2 = 45.0
+                    obj.gap1 = obj.gap2 = BOX_LIP_GAP
+                    obj.AutoMiter = False
+                obj.maxExtendDist = 999999
+                if FreeCAD.GuiUp:
+                    commands.SMViewProviderTree(obj.ViewObject)
+                    current.ViewObject.Visibility = False
+                _check_solid(doc, obj)
+                current = obj
+    current.Label = name
+    result = _summary(doc, current)
+    result["features"] = [plate.Name] + [obj.Name for obj in doc.Objects if obj.Label.startswith(f"{name} bend ")] + [current.Name]
+    result["features"] = list(dict.fromkeys(result["features"]))
+    result["bend_radii_mm"] = {**wall, **{"flange_" + side: value for side, value in lip.items()}}
+    result["warnings"].append("Bends with different radii: built as a plate plus flange features (each editable); corners "
+                              "between bends of different features are not closed. Changing outer sizes needs a new shape.")
+    return result
 
 
 def from_solid(doc_name: str, selections: list, thickness_mm: float, radius_mm: float = 1.0, invert: bool = False,

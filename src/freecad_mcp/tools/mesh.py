@@ -35,9 +35,14 @@ def mesh_create(doc_name: DrawingName, facets: MeshFacets, name: DrawingName = "
 
 
 @mcp.tool()
-def mesh_inspect(doc_name: DrawingName, obj_name: DrawingName, area_tolerance: MeshAreaTolerance = 1e-12) -> ContractResponse:
-    """Read facet/point/component counts, global bbox, closure, orientation and defect counts without recompute."""
-    return _mesh_call("inspect_mesh", doc_name=doc_name, obj_name=obj_name, area_tolerance=area_tolerance)
+def mesh_inspect(doc_name: DrawingName, obj_name: DrawingName, area_tolerance: MeshAreaTolerance = 1e-12,
+                 compare_to: Annotated[DrawingName | None, Field(description="Solid or surface to measure the deviation of the points (scan) from.")] = None,
+) -> ContractResponse:
+    """Read facet/point/component counts, global bbox, closure, orientation and defect counts without recompute.
+
+    Also takes a point cloud; with compare_to it reports max/mean/rms distance of up to 2000 points to that shape.
+    """
+    return _mesh_call("inspect_mesh", doc_name=doc_name, obj_name=obj_name, area_tolerance=area_tolerance, compare_to=compare_to)
 
 
 @mcp.tool()

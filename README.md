@@ -557,7 +557,7 @@ Standard and own parts as a library of files: see [docs/PART_LIBRARY.md](docs/PA
 - `assembly_create`, `assembly_add_component`, `assembly_set_grounded`
 - `assembly_create_joint`, `assembly_set_joint`, `assembly_set_component_pose`
 - `part_surface`: Surface workbench faces (filling, geom_fill with Stretched/Curved/Coons, sections, extend); open faces, failed recomputes leave no feature.
-- `part_standard`: screws (ISO 4762, ISO 4017, DIN 7991), nuts, washers, ball bearings, keys and pins from built-in nominal dimensions (no third-party files; threads not modelled; compared with public supplier tables, not with the standards)
+- `part_standard`: screws (ISO 4762, ISO 4017, DIN 7991, ISO 7380-1, ISO 4026), nuts, washers, ball bearings, keys and pins; on a hole edge (`seat`) it picks size and screw length, from built-in nominal dimensions (no third-party files; threads not modelled; compared with public supplier tables, not with the standards)
 - `part_weld`: fillet welds as bodies along the corner of two parts, with a seam list (optionally as Spreadsheet)
 - `part_surface` also: `blend` (G1/G2 transition surface between two faces) and `untrim`
 - `part_regenerate`: rebuild a frame, lettering on a face or a trimmed surface from the current sources, in the same object
@@ -831,7 +831,7 @@ This overview is **for orientation only** and is not meant to make any project l
 | Sheet metal | ◐ needs add-on | ✅ AnkusDrive | ✅ | S | ✅ |
 | Welds | ◐ fillet weld + list | – | ✅ | ? | ✅ |
 | Frames with cut list | ✅ | – | ◐ no cut list yet | ◐ preview | ✅ |
-| Standard parts | ◐ 8 kinds, not checked against the standards | ✅ parts library: neka-nat, spkane | ✅ | ◐ fastener library | ✅ soheil |
+| Standard parts | ◐ 12 kinds, size and length from the hole; not checked against the standards | ✅ parts library: neka-nat, spkane | ✅ | ◐ fastener library | ✅ soheil |
 
 ### Assembly and drawing
 
@@ -857,7 +857,7 @@ This overview is **for orientation only** and is not meant to make any project l
 | Mesh editing, Draft | ✅ | ✅ | ◐ meshes | S | – |
 | STEP, STL, 3MF, DXF | ✅ | ◐ | ✅ | ✅ | ✅ |
 | URDF (robotics) | ✅ | – | ✅ | ? | ✅ |
-| USD, Rhino, point cloud, Gerber | ◐ USD export, Rhino meshes | – | ✅ | S USD | – |
+| USD, Rhino, point cloud, Gerber | ◐ USD export, Rhino meshes, point clouds, Gerber outline (from the next release) | – | ✅ | S USD | – |
 | Rendering | – glTF for Blender | ✅ AnkusDrive | ✅ | S | ◐ |
 
 Sources: [neka-nat](https://github.com/neka-nat/freecad-mcp), [spkane](https://github.com/spkane/freecad-addon-robust-mcp-server), [blwfish](https://github.com/blwfish/freecad-mcp), [freecad-ai](https://github.com/ghbalf/freecad-ai), [bonninr](https://github.com/bonninr/freecad_mcp), [contextform](https://github.com/contextform/freecad-mcp), [SolidCraft](https://github.com/tangency-labs/solidcraft), [Autodesk Fusion MCP](https://help.autodesk.com/view/ADSKMCP/ENU/), [soheil](https://github.com/soheil-mp/solidworks-mcp), [rockandsalt](https://github.com/rockandsalt/solidworks_mcp), [Eduardof0nt](https://github.com/Eduardof0nt/Solidworks-MCP-Server), [AnkusDrive](https://github.com/gchen19/AnkusDrive), [sergiudanstan](https://github.com/sergiudanstan/freecad-mcp), [andrewbartels1](https://github.com/andrewbartels1/SolidworksMCP-python), [hjbaard](https://github.com/hjbaard/SolidWorks-MCP), [wzyn20051216](https://github.com/wzyn20051216/solidworks-automation-skill), [rdolan5](https://github.com/rdolan5/solidworks-mcp-2), [yunylll](https://github.com/yunylll/solidworks-urdf-tool), [Haitang47](https://github.com/Haitang47/sw-ai-toolkit)

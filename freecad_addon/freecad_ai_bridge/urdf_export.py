@@ -50,7 +50,32 @@ def _current(first, second):
     return math.degrees(math.atan2(x.dot(y), x.dot(first["x"]))), (second["origin"] - first["origin"]).dot(first["z"])
 
 
-def export_urdf(document, assembly, target, density, overwrite):
+def _mjcf(label, mesh_directory, root, links, moves, frames):
+    """The same tree as MuJoCo XML: nested bodies, hinge and slide joints at the child frame, fixed joints without one."""
+    def body(name, joint, depth):
+        pad = "  " * depth
+        relative = frames[name] if joint is None else frames[joint[1]].inverse().multiply(frames[name])
+        x, y, z, w = relative.Rotation.Q
+        mass, centre, tensor = links[name]
+        out = [f'{pad}<body name={quoteattr(name)} pos="{_numbers(v / 1000 for v in relative.Base)}" quat="{_numbers((w, x, y, z))}">',
+               f'{pad}  <inertial pos="{_numbers(v / 1000 for v in centre)}" mass="{mass:.9g}" fullinertia="'
+               + " ".join(f"{tensor[i][j]:.9g}" for i, j in ((0, 0), (1, 1), (2, 2), (0, 1), (0, 2), (1, 2))) + '"/>']
+        if joint is not None and joint[3] != "fixed":
+            limit = "" if not joint[4] else f' range="{joint[4][0]:.9g} {joint[4][1]:.9g}"'
+            kind = "slide" if joint[3] == "prismatic" else "hinge"
+            out.append(f'{pad}  <joint name={quoteattr(joint[0])} type="{kind}" axis="0 0 1"{limit}/>')
+        out.append(f'{pad}  <geom type="mesh" mesh={quoteattr(name)}/>')
+        for child in moves:
+            if child[1] == name:
+                out += body(child[2], child, depth + 1)
+        return out + [f"{pad}</body>"]
+
+    return ([f"<mujoco model={quoteattr(label)}>", f'  <compiler angle="radian" autolimits="true" meshdir={quoteattr(mesh_directory)}/>',
+             "  <asset>"] + [f'    <mesh name={quoteattr(name)} file="{name}.stl"/>' for name in links] + ["  </asset>", "  <worldbody>"]
+            + body(root, None, 2) + ["  </worldbody>", "</mujoco>\n"])
+
+
+def export_robot(document, assembly, target, density, overwrite, format="urdf"):
     import MeshPart
 
     from freecad_ai_bridge import assembly_ops
@@ -68,7 +93,7 @@ def export_urdf(document, assembly, target, density, overwrite):
     for joint in joints:
         first, second = assembly_ops._reference_data(joint.Reference1), assembly_ops._reference_data(joint.Reference2)
         if joint.JointType not in ("Fixed", "Revolute", "Slider"):
-            raise BridgeError("unsupported_feature", f"URDF export knows fixed, revolute and slider joints, not {joint.JointType} "
+            raise BridgeError("unsupported_feature", f"{format.upper()} export knows fixed, revolute and slider joints, not {joint.JointType} "
                                                      f"('{joint.Name}')")
         if not first or not second:
             raise BridgeError("invalid_reference", f"Joint '{joint.Name}' is not connected")
@@ -98,6 +123,7 @@ def export_urdf(document, assembly, target, density, overwrite):
     staged = meshes.with_name(meshes.name + ".new")
     shutil.rmtree(staged, ignore_errors=True)
     staged.mkdir()
+    links, moves = {}, []
     try:
         for name, component in components.items():
             import Part
@@ -111,6 +137,7 @@ def export_urdf(document, assembly, target, density, overwrite):
             mesh = MeshPart.meshFromShape(Shape=shape, LinearDeflection=0.1, AngularDeflection=0.5)
             mesh.transform(metres)
             mesh.write(str(staged / f"{name}.stl"))
+            links[name] = (mass, centre, tensor)
             geometry = f'<geometry><mesh filename="{meshes.name}/{name}.stl"/></geometry>'
             lines += [f'  <link name={quoteattr(name)}>',
                       f'    <inertial><origin xyz="{_numbers(v / 1000 for v in centre)}"/><mass value="{mass:.9g}"/>',
@@ -130,6 +157,7 @@ def export_urdf(document, assembly, target, density, overwrite):
                 kind, limit = "prismatic", [(joint.LengthMin.Value - distance) / 1000, (joint.LengthMax.Value - distance) / 1000]
             if limit and not forward:
                 limit = [-limit[1], -limit[0]]
+            moves.append((joint.Name, parent, child, kind, limit))
             lines += [f'  <joint name={quoteattr(joint.Name)} type="{kind}">',
                       f'    <parent link={quoteattr(parent)}/><child link={quoteattr(child)}/>',
                       "    " + _origin(frames[parent].inverse().multiply(frames[child]))]
@@ -143,5 +171,7 @@ def export_urdf(document, assembly, target, density, overwrite):
         staged.rename(meshes)
     finally:
         shutil.rmtree(staged, ignore_errors=True)
+    if format == "mjcf":
+        lines = _mjcf(assembly.Label, meshes.name, grounded[0], links, moves, frames)
     target.write_text("\n".join(lines), encoding="utf-8")
     return {"links": len(components), "joints": len(order), "root": grounded[0], "mesh_directory": str(meshes)}

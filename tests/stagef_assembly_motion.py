@@ -175,6 +175,15 @@ async def urdf(mcp):
         mass = float(robot.find("link/inertial/mass").get("value"))
         assert abs(mass - 40 * 40 * 10 * 2700e-9) < 1e-6, mass
         assert all((Path(directory) / mesh.get("filename")).is_file() for mesh in robot.iter("mesh"))
+        target = Path(directory) / "model.xml"
+        made = await call("exchange_export", doc_name=doc, obj_names=[assembly], path=str(target),
+                          options={"format": "mjcf", "density": 2700})
+        model = ElementTree.parse(target).getroot()
+        assert made["links"] == 3 and made["joints"] == 2 and model.tag == "mujoco", made
+        assert [joint.get("type") for joint in model.iter("joint")] == ["hinge", "slide"], target.read_text()
+        assert len(model.findall("worldbody/body/body/body")) == 1, target.read_text()
+        meshes = Path(directory) / model.find("compiler").get("meshdir")
+        assert all((meshes / mesh.get("file")).is_file() for mesh in model.find("asset"))
 
 
 async def run(base):

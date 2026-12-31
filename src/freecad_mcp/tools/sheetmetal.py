@@ -3,7 +3,7 @@
 import xmlrpc.client
 from typing import Annotated, Literal
 
-from pydantic import Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from freecad_mcp import app
 from freecad_mcp.app import DrawingName, SubelementSelection, mcp
@@ -16,6 +16,20 @@ SheetRadius = Annotated[float, Field(strict=True, allow_inf_nan=False, gt=0, le=
 SheetGap = Annotated[float, Field(strict=True, allow_inf_nan=False, ge=0, le=10000, description="Flange set back from this end of the edge, mm.")]
 SheetMiter = Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-80, le=80, description="Extra miter cut at this end of the flange, degrees.")]
 SheetRelief = Annotated[float, Field(strict=True, allow_inf_nan=False, gt=0, le=100, description="Relief cut size in mm.")]
+
+
+class ShapeRadii(BaseModel):
+    """Own inner radius (mm) for single bends of a ready-made shape; bends left out use radius_mm."""
+    model_config = ConfigDict(extra="forbid")
+
+    plus_y: SheetRadius | None = None
+    minus_y: SheetRadius | None = None
+    plus_x: SheetRadius | None = None
+    minus_x: SheetRadius | None = None
+    flange_plus_y: SheetRadius | None = None
+    flange_minus_y: SheetRadius | None = None
+    flange_plus_x: SheetRadius | None = None
+    flange_minus_x: SheetRadius | None = None
 
 
 def _sheet_call(function: str, **arguments) -> ContractResponse:
@@ -112,11 +126,15 @@ def sheetmetal_create_shape(
         height_mm: SheetLength = 10.0, flange_width_mm: SheetLength = 5.0, radius_mm: SheetRadius = 1.0,
         fill_gaps: Annotated[bool, Field(strict=True, description="Extend walls and flanges to close the corners.")] = True,
         name: Annotated[DrawingName, Field(description="Label of the new part.")] = "Shape",
+        radii_mm: Annotated[ShapeRadii | None, Field(description="Different radius per bend: walls by side (L-Shape: plus_y; U-Shape: plus_y, minus_y; Tub/Hat/Box: all four), flange_* for the upper flanges of Hat/Box.")] = None,
 ) -> ContractResponse:
-    """A ready-made sheet metal shape with outer sizes: length along X, width along Y, centred, base at z = 0."""
+    """A ready-made sheet metal shape with outer sizes: length along X, width along Y, centred, base at z = 0.
+
+    With radii_mm the shape is a plate plus flange features; corners between different features stay open.
+    """
     return _sheet_call("create_shape", doc_name=doc_name, shape_type=shape_type, thickness_mm=thickness_mm, length_mm=length_mm,
                        width_mm=width_mm, height_mm=height_mm, flange_width_mm=flange_width_mm, radius_mm=radius_mm,
-                       fill_gaps=fill_gaps, name=name)
+                       fill_gaps=fill_gaps, name=name, radii_mm=None if radii_mm is None else radii_mm.model_dump())
 
 
 @mcp.tool()

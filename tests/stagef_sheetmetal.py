@@ -190,6 +190,29 @@ async def stage_two(mcp, doc):
     out["u_flat"] = await unfolded(u_part["reference"]["object"], "UFlatPattern", normal=[0, 0, 1], area={"min": 5000})
     assert all(abs(a - b) < 0.02 for a, b in zip(out["u_flat"], expected)), (out, expected)
 
+    # own radius per bend: outer sizes stay, the flat pattern of the unfolding matches the bend table
+    for number, (kind, radii) in enumerate((("L-Shape", {"plus_y": 4}), ("U-Shape", {"minus_y": 3}), ("Tub", {"plus_x": 3, "minus_x": 3}),
+                                            ("Hat", {"flange_plus_x": 3}), ("Box", {"minus_y": 3}),
+                                            ("Box", {"plus_x": 3, "flange_minus_y": 1}))):
+        made = await make("sheetmetal_create_shape", shape_type=kind, thickness_mm=1, radius_mm=2, length_mm=100, width_mm=80,
+                          height_mm=20, flange_width_mm=10, radii_mm=radii, name=f"Radii{number}")
+        name = made["reference"]["object"]
+        assert all(abs(a - b) < 0.02 for a, b in zip(made["size_mm"], out[kind]["size"])), (kind, radii, made)
+        rows = (await mcp.read("list_subelements", doc_name=doc, obj_name=name, kind="face",
+                               filters={"geometry_type": "plane", "normal": [0, 0, -1]}))["items"]
+        bottom = max(rows, key=lambda row: row["area"])["selection"]
+        table, _ = await mcp.data("sheetmetal_bend_table", doc_name=doc, selection=bottom, k_factor=0.4)
+        assert sorted({bend["inner_radius_mm"] for bend in table["bends"]}) == sorted({2, *radii.values()} if kind != "L-Shape" else {4}), table
+        rows = (await mcp.read("list_subelements", doc_name=doc, obj_name=name, kind="face",
+                               filters={"geometry_type": "plane", "normal": [0, 0, -1]}))["items"]
+        bottom = max(rows, key=lambda row: row["area"])["selection"]
+        flat, _ = await mcp.data("sheetmetal_unfold", doc_name=doc, selection=bottom, k_factor=0.4, name=f"RadiiFlat{number}")
+        assert all(abs(a - b) < 0.05 for a, b in zip(sorted(flat["flat_size_mm"]), sorted(table["flat_size_mm"]))), (kind, radii, flat, table)
+        out[f"radii_{number}_{kind}"] = [round(v, 3) for v in flat["flat_size_mm"]]
+    wrong = await failed(mcp, "sheetmetal_create_shape", doc_name=doc, shape_type="U-Shape", thickness_mm=1, length_mm=100, width_mm=80,
+                         radii_mm={"plus_x": 3})
+    assert wrong["code"] == "invalid_arguments", wrong
+
     # cutout: a slot from the base through the bend into one leg
     part = await make("sheetmetal_create_shape", shape_type="U-Shape", thickness_mm=1, radius_mm=2, length_mm=100, width_mm=80,
                       height_mm=20, name="UCut")

@@ -11,7 +11,7 @@ import FreeCAD
 import Mesh
 import Part
 
-from freecad_ai_bridge import scene_exchange
+from freecad_ai_bridge import file_formats, scene_exchange
 from freecad_ai_bridge.contracts import BridgeError
 from freecad_ai_bridge.document_ops import _document, _object, _reference
 from freecad_ai_bridge.geometry_ops import _shape
@@ -20,7 +20,9 @@ from freecad_ai_bridge.mesh_ops import _check_extent, _deflections, _global_mesh
 
 _SUFFIXES = {"step": {".step", ".stp"}, "stl": {".stl"}, "obj": {".obj"}, "3mf": {".3mf"}, "iges": {".iges", ".igs"},
              "dxf": {".dxf"}, "svg": {".svg"}, "glb": {".glb"}, "fcstd": {".fcstd"}, "urdf": {".urdf"},
-             "usd": {".usda", ".usd"}, "3dm": {".3dm"}}
+             "usd": {".usda", ".usd"}, "3dm": {".3dm"}, "xyz": {".xyz", ".asc"}, "ply": {".ply"}, "pcd": {".pcd"},
+             "gerber": {".gbr", ".gko", ".gm1"}, "mjcf": {".xml"}}
+_POINT_FORMATS = {"xyz", "ply", "pcd"}
 
 
 @contextmanager
@@ -63,7 +65,9 @@ def _options(options):
     allowed = {"step": {"format", "step_schema"}, "stl": {"format", "encoding", "linear_deflection", "angular_deflection"},
                "obj": {"format", "linear_deflection", "angular_deflection"}, "dxf": {"format"}, "svg": {"format"},
                "3mf": {"format", "linear_deflection", "angular_deflection"}, "iges": {"format"}, "glb": {"format"}, "urdf": {"format", "density"},
-               "usd": {"format", "linear_deflection", "angular_deflection"}, "3dm": {"format", "linear_deflection", "angular_deflection"}}
+               "usd": {"format", "linear_deflection", "angular_deflection"}, "3dm": {"format", "linear_deflection", "angular_deflection"},
+               "xyz": {"format", "linear_deflection"}, "ply": {"format", "linear_deflection"}, "pcd": {"format", "linear_deflection"},
+               "gerber": {"format"}, "mjcf": {"format", "density"}}
     if format not in allowed or set(options) - allowed[format]:
         raise BridgeError("invalid_arguments", "Unsupported format option")
     result = dict(options)
@@ -71,6 +75,8 @@ def _options(options):
         raise BridgeError("invalid_arguments", "STEP requires explicit AP214 or AP242")
     if format == "stl" and result.get("encoding") not in {"ascii", "binary"}:
         raise BridgeError("invalid_arguments", "STL requires explicit ascii or binary encoding")
+    if format in _POINT_FORMATS:
+        result["linear_deflection"] = _deflections(result.get("linear_deflection", 0.1), 0.5)[0]
     if format in {"stl", "obj", "3mf", "usd", "3dm"}:
         result["linear_deflection"], result["angular_deflection"] = _deflections(
             result.get("linear_deflection", 0.1), result.get("angular_deflection", 0.5))
@@ -142,6 +148,10 @@ def _objects(document, objects):
                            "curves": [{"type": _curve_kind(edge)[0],
                                        "radius_mm": _curve_kind(edge)[1],
                                        "closed": edge.isClosed(), "length_mm": edge.Length} for edge in shape.Edges]})
+        elif obj.isDerivedFrom("Points::Feature"):
+            box = obj.Points.BoundBox
+            result.append({"reference": _reference(obj), "label": obj.Label, "type": obj.TypeId, "points": obj.Points.CountPoints,
+                           "bbox_mm": {"min": [box.XMin, box.YMin, box.ZMin], "max": [box.XMax, box.YMax, box.ZMax]}})
         elif hasattr(obj, "Mesh"):
             if obj.Mesh.CountFacets > 100000:
                 raise BridgeError("mesh_limit", "At most 100000 facets are supported")
@@ -214,12 +224,12 @@ def export_model(doc_name, obj_names, path, options, overwrite=False):
             raise BridgeError("invalid_arguments", "Do not select both a container and its children")
     if target.exists() and not overwrite:
         raise BridgeError("file_exists", "Existing output requires overwrite=true")
-    if format == "urdf":
-        from freecad_ai_bridge.urdf_export import export_urdf
+    if format in {"urdf", "mjcf"}:
+        from freecad_ai_bridge.urdf_export import export_robot
 
         if len(objects) != 1 or objects[0].TypeId != "Assembly::AssemblyObject":
-            raise BridgeError("invalid_arguments", "URDF export takes exactly one assembly")
-        result = export_urdf(document, objects[0], target, options.get("density", 1000.0), overwrite)
+            raise BridgeError("invalid_arguments", f"{format.upper()} export takes exactly one assembly")
+        result = export_robot(document, objects[0], target, options.get("density", 1000.0), overwrite, format)
         result.update(path=str(target), format=format,
                       references=[{"document": document.Name, "object": objects[0].Name}],
                       warnings=["Joint zero is the exported pose; check the limit directions in your simulator.",
@@ -250,6 +260,13 @@ def export_model(doc_name, obj_names, path, options, overwrite=False):
             else:
                 mesh.write(str(staged), "OBJ" if format == "obj" else "AST" if options["encoding"] == "ascii" else "STL")
                 warnings.append("mm convention only: mesh format has no reliable units; colors, hierarchy and materials are not retained.")
+        elif format in _POINT_FORMATS:
+            points = [point for obj in objects for point in file_formats.points_of(obj, options["linear_deflection"], 0.5)]
+            file_formats.write_points(points, staged, format)
+            warnings.append(f"{len(points)} points in mm, no normals or colors; shapes give the vertices of their triangulation.")
+        elif format == "gerber":
+            count = file_formats.write_gerber(objects, staged)
+            warnings.append(f"Gerber outline with {count} edges in mm (0.1 mm draws): no copper, mask, drill or paste layers.")
         elif format in {"usd", "3dm"}:
             roots, notes = scene_exchange.collect(objects, options["linear_deflection"], options["angular_deflection"])
             if format == "usd":
@@ -362,6 +379,10 @@ def import_model(doc_name, path, format, units="mm", position=None, rotation=Non
             raise BridgeError("invalid_arguments", f"{label} takes three finite numbers")
     original = {obj.Name for obj in document.Objects}
     iges_note = None
+    flashes = 0
+    requested = format
+    if format == "ply" and file_formats.has_faces(path):
+        format = "stl"     # a PLY with faces is a mesh: read it like one
     if format == "iges":
         # ImportGui/Import.insert create no objects for IGES in the GUI session; Part.read returns the translated BRep.
         try:
@@ -391,6 +412,12 @@ def import_model(doc_name, path, format, units="mm", position=None, rotation=Non
         raise BridgeError("unsupported_feature", f"{'glTF' if format == 'glb' else 'USD'} can only be exported")
     elif format == "3dm":
         scene_exchange.read_3dm(document, path)
+    elif format in _POINT_FORMATS:
+        file_formats.read_points(document, path, format)
+    elif format == "gerber":
+        flashes = file_formats.read_gerber(document, path)
+    elif format == "mjcf":
+        raise BridgeError("unsupported_feature", "MJCF can only be exported")
     elif format == "step":
         step.insert(str(path), document.Name, importHidden=False, merge=False, useLinkGroup=False)
     elif format in {"stl", "obj", "3mf"}:
@@ -427,7 +454,8 @@ def import_model(doc_name, path, format, units="mm", position=None, rotation=Non
     created = [obj for obj in document.Objects if obj.Name not in original]
     if len(created) > 1000:
         raise BridgeError("exchange_limit", "Import exceeds 1000 objects")
-    geometries = [obj for obj in created if obj.isDerivedFrom("Part::Feature") or hasattr(obj, "Mesh")]
+    geometries = [obj for obj in created if obj.isDerivedFrom("Part::Feature") or hasattr(obj, "Mesh")
+                  or obj.isDerivedFrom("Points::Feature")]
     if not geometries:
         raise BridgeError("empty_import", "No supported geometry imported")
     if position is not None or rotation is not None:
@@ -441,7 +469,7 @@ def import_model(doc_name, path, format, units="mm", position=None, rotation=Non
         for obj in geometries:
             _planar(_shape(doc_name, obj.Name)[2])
     result = _objects(document, created)
-    return {"references": [_reference(obj) for obj in geometries], "objects": result, "format": format,
+    return {"references": [_reference(obj) for obj in geometries], "objects": result, "format": requested,
             "file_name": str(path), "units": "mm", "warnings": ["Static imported geometry; feature history and source dependencies are not reconstructed."] +
             (["mm is an explicit assumption; mesh format does not carry reliable units or structure."] if format in {"stl", "obj"} else []) +
             (["3MF is read as one merged triangle mesh; mm is assumed, a non-millimeter unit in the file is not converted, and "
@@ -449,5 +477,7 @@ def import_model(doc_name, path, format, units="mm", position=None, rotation=Non
             (["IGES is read as one static BRep compound; units come from the file and are converted to mm by the native reader, "
               "colors, names and structure are not retained."] if format == "iges" else []) +
             ([iges_note] if iges_note else []) +
+            ([f"Gerber outlines only; {flashes} flashed pads and all layer information are not imported."] if format == "gerber" else []) +
+            (["Point coordinates are taken as mm; normals and colors are not kept."] if format in _POINT_FORMATS else []) +
             (["Rhino meshes only, converted to mm; layers and materials are not reconstructed."] if format == "3dm" else []) +
             (["Connected DXF edges are rebuilt as static wires; original entity segmentation and labels are not preserved."] if format == "dxf" else [])}

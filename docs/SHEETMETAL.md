@@ -94,8 +94,14 @@ ringfoermig geschlossenen Waenden und bei Teilen mit Praegungen (dort auch keine
 ### Eigener Radius je Lasche
 
 `radius_mm` gilt je Aufruf von `add_flange` (auch `add_hem`, `fold`): fuer verschiedene Radien nacheinander aufrufen, dazwischen
-die Kante neu waehlen. Abwicklung und Biegetabelle rechnen je Biegung mit ihrem Radius. `create_shape` und `from_solid` haben
-einen Radius fuer alle Biegungen.
+die Kante neu waehlen. Abwicklung und Biegetabelle rechnen je Biegung mit ihrem Radius.
+
+`create_shape` nimmt mit `radii_mm` je Biegung einen eigenen Radius: Waende `plus_y`, `minus_y`, `plus_x`, `minus_x`, obere
+Laschen von `Hat`/`Box` `flange_*`; nicht genannte Biegungen bekommen `radius_mm`. Weicht ein Radius ab, entsteht die Form als
+Grundplatte (`Flat`) plus Laschen-Features statt als ein SheetMetal-Formfeature: die Aussenmasse bleiben gleich, Ecken zwischen
+Waenden verschiedener Features bleiben offen, die oberen Laschen einer `Box` stehen je Ende 1 mm zurueck (sonst wickelt die
+Workbench nicht ab), und geaenderte Aussenmasse brauchen eine neue Form. `from_solid` hat weiter einen Radius fuer alle
+Biegungen.
 
 ## Praegungen
 

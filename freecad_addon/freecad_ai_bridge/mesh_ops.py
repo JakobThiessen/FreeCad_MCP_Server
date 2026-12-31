@@ -139,7 +139,35 @@ def create_mesh(doc_name, facets, name="Mesh"):
     return _store(document, Mesh.Mesh(facets), name, ["Input facets may be defective; inspect or repair before solid conversion."])
 
 
-def inspect_mesh(doc_name, obj_name, area_tolerance=1e-12):
+def _inspect_cloud(doc_name, obj_name, compare_to):
+    """Point cloud facts, and the deviation from a reference solid; None if the object is not a point cloud."""
+    from freecad_ai_bridge import file_formats
+
+    document = FreeCAD.listDocuments().get(doc_name)
+    obj = document.getObject(obj_name) if document else None
+    if obj is None or not (obj.isDerivedFrom("Points::Feature") or compare_to):
+        return None
+    reference = None
+    if compare_to:
+        reference = document.getObject(compare_to)
+        if reference is None:
+            raise BridgeError("object_not_found", f"compare_to '{compare_to}' does not exist", [{"document": doc_name}])
+    points = file_formats.points_of(obj, 0.1, 0.5)
+    low = [min(point[i] for point in points) for i in range(3)]
+    high = [max(point[i] for point in points) for i in range(3)]
+    result = {"reference": {"document": doc_name, "object": obj.Name}, "label": obj.Label, "type": obj.TypeId,
+              "points": len(points), "bbox_mm": {"min": low, "max": high}}
+    if reference is not None:
+        result["deviation"] = file_formats.deviation(points, reference)
+    return result
+
+
+def inspect_mesh(doc_name, obj_name, area_tolerance=1e-12, compare_to=None):
+    cloud = _inspect_cloud(doc_name, obj_name, compare_to)
+    if cloud is not None:
+        if cloud["type"] != "Points::Feature":
+            cloud["mesh"] = inspect_mesh(doc_name, obj_name, area_tolerance)
+        return cloud
     area_tolerance = _number(area_tolerance, "area_tolerance", False, maximum=MAX_AREA_TOLERANCE)
     obj = _mesh(doc_name, obj_name)
     return dict(_stats(_global_mesh(obj), area_tolerance), reference=_reference(obj), name=obj.Name,

@@ -1,5 +1,11 @@
 # Eigene Teilebibliothek
 
+**Eingebaute Normteile (`part_standard`):** Zylinder-, Sechskant-, Senk-, Linsenkopfschraube, Gewindestift, Mutter (auch flach),
+Scheibe (auch gross), Kugellager, Passfeder, Stift. Mit `seat` (Kreiskante einer Bohrung) folgen Lage und Groesse aus der Bohrung;
+eine Schraube ohne `length` bekommt die naechste Normlaenge: bei Kernloch oder Gewindebohrung darunter rund ein Durchmesser
+Einschraubtiefe, sonst Durchgang plus Mutter und zwei Gewindegaenge; `seat_offset` beruecksichtigt eine Scheibe. Ergaenzt wurden
+ISO 7380-1, ISO 4026, ISO 4035, ISO 7093-1 und Lager 63xx, 68xx, 69xx; Masse nicht gegen Normblaetter geprueft.
+
 Normteile und eigene Teile brauchen kein Zusatzmodul: Ein Teil ist eine Datei, ein Ordner ist die Bibliothek. Vorhandene Dateien
 (`.FCStd`, STEP) werden mit ihrer echten Geometrie in mm eingebaut. Fehlende Teile kann die KI mit den normalen Werkzeugen erzeugen.
 
