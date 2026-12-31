@@ -3,12 +3,13 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
 
-## Release 2.9.0 (2026-12-31): Release-Check bestanden
+## Release 2.9.0 (2026-12-31): veroeffentlicht
 
 Windows und Linux/WSL2, 1.1.4 und 26.3.0, zwei Stage-12-Durchgaenge; Ergebnisse in `docs/RELEASE_2.9.0.md`. Einzeln
 wiederholt: `stagea2_locks` (Windows 1.1.4; Linux 26.3.0), `stagea3_token` (Linux 26.3.0). Bei Wiederholung offen
 untersuchen, warum eine als bereit gemeldete Instanz unter Linux keine Verbindung annahm. Benutzerfreigabe zur
-Veroeffentlichung: "wenn alles gruen ist".
+Veroeffentlichung: "wenn alles gruen ist". Tag v2.9.0 auf 678f607; PyPI, MCP-Registry und Release-Dateien
+nachgeprueft. Naechster Einstieg nur auf Auftrag: Plan fuer Flaechen und Blech (unten).
 
  Flaechen und Blech (Benutzerauftrag 2026-12-31, noch nicht begonnen)
 

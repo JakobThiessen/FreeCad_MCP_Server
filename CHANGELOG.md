@@ -16,6 +16,8 @@ markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
   Host 204, nativ 155/155, Stage 12 66/66, Smoke 9/9. Drei Gates fielen im Gesamtlauf je einmal aus (Zeitueberschreitung
   bzw. Bridge nicht erreichbar) und bestanden unveraendert einzeln; Ursache unter Linux nicht gefunden. Details in
   `docs/RELEASE_2.9.0.md`.
+- Veroeffentlicht: Tag `v2.9.0` auf 678f607; GitHub-Release mit Wheel, sdist und SHA256SUMS; PyPI und MCP-Registry 2.9.0
+  nachgeprueft.
 
 ## 2026-12-31 - Text und Gravur, Freiform, Flaechenwerkzeuge, Fehler aus dem Durchspielen der Skills (noch nicht veroeffentlicht)
 
