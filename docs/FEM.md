@@ -101,13 +101,13 @@ Werkzeugnamen sind Vorschlaege. Art: R lesen, W Dokument aendern, J Job/externer
 
 15b (2026-12-03, Stand main ba6341d + 15b, FreeCAD 1.1.4): Host 87/87; native Suite 93/93 inkl.
 `test_stage15b_fem_analysis_setup_native` (Analyse, Material, Constraints, Fehlerfaelle mit Rollback, Undo/Redo, Loeschen,
-Speichern/Reopen, Fremddokument-Isolation); MCP-Gate `tests/stage15b_fem_setup.py` auf eigener GUI Exit 0 (194 / 199 / 222
+Speichern/Reopen, Fremddokument-Isolation); MCP-Gate `tests/live_fem_setup.py` auf eigener GUI Exit 0 (194 / 199 / 222
 Tools, `raw_python=false`, Gating, Fehlercodes, Undo/Redo, Loeschen, Reopen); `mcp_smoke --contracts-only` Exit 0 (194).
-15c (2026-12-03, FreeCAD 1.1.4, gmsh 4.15.0): Host 87/87; native Suite in eigener GUI 94/94 inkl. `test_stage15c_fem_mesh_native` (Zaehlungen, Volumen gegen Formvolumen < 1e-4, Seitenverhaeltnis, Neuerzeugen, Limits, Timeout, Temp-Aufraeumen, Undo/Redo, Reopen); MCP-Gate `tests/stage15c_fem_mesh.py` Exit 0 (201 Tools); `stage15a`/`stage15b`-Gates und `mcp_smoke --contracts-only` Exit 0. Kein `--stage12-only` auf dem 15c-Stand.
-15d/15e (2026-12-04, FreeCAD 1.1.4, ccx 2.22, gmsh 4.15.0): Host 87/87; native Suite in eigener GUI 95/95 inkl. `test_stage15d_fem_solve_native` (Check, Job, FA1 Kragbalken, Bearbeiten/stale, solver_failed, Abbruch, Timeout, Reopen); MCP-Gate `tests/stage15d_fem_solve.py` (Port 9993, `raw_python=false`, 206 Tools) Exit 0: FA1 0.19097 mm gegen 0.19048 mm (0.26 %), Kraft x2 -> Verschiebung x2 (<1 %), Aluminium x3 (<1 %), Reaktionssumme = Last (<1 N), `job_running`, Abbruch, `stale_selection`, Reopen; Gates 15a/15b/15c und `mcp_smoke --contracts-only` erneut Exit 0. FA3 (2026-12-04, Gate `stage15d_fem_solve.py`): Flansch aus PartDesign (Scheibe R50 x 10, Bohrung R10, Netz aus dem Body, 3710 Elemente), Aussenrand fest, 1000 N axial auf der Bohrungsflaeche -> Reaktionssumme (0, 0, 998.06) N, Maximalverschiebung an der Bohrung (0.0032 mm), nur Plausibilitaet. Ausstiegs-Hook (`atexit`) stoppt laufende ccx-Prozesse und raeumt Temp-Verzeichnisse auf (nativ getestet ueber `_cleanup_solves`).
+15c (2026-12-03, FreeCAD 1.1.4, gmsh 4.15.0): Host 87/87; native Suite in eigener GUI 94/94 inkl. `test_live_fem_mesh_native` (Zaehlungen, Volumen gegen Formvolumen < 1e-4, Seitenverhaeltnis, Neuerzeugen, Limits, Timeout, Temp-Aufraeumen, Undo/Redo, Reopen); MCP-Gate `tests/live_fem_mesh.py` Exit 0 (201 Tools); `stage15a`/`stage15b`-Gates und `mcp_smoke --contracts-only` Exit 0. Kein `--stage12-only` auf dem 15c-Stand.
+15d/15e (2026-12-04, FreeCAD 1.1.4, ccx 2.22, gmsh 4.15.0): Host 87/87; native Suite in eigener GUI 95/95 inkl. `test_live_fem_solve_native` (Check, Job, FA1 Kragbalken, Bearbeiten/stale, solver_failed, Abbruch, Timeout, Reopen); MCP-Gate `tests/live_fem_solve.py` (Port 9993, `raw_python=false`, 206 Tools) Exit 0: FA1 0.19097 mm gegen 0.19048 mm (0.26 %), Kraft x2 -> Verschiebung x2 (<1 %), Aluminium x3 (<1 %), Reaktionssumme = Last (<1 N), `job_running`, Abbruch, `stale_selection`, Reopen; Gates 15a/15b/15c und `mcp_smoke --contracts-only` erneut Exit 0. FA3 (2026-12-04, Gate `live_fem_solve.py`): Flansch aus PartDesign (Scheibe R50 x 10, Bohrung R10, Netz aus dem Body, 3710 Elemente), Aussenrand fest, 1000 N axial auf der Bohrungsflaeche -> Reaktionssumme (0, 0, 998.06) N, Maximalverschiebung an der Bohrung (0.0032 mm), nur Plausibilitaet. Ausstiegs-Hook (`atexit`) stoppt laufende ccx-Prozesse und raeumt Temp-Verzeichnisse auf (nativ getestet ueber `_cleanup_solves`).
 Stage-12-Gesamtlauf auf dem 15e-Stand (2026-12-04, FreeCAD 1.1.4, Port 9993, raw_python=0, 194 Default-Tools): **50/50 bestanden** (Report `freecad-stage12-mcp-i2x08kdg`). Frueher auf dem 15b-Stand: **nicht bestanden** (A1-Redo-Flake in Durchlauf 2, Gate 33; A1 allein ok; siehe memory.md).
 15a abgenommen (2026-12-03): Laufzeitprobe (`_probe_runtime`), natives Gate `tests/fem_native_feasibility.py` und
-MCP-Live-Gate `tests/stage15a_fem_runtime.py` (eigene isolierte GUI, Default 194 Tools, `fem_runtime` usable,
+MCP-Live-Gate `tests/live_fem_runtime.py` (eigene isolierte GUI, Default 194 Tools, `fem_runtime` usable,
 ccx 2.22, gmsh 4.15.0) bestanden. Nicht separat auf diesem Stand gelaufen: `--stage12-only` (50/50 auf dem BIM-Stand,
 der den 15a-Code enthaelt); 15a selbst registrierte keine `fem_`-Tools. F4 erledigt (Mechanik in `main`).
 Naechster Einstieg: keiner offen; `fem` bleibt dauerhaft opt-in (F1, 2026-12-04). Weitere FEM-Arbeit nur auf Auftrag.
@@ -122,7 +122,7 @@ Naechster Einstieg: keiner offen; `fem` bleibt dauerhaft opt-in (F1, 2026-12-04)
 - Material: Presets enthalten die thermischen Werte; eigene Werte nur alle drei zusammen. Nach einem Addon-Update muss das Material einer alten
   Analyse fuer thermomech nicht geaendert werden, eine neue thermomech-Analyse braucht aber `fem_set_material`.
 - Instationaer siehe unten. Nicht umgesetzt: Strahlung, Waermequelle im Volumen.
-- Gepruefte Referenzen (`tests/stagef_fem_thermal.py`, 1.1.4 und 26.3.0, Windows): Kragblech 200x10x1 mm mit 8 N: 97,34 mm (Elastica 97,82 mm,
+- Gepruefte Referenzen (`tests/live_fem_thermal.py`, 1.1.4 und 26.3.0, Windows): Kragblech 200x10x1 mm mit 8 N: 97,34 mm (Elastica 97,82 mm,
   linear 121,1 mm); Stab 100x10x10 mm, +100 K: freie Dehnung 0,12 mm, beidseitig gehalten 25,99 kN (einachsig E*alpha*dT*A = 25,2 kN, Querdehnung
   an den Enden behindert); Waermestrom 10 kW/m^2: 40,0 Grad; Konvektion 500 W/(m^2 K): 60,0 Grad.
 
@@ -234,7 +234,7 @@ Spannung und Verschiebung je Teil. Knoten in der Klebefuge gehoeren zu beiden Te
 
 ### Gepruefte Referenzen
 
-`tests/stagef_fem_advanced.py` auf FreeCAD 1.1.4 und 26.3.0, Windows und Linux/WSL2:
+`tests/live_fem_advanced.py` auf FreeCAD 1.1.4 und 26.3.0, Windows und Linux/WSL2:
 
 | Fall | Ergebnis | Vergleich |
 |---|---|---|
@@ -312,7 +312,7 @@ FreeCAD 1.1.4 und 26.3.0 liefern fuer beruehrende Teile keine brauchbare Kontakt
 
 ### Gepruefte Referenzen
 
-`tests/stagef_fem_contact.py`, Windows, FreeCAD 1.1.4 und 26.3.0:
+`tests/live_fem_contact.py`, Windows, FreeCAD 1.1.4 und 26.3.0:
 
 | Fall | Ergebnis (1.1.4 / 26.3.0) | Vergleich |
 |---|---|---|

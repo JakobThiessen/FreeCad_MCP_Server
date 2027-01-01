@@ -16,7 +16,7 @@ macOS-Pfad `~/Library/Application Support/FreeCAD/v1-1`); dass FreeCAD dort das 
 ## Pruefablauf fuer eine neue Plattform (jeweils Ergebnis in `memory.md` eintragen)
 1. **Installation:** `freecad-mcp doctor` (Ausgabe sichern), `freecad-mcp install-addon --dry-run`; stimmt das Ziel mit `FreeCAD.getUserAppDataDir()` in FreeCAD ueberein? Wenn nicht, `--target` angeben und Abweichung melden.
 2. **Start:** FreeCAD starten, in der Berichtsansicht muss "AI Bridge RPC server started" stehen; `freecad-mcp doctor` meldet Port erreichbar und Addon-Version.
-3. **Gates (kurz):** `python tests/stagea1_multi_instance.py --freecad <FreeCAD-Programm>` (zwei Instanzen), `stagea3_token.py` (Token), `stagec7d_approval.py` (Freigabedialoge); auf Linux/macOS zusaetzlich `FREECAD_TEST_EXE=<Programm>`.
+3. **Gates (kurz):** `python tests/live_agents_instances.py --freecad <FreeCAD-Programm>` (zwei Instanzen), `live_agents_token.py` (Token), `live_agents_approval.py` (Freigabedialoge); auf Linux/macOS zusaetzlich `FREECAD_TEST_EXE=<Programm>`.
 4. **Nativ:** `tests/freecad_integration.py` ueber `tests/start_bridge.FCMacro` mit `FREECAD_INTEGRATION_REPORT` (README "Tests"); erwartet derzeit 150/150.
 5. **Gesamt:** `python tests/run_stage12_parallel.py --freecad <Programm> --workers 2` (66/66 erwartet).
 6. **Melden:** FreeCAD-Version, Betriebssystem, Python-Version, `doctor`-Ausgabe, fehlgeschlagene Gates mit Ausgabe.

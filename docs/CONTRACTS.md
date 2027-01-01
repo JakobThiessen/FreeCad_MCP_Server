@@ -1685,7 +1685,7 @@ python -m pip install --target <Ordner> rhino3dm
 
 Danach die Umgebungsvariable `FREECAD_MCP_PYLIBS=<Ordner>` setzen und FreeCAD neu starten.
 
-Pruefung: `tests/stagef_drawing_exchange.py` (optional `USD_PYTHON` = Python einer eigenen venv mit `usd-core` als
+Pruefung: `tests/live_drawing_exchange.py` (optional `USD_PYTHON` = Python einer eigenen venv mit `usd-core` als
 unabhaengiger Pruefer, `FREECAD_TEST_RHINO_LIBS` = rhino3dm-Ordner).
 
 ## Text, Freiform und Flaechenwerkzeuge (2026-12-31)

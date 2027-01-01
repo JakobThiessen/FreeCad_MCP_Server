@@ -180,7 +180,7 @@ Teilgate 12b-3 Part (I27-I31/N14-N15) ist am 2026-11-13 auf FreeCAD 1.1.4 bestan
 12b-5 (2026-11-17) Kriterienzuordnung A1-A5, N01-N07, N19 bestanden: `--stage12b-techdraw-only` und `--stage12b-core-only` zweimal,
 62 Hosttests, 83 native Tests, `--stage12-only` 2x 30/30; die Aufnahme der 12b-Gates in `--stage12-only` ist erledigt (50/50, 2026-11-17).
 12c (2026-11-18): nativer Autoload-/Updatezyklus mit installiertem Host-/Addon-Paar sowie MCP-Neustart, Timeout und GUI-Prozessverlust
-ueber echten MCP bestanden (`tests/stage12c_operations.py`, siehe "Kriterienzuordnung 12c"). Die Migration alter
+ueber echten MCP bestanden (`tests/live_addon_operations.py`, siehe "Kriterienzuordnung 12c"). Die Migration alter
 Joint-ViewProvider ist seit 2026-11-18 erledigt (CONTRACTS). 12d (Gesamtfreigabe) ist am 2026-11-19 erteilt.
 Keine regulaere Installation geaendert, keine Benutzerfreigabe vorweggenommen.
 Feste Folgegates und genaue Laufzeit/Cleanup: [memory.md](../memory.md).
@@ -633,7 +633,7 @@ Die Spaltenangaben "neu" markieren Assertions, die in 12b-5 Rest hinzukamen; ihr
 
 ## Kriterienzuordnung 12c (Installation, Update, Betrieb, Prozessverlust), Stand 2026-11-18
 
-Gate: `tests/stage12c_operations.py` (`--phase install|loss|timeout|all`). Alles unter einem neuen TEMP-Ordner: Wheels,
+Gate: `tests/live_addon_operations.py` (`--phase install|loss|timeout|all`). Alles unter einem neuen TEMP-Ordner: Wheels,
 `pip --target`-Hostpakete, Addon-Kopien in eigenem Mod-Ordner, FreeCAD-`user.cfg`/`system.cfg`, Testdokumente. Der echte Mod-Ordner
 des Benutzers wird nur vor/nach dem Lauf per Hash gelesen (Gate bricht bei Aenderung ab). Nur selbst gestartete GUI-Prozesse
 werden per eigener PID beendet. Raw-Python bleibt aus (`FREECAD_MCP_ALLOW_RAW_PYTHON=0`). Altpaar = `git archive 730aa0f`

@@ -22,6 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "tests")]
+import freecad_instance  # noqa: E402
 import freecad_process  # noqa: E402
 from run_stage12_parallel import QUIET_USER_CFG  # noqa: E402
 from task_defs import TASKS  # noqa: E402
@@ -51,18 +52,7 @@ def start_freecad(freecad, folder, port):
     work = folder / "freecad"
     work.mkdir()
     (work / "user.cfg").write_text(QUIET_USER_CFG, encoding="utf-8")
-    ready = Path(tempfile.mkdtemp(prefix="task-ready-")) / "ready.json"
-    env = dict(os.environ, FREECAD_TEST_PORT=str(port), FREECAD_TEST_READY=str(ready), FREECAD_MCP_ALLOW_RAW_PYTHON="0")
-    process = freecad_process.start([str(freecad), "-u", str(work / "user.cfg"), "-s", str(work / "system.cfg"),
-                                     str(ROOT / "tests" / "start_bridge.FCMacro")], env=env, cwd=str(work))
-    deadline = time.monotonic() + 240
-    while time.monotonic() < deadline and not ready.exists() and process.poll() is None:
-        time.sleep(0.5)
-    if not ready.exists():
-        freecad_process.stop(process)
-        raise RuntimeError("FreeCAD did not become ready")
-    shutil.rmtree(ready.parent, ignore_errors=True)
-    return process
+    return freecad_instance.start(freecad, port, work, dict(os.environ, FREECAD_MCP_ALLOW_RAW_PYTHON="0"))[0]
 
 
 def read_stream(path):

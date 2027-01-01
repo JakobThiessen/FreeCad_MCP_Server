@@ -59,7 +59,7 @@ KNOWN_OPERATION_MODULES = (
     "Custom", "Probe",
 )
 TARGET_POST = "grbl"   # user decision C2 (2026-12-10)
-# Posts whose export was checked with tests/stage13f_cam_posts.py (contour, pocket and four holes: cutting box, hole positions, mm, spindle speeds)
+# Posts whose export was checked with tests/live_cam_posts.py (contour, pocket and four holes: cutting box, hole positions, mm, spindle speeds)
 # on both FreeCAD 1.1.4 and 26.3.0 (2026-12-11). Other shipped posts export too, but the result carries a warning that they are unverified.
 VERIFIED_POSTS = ("grbl", "linuxcnc", "mach3_mach4", "fanuc", "centroid", "smoothie")
 # Passed the same gate on FreeCAD 26.x only: generic and marlin fail it on 1.1.x (no cutting moves / no spindle speed), haas and masso_g3 are not shipped there.

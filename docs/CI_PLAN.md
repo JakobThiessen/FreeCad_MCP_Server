@@ -2,7 +2,7 @@
 
 > **Release-Pruefung (seit 2026-12-27):** `python scripts/release_check.py --freecad <exe> [--freecad <exe2>] --old-python <mcp-1.30-venv>/python`
 > fuehrt Hosttests, Ruff, native Suite, Stage 12 (beide Durchlaeufe), 16 Opt-in-/Agenten-Gates und den Smoke-Test aus; unter WSL ueber
-> `bash scripts/release_check_wsl.sh ...`. Der Maus-Gate `stagec7d_mouse` ist nicht enthalten.
+> `bash scripts/release_check_wsl.sh ...`. Der Maus-Gate `live_agents_mouse` ist nicht enthalten.
 
 Stand: 2026-12-18. Status: **Vorschlag, nichts umgesetzt.** Anlass: Vergleich mit neka-nat/freecad-mcp,
 spkane/freecad-addon-robust-mcp-server und blwfish/freecad-mcp (Repo-Struktur, README und CI-Workflows
@@ -182,7 +182,7 @@ unsicher (Headless-Machbarkeit).
 - **C7d:** neues Addon-Modul `approval.py`, Hook in `gui_executor._execute_function` (deckt Batch-Schritte ab) und `_execute_code`,
   `get_capabilities.approval`, Fehler `approval_denied`/`approval_timeout`, Vertrag in `docs/CONTRACTS.md`. Geprueft: Host-Test
   `tests/test_approval.py` (8), nativer Test `test_c7d_approval_dialogs` inkl. echtem Qt-Dialog mit Zeitablauf (gruen auf
-  FreeCAD 1.1.4 und 26.3.0, Windows und Linux/WSL2), MCP-Gate `tests/stagec7d_approval.py` (deny/allow/off, Batch-Rollback,
+  FreeCAD 1.1.4 und 26.3.0, Windows und Linux/WSL2), MCP-Gate `tests/live_agents_approval.py` (deny/allow/off, Batch-Rollback,
   Ueberschreiben, Verwerfen; gruen auf 1.1.4 und 26.3.0 unter Windows). Nicht geprueft: Dialog mit echter Mausbedienung
   (nur Zeitablauf), Modus `all` per MCP-Gate (nur Host-Test), Linux-MCP-Gate.
 - **C7e:** Entscheidung Benutzer 2026-12-19: nur Erweiterungswunsch, eventuell demnaechst; nichts begonnen, kein Konzept noetig vor Auftrag.
@@ -219,7 +219,7 @@ Ausfuehrung seriell im GUI-Thread; aktives Dokument, Undo-Verlauf, Auswahl und J
 **Weitere Schritte**
 - **B Nutzerdoku - umgesetzt 2026-12-20 (`docs/USER_GUIDE.md`, Host-Test):** Beispiel-Workflows, fertige Konfigurationen fuer Claude Desktop und weitere Clients.
 - **C Lint schaerfen - umgesetzt 2026-12-21, geprueft (Gate jetzt `E9` + alle `F`-Regeln):** die 36 Treffer der weiteren Ruff-F-Regeln beheben, Regeln schrittweise ins Gate aufnehmen.
-- **D Freigabedialoge - umgesetzt 2026-12-21, geprueft:** Modus `all` per MCP-Gate (`tests/stagec7d_approval.py`, Phasen `all_deny`/`all_allow`), Gate gruen auf Windows 1.1.4 und 26.3.0 sowie Linux/WSL2 1.1.4 und 26.3.0; echter Dialog mit Mausbedienung durch den Benutzer (`tests/stagec7d_mouse.py`: Nein -> unveraendert, Ja -> geloescht). Computer-Use-Zugriff lehnte der Benutzer ab, daher klickte er selbst. Beobachtung: im Modus `all` fragt `create_document` nicht (es aendert kein vorhandenes Dokument).
+- **D Freigabedialoge - umgesetzt 2026-12-21, geprueft:** Modus `all` per MCP-Gate (`tests/live_agents_approval.py`, Phasen `all_deny`/`all_allow`), Gate gruen auf Windows 1.1.4 und 26.3.0 sowie Linux/WSL2 1.1.4 und 26.3.0; echter Dialog mit Mausbedienung durch den Benutzer (`tests/live_agents_mouse.py`: Nein -> unveraendert, Ja -> geloescht). Computer-Use-Zugriff lehnte der Benutzer ab, daher klickte er selbst. Beobachtung: im Modus `all` fragt `create_document` nicht (es aendert kein vorhandenes Dokument).
 - **E Plattformen - bearbeitet 2026-12-21: nicht pruefbar (kein Mac, kein natives Linux, WSL2 ohne `sudo` fuer Flatpak); Ergebnis `docs/PLATFORMS.md` (Status-Tabelle und Pruefablauf fuer Dritte, Pfadlogik per Host-Test).** native Linux-Rechner, Flatpak, macOS pruefen, soweit Hardware/Zugang vorhanden; sonst als ungeprueft ausweisen.
 - **F Stage-12-Laufzeit (S12-Laufzeit, siehe oben) - umgesetzt 2026-12-20, geprueft (Ergebnisse unten).**
 - **G CAM-Luecken - bearbeitet 2026-12-21: Waterline umgesetzt (13m), Tapping fuer Ziel GRBL nicht sinnvoll, Simulation ausgeschlossen (siehe `docs/CAM.md` 13m).** Waterline (braucht opencamlib, Machbarkeit zuerst pruefen), Tapping, Simulation; jeweils erst Machbarkeitsprobe.
@@ -228,7 +228,7 @@ Vorschlag fuer die Reihenfolge: A1 -> F -> A3 -> A4 -> A2 -> D -> C -> B -> E ->
 
 **A1 Stand (2026-12-20):** `FREECAD_MCP_HOST`/`FREECAD_MCP_PORT` (Addon: ueberschreibt die Port-Einstellung, `endpoint.py`; Server:
 `default_endpoint()`, `connect` ohne Argumente folgt der Variable; ungueltiger Port = Fehler; Portkonflikt nennt die Variable). Gate
-`tests/stagea1_multi_instance.py --freecad <exe> [--ports a,b]` startet zwei isolierte GUIs und zwei MCP-Server, beide Agenten legen
+`tests/live_agents_instances.py --freecad <exe> [--ports a,b]` startet zwei isolierte GUIs und zwei MCP-Server, beide Agenten legen
 gleichnamige Dokumente an und aendern gleichzeitig; Undo/Loeschen in einer Instanz laesst die andere unberuehrt. Gruen auf FreeCAD 1.1.4
 und 26.3.0, Windows und Linux/WSL2; Host `tests/test_endpoint.py` (3). README (EN/DE) Abschnitt "Several agents". Nicht geprueft: mehr als
 zwei Instanzen, Instanzen unter verschiedenen Benutzerkonten, gemeinsame Instanz (A2). Beobachtung: `get_status` meldet vor `connect`
@@ -276,14 +276,14 @@ trifft nicht das Dokument von A. Windows und Linux, 1.1.4 und 26.3.0; Default-Ve
 **A2 Stand (2026-12-20):** Umgesetzt wie im Konzept freigegeben (E1 je Dokument, E2-E4 Empfehlungen): opt-in `FREECAD_MCP_LOCKS=1` im Addon plus Toolset `coordination`,
 Agenten-ID per HTTP-Header `X-FreeCAD-MCP-Agent`, Einstufung lesend/Sitzung/schreibend in `locks.py` (Host-Test erzwingt sie), Durchsetzung in `execute_function` und
 `start_job`. Abweichungen vom Entwurf: kein Fehler `document_required` (jede schreibende Operation verlangt ohnehin `doc_name`); Eigentuemer und Ablauf stehen in
-`diagnostics` (`references` kennt nur Standardfelder). Vertrag: `docs/CONTRACTS.md` "Dokumentsperren"; Doku: README EN/DE. Gate `tests/stagea2_locks.py --freecad <exe>` gruen auf
+`diagnostics` (`references` kennt nur Standardfelder). Vertrag: `docs/CONTRACTS.md` "Dokumentsperren"; Doku: README EN/DE. Gate `tests/live_agents_locks.py --freecad <exe>` gruen auf
 FreeCAD 1.1.4 und 26.3.0, Windows und Linux/WSL2; Host `tests/test_locks.py` (12), gesamt 141/141; A1-Gate danach gruen (1.1.4/Windows). Nicht geprueft: Stage-12-Gesamtlauf und
 native Suite nach A2 (Standardpfad nur durch den Header und einen Aufruf von `locks.enforce` beruehrt), mehr als zwei Agenten, ruff lokal (nicht installiert; CI prueft).
 A4 (Agenten-ID im Log) bleibt offen, kann aber die jetzt vorhandene Identitaet nutzen.
 
 **A4 Stand (2026-12-20):** `get_activity_log` (Toolset `coordination`, jetzt 4 Tools / 214), Ring von 500 aendernden Aufrufen mit Agenten-ID, Status und `job_id`; `get_job.submitted_by`;
 `document_locked.diagnostics.requested_by`. Beim Live-Gate fiel eine A2-Luecke auf: Schreibzugriffe ohne `doc_name` (Standard = aktives Dokument, z. B. `undo`) umgingen die Sperre;
-jetzt `document_required`, solange ein anderer Agent eine gueltige Sperre haelt. Gate `tests/stagea2_locks.py` gruen auf 1.1.4 und 26.3.0, Windows und Linux/WSL2; Host 146 Tests (zuletzt die drei betroffenen Module erneut gruen).
+jetzt `document_required`, solange ein anderer Agent eine gueltige Sperre haelt. Gate `tests/live_agents_locks.py` gruen auf 1.1.4 und 26.3.0, Windows und Linux/WSL2; Host 146 Tests (zuletzt die drei betroffenen Module erneut gruen).
 Nicht geprueft: Stage-12-Gesamtlauf und native Suite nach A2/A4. Naechster Schritt auf Benutzerwunsch: F (Stage-12-Laufzeit) vor A3.
 
 **F Stand (2026-12-20, S12-Laufzeit):** (1) *Messung:* `mcp_smoke.py` schreibt je Gate Sekunden je Tool in den Report (`tool_seconds`). Befund: Ein Aufruf kostet mindestens ca. 18 ms (Ping + Aufruf, je neue TCP-Verbindung)

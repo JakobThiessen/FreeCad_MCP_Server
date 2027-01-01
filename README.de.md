@@ -101,7 +101,7 @@ Zustand und kann nach kurz inaktivem Hauptfenster zurueckspringen. Details in
 | Prüfung unter Linux | Ergebnis |
 |---|---|
 | `--stage12-only` (alle 50 Gates, Normalmodus, echter MCP-Transport) | bestanden (1 h 02 min) |
-| `stage12c_operations.py` (Installation/Update, Prozessverlust, Timeout) | bestanden (3 Phasen) |
+| `live_addon_operations.py` (Installation/Update, Prozessverlust, Timeout) | bestanden (3 Phasen) |
 | `--stage10a-render` (PDF/SVG-Render-Prüfungen) | bestanden |
 | Headless auf virtuellem Display (Xvfb): contracts, 4a, 6, 9, 10a-render, 11a, 11bc | bestanden |
 | `freecad-mcp doctor`, `install-addon` (Standardpfad gefunden), Host-Tests | bestanden (78/78) |
@@ -118,7 +118,7 @@ freecad-mcp doctor
 
 - **Addon-Ordner:** `FreeCAD.getUserAppDataDir()` lieferte `~/.local/share/FreeCAD/v1-1/`. `install-addon` nutzt ihn automatisch, wenn genau ein Ordner `FreeCAD/v1-1` existiert; sonst `--target` angeben.
 - **Ohne Display (Server, CI):** virtuelles Display starten und FreeCAD darauf ausführen, z. B. `Xvfb :99 -screen 0 1280x1024x24 +extension GLX &` und `DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 ./squashfs-root/AppRun`. Qts Plattform `offscreen` ist **nicht** geeignet: Sie hat keinen OpenGL-Kontext, Screenshots und 3D-Ansichten schlagen fehl (zudem erzwingt `AppRun` des AppImage `QT_QPA_PLATFORM=xcb`).
-- **Tests unter Linux:** `pip install pymupdf==1.28.2` (TechDraw-Render-Gate). `stage12c_operations.py` braucht `FREECAD_TEST_EXE` (z. B. `squashfs-root/AppRun`) und `FREECAD_12C_OLD_PYTHON` (venv mit `mcp[cli]==1.30.0` für den alten Referenz-Host) und darf nicht als root laufen. Jeden `--stage12-only`-Lauf auf einer frischen FreeCAD-GUI starten und deren Fenster während der Tests nicht bedienen.
+- **Tests unter Linux:** `pip install pymupdf==1.28.2` (TechDraw-Render-Gate). `live_addon_operations.py` braucht `FREECAD_TEST_EXE` (z. B. `squashfs-root/AppRun`) und `FREECAD_12C_OLD_PYTHON` (venv mit `mcp[cli]==1.30.0` für den alten Referenz-Host) und darf nicht als root laufen. Jeden `--stage12-only`-Lauf auf einer frischen FreeCAD-GUI starten und deren Fenster während der Tests nicht bedienen.
 - **Plattformunterschied (Solver):** Der native Assembly-Solver entscheidet bei genau +-90 Grad Offset-Rotation den Gleichstand unterschiedlich (Windows +90, Linux -90, beides gültige gespiegelte Lösungen); der Test akzeptiert beide, andere Winkel sind identisch.
 
 ## Betrieb ohne Fenster
@@ -154,7 +154,7 @@ einen neuen MCP-Prozess starten und Capabilities sowie geladene Pfade/Hashes
 pruefen: `get_capabilities` liefert `bridge_install` (Pfad, SHA-256 des geladenen Addons) und
 `compatibility` (`match`/`mismatch` mit Warnung, wenn Host und Addon verschiedene Bridge-Versionen haben).
 Der Zyklus (Wheel + Addon-Kopie in einem TEMP-Mod-Ordner, nativer Autostart, Update, Rueckrollen, MCP-Neustart,
-Timeout, GUI-Prozessverlust) ist mit `.venv\Scripts\python.exe -B tests\stage12c_operations.py` reproduzierbar (nur TEMP,
+Timeout, GUI-Prozessverlust) ist mit `.venv\Scripts\python.exe -B tests\live_addon_operations.py` reproduzierbar (nur TEMP,
 eigene GUI-Prozesse). Keine automatische Installation. Update: FreeCAD schliessen, Addon-Ordner ersetzen
 (alte Kopie loeschen, neue kopieren), Host mit `pip install --upgrade` aktualisieren, FreeCAD und MCP-Client neu starten.
 ### Die KI kontrolliert ihre Arbeit
@@ -547,7 +547,7 @@ rückgängig machen. Sicher ist **eine FreeCAD-Instanz pro Agent, jede auf eigen
 3. Dokumente dürfen in verschiedenen Instanzen sogar gleich heißen; nichts wird geteilt. Ein ungültiger `FREECAD_MCP_PORT` ist ein
    Fehler und kein stiller Rückfall. Ist ein Port belegt, meldet die FreeCAD-Konsole das und nennt die Variable.
 
-Geprüft durch `tests/stagea1_multi_instance.py` (zwei Instanzen, zwei MCP-Server, gleichzeitige Änderungen, Undo/Löschen in einer
+Geprüft durch `tests/live_agents_instances.py` (zwei Instanzen, zwei MCP-Server, gleichzeitige Änderungen, Undo/Löschen in einer
 Instanz lässt die andere unberührt): FreeCAD 1.1.4 und 26.3.0 unter Windows und Linux/WSL2. Eine Instanz von mehreren Agenten zu
 teilen bleibt möglich, ist aber ohne die opt-in Dokumentsperren unten nicht isoliert.
 
@@ -576,7 +576,7 @@ zufällige `agent-...`-ID je Serverprozess).
 
 **Wer hat was geändert (`get_activity_log`):** Die Bridge hält die letzten 500 ändernden Aufrufe im Speicher (Zeit, Agenten-ID, Operation wie `part_ops.make_box`, Dokumente, Status `ok`, ein Fehlercode wie `document_locked` oder `queued` mit `job_id` bei Batch-Jobs). Lesende Aufrufe werden nicht protokolliert, Argumente nicht gespeichert. Filter mit `agent`. Job-Einträge (`get_job`) tragen `submitted_by`. Ein abgewiesener Schreibzugriff nennt den Anfragenden in `diagnostics.requested_by`. Das Protokoll geht beim Neustart verloren; Agenten-IDs sind Etiketten, kein Beweis.
 
-Geprüft durch `tests/stagea2_locks.py` (eine gesperrte und eine normale Instanz, zwei MCP-Server mit verschiedenen Agenten-IDs:
+Geprüft durch `tests/live_agents_locks.py` (eine gesperrte und eine normale Instanz, zwei MCP-Server mit verschiedenen Agenten-IDs:
 Beanspruchen, fremder Schreibzugriff/Batch/Job abgewiesen, Eigentümer und freie Dokumente schreibbar, Freigabe, Ablauf,
 `locks_disabled`) und `tests/test_locks.py` (Host: Regeln, Ablauf, Einstufung jeder Bridge-Operation als lesend, Sitzung oder schreibend mit `doc_name`).
 
@@ -590,7 +590,7 @@ Beanspruchen, fremder Schreibzugriff/Batch/Job abgewiesen, Eigentümer und freie
   Tool-Ergebnissen (`get_capabilities` meldet nur `authentication.token_required`). Nicht gesetzt = unveraendert (keine Authentisierung); ein gesetztes, aber fehlerhaftes Token
   stoppt den Start von Bruecke und MCP-Server mit klarer Meldung statt still offen zu laufen. Das haelt andere lokale Prozesse und Webseiten vom Port fern; es ist **keine**
   Verschluesselung (einfaches HTTP auf Loopback) und kein Schutz vor einem boesartigen Prozess desselben Benutzers, der die Umgebung lesen kann.
-  Geprueft durch `tests/stagea3_token.py` und `tests/test_auth.py`.
+  Geprueft durch `tests/live_agents_token.py` und `tests/test_auth.py`.
 - Funktionsaufrufe sind auf öffentliche, im Addon definierte Operationen beschränkt. Fremde Module und private Hilfsfunktionen sind gesperrt.
 - `execute_python` und der XML-RPC-Pfad `execute` sind standardmaessig gesperrt
   (`raw_python_disabled`). Nur fuer vertrauenswuerdige Entwickler:

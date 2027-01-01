@@ -37,7 +37,7 @@ Wartungsplan W1-W5 (2026-11-10) siehe unten; W1 und W2 erledigt (2026-11-11), W3
 12b-3 Part (Primitive/Booleans/Transform/N14/N15) bestanden (2026-11-11..13), naechster
 12b-4a Assembly (2026-11-16), 12b-4b Draft, 12b-4c Mesh/Austausch und 12b-4d Altpfade (2026-11-17) bestanden;
 12b-5 Kriterienzuordnung A1-A5/N01-N07/N19 (2026-11-17) bestanden; 12b-Gates in `--stage12-only` aufgenommen
-(50/50, 12b abgeschlossen); 12c (2026-11-18) bestanden (`tests/stage12c_operations.py`);
+(50/50, 12b abgeschlossen); 12c (2026-11-18) bestanden (`tests/live_addon_operations.py`);
 12d (2026-11-19) bestanden, Stufe 12 freigegeben; weitere Arbeit (W3-W5, 13/14) nur auf Auftrag.
 Referenzlaufzeit seit W2: FreeCAD 1.1.4.
 Stufe 14 (BIM) am 2026-12-02 vom Benutzer gestartet: Matrix/Abnahme in [docs/BIM.md](docs/BIM.md),
@@ -49,7 +49,7 @@ Am 2026-12-28 hat der Benutzer FEM erweitert: Eigenfrequenzen/Beulen sowie gross
 
 Stufe 15 (FEM, zunaechst nur linear-statisch, CalculiX + Gmsh, opt-in Toolset `fem`) am 2026-12-02 vom Benutzer
 aktiviert und damit eine ausdrueckliche Ausnahme von "FEM ausgeschlossen": Vertrag in [docs/FEM.md](docs/FEM.md);
-15a (Vertrag/Laufzeitprobe) am 2026-12-03 abgenommen (Live-Gate `tests/stage15a_fem_runtime.py`); 15b (Analyse, Material, Constraints; Gate `tests/stage15b_fem_setup.py`) am 2026-12-03 umgesetzt und geprueft, voller `--stage12-only`-Lauf nicht gruen (sporadischer A1-Redo-Fehler, siehe memory.md); 15c (Gmsh-Netz, Gate `tests/stage15c_fem_mesh.py`) am 2026-12-03 umgesetzt und geprueft; 15d (Check, Solver-Job) und 15e (Ergebnisse, Gate `tests/stage15d_fem_solve.py`) am 2026-12-04 umgesetzt und geprueft; FA3 (PartDesign-Flansch) am 2026-12-04 bestanden; Stage-12-Gesamtlauf auf dem 15e-Stand am 2026-12-04 bestanden (50/50).
+15a (Vertrag/Laufzeitprobe) am 2026-12-03 abgenommen (Live-Gate `tests/live_fem_runtime.py`); 15b (Analyse, Material, Constraints; Gate `tests/live_fem_setup.py`) am 2026-12-03 umgesetzt und geprueft, voller `--stage12-only`-Lauf nicht gruen (sporadischer A1-Redo-Fehler, siehe memory.md); 15c (Gmsh-Netz, Gate `tests/live_fem_mesh.py`) am 2026-12-03 umgesetzt und geprueft; 15d (Check, Solver-Job) und 15e (Ergebnisse, Gate `tests/live_fem_solve.py`) am 2026-12-04 umgesetzt und geprueft; FA3 (PartDesign-Flansch) am 2026-12-04 bestanden; Stage-12-Gesamtlauf auf dem 15e-Stand am 2026-12-04 bestanden (50/50).
 
 BOM/Properties (docs/BOM.md, M1/M2: `add_properties`, `remove_properties`, `set_properties_bulk`, `assembly_*_bom`, opt-in `procurement`, Default 200 Tools) am 2026-12-08 auf Benutzerauftrag als Nachbau von PR 3 (calebcsimmons) umgesetzt
 und auf FreeCAD 1.1.4 geprueft; 26.3.0/Linux/Gesamtlauf siehe `memory.md`. M3 umgesetzt (opt-in `procurement`); M4 (TechDraw-Stueckliste M11) am 2026-12-15 geplant (docs/BOM.md, D1-D5 bestaetigt); M4a (Tabelle, `techdraw_create_bom_table`) und M4b (Positionsnummern, `techdraw_create_balloons`, `techdraw_update_bom_annotations`, Default 203 Tools) am 2026-12-15 umgesetzt und auf 1.1.4/26.3.0 geprueft; M4c (Bildkontrolle, Linux) abgenommen, Stage-12-Gesamtlauf zurueckgestellt.

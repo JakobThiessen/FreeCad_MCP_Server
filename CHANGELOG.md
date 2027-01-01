@@ -9,6 +9,12 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2027-01-01 - Wartbarkeit Schritt 2: Testhelfer und Namen (noch nicht veroeffentlicht)
+
+- **Neu:** `tests/freecad_instance.py` startet Testinstanzen und wartet, bis die Bruecke antwortet; `tests/README.md`.
+- **Geaendert:** Live-Pruefungen heissen `tests/live_<bereich>_<thema>.py` (Zuordnung zu den alten Namen in `tests/README.md`).
+- **Tests:** 206 Hosttests; auf 1.1.4 die drei Agenten-Pruefungen, Gelenkbewegung, Ausdruecke und der Parallellaeufer (2 Gates).
+
 ## 2027-01-01 - Wartbarkeit Schritt 1: Verbindungsgrund (noch nicht veroeffentlicht)
 
 - **Neu:** `connect` und Verbindungsfehler nennen den Grund (abgelehnt, keine Antwort innerhalb der Zeitgrenze, sonstiger).

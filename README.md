@@ -103,12 +103,12 @@ state and may jump back after the main window was briefly inactive. Details in
 | Check on Linux | Result |
 |---|---|
 | `--stage12-only` (all 50 gates, normal mode, real MCP transport) | passed (1 h 02 min) |
-| `stage12c_operations.py` (install/update, process loss, timeout) | passed (3 phases) |
+| `live_addon_operations.py` (install/update, process loss, timeout) | passed (3 phases) |
 | `--stage10a-render` (PDF/SVG render checks) | passed |
 | Headless on a virtual display (Xvfb): contracts, 4a, 6, 9, 10a-render, 11a, 11bc | passed |
 | `freecad-mcp doctor`, `install-addon` (default path found), host tests | passed (78/78) |
 | BIM gate (14a) and FEM gates (15a-15d), FreeCAD 26.3.0 and 1.1.4 (2026-12-05) | passed |
-| `stage12c_operations.py`, FreeCAD 26.3.0 and 1.1.4 (2026-12-05) | passed (3 phases each) |
+| `live_addon_operations.py`, FreeCAD 26.3.0 and 1.1.4 (2026-12-05) | passed (3 phases each) |
 | native suite, FreeCAD 26.3.0 and 1.1.4 (2026-12-05) | 95/95 each |
 
 ```bash
@@ -123,7 +123,7 @@ freecad-mcp doctor
 
 - **Addon folder:** `FreeCAD.getUserAppDataDir()` returned `~/.local/share/FreeCAD/v1-1/`. `install-addon` uses it automatically if exactly one `FreeCAD/v1-1` folder exists; otherwise pass `--target`.
 - **No display (server, CI):** start a virtual display and run FreeCAD on it, e.g. `Xvfb :99 -screen 0 1280x1024x24 +extension GLX &` and `DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 ./squashfs-root/AppRun`. Qt's `offscreen` platform is **not** suitable: it has no OpenGL context, so screenshots and 3D views fail (the AppImage's `AppRun` also forces `QT_QPA_PLATFORM=xcb`).
-- **Tests on Linux:** `pip install pymupdf==1.28.2` (TechDraw render gate). `stage12c_operations.py` needs `FREECAD_TEST_EXE` (e.g. `squashfs-root/AppRun`) and `FREECAD_12C_OLD_PYTHON` (a venv with `mcp[cli]==1.30.0` for the old reference host) and must not run as root. Start every `--stage12-only` run on a fresh FreeCAD GUI and do not touch its window while the tests run.
+- **Tests on Linux:** `pip install pymupdf==1.28.2` (TechDraw render gate). `live_addon_operations.py` needs `FREECAD_TEST_EXE` (e.g. `squashfs-root/AppRun`) and `FREECAD_12C_OLD_PYTHON` (a venv with `mcp[cli]==1.30.0` for the old reference host) and must not run as root. Start every `--stage12-only` run on a fresh FreeCAD GUI and do not touch its window while the tests run.
 - **Platform difference (solver):** the native Assembly solver breaks a tie at exactly +-90 deg offset rotation differently (Windows +90, Linux -90, both valid mirrored solutions); the test accepts both, other angles are identical.
 
 ## Running without a window
@@ -159,7 +159,7 @@ a new MCP process and check capabilities as well as loaded paths/hashes:
 `get_capabilities` returns `bridge_install` (path, SHA-256 of the loaded addon) and
 `compatibility` (`match`/`mismatch` with a warning if host and addon have different bridge versions).
 The cycle (wheel + addon copy in a TEMP mod folder, native autostart, update, rollback, MCP restart,
-timeout, GUI process loss) is reproducible with `.venv\Scripts\python.exe -B tests\stage12c_operations.py` (TEMP only,
+timeout, GUI process loss) is reproducible with `.venv\Scripts\python.exe -B tests\live_addon_operations.py` (TEMP only,
 own GUI processes). No automatic installation. Update: close FreeCAD, replace the addon folder
 (delete the old copy, copy the new one), update the host with `pip install --upgrade`, restart FreeCAD and the MCP client.
 ### Letting the assistant check its work
@@ -600,7 +600,7 @@ The safe setup is **one FreeCAD instance per agent, each on its own port**:
 3. Documents may even carry the same name in different instances; nothing is shared. An invalid `FREECAD_MCP_PORT` is an error
    rather than a silent fallback. If a port is taken, FreeCAD's console says so and names the variable.
 
-Checked by `tests/stagea1_multi_instance.py` (two instances, two MCP servers, concurrent edits, undo/delete in one instance
+Checked by `tests/live_agents_instances.py` (two instances, two MCP servers, concurrent edits, undo/delete in one instance
 leaves the other untouched): FreeCAD 1.1.4 and 26.3.0 on Windows and Linux/WSL2. Sharing one instance between agents remains
 possible but is not isolated unless the opt-in document locks below are used.
 
@@ -628,7 +628,7 @@ the MCP servers with `FREECAD_MCP_TOOLSETS=all,coordination` (4 more tools: `cla
 
 **Who changed what (`get_activity_log`):** the bridge keeps the last 500 changing calls in memory (time, agent ID, operation such as `part_ops.make_box`, documents, status `ok`, an error code such as `document_locked`, or `queued` with `job_id` for batch jobs). Reads are not logged, arguments are not stored. Filter with `agent`. Job records (`get_job`) carry `submitted_by`. A refused write shows the requester in `diagnostics.requested_by`. The log is lost on restart; agent IDs are labels, not proof.
 
-Checked by `tests/stagea2_locks.py` (one locked and one plain instance, two MCP servers with different agent IDs: claim, foreign
+Checked by `tests/live_agents_locks.py` (one locked and one plain instance, two MCP servers with different agent IDs: claim, foreign
 write/batch/job refused, owner and unclaimed documents writable, release, expiry, `locks_disabled`) and `tests/test_locks.py`
 (host: rules, expiry, classification of every bridge operation as read, session or write with `doc_name`).
 
@@ -642,7 +642,7 @@ write/batch/job refused, owner and unclaimed documents writable, release, expiry
   logs, errors or tool results (`get_capabilities` only reports `authentication.token_required`). Unset = unchanged default (no authentication); a set but malformed token
   stops the bridge start and the MCP server with a clear message instead of silently running open. This keeps other local processes and web pages from using the
   port; it is **not** encryption (plain HTTP on loopback) and not protection against a malicious process of the same user, which can read the environment.
-  Checked by `tests/stagea3_token.py` and `tests/test_auth.py`.
+  Checked by `tests/live_agents_token.py` and `tests/test_auth.py`.
 - Function calls are restricted to public operations defined in the addon. Foreign modules and private helper functions are blocked.
 - `execute_python` and the XML-RPC path `execute` are blocked by default
   (`raw_python_disabled`). Only for trusted developers:

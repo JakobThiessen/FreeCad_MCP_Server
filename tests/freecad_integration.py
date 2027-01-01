@@ -602,7 +602,7 @@ class FreeCADIntegrationTests(unittest.TestCase):
         finally:
             FreeCAD.closeDocument(other.Name)
 
-    def test_stage14a_bim_native(self):
+    def test_live_bim_native(self):
         """Stage 14a: B01 structure, B04 inspect, B10 wall incl. error cases, rollback, undo/redo, FCStd reopen."""
         from freecad_ai_bridge.gui_executor import GuiExecutor
         executor = GuiExecutor()
@@ -721,7 +721,7 @@ class FreeCADIntegrationTests(unittest.TestCase):
         self.assertTrue(caps["arch_available"])
         self.assertEqual(caps["stage"], "14d")
 
-    def test_stage14a_bim_containment_and_batch_native(self):
+    def test_live_bim_containment_and_batch_native(self):
         """Stage 14a: B02 set_containment (move/release/undo/errors) and BIM batch steps with atomic rollback."""
         from freecad_ai_bridge.batch import run_batch
         from freecad_ai_bridge.gui_executor import GuiExecutor
@@ -2459,7 +2459,7 @@ class FreeCADIntegrationTests(unittest.TestCase):
         finally:
             shutil.rmtree(directory, ignore_errors=True)
 
-    def test_stage13b_cam_job_native(self):
+    def test_live_cam_job_native(self):
         """Stage 13b: job, stock, tool controllers, inspect, edit, undo/redo, reopen, isolation, delete (no toolpath yet)."""
         from freecad_ai_bridge.gui_executor import GuiExecutor
         executor = GuiExecutor()
@@ -2639,7 +2639,7 @@ class FreeCADIntegrationTests(unittest.TestCase):
         self.assertIn("cam_create_job", caps["operations"])
         self.assertEqual(caps["stage"], "13d")
 
-    def test_stage15c_fem_mesh_native(self):
+    def test_live_fem_mesh_native(self):
         """Stage 15c: Gmsh mesh of an analysis: counts, volume check, quality, regenerate, limits, timeout, undo/redo, reopen."""
         import glob
         import tempfile
@@ -2740,7 +2740,7 @@ class FreeCADIntegrationTests(unittest.TestCase):
         finally:
             FreeCAD.closeDocument(reopened.Name)
 
-    def test_stage15d_fem_solve_native(self):
+    def test_live_fem_solve_native(self):
         """Stage 15d/15e: check, solver job, results (cantilever vs. analytic), stale, edit, failures, cancel, timeout, undo/redo, reopen."""
         import glob
         import os

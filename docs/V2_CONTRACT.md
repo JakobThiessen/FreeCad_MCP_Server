@@ -305,7 +305,7 @@ Statische Zaehlung der Aufrufstellen mit Toolnamen in `tests/` und `scripts/` (N
   ein Teil bekommt es ueber eine Hilfsfunktion.
 - Viele, aber nicht alle Hilfsfunktionen lesen schon beide Formate (Test auf `contract_version`). Direkte Zugriffe wie `json.loads(...content[0].text)["name"]` muessen umgestellt werden.
 - Betroffen sind ausserdem: elf Opt-in-Gates (`bom_m1_m2`, `bom_m4`, `stage13a/13b/13e/13f`, `stage14a`, `stage15a-15d`), `stagea1`-`a3`, `stagec7d_*`,
-  `stage12c_operations`, `job_process_loss` sowie `test_tool_contracts`, `test_approval`, `test_locks`, `test_batch`.
+  `live_addon_operations`, `job_process_loss` sowie `test_tool_contracts`, `test_approval`, `test_locks`, `test_batch`.
 - Native Suite (`freecad_integration.py`): nur Aufrufe ueber den Executor ohne Dokument; das Format aendert sich dort nicht.
 - Texte: README EN/DE, `USER_GUIDE.md`, `CONTRACTS.md`, Prompts und Ressourcen in `server.py`, Schematexte ("Legacy return shape preserved", "Omitted/null uses active document").
 - Ausserhalb des Projekts: eigene Skripte, gespeicherte Anleitungen und abgeleitete Projekte. KI-Clients lesen die Schemas nach einem Neustart neu.
@@ -339,7 +339,7 @@ V2c und V2d erscheinen nur zusammen, damit Aufrufer einmal umstellen.
 | Stage 12, zwei Durchgaenge, 1.1.4 und 26.3.0, Windows und Linux | - | - | - | - | ja |
 | Elf Opt-in-Gates, Windows, beide Versionen | - | ja | ja | ja | ja |
 | Elf Opt-in-Gates, Linux | - | - | - | - | ja (seit 1.9.0 offen) |
-| `stagea1`-`a3`, `stagec7d`, `stage12c_operations` | - | ja | ja | ja | ja |
+| `stagea1`-`a3`, `stagec7d`, `live_addon_operations` | - | ja | ja | ja | ja |
 | `freecad-smoke` (GitHub oder lokal) | - | - | - | ja | ja |
 
 Erscheint 1.11.0 als eigenes Release, gelten dafuer zusaetzlich die ueblichen Release-Pruefungen aus `AGENTS.md`. Alle Laeufe in eigenen FreeCAD-Instanzen.
@@ -362,11 +362,11 @@ Erscheint 1.11.0 als eigenes Release, gelten dafuer zusaetzlich die ueblichen Re
 ### Stand V2b
 
 - Alle Gates lesen Ergebnisse ueber `tests/gate_client.py` (1.x und 2.0). `GateSession` bricht ab, wenn ein Aufruf das Dokument weglaesst; Tests des Rueckfalls selbst
-  nutzen `document_omitted(...)` (derzeit nur `undo` in `stagea2_locks`). So koennen keine Warnungen unbemerkt zurueckkommen.
+  nutzen `document_omitted(...)` (derzeit nur `undo` in `live_agents_locks`). So koennen keine Warnungen unbemerkt zurueckkommen.
 - `FREECAD_GATE_SIMULATE_V2=1` (nur in V2b, mit V2c entfernt) wandelte 1.x-Antworten vor dem Lesen in das geplante 2.0-Format. Das prueft die Gates, nicht den Server. Fehler der 127 Tools tragen dabei nur den
-  Platzhalter `legacy_error`; deshalb besteht `stagea2_locks` diesen Zusatzlauf nicht (es erwartet `document_locked`), das klaert V2c.
+  Platzhalter `legacy_error`; deshalb besteht `live_agents_locks` diesen Zusatzlauf nicht (es erwartet `document_locked`), das klaert V2c.
 - In V2c/V2d noch anzupassen: `contract_version == "1.0"` in `mcp_smoke.py` (zwei Stellen), Bridge-API-Nummern, `name` bei `save_document`/`close_document` (V3), der `undo`-Test in
-  `stagea2_locks`, `tests/test_deprecation_v2a.py` und die Fehlercodes der bisherigen Textfehler (`error="tool"`, `"toolerror"`, `"text:..."`).
+  `live_agents_locks`, `tests/test_deprecation_v2a.py` und die Fehlercodes der bisherigen Textfehler (`error="tool"`, `"toolerror"`, `"text:..."`).
 
 ### Stand V2c
 
@@ -385,6 +385,6 @@ Erscheint 1.11.0 als eigenes Release, gelten dafuer zusaetzlich die ueblichen Re
 - Addon (Bridge-API 1.0.0): Fehlt das Dokument, antwortet es `document_required`, auch bei direktem RPC; `inspect_ifc` und `analyze_gcode` sind ausgenommen (arbeiten auf Dateien).
 - `get_capabilities.deprecations` und die Warnung aus V2a sind entfernt.
 - Geprueft (Windows, 1.1.4 und 26.3.0): beide Mischpaare gegen 4d5d0f9 (Bridge-API 0.12.0); native Suite 139/139; Stage 12 33/33 (24 im Hauptlauf, 9 nach einer Testkorrektur
-  nachgeholt); 16 weitere Gates; `freecad-smoke` lokal 9/9. Nicht gelaufen: `stagec7d_mouse`, Linux, zweiter Durchgang.
+  nachgeholt); 16 weitere Gates; `freecad-smoke` lokal 9/9. Nicht gelaufen: `live_agents_mouse`, Linux, zweiter Durchgang.
 
 **Naechster Einstieg:** V2e (Doku, Release 2.0.0), nur auf Auftrag.

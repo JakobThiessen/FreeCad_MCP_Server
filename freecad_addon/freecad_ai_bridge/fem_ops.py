@@ -53,7 +53,7 @@ _TYPE_KINDS = {"Fem::ConstraintFixed": "fixed", "Fem::ConstraintForce": "force",
                "Fem::ConstraintTemperature": "temperature", "Fem::ConstraintContact": "contact"}
 _DEFAULT_NAMES = {"contact": "Contact", "fixed": "Fixed", "force": "Force", "pressure": "Pressure", "gravity": "SelfWeight",
                   "temperature": "Temperature", "heat_flux": "HeatFlux", "convection": "Convection"}
-# Contact penalty, verified with tests/stagef_fem_contact.py: stiffness = factor * E / element size; tension at large clearance
+# Contact penalty, verified with tests/live_fem_contact.py: stiffness = factor * E / element size; tension at large clearance
 # in proportion to the nominal contact pressure, so an open contact carries next to nothing at any load. CalculiX' own defaults
 # keep touching faces glued, and its surface-to-surface contact type gave results that violate equilibrium.
 CONTACT_STIFFNESS_FACTOR = 0.1

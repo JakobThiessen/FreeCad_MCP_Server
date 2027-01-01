@@ -31,7 +31,7 @@ def contract(data=None, error=None, version="2.0"):
 
 
 class ResultFormats(unittest.TestCase):
-    """1.x results still occur when stage12c_operations runs the old host package."""
+    """1.x results still occur when live_addon_operations runs the old host package."""
 
     def test_success_data_is_the_same_in_both_formats(self):
         for data, *variants in (({"name": "Box"}, legacy({"name": "Box"}), contract({"name": "Box"}, version="1.0"), contract({"name": "Box"})),

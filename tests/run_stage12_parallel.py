@@ -24,6 +24,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests"))
+import freecad_instance  # noqa: E402
 import freecad_process  # noqa: E402 - sys.path must be set before this import
 
 # Gate IDs of `mcp_smoke.py --stage12-only` with their typical duration in seconds (FreeCAD 1.1.4 / 26.3.0, one pass, 2026-12-20);
@@ -61,25 +62,11 @@ QUIET_USER_CFG = """<?xml version="1.0" encoding="utf-8"?>
 def start_freecad(freecad, port, work):
     work.mkdir(parents=True, exist_ok=True)
     (work / "user.cfg").write_text(QUIET_USER_CFG, encoding="utf-8")  # no pop-up notifications for expected test errors
-    ready = work / "ready.json"
-    ready.unlink(missing_ok=True)
-    env = {**os.environ, "FREECAD_TEST_PORT": str(port), "FREECAD_MCP_ALLOW_RAW_PYTHON": "0", "FREECAD_TEST_READY": str(ready),
-           "FREECAD_MCP_GUI_TIMEOUT_SECONDS": "600"}
+    env = {**os.environ, "FREECAD_MCP_ALLOW_RAW_PYTHON": "0", "FREECAD_MCP_GUI_TIMEOUT_SECONDS": "600"}
     env.pop("FREECAD_MCP_LOCKS", None)
     (work / "home").mkdir(exist_ok=True)
     env["FREECAD_USER_HOME"] = str(work / "home")  # a shared profile makes further instances hand over and exit
-    command = [str(freecad), "-u", str(work / "user.cfg"), "-s", str(work / "system.cfg"), str(ROOT / "tests" / "start_bridge.FCMacro")]
-    process = freecad_process.start(command, env=env, cwd=str(work))
-    deadline = time.monotonic() + 240
-    while time.monotonic() < deadline and not ready.exists():
-        if process.poll() is not None:
-            raise RuntimeError(f"FreeCAD on port {port} exited early with {process.returncode}")
-        time.sleep(1)
-    if not ready.exists():
-        freecad_process.stop(process)
-        raise RuntimeError(f"FreeCAD on port {port} did not become ready")
-    time.sleep(0.5)
-    return process, json.loads(ready.read_text(encoding="utf-8"))
+    return freecad_instance.start(freecad, port, work, env)
 
 
 def distribute(tasks, weights, workers):

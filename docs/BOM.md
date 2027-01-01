@@ -115,7 +115,7 @@ CONTRACTS, README, CHANGELOG, memory).
 ## Nachweis und offene Punkte (Stand 2026-12-08)
 
 Geprueft auf FreeCAD 1.1.4, Windows (Endstand siehe `memory.md` und CHANGELOG): Host 90/90, native Suite 98/98 (+3: `test_m1_custom_properties_native`, `test_m2_assembly_bom_native`,
-`test_m3_bom_procurement_bulk_json_native`), MCP-Gate `tests/bom_m1_m2_gate.py` (echter stdio-Transport, Raw-Python aus, Toolsets default/`core`/`all,procurement`).
+`test_m3_bom_procurement_bulk_json_native`), MCP-Gate `tests/live_bom.py` (echter stdio-Transport, Raw-Python aus, Toolsets default/`core`/`all,procurement`).
 Zuordnung zu den Kriterien: M1.1-M1.5 und M2.1-M2.6 nativ und im Gate (Unterbaugruppe ueber `assembly_add_component`).
 Offen: 26.3.0, Linux/WSL2, Release 1.3.0, PR-Antwort.
 
@@ -163,7 +163,7 @@ Instanzen ein Balloon (Standard). Die Sichtbarkeit (verdeckt/sichtbar) wird nich
 
 - **M4a Tabelle:** `techdraw_create_bom_table`, Inspektion/Layout fuer Tabellen, Refresh-Verhalten. Native Tests, Host-Vertrag.
 - **M4b Positionsnummern:** `techdraw_create_balloons`, `techdraw_update_bom_annotations`, Anker mit Massstab und Rotation, Auto-Layout.
-- **M4c Abnahme:** MCP-Gate `tests/bom_m4_techdraw_gate.py` (echter stdio-Transport, Raw-Python aus), FreeCAD 1.1.4 und 26.3.0 Windows,
+- **M4c Abnahme:** MCP-Gate `tests/live_bom_drawing.py` (echter stdio-Transport, Raw-Python aus), FreeCAD 1.1.4 und 26.3.0 Windows,
   Linux/WSL2, native Gesamtsuite, `--stage12-only` ohne Regression, Doku (COVERAGE, CONTRACTS, README EN/DE, CHANGELOG, memory).
 
 ### Abnahmekriterien M4 (Referenz: Baugruppe aus M2 mit 3 Teilen, eines doppelt, eine Unterbaugruppe)
@@ -213,7 +213,7 @@ Instanzen ein Balloon (Standard). Die Sichtbarkeit (verdeckt/sichtbar) wird nich
   Zeilenhoehe 303 mm breit (passt auf A3 quer, nicht auf A4) - weniger Spalten ueber `assembly_create_bom(columns=...)` oder `cell_range`.
   (4) Ein leeres Spreadsheet liefert keinen gueltigen Bereich (jetzt `empty_bom`). (5) Nach dem Oeffnen einer Datei braucht die Seite `techdraw_update_page`, bevor `inspect_page` die Ansichten akzeptiert (bestehendes Verhalten).
 - Nachweis: Host 94/94; nativ `test_m4a_techdraw_bom_table_native` auf 1.1.4 und 26.3.0, native Gesamtsuite 110/110 auf 1.1.4 (26.3.0 nicht als Gesamtlauf);
-  MCP-Gate `tests/bom_m4_techdraw_gate.py` (echter stdio-Transport, Raw-Python aus) Exit 0 auf 1.1.4 und 26.3.0. Kriterien 1 (Tabelle = BOM, SVG/PDF-Export), 4 (Fehler ohne Teilergebnis, ausser
+  MCP-Gate `tests/live_bom_drawing.py` (echter stdio-Transport, Raw-Python aus) Exit 0 auf 1.1.4 und 26.3.0. Kriterien 1 (Tabelle = BOM, SVG/PDF-Export), 4 (Fehler ohne Teilergebnis, ausser
   fremder Transaktion nur nativ), 5 (Undo/Redo), 6 (Roundtrip) fuer die Tabelle erfuellt; 2/3 (Positionsnummern, Neu-Anker) gehoeren zu M4b; 7 (Bildkontrolle) und 8 (Linux, `--stage12-only`) zu M4c.
 
 ## Zur Bestaetigung (Stand des Vorschlags, E1/E3/E5 am 2026-12-08 durch den Auftrag entschieden)
@@ -249,14 +249,14 @@ Instanzen ein Balloon (Standard). Die Sichtbarkeit (verdeckt/sichtbar) wird nich
 - **Befunde:** TechDraw 26.3.0 zeichnet Blasen als Bezierkurven mit ca. 8,7-9 mm Durchmesser (1.1.4: ca. 12,6 mm, Text "1"); die Ankerpunkte (Punkt-Enden) stimmen auf beiden Versionen auf unter 0,35 mm mit der analytischen Projektion ueberein.
   Nach dem BOM-Refresh wird die Baugruppe (Ansichtsquelle) beruehrt; sie wird jetzt direkt danach neu berechnet, sonst meldet die Seitenpruefung `geometry_not_ready`.
 - **Nachweis:** nativ `test_m4b_techdraw_balloons_native` (Anker analytisch bei Massstab 1/0,5 und Rotation 0/90, Export-SVG Punkte/Blasen, Fehlerfaelle ohne Reste, fremde Transaktion, Undo/Redo, Update folgt dem Modell, umbenannte Zeile -> orphaned, veraltete Nummer -> renumbered,
-  Speichern/Oeffnen, verlorener Quellbezug) auf 1.1.4 und 26.3.0 gruen; MCP-Gate `tests/bom_m4_techdraw_gate.py` (`check_m4b`) auf beiden gruen; Host 95/95; native Gesamtsuite 111/111 auf 1.1.4.
+  Speichern/Oeffnen, verlorener Quellbezug) auf 1.1.4 und 26.3.0 gruen; MCP-Gate `tests/live_bom_drawing.py` (`check_m4b`) auf beiden gruen; Host 95/95; native Gesamtsuite 111/111 auf 1.1.4.
 - **Offen:** Mehrfachinstanzen je Index sind nicht umgesetzt.
 
 ### M4c Abnahme (2026-12-15)
 
 - **Bildkontrolle (Kriterium 7):** A3-Zeichnung mit Front- und Isoansicht einer Baugruppe (Platte, 2 Schrauben, Scheibe), Positionsnummern und BOM-Tabelle, SVG-Export mit Headless-Edge gerendert und angesehen: Nummern 1-3 und Tabelle korrekt, Leader-Punkte auf den Bauteilen, alles im Papier. (Ein Qt-Offscreen-Render zeigte die Blasentexte als Quadrate: Fontartefakt des Renderers, das SVG enthaelt die Texte.)
 - **Bekannte Grenzen:** liegen zwei Anker fast aufeinander (Scheibe und Platte in der Frontansicht), kreuzen sich die Leader und die Blasen stehen dicht; Leader koennen Geometrie kreuzen (keine Verdeckungspruefung). Abhilfe: `positions`/`anchors`.
-- **Linux/WSL2 (Kriterium 8, Teil 1):** Ubuntu 24.04, Kopie ~/repo140; `bom_m4_techdraw_gate.py` Exit 0 und native `test_m4*` (2 Tests) gruen auf 1.1.4 und 26.3.0.
+- **Linux/WSL2 (Kriterium 8, Teil 1):** Ubuntu 24.04, Kopie ~/repo140; `live_bom_drawing.py` Exit 0 und native `test_m4*` (2 Tests) gruen auf 1.1.4 und 26.3.0.
 - **Zurueckgestellt:** `--stage12-only` und weitere Gesamtlaeufe auf Benutzerentscheidung erst nach der Implementierung weiterer Funktionen; bis dahin nur Kurztests (Host, nativ M4, Gate, Zaehl-Gates).
 
 ### M11 Nachtrag: verschachtelte Ebenen (2026-12-15)
@@ -264,4 +264,4 @@ Instanzen ein Balloon (Standard). Die Sichtbarkeit (verdeckt/sichtbar) wird nich
 - `techdraw_create_balloons(..., level="top"|"detail")`: `detail` beschriftet zusaetzlich die Zeilen der Unterbaugruppen (`3.1`, `3.2.1`, ...). Anker = Bounding-Box-Mittelpunkt der Komponente in der Unterbaugruppe, in globale Koordinaten ueber die verketteten Link-Platzierungen (`_row_point`); `items` darf Indizes wie `"3.1"` nennen (bei `top` weiter `invalid_arguments`). `skipped_nested` ist bei `detail` leer.
 - `techdraw_update_bom_annotations` fuehrt verschachtelte Balloons ueber den BOM-Namen auf Ebene "verschachtelt" nach (gleicher Name in zwei Unterbaugruppen = `ambiguous_name`, Balloon bleibt als `orphaned`); `rows_without_balloon` enthaelt verschachtelte Zeilen, sobald ein verschachtelter Balloon existiert.
 - Grenze: Platzierung der Assembly selbst (`assembly.Placement`) wird nicht in die Kette einbezogen, wie schon bei den obersten Zeilen.
-- Nachweis: nativ `test_m4b_techdraw_balloons_native` (Anker `3.1` analytisch bei Massstab 0,5 / Rotation 90, Update, Fehler) auf 1.1.4 und 26.3.0, Gate `bom_m4_techdraw_gate.py` (Unterbaugruppe `Pack`) auf beiden, Host 51/51 in test_tool_contracts.
+- Nachweis: nativ `test_m4b_techdraw_balloons_native` (Anker `3.1` analytisch bei Massstab 0,5 / Rotation 90, Update, Fehler) auf 1.1.4 und 26.3.0, Gate `live_bom_drawing.py` (Unterbaugruppe `Pack`) auf beiden, Host 51/51 in test_tool_contracts.

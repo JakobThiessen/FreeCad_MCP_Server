@@ -8,7 +8,7 @@ multi-agent MCP gates) and smoke (scripts/ci_freecad_smoke.py). Every FreeCAD in
 profile and port; a FreeCAD session of the user is not touched. Logs and report.json go to a new temporary directory.
 
 A step that cannot run (no Ruff, no --old-python for stage12c) is reported as SKIP and the run is not green unless
---allow-skips is given. Not part of this check: the mouse gate tests/stagec7d_mouse.py.
+--allow-skips is given. Not part of this check: the mouse gate tests/live_agents_mouse.py.
 On Linux the AppImage's AppRun is the executable; a display (WSLg, Xvfb) is required. Under WSL use release_check_wsl.sh.
 """
 
@@ -29,14 +29,14 @@ import freecad_process  # noqa: E402 - sys.path must be set before this import
 from run_stage12_parallel import QUIET_USER_CFG  # noqa: E402
 
 STEPS = ("host", "native", "stage12", "gates", "smoke")
-GATES = ("headless_gate", "bom_m1_m2_gate", "bom_m4_techdraw_gate", "stage13a_cam_runtime", "stage13b_cam_job", "stage13e_cam_reference",
-         "stage13f_cam_posts", "stage14a_bim", "stage15a_fem_runtime", "stage15b_fem_setup", "stage15c_fem_mesh",
-         "stage15d_fem_solve", "stagea1_multi_instance", "stagea2_locks", "stagea3_token", "stagec7d_approval",
-         "stage12c_operations", "stagef_fem_thermal", "stagef_fem_advanced", "stagef_sheetmetal", "stagef_batch_check", "stagef_assembly_motion", "stagef_bugfixes",
-         "stagef_drawing_exchange", "stagef_options",
-         "stagef_drawing_check", "stagef_cam_sim", "stagef_fem_contact",
-         "stagef_parameters", "stagef_expressions", "stagef_freeform", "stagef_surfaces", "stagef_shaping", "stagef_press", "stagef_freeform_text", "stagef_text", "stagef_gaps",
-         "stagef_colour_cancel", "stagef_drawing_review", "stagef_linkage")
+GATES = ("live_headless", "live_bom", "live_bom_drawing", "live_cam_runtime", "live_cam_job", "live_cam_reference",
+         "live_cam_posts", "live_bim", "live_fem_runtime", "live_fem_setup", "live_fem_mesh",
+         "live_fem_solve", "live_agents_instances", "live_agents_locks", "live_agents_token", "live_agents_approval",
+         "live_addon_operations", "live_fem_thermal", "live_fem_advanced", "live_sheetmetal", "live_batch_check", "live_assembly_motion", "live_bugfixes",
+         "live_drawing_exchange", "live_modeling_options",
+         "live_drawing_check", "live_cam_simulation", "live_fem_contact",
+         "live_parameters_configurations", "live_parameters_expressions", "live_surface_freeform", "live_surface_tools", "live_surface_shaping", "live_sheetmetal_press", "live_text_freeform", "live_text", "live_modeling_gaps",
+         "live_colour_cancel", "live_drawing_review", "live_assembly_linkage")
 USER_HOME = tempfile.mkdtemp(prefix="freecad-release-home-")
 NATIVE_TIMEOUT, STAGE12_TIMEOUT, GATE_TIMEOUT = 3000, 3 * 3600, 1200
 
@@ -131,9 +131,9 @@ def gates_step(report, exe, tag, port, old_python):
     for index, gate in enumerate(GATES):
         command = [sys.executable, "-B", f"tests/{gate}.py"]
         extra = {"FREECAD_TEST_EXE": exe}
-        if gate.startswith("stagea"):
+        if gate in ("live_agents_instances", "live_agents_locks", "live_agents_token"):
             command += ["--freecad", exe, "--ports", f"{port + 40},{port + 41}"]
-        elif gate == "stage12c_operations":
+        elif gate == "live_addon_operations":
             if not old_python:
                 report.add(tag, gate, "SKIP", 0, "needs --old-python (a venv with mcp==1.30.0)")
                 continue
@@ -141,9 +141,9 @@ def gates_step(report, exe, tag, port, old_python):
         else:
             command += ["--port", str(port + index)]
         code, seconds, last = run(command, report.out / f"{tag}_{gate}.log",
-                                  GATE_TIMEOUT * (3 if gate == "stagef_sheetmetal" else 1), environment(**extra))
+                                  GATE_TIMEOUT * (3 if gate == "live_sheetmetal" else 1), environment(**extra))
         note = "" if code == 0 else last
-        if code == 0 and gate == "stagef_sheetmetal" and not os.environ.get("SHEETMETAL_DIR"):
+        if code == 0 and gate == "live_sheetmetal" and not os.environ.get("SHEETMETAL_DIR"):
             note = "only the missing-add-on path; set SHEETMETAL_DIR to the SheetMetal add-on for the real test"
         report.add(tag, gate, "PASS" if code == 0 else "FAIL", seconds, note)
 

@@ -113,7 +113,7 @@ Ohne `k_factor` wird die flache Biegezone mit k = 0,44 angesetzt (`assumed_k_fac
 Material ausserhalb des gelesenen Blechprofils; einzelne Schritte mit Winkel ueber 150 Grad (Umschlag). Nicht geprueft
 werden ausserdem Einlegen und Entnehmen, Hinteranschlag, Seitenstaender, Maschinenlaenge und Presskraft, segmentierte
 Werkzeuge (Stempel und Matrize gelten als so lang wie das Teil) und Rueckfederung. Die Freigabe bleibt beim Biegebetrieb.
-Gate: `tests/stagef_press.py`.
+Gate: `tests/live_sheetmetal_press.py`.
 
 ### Eigener Radius je Lasche
 
@@ -149,7 +149,7 @@ Praegung. Rueckfederung und Verzug sind nicht beruecksichtigt.
 
 ## Geprueft
 
-`tests/stagef_sheetmetal.py` auf FreeCAD 1.1.4 und 26.3.0, Windows und Linux/WSL2, SheetMetal 0.8.31:
+`tests/live_sheetmetal.py` auf FreeCAD 1.1.4 und 26.3.0, Windows und Linux/WSL2, SheetMetal 0.8.31:
 
 - Grundformen mit den angegebenen Aussenmassen; Biegerichtungen an L, Wanne, Hut und Kasten; Winkel 45 und 135 Grad.
 - Laschen mit Radius 1, 4 und 2 an einem Teil: Zuschnitt und Lage der Biegelinien wie gerechnet und wie `sheetmetal_unfold`;
@@ -162,5 +162,5 @@ Praegung. Rueckfederung und Verzug sind nicht beruecksichtigt.
 **Nicht geprueft:** Abwicklung eines aufgerissenen Teils (`rip`), Abwicklung von `Hat` und `Box`, andere Eckfreischnitte als
 `Circle`, konische Biegungen, sehr kleine Radien. Kein Zuschnitt wurde an einem gebogenen Werkstueck nachgemessen.
 
-Ausfuehren: `SHEETMETAL_DIR=<Ordner des Addons> python tests/stagef_sheetmetal.py`. Ohne die Variable prueft das Gate
+Ausfuehren: `SHEETMETAL_DIR=<Ordner des Addons> python tests/live_sheetmetal.py`. Ohne die Variable prueft das Gate
 (auch im Release-Check) nur die Meldung bei fehlender Workbench.
