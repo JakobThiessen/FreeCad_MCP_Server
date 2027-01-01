@@ -8,7 +8,7 @@ import math
 
 import FreeCAD
 
-from freecad_ai_bridge.assembly_ops import (COUPLING_JOINTS, _collision_pairs, _component, _is_component, _joint_group,
+from freecad_ai_bridge.assembly_ops import (COUPLING_JOINTS, _component, _is_component, _joint_group,
                                             _load_joint_module, _reference_data, _require_satisfied, _vector)
 from freecad_ai_bridge.contracts import BridgeError, exact_bounds
 
