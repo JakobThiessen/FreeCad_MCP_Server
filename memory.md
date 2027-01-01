@@ -17,6 +17,14 @@ Release-Check 1.1.4/26.3.0: Windows 87/0 (Ruff uebersprungen, in GitHub gruen), 
 8/8. Offen: warum unter Linux eine als bereit gemeldete Instanz die erste Verbindung ablehnt (auch bei 2.9.0). Naechster
 Schritt laut Benutzer: Wartbarkeit und Dokumentation. Zurueckgestellt: Normblatt-Abgleich, echte Linux/macOS-Rechner.
 
+## Wartbarkeit Schritte 1-5 (2027-01-01): umgesetzt, nicht veroeffentlicht
+
+Verbindungsgrund in Fehlern; `tests/freecad_instance.py`; Live-Pruefungen heissen `tests/live_*.py` (Zuordnung in
+`tests/README.md`); Doku in `docs/README.md` sortiert, Release-Notizen in `docs/releases/`; README gekuerzt;
+`docs/TOOLS.md` wird erzeugt (`scripts/generate_tool_docs.py`). Geprueft: 209 Hosttests, ausgewaehlte Live-Pruefungen
+auf 1.1.4, Schnelltest auf beiden Versionen. Nicht gelaufen: alle 40 Gates nach dem Umbenennen, Linux. Offen aus dem
+Plan: Schritt 6 (grosse Module teilen), Schritt 7 (Linux-Schnelltest auf GitHub); beides nur auf Auftrag.
+
 ### Linux-Fehler `stagea3_token` untersucht (2027-01-01): Ursache nicht belegt
 
 `stagea2_locks` + `stagea3_token` achtmal im Wechsel auf WSL/26.3.0: 0 Fehler, 32/32 Serverstarts erfolgreich. Der
