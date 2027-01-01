@@ -46,6 +46,10 @@ FreeCAD-Arbeit läuft immer nacheinander im GUI-Thread. Der RPC-Server selbst ni
 | Fertigung, Analyse | `cam_ops`, `cam_gcode`, `cam_gouge`, `cam_sim`, `fem_ops`, `bim_ops`, `bim_ifc`, `sheetmetal_ops`, `press_brake` |
 | Austausch | `exchange_ops`, `file_formats`, `scene_exchange`, `mesh_ops`, `draft_ops` |
 
+Die großen Module `<bereich>_ops` enthalten die öffentlichen Operationen, ihre internen Helfer stehen in
+`<bereich>_support`. Der Fernaufruf erlaubt nur Funktionen, die im aufgerufenen Modul selbst definiert sind;
+öffentliche Operationen bleiben deshalb in `_ops`.
+
 ## Regeln, die man beim Ändern kennen muss
 
 - Jeder Aufruf nennt Dokument und Objekte ausdrücklich; es gibt kein "aktives Dokument" als Ersatz.

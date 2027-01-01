@@ -60,7 +60,7 @@ manufacturing drawings, parts list, milling programs and strength calculation. N
 - Collision and contact checks are static; there is no continuous collision or safety guarantee. Valid CAD geometry is no statement about strength or manufacturability.
 - Free Python execution is disabled in normal mode.
 
-**Status:** Version 2.10.0 (Bridge API 1.0.0), reference runtime FreeCAD 1.1.4; FreeCAD 26.3.0 is also verified (Windows and Linux/WSL2). New in 2.10.0: blend, trim and lettering on freeform faces, press brake collision check, motion through the Assembly solver, extended drawing check and GD&T, face colours are kept, cancelling between steps, 29 skills (233 default tools; see [release notes](docs/releases/RELEASE_2.10.0.md)).
+**Status:** Version 2.10.1 (Bridge API 1.0.0), reference runtime FreeCAD 1.1.4; FreeCAD 26.3.0 is also verified (Windows and Linux/WSL2). New in 2.10.0: blend, trim and lettering on freeform faces, press brake collision check, motion through the Assembly solver, extended drawing check and GD&T, face colours are kept, cancelling between steps, 29 skills (233 default tools; see [release notes](docs/releases/RELEASE_2.10.0.md)).
 Details: [CHANGELOG.md](CHANGELOG.md), [docs/CONTRACTS.md](docs/CONTRACTS.md), [docs/archive/COVERAGE.md](docs/archive/COVERAGE.md), [memory.md](memory.md); remaining limits: [Open items](#known-limitations).
 
 Upgrading from 1.x: the result format changed in 2.0, see [release notes 2.0.0](docs/releases/RELEASE_2.0.0.md).

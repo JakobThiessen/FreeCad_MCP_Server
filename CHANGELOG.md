@@ -9,6 +9,14 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2027-01-01 - Version 2.10.1: Wartbarkeit Schritte 6 und 7
+
+- **Geaendert:** interne Helfer von `part_ops`, `bim_ops`, `cam_ops`, `partdesign_ops`, `fem_ops`, `techdraw_ops` und
+  `assembly_ops` nach `*_support.py` verschoben; Definitionen unveraendert, RPC-Oberflaeche unveraendert.
+- **Neu:** `freecad-smoke` auch unter Linux (gruen auf 1.1.4 und 26.3.0), macOS als Versuch; `release-dry-run` prueft
+  Paketweg und Signaturpruefung ohne Veroeffentlichung (gruen); Actions angehoben (PRs 7, 8, 9).
+- **Behoben:** Beenden der Testinstanz unter macOS (EPERM).
+
 ## 2027-01-01 - Wartbarkeit Schritt 5: Tool-Uebersicht und Zahlenpruefung (noch nicht veroeffentlicht)
 
 - **Neu:** `scripts/generate_tool_docs.py` erzeugt `docs/TOOLS.md`; Hosttests pruefen, dass die Datei aktuell ist, und
