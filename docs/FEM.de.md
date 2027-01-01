@@ -6,7 +6,7 @@
 Stand: 2026-12-03. **Status: Stufe 15a (Vertrag + Laufzeitprobe) abgenommen; 15b-15e umgesetzt und geprueft (15d/15e am 2026-12-04); Stage-12-Gesamtlauf auf dem 15e-Stand 50/50 bestanden (2026-12-04).
 Jede Matrixzeile ist `fehlt`, bis eine Teilstufe sie abnimmt.**
 Benutzerentscheidungen (2026-12-02): FEM als **opt-in Toolset `fem`**, **nur Gmsh** (kein Netgen).
-Grundlage: [AGENTS.md](../AGENTS.md), [BIM.de.md](BIM.de.md) (Toolset-Muster), [CONTRACTS.de.md](CONTRACTS.de.md), [memory.md](../memory.md).
+Grundlage: [AGENTS.md](../AGENTS.de.md), [BIM.de.md](BIM.de.md) (Toolset-Muster), [CONTRACTS.de.md](CONTRACTS.de.md), [memory.md](../memory.de.md).
 
 ## Grenzen
 

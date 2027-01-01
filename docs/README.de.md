@@ -10,7 +10,7 @@
 | verstehen, wie der Server aufgebaut ist | [ARCHITECTURE.de.md](ARCHITECTURE.de.md) |
 | das genaue Verhalten der Tools (Verträge, Fehler, Grenzen) | [CONTRACTS.de.md](CONTRACTS.de.md) |
 | Linux, Flatpak, macOS | [PLATFORMS.de.md](PLATFORMS.de.md) |
-| Änderungen je Version | [releases/](releases/), [CHANGELOG](../CHANGELOG.md) |
+| Änderungen je Version | [releases/](releases/), [CHANGELOG](../CHANGELOG.de.md) |
 | Tests ausführen | [tests/README.md](../tests/README.md) |
 
 ## Themen

@@ -60,4 +60,4 @@ Die großen Module `<bereich>_ops` enthalten die öffentlichen Operationen, ihre
 - Lange Aufrufe stehen in **beiden** Listen: `connection.LONG_CALLS` und `rpc_server.LONG_CALLS`.
 - Ein Fehler darf kein halbes Modell zurücklassen.
 - Nach neuen oder geänderten Tools `python scripts/generate_tool_docs.py` ausführen (ein Hosttest prüft das).
-- Vorgaben und Abnahmeregeln: [AGENTS.md](../AGENTS.md).
+- Vorgaben und Abnahmeregeln: [AGENTS.md](../AGENTS.de.md).

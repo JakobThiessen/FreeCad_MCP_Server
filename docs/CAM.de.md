@@ -5,7 +5,7 @@
 
 Stand: 2026-12-11. **Status: Stufe 13 vom Benutzer aktiviert (2026-12-10); 13a-13l umgesetzt und geprueft (Windows, FreeCAD 1.1.4 und 26.3.0; Linux/WSL2: MCP-Gates). Seit 2026-12-21 zusaetzlich 13m Waterline (siehe unten). Seit 2026-12-30 zusaetzlich 13n Materialabtragssimulation (C33, `cam_check simulate=true`, siehe unten). Nicht umgesetzt: Tapping (fuer das Ziel GRBL ohne Wirkung, siehe 13m), echte Maschine. Release 1.4.0 vorbereitet. Die Abschnitte unten halten den jeweiligen Stand je Teilstufe fest; der Matrixstand steht im Nachweisstatus.**
 Entscheidungen des Benutzers (2026-12-10): CAM wird aktiviert; Plan mit 13a als Start; **C2: Zielsteuerung GRBL**. Weitere Fragen siehe "Offene Entscheidungen" (C1, C3-C6).
-Grundlage: [AGENTS.md](../AGENTS.md), [FEM.de.md](FEM.de.md) und [BIM.de.md](BIM.de.md) (Toolset-Muster), [CONTRACTS.de.md](CONTRACTS.de.md), [memory.md](../memory.md).
+Grundlage: [AGENTS.md](../AGENTS.de.md), [FEM.de.md](FEM.de.md) und [BIM.de.md](BIM.de.md) (Toolset-Muster), [CONTRACTS.de.md](CONTRACTS.de.md), [memory.md](../memory.de.md).
 
 ## Grenzen
 

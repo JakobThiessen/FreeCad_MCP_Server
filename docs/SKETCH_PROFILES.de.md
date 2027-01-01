@@ -5,7 +5,7 @@
 
 Stand: 2026-12-24. **Status: P1-P3 umgesetzt und unter Windows auf FreeCAD 1.1.4 und 26.3.0 geprueft** (siehe "Nachweis").
 P13 mit [BATCH_MODELING.de.md](BATCH_MODELING.de.md) Q1 umgesetzt. Entscheidungen S1-S7 am 2026-12-24 wie empfohlen bestaetigt.
-Grundlage: [AGENTS.md](../AGENTS.md), [CONTRACTS.de.md](CONTRACTS.de.md), [COVERAGE.md](archive/COVERAGE.md), [memory.md](../memory.md).
+Grundlage: [AGENTS.md](../AGENTS.de.md), [CONTRACTS.de.md](CONTRACTS.de.md), [COVERAGE.md](archive/COVERAGE.md), [memory.md](../memory.de.md).
 
 ## Anlass
 
@@ -192,7 +192,7 @@ Diese Probe umfasste weder GUI noch MCP; beides deckt der folgende Nachweis ab.
   und als Variable, Lage durch 0 hindurch, 100 Loecher, 64 Ecken, XY/XZ/YZ und Koerperflaeche, Pad und Revolution mit Sollvolumen, Undo/Redo mit Bindung,
   Datei-Roundtrip, Negativfaelle ohne Rest, Stapel, gebundene Masse.
 - **MCP-Transport:** Gate `sketch_profiles` (`mcp_smoke.py --sketch-profiles-only`, 31. Stage-12-Gate) ohne `execute_python`.
-- **Gesamtlaeufe:** siehe [memory.md](../memory.md), Abschnitt "Skizzenprofile P1-P3".
+- **Gesamtlaeufe:** siehe [memory.md](../memory.de.md), Abschnitt "Skizzenprofile P1-P3".
 - **Grenzen:** Linux nicht gelaufen. Wird ein gebundenes Mass spaeter zum Grenzfall, gilt weiter Befund B2. Nach einem abgelehnten Aufruf ist das
   Modell gleich; Koordinaten koennen durch erneutes Loesen um etwa 1e-14 abweichen.
 

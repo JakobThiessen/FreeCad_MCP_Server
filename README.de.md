@@ -59,7 +59,7 @@ Fertigungszeichnungen, Stückliste, Fräsprogrammen und Festigkeitsrechnung. Noc
 <img src="demos/05_vise/motion.gif" width="426" alt="Eine Schraubstock-Baugruppe schließt sich, auf Kollisionen geprüft"></p>
 
 **Stand:** Version 2.10.1 (Bridge-API 1.0.0), Referenzlaufzeit FreeCAD 1.1.4; FreeCAD 26.3.0 ist ebenfalls geprueft (Windows und Linux/WSL2). Neu in 2.10.0: Blend, Trim und Text auf Freiformflächen, Kollisionsprüfung der Abkantpresse, Bewegung mit dem Assembly-Löser, erweiterte Zeichnungsprüfung und GD&T, Flächenfarben bleiben erhalten, Abbrechen zwischen Arbeitsschritten, 29 Skills (233 Standard-Tools; siehe [Release-Notizen](docs/releases/RELEASE_2.10.0.md)).
-Details: [CHANGELOG.md](CHANGELOG.md), [docs/CONTRACTS.de.md](docs/CONTRACTS.de.md), [docs/archive/COVERAGE.md](docs/archive/COVERAGE.md), [memory.md](memory.md); verbleibende Grenzen: [Offene Punkte](#bekannte-einschränkungen).
+Details: [CHANGELOG.md](CHANGELOG.de.md), [docs/CONTRACTS.de.md](docs/CONTRACTS.de.md), [docs/archive/COVERAGE.md](docs/archive/COVERAGE.md), [memory.md](memory.de.md); verbleibende Grenzen: [Offene Punkte](#bekannte-einschränkungen).
 
 Umstieg von 1.x: Seit 2.0 ist das Ergebnisformat anders, siehe [Release-Notizen 2.0.0](docs/releases/RELEASE_2.0.0.md).
 

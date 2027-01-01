@@ -4,7 +4,7 @@
 
 
 Stand: 2026-12-24. **Status: K1 und K2 umgesetzt und unter Windows auf FreeCAD 1.1.4 und 26.3.0 geprueft.** E1-E6 wie empfohlen bestaetigt.
-Grundlage: [CONTRACTS.de.md](CONTRACTS.de.md) (Geometrieauswahl), [BATCH_MODELING.de.md](BATCH_MODELING.de.md) (Q08), [memory.md](../memory.md).
+Grundlage: [CONTRACTS.de.md](CONTRACTS.de.md) (Geometrieauswahl), [BATCH_MODELING.de.md](BATCH_MODELING.de.md) (Q08), [memory.md](../memory.de.md).
 
 ## Anlass und Ziel
 
@@ -82,7 +82,7 @@ Ohne Oberflaeche (`freecadcmd`), wo nicht anders genannt. Nicht unter Linux.
 ## Nachweis
 
 Nativ `test_edge_filter_and_first_change_after_dressup`, MCP-Gate `edge_filter` (`--edge-filter-only`, 33. Stage-12-Gate). K2: nativ `test_edge_filter_on_part_objects_and_in_batches`,
-Hosttest `test_dressup_steps_take_an_edge_filter`, zweiter Teil im selben Gate. Gesamtlaeufe in [memory.md](../memory.md).
+Hosttest `test_dressup_steps_take_an_edge_filter`, zweiter Teil im selben Gate. Gesamtlaeufe in [memory.md](../memory.de.md).
 
 ## Abnahmekriterien
 

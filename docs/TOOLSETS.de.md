@@ -54,7 +54,7 @@ TEMP-Konfigurationen/Ready-Datei verwenden und
 `.venv\Scripts\python.exe -B tests\mcp_smoke.py --stage12-only` ausfuehren.
 Berichte, CAD-Dateien und Bilder entstehen unter TEMP; `success=true` dieses
 Runners bedeutet nur dessen 15 Gates, nicht alle Varianten V. Neue Chats pruefen
-Prozess, Port und Interpreter neu. Details und offene Gates: [memory.md](../memory.md). Einrichtung, Client-Konfigurationen (Claude Desktop, Claude Code, VS Code, Cursor, uvx) und Beispielablaeufe: [docs/USER_GUIDE.md](USER_GUIDE.de.md).
+Prozess, Port und Interpreter neu. Details und offene Gates: [memory.md](../memory.de.md). Einrichtung, Client-Konfigurationen (Claude Desktop, Claude Code, VS Code, Cursor, uvx) und Beispielablaeufe: [docs/USER_GUIDE.md](USER_GUIDE.de.md).
 
 **Schnellerer Gesamtlauf (parallele Instanzen):** `python tests/run_stage12_parallel.py --freecad <Pfad zur FreeCAD-GUI> [--workers 3] [--passes 2]`
 startet N isolierte FreeCAD-GUI-Instanzen (eigenes Profil, eigener Port, eigene Ready-Datei, Raw-Python aus, Popup-Benachrichtigungen aus) und verteilt die

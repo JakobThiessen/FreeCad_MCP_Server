@@ -1,6 +1,6 @@
 # Demos
 
-Sechs kleine Beispiele und ein großes. Jedes Skript spricht mit FreeCAD nur über die MCP-Tools, so wie ein KI-Assistent. English: [README.md](README.md).
+Sechs kleine Beispiele und ein großes. Jedes Skript spricht mit FreeCAD nur über die MCP-Tools, so wie ein KI-Assistent. English: [README.md](README.de.md).
 
 | # | Demo | Zeigt | Zusätzliche Tool-Gruppe |
 |---|---|---|---|

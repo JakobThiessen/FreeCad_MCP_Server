@@ -7,8 +7,8 @@ Stand: 2026-12-08, Matrixstatus, Plan M11 und M4a 2026-12-15. **Status: M1 (Prop
 Offen: Lauf auf 26.3.0 und Linux, Gesamtlauf `--stage12-only` auf dem Endstand (siehe "Nachweis und offene Punkte"), Release 1.3.0 nur auf Auftrag.
 M4 (XLSX, TechDraw-Stueckliste M11) ist nicht umgesetzt. **Plan fuer M11 (Teilstufen M4a-M4c) am 2026-12-15 vorgelegt; D1-D5 wie vorgeschlagen bestaetigt; M4a (Tabelle), M4b (Positionsnummern) und M4c (Bildkontrolle, Linux) am 2026-12-15 umgesetzt und geprueft; `--stage12-only` bewusst zurueckgestellt (Gesamtlauf erst am Ende)**, siehe "M4: TechDraw-Stueckliste (M11)".
 Der Benutzer hat die Umsetzung am 2026-12-08 beauftragt (Nachbau von PR 3 mit den Vorschlaegen E1/E5 unten als Standard).
-Grundlage: [AGENTS.md](../AGENTS.md), [COVERAGE.md](archive/COVERAGE.md), [ACCEPTANCE.md](archive/ACCEPTANCE.md),
-[CONTRACTS.de.md](CONTRACTS.de.md), [memory.md](../memory.md).
+Grundlage: [AGENTS.md](../AGENTS.de.md), [COVERAGE.md](archive/COVERAGE.md), [ACCEPTANCE.md](archive/ACCEPTANCE.md),
+[CONTRACTS.de.md](CONTRACTS.de.md), [memory.md](../memory.de.md).
 
 ## Anlass und Herkunft
 

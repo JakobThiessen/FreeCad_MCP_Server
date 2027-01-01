@@ -4,7 +4,7 @@
 
 
 Stand: 2026-12-24. **Status: Q1 und Q2 umgesetzt und unter Windows auf FreeCAD 1.1.4 und 26.3.0 geprueft.** D1-D5 am 2026-12-24 wie empfohlen bestaetigt.
-Grundlage: [CONTRACTS.de.md](CONTRACTS.de.md) (Transaktionen und Batch), [SKETCH_PROFILES.de.md](SKETCH_PROFILES.de.md), [memory.md](../memory.md).
+Grundlage: [CONTRACTS.de.md](CONTRACTS.de.md) (Transaktionen und Batch), [SKETCH_PROFILES.de.md](SKETCH_PROFILES.de.md), [memory.md](../memory.de.md).
 
 ## Anlass und Ziel
 
@@ -88,7 +88,7 @@ Nicht ueber MCP und nicht unter Linux. Beide Versionen gleich:
 Nativ `test_batch_builds_part_and_keeps_bindings` und `test_batch_part_failures_leave_nothing` (Platte und Flansch mit Revolution, Groove und Hole, analytische
 Volumen, zweimal Undo und Redo, Rollback an drei Stellen, `atomic=false`), Hosttest der Vorabpruefung, MCP-Gate `batch_modeling`
 (`--batch-modeling-only`, 32. Stage-12-Gate). Q2: `test_batch_variables_patterns_and_lofts` (27 Schritte mit Variablen, zwei Bezugsachsen, Bezugsebene, vier Musterarten und 15
-Loechern; Loft und Abzugsloft als Pyramidenstumpf), Hosttest der Listenreferenzen, zweiter Teil im selben Gate. Gesamtlaeufe in [memory.md](../memory.md).
+Loechern; Loft und Abzugsloft als Pyramidenstumpf), Hosttest der Listenreferenzen, zweiter Teil im selben Gate. Gesamtlaeufe in [memory.md](../memory.de.md).
 
 ## Abnahmekriterien
 

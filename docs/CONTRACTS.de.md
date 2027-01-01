@@ -9,8 +9,8 @@ oder ein weglassbares Dokument nennen, ist das ueberholt.
 ## Stufen 2 bis 11
 
 Stand: 2026-10-10. Implementierte Stufen 2 bis 11 und Teilnachweis 12a aus
-[AGENTS.md](../AGENTS.md); Gesamtabnahme Stufe 12 bleibt offen.
-Teststand und offene Gates: [memory.md](../memory.md).
+[AGENTS.md](../AGENTS.de.md); Gesamtabnahme Stufe 12 bleibt offen.
+Teststand und offene Gates: [memory.md](../memory.de.md).
 Dieser additive Vertrag umfasst Schemas, Referenzen, Transaktionsbesitz,
 Vorschau und begrenzte Batchausfuehrung. Die Alt-API bleibt dokumentiert.
 
@@ -153,7 +153,7 @@ kaskadierend loeschen. Diese Altwerkzeuge koennen MCP `isError=true` liefern;
 Draft-Domainfehler sind strukturierte `ContractResponse`-Fehler. Keine neuen
 Batchoperationen. Kein vollstaendiger Draft-Befehlskatalog oder Dynamic-Label-
 Ausdrucksvertrag. Nachweis: native Geometrie, XYZ-/Polarachsen X/Y/Z, GUI-
-Isolation, zweimal echter MCP-Normalmodus; Artefakte in [memory.md](../memory.md).
+Isolation, zweimal echter MCP-Normalmodus; Artefakte in [memory.md](../memory.de.md).
 Der historische 11a-Nachweis prueft FCStd; die separate 11b/11c-Abnahme steht in ACCEPTANCE und memory.md.
 
 ### TechDraw: A5 unter FreeCAD 1.1.1 und 1.1.4 abgenommen
@@ -242,7 +242,7 @@ Keine Pixelidentitaet/identische Schriftfamilie beider nativen Exporter zugesagt
 optionalen Render-Gate PyMuPDF in der Host-Testumgebung, nicht im Server oder
 FreeCAD. Rasterkonturen werden mit 0,8 mm Strichbreiten-/Rastertoleranz geprueft,
 Papierabmessungen mit 0,15 mm PDF-Rundungstoleranz. Siehe
-[ACCEPTANCE.md](archive/ACCEPTANCE.md) und [memory.md](../memory.md).
+[ACCEPTANCE.md](archive/ACCEPTANCE.md) und [memory.md](../memory.de.md).
 
 ### Freigabedialoge (C7d, opt-in, Vertragserweiterung ohne Versionsanhebung)
 
@@ -286,7 +286,7 @@ Papierabmessungen mit 0,15 mm PDF-Rundungstoleranz. Siehe
 - `techdraw_scrub_edges` ist ein runtime-geprueftes Featureflag.
   `draft_modeling` und `mesh_editing` blieben damals `false` (seit W2 auf 1.1.4
   `true`); TechDraw siehe oben.
-  Keine Abnahme der Stufen 11/12; Details in [Notice.md](../Notice.md).
+  Keine Abnahme der Stufen 11/12; Details in [Notice.md](../Notice.de.md).
 
 - `get_capabilities()` liest FreeCAD-Version inklusive vorhandener Buildfelder,
   Bridge-API-Version, installierte MCP-Server-/SDK-Version, GUI-Verfuegbarkeit,
@@ -857,7 +857,7 @@ Featurebearbeitung ist absichtlich auf freigegebene Profile und Parameter
 begrenzt, validiert die Ergebnisform und erhaelt den Body-Tip. Gewinde bleiben
 native Hole-Metadaten ohne modellierte Helix; variable Mehrprofil-Pipes und
 beliebige Propertybearbeitung sind nicht Teil dieses Vertrags. Exakte
-Laufdaten und Artefakte stehen in [memory.md](../memory.md).
+Laufdaten und Artefakte stehen in [memory.md](../memory.de.md).
 
 #### 12b-2a Vertragsschaerfung PartDesign Datum/Extrusion/Rotation/Loft/Pipe (2026-11-11, Migration)
 
@@ -981,7 +981,7 @@ Trim kein `include_axes=true`. Fillet gilt fuer Linien/Kreisboegen. Copy/Clone
 und Mirror akzeptieren hoechstens 100 eindeutige lokale Geometrieindizes; keine
 beliebige Spline-Edit-Suite oder automatische Reparatur verlorener Supports.
 
-Abnahme und exakte Laufdaten: [memory.md](../memory.md).
+Abnahme und exakte Laufdaten: [memory.md](../memory.de.md).
 
 #### 12b-1 Vertragsschaerfung Sketcher (2026-11-11, Migration)
 
@@ -1032,7 +1032,7 @@ Keine Signatur geaendert, 194 Tools. Geaenderte Laufzeitvertraege:
 
 Bridge-API **0.5.0**, **116 Tools**, neun neue Werkzeuge in
 [geometry_ops.py](../freecad_addon/freecad_ai_bridge/geometry_ops.py).
-Testnachweise und Abnahmestand: [memory.md](../memory.md).
+Testnachweise und Abnahmestand: [memory.md](../memory.de.md).
 
 | Teil | Werkzeuge |
 | --- | --- |
@@ -1402,7 +1402,7 @@ stammen aus PR 3 von calebcsimmons; die Umsetzung hier ist ein Nachbau (Matrix, 
   Loopback-Bindung und `execute_python`-Sperre bleiben unabhaengig davon bestehen.
 
 Pruefkriterien: [ACCEPTANCE.md](archive/ACCEPTANCE.md). Aktueller Abnahmestatus und
-reproduzierbare Testbefehle stehen in [memory.md](../memory.md).
+reproduzierbare Testbefehle stehen in [memory.md](../memory.de.md).
 
 ## Massenkennwerte, Explosionsansicht, Parameterstudie (2026-12-15)
 
