@@ -9,9 +9,11 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
-## 2027-01-01 - Release 2.10.0 (vorbereitet, noch nicht veroeffentlicht)
+## 2027-01-01 - Release 2.10.0
 
 - Version 2.10.0 in `pyproject.toml`, `package.xml`, `server.json`; READMEs und `docs/RELEASE_2.10.0.md`.
+- Release-Check auf 1.1.4 und 26.3.0: Windows 87/0, Linux/WSL2 86/1 (`stagea3_token` 26.3.0 sporadisch, danach 8/8 einzeln).
+- Behoben: ungenutzter Import in `motion_study.py` (GitHub-Ruff rot).
 
 ## 2027-01-01 - Zeichnungspruefung, GD&T, Bewegung mit Loeser, Farben, Abbrechen, zehn Skills
 

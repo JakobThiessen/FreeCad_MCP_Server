@@ -11,7 +11,13 @@ untersuchen, warum eine als bereit gemeldete Instanz unter Linux keine Verbindun
 Veroeffentlichung: "wenn alles gruen ist". Tag v2.9.0 auf 678f607; PyPI, MCP-Registry und Release-Dateien
 nachgeprueft. Naechster Einstieg nur auf Auftrag: Plan fuer Flaechen und Blech (unten).
 
-## Plan fuer 2.10.0: grosse Erweiterung (Benutzerauftrag 2027-01-01, umgesetzt; Release-Check laeuft)
+## Release 2.10.0 (2027-01-01)
+
+Release-Check 1.1.4/26.3.0: Windows 87/0 (Ruff uebersprungen, in GitHub gruen), Linux 86/1: `stagea3_token` 26.3.0, danach
+8/8. Offen: warum unter Linux eine als bereit gemeldete Instanz die erste Verbindung ablehnt (auch bei 2.9.0). Naechster
+Schritt laut Benutzer: Wartbarkeit und Dokumentation. Zurueckgestellt: Normblatt-Abgleich, echte Linux/macOS-Rechner.
+
+## Plan fuer 2.10.0: grosse Erweiterung (Benutzerauftrag 2027-01-01, umgesetzt und als 2.10.0 veroeffentlicht)
 
 Alle Vorschlaege umsetzen; danach Wartbarkeit und Dokumentation, erst dann Release 2.10.0 (nur auf Auftrag).
 1. Zeichnungspruefung: fehlende Bohrungs-/Featurepositionen, doppelte/ueberbestimmte Masse, Langloecher, Fasen, Winkel,

@@ -40,6 +40,16 @@ Release on top of 2.9.0. **233 default tools** (unchanged; everything new is an 
 
 ## Verification
 
-Full release run not finished yet; results are added here before the release is published.
+Full release run (`scripts/release_check.py`, two stage-12 passes) on FreeCAD 1.1.4 and 26.3.0:
+
+| System | Result |
+|---|---|
+| Windows 11 | 87 passed, 0 failed; native 155/155 and stage 12 66/66 per runtime |
+| Linux (WSL2) | 86 passed, 1 failed; native 155/155 and stage 12 66/66 per runtime |
+
+The one Linux failure was the token gate on 26.3.0 (`stagea3_token`): an instance reported ready but did not accept the
+first connection. Run alone it then passed eight times in a row. The same happened once for 2.9.0; the cause is unknown.
+Ruff did not run locally and passed in the GitHub workflow. The Windows run was done one commit before the release commit,
+which only removes an unused import (motion gate repeated on both versions).
 
 Details: [CHANGELOG.md](../CHANGELOG.md).
