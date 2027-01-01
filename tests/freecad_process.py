@@ -117,6 +117,8 @@ def _group_alive(process):
         os.killpg(process.pid, 0)
     except ProcessLookupError:
         return False
+    except PermissionError:  # macOS reports this when only an unreaped process is left in the group
+        return process.poll() is None
     return True
 
 
@@ -135,7 +137,7 @@ def stop(process, timeout=30):
             return
         try:
             os.killpg(process.pid, signum)  # only the group created by start()
-        except ProcessLookupError:
+        except (ProcessLookupError, PermissionError):
             return
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline and _group_alive(process):
