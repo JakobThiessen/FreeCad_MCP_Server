@@ -1,0 +1,75 @@
+name: release-dry-run
+
+# Exercises the actions that otherwise only run during a release: the package hand-over between the two jobs of
+# publish.yml and the signature check of mcp-registry.yml. Nothing is published; there is no id-token permission.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/publish.yml
+      - .github/workflows/mcp-registry.yml
+      - .github/workflows/release-dry-run.yml
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build and store the package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: |
+          python -m pip install build twine
+          python -m build
+          python -m twine check dist/*
+          (cd dist && sha256sum *) | tee "$RUNNER_TEMP/SHA256SUMS"
+          cp "$RUNNER_TEMP/SHA256SUMS" SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sums
+          path: SHA256SUMS
+
+  receive:
+    name: fetch the package and compare
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      - uses: actions/download-artifact@v8
+        with:
+          name: sums
+      - run: |
+          cat SHA256SUMS
+          test "$(ls dist | wc -l)" -eq 2
+          cd dist && sha256sum -c ../SHA256SUMS
+
+  signature:
+    name: verify mcp-publisher signature
+    runs-on: ubuntu-latest
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.53
+    steps:
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - run: |
+          set -euo pipefail
+          archive=mcp-publisher_linux_amd64.tar.gz
+          base=https://github.com/modelcontextprotocol/registry/releases/download/$MCP_PUBLISHER_VERSION
+          curl --fail --location --silent --show-error --output "$archive" "$base/$archive"
+          curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base/$archive.sigstore.json"
+          cosign verify-blob --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/$MCP_PUBLISHER_VERSION" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com "$archive"
+          tar xzf "$archive" mcp-publisher
+          ./mcp-publisher --help >/dev/null 2>&1 || true
