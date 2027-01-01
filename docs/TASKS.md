@@ -1,50 +1,53 @@
-# Aufgabensammlung: kommt eine KI mit den Tools ans Ziel?
+# Task collection: can an AI reach the goal with the tools?
 
-`scripts/task_eval.py` laesst eine KI typische Auftraege erledigen und prueft die Modelle. Jede Aufgabe bekommt eine eigene, unsichtbare
-FreeCAD-Instanz und eine eigene `claude -p`-Sitzung, die **nur** die Tools dieses Servers hat. **Jeder Lauf verbraucht Modellnutzung.**
+**English** | [Deutsch](TASKS.de.md)
+
+
+`scripts/task_eval.py` lets an AI carry out typical orders and checks the models. Each task gets its own invisible
+FreeCAD instance and its own `claude -p` session that has **only** this server's tools. **Every run consumes model usage.**
 
 ```powershell
 python scripts/task_eval.py --freecad "C:\Program Files\FreeCAD 1.1\bin\freecad.exe" --tasks plate,flange
 ```
 
-Voraussetzung: eine installierte und angemeldete Claude-Code-Kommandozeile (`claude`, dann `/login`). Die Anmeldung der Desktop-App gilt fuer
-gestartete Programme nicht: in einem normalen Terminal starten, nicht aus der App heraus. Ergebnis: `report.md`/`report.json` im Ausgabeordner, je Aufgabe Modell, Mitschrift und Pruefungen.
+Requirement: an installed and signed-in Claude Code command line (`claude`, then `/login`). The desktop app's sign-in does not apply to
+programs it starts: run this in a normal terminal, not from within the app. Result: `report.md`/`report.json` in the output folder, per task the model, transcript and checks.
 
-Die 17 Aufgaben stehen mit Auftragstext, Referenzloesung und Pruefungen in `scripts/task_defs.py`: Lochplatte, Flansch, abgesetzte Welle, offenes
-Gehaeuse, parametrischer Quader, Winkel mit Verrundung, Modell aendern, Lochraster, Scharnier-Baugruppe, Zeichnung mit PDF, STEP/STL-Export,
-Masse bestimmen, Druckfeder, Zylinderschraube, Abstand und Winkel (Gelenke), Gehaeuse mit Deckel, zwei Platten verschrauben.
+The 17 tasks with their order text, reference solution and checks are in `scripts/task_defs.py`: plate with holes, flange, stepped shaft, open
+enclosure, parametric box, bracket with fillet, changing a model, hole grid, hinge assembly, drawing with PDF, STEP/STL export,
+determining dimensions, compression spring, cap screw, distance and angle (joints), enclosure with lid, bolting two plates together.
 
-Die Aufgabe `joints` (2026-12-27, Sonnet 5.6, FreeCAD 1.1.4) bestand mit den neuen Gelenken in 21 Aufrufen ohne Fehler (0,20 USD). Ohne die
-ausdrueckliche Vorgabe "Abstandsgelenk und Winkelgelenk" nahm die KI zuvor feste Gelenke mit Versatz (Geometrie richtig). In `hinge` versuchte
-sie `set_color` auf einem `App::Link`, was damals abgelehnt wurde (seit 3212fb1 moeglich).
+The task `joints` (2026-12-27, Sonnet 5.6, FreeCAD 1.1.4) passed with the new joints in 21 calls without errors (0.20 USD). Without the
+explicit instruction "distance joint and angle joint" the AI had earlier used fixed joints with an offset (geometry correct). In `hinge` it tried
+`set_color` on an `App::Link`, which was rejected then (possible since 3212fb1).
 
-Grenzen der Pruefung: Geometrie (Volumen, Abmessungen, Bohrungen), Objektarten und Dateien. Nicht geprueft werden die Lesbarkeit der Zeichnung,
-ob das Gelenk wirklich an den Bohrungen sitzt und wie sauber der Modellbaum ist. Referenzloesungen selbst pruefen (ohne KI, ohne Kosten):
+Limits of the check: geometry (volume, dimensions, holes), object types and files. Not checked: readability of the drawing, whether the joint
+really sits on the holes, and how clean the model tree is. Check the reference solutions themselves (without AI, at no cost):
 
 ```powershell
 $env:TASK_SCRIPTS="$PWD\scripts"; $env:TASK_MODE="selftest"; $env:TASK_DIR="$env:TEMP\task-selftest"; $env:TASK_OUT="$env:TEMP\task-selftest.json"; & "C:\Program Files\FreeCAD 1.1\bin\freecadcmd.exe" scripts\task_check.py
 ```
 
-## Ergebnisse
+## Results
 
-### 2026-12-27, FreeCAD 1.1.4, Modell `claude-sonnet-5-6`, alle Tools, Tool-Suche an
+### 2026-12-27, FreeCAD 1.1.4, model `claude-sonnet-5-6`, all tools, tool search on
 
-**14/14 bestanden**, ein Lauf je Aufgabe (keine Quote ueber Wiederholungen): 232 Tool-Aufrufe, rund 10 Minuten, 2,70 USD API-Gegenwert.
+**14/14 passed**, one run per task (no rate over repetitions): 232 tool calls, about 10 minutes, 2.70 USD API equivalent.
 
-Beobachtungen:
-1. `execute_python` wurde in 12 Aufgaben versucht und abgelehnt (im Normalbetrieb gesperrt, steht aber in der Toolliste).
-2. In `execute_batch` verlangt `partdesign_pocket` `length` auch bei `through_all`; das Einzeltool hat einen Vorgabewert. Drei Aufgaben liefen darauf auf.
-3. Zeichnung: sauber bemasst, aber ohne Mittellinien und verdeckte Kanten (die Tools bieten dafuer keine Option).
-4. Die Feder ist nicht parametrisch (Part-Sweep; PartDesign-Helix fehlt).
-5. `capture_view` wurde in 10 Aufgaben zur Selbstkontrolle benutzt.
+Observations:
+1. `execute_python` was tried in 12 tasks and rejected (disabled in normal operation, but present in the tool list).
+2. In `execute_batch`, `partdesign_pocket` requires `length` even with `through_all`; the single tool has a default. Three tasks ran into this.
+3. Drawing: cleanly dimensioned, but without centre lines and hidden edges (the tools offer no option for them).
+4. The spring is not parametric (Part sweep; PartDesign helix is missing).
+5. `capture_view` was used for self-checking in 10 tasks.
 
-**Gegenprobe nach Behebung von 1 und 2** (kurzer Hinweis an die KI in den MCP-Instructions, neue Beschreibung von `execute_python`,
-`length` bei `partdesign_pocket` nur noch bei Bedarf):
+**Cross-check after fixing 1 and 2** (short note to the AI in the MCP instructions, new description of `execute_python`,
+`length` for `partdesign_pocket` only when needed):
 
-| Aufgabe | Aufrufe vorher / nachher | Fehler nachher | USD vorher / nachher |
+| Task | Calls before / after | Errors after | USD before / after |
 |---|---|---|---|
-| Lochplatte | 9 / 5 | 0 | 0,20 / 0,12 |
-| Flansch | 23 / 5 | 0 | 0,20 / 0,13 |
-| Lochraster | 25 / 5 | 0 | 0,24 / 0,14 |
+| Plate with holes | 9 / 5 | 0 | 0.20 / 0.12 |
+| Flange | 23 / 5 | 0 | 0.20 / 0.13 |
+| Hole grid | 25 / 5 | 0 | 0.24 / 0.14 |
 
-Die Aufgaben sind eher leicht. Fuer eine aussagekraeftige Quote braucht es schwerere Auftraege und Wiederholungen.
+The tasks are rather easy. A meaningful rate needs harder orders and repetitions.

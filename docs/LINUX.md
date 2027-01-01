@@ -1,5 +1,8 @@
 # Linux and running without a window
 
+**English** | [Deutsch](LINUX.de.md)
+
+
 **Status:** tested on Ubuntu 24.04 under WSL2 with the FreeCAD 1.1.4 and 26.3.0 AppImages (Python 3.12, `mcp` 2.3.0); `--stage12-only` 50/50 on both with version 1.2.0/1.2.1 (2026-12-05). Windows stays the reference platform; a native Linux machine, Flatpak, distribution packages and macOS were **not** tested.
 
 | Check on Linux | Result |

@@ -1,535 +1,537 @@
-# Projektgedaechtnis: FreeCAD MCP
+# Project memory: FreeCAD MCP
 
-Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
-Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/archive/AUDIT.md](docs/archive/AUDIT.md).
+**English** | [Deutsch](memory.de.md)
 
-## Release 2.9.0 (2026-12-31): veroeffentlicht
+Last updated: 2026-11-22 (release 1.1.2 prepared, Linux tested; W4 open).
+Plan and working rules: [AGENTS.md](AGENTS.md). Earlier audit: [docs/archive/AUDIT.md](docs/archive/AUDIT.md).
 
-Windows und Linux/WSL2, 1.1.4 und 26.3.0, zwei Stage-12-Durchgaenge; Ergebnisse in `docs/releases/RELEASE_2.9.0.md`. Einzeln
-wiederholt: `stagea2_locks` (Windows 1.1.4; Linux 26.3.0), `stagea3_token` (Linux 26.3.0). Bei Wiederholung offen
-untersuchen, warum eine als bereit gemeldete Instanz unter Linux keine Verbindung annahm. Benutzerfreigabe zur
-Veroeffentlichung: "wenn alles gruen ist". Tag v2.9.0 auf 678f607; PyPI, MCP-Registry und Release-Dateien
-nachgeprueft. Naechster Einstieg nur auf Auftrag: Plan fuer Flaechen und Blech (unten).
+## Release 2.9.0 (2026-12-31): published
+
+Windows and Linux/WSL2, 1.1.4 and 26.3.0, two stage 12 passes; results in `docs/releases/RELEASE_2.9.0.md`. Repeated
+individually: `stagea2_locks` (Windows 1.1.4; Linux 26.3.0), `stagea3_token` (Linux 26.3.0). If it recurs,
+investigate why an instance reported as ready accepted no connection under Linux. User approval to
+publish: "if everything is green". Tag v2.9.0 on 678f607; PyPI, MCP registry and release files
+checked afterwards. Next entry point only on order: plan for surfaces and sheet metal (below).
 
 ## Release 2.10.0 (2027-01-01)
 
-Release-Check 1.1.4/26.3.0: Windows 87/0 (Ruff uebersprungen, in GitHub gruen), Linux 86/1: `stagea3_token` 26.3.0, danach
-8/8. Offen: warum unter Linux eine als bereit gemeldete Instanz die erste Verbindung ablehnt (auch bei 2.9.0). Naechster
-Schritt laut Benutzer: Wartbarkeit und Dokumentation. Zurueckgestellt: Normblatt-Abgleich, echte Linux/macOS-Rechner.
+Release check 1.1.4/26.3.0: Windows 87/0 (Ruff skipped, green on GitHub), Linux 86/1: `stagea3_token` 26.3.0, afterwards
+8/8. Open: why under Linux an instance reported as ready refuses the first connection (also with 2.9.0). Next
+step according to the user: maintainability and documentation. Postponed: comparison with standard sheets, real Linux/macOS machines.
 
-## Wartbarkeit Schritte 1-5 (2027-01-01): umgesetzt, nicht veroeffentlicht
+## Maintainability steps 1-5 (2027-01-01): implemented, not published
 
-Verbindungsgrund in Fehlern; `tests/freecad_instance.py`; Live-Pruefungen heissen `tests/live_*.py` (Zuordnung in
-`tests/README.md`); Doku in `docs/README.md` sortiert, Release-Notizen in `docs/releases/`; README gekuerzt;
-`docs/TOOLS.md` wird erzeugt (`scripts/generate_tool_docs.py`). Geprueft: 209 Hosttests, ausgewaehlte Live-Pruefungen
-auf 1.1.4, Schnelltest auf beiden Versionen. Nicht gelaufen: alle 40 Gates nach dem Umbenennen, Linux. Offen aus dem
-Plan: Schritt 6 (grosse Module teilen), Schritt 7 (Linux-Schnelltest auf GitHub); beides nur auf Auftrag.
+Reason of connection errors; `tests/freecad_instance.py`; live checks are called `tests/live_*.py` (mapping in
+`tests/README.md`); docs sorted in `docs/README.md`, release notes in `docs/releases/`; README shortened;
+`docs/TOOLS.md` is generated (`scripts/generate_tool_docs.py`). Checked: 209 host tests, selected live checks
+on 1.1.4, quick test on both versions. Not run: all 40 gates after the renaming, Linux. Open from the
+plan: step 6 (split large modules), step 7 (Linux quick test on GitHub); both only on order.
 
-### Linux-Fehler `stagea3_token` untersucht (2027-01-01): Ursache nicht belegt
+### Linux error `stagea3_token` investigated (2027-01-01): cause not proven
 
-`stagea2_locks` + `stagea3_token` achtmal im Wechsel auf WSL/26.3.0: 0 Fehler, 32/32 Serverstarts erfolgreich. Der
-Fehllauf dauerte 93 s statt 41 s: vermutlich Zeitueberschreitung beim ersten `ping` statt Ablehnung (Schluss, nicht
-belegt; `connect()` verschluckt den Grund). Testschwaeche laut Code: `start_bridge.FCMacro` meldet auch dann bereit,
-wenn der Server nicht starten konnte. Naechster Schritt nur auf Auftrag: Grund melden, bereit erst nach `ping`.
+`stagea2_locks` + `stagea3_token` eight times alternately on WSL/26.3.0: 0 errors, 32/32 server starts successful. The
+failed run took 93 s instead of 41 s: presumably a timeout at the first `ping` instead of a refusal (conclusion, not
+proven; `connect()` swallows the reason). Test weakness according to the code: `start_bridge.FCMacro` reports ready even when the server
+could not start. Next step only on order: report the reason, ready only after `ping`.
 
-## Plan fuer 2.10.0: grosse Erweiterung (Benutzerauftrag 2027-01-01, umgesetzt und als 2.10.0 veroeffentlicht)
+## Plan for 2.10.0: large extension (user order 2027-01-01, implemented and published as 2.10.0)
 
-Alle Vorschlaege umsetzen; danach Wartbarkeit und Dokumentation, erst dann Release 2.10.0 (nur auf Auftrag).
-1. Zeichnungspruefung: fehlende Bohrungs-/Featurepositionen, doppelte/ueberbestimmte Masse, Langloecher, Fasen, Winkel,
-   ueberlappende Masstexte, Gewindeangaben; Heuristiken als solche kennzeichnen.
-2. GD&T: Toleranzrahmen folgt der Ansicht, Oberflaechenzeichen, Materialbedingungen, Bezugspruefung.
-3. Bewegung mit dem FreeCAD-Loeser (Kurbeltrieb, Viergelenk), kleinster Abstand und Bahnkurve; Machbarkeit zuerst.
-4. Flaechenfarben bleiben bei neuem Feature erhalten.
-5. Laufenden Aufruf abbrechen; Machbarkeit zuerst.
-6. Skills (10): Zeichnung pruefen, Tolerieren, Schweissbaugruppe, Montageanleitung, Bewegungsstudie, Laserteile/DXF,
-   fraesgerecht Konstruieren, Schraubverbindungen, Uebergabe an den Fertiger, Nachbau aus Scan/Foto.
-Zurueckgestellt (Benutzer 2027-01-01): Normteile gegen Normblaetter (keine Normtabellen vorhanden, Benutzer schaut,
-was moeglich ist); Test auf echtem Linux und macOS (keine Geraete).
-Danach: Wartbarkeit und Dokumentation.
+Implement all proposals; then maintainability and documentation, only then release 2.10.0 (only on order).
+1. Drawing check: missing hole/feature positions, duplicate/over-determined dimensions, slots, chamfers, angles,
+   overlapping dimension texts, thread notes; mark heuristics as such.
+2. GD&T: feature control frame follows the view, surface symbol, material conditions, datum check.
+3. Motion with the FreeCAD solver (crank drive, four-bar linkage), smallest distance and path curve; feasibility first.
+4. Face colours are kept on a new feature.
+5. Cancel a running call; feasibility first.
+6. Skills (10): check drawing, tolerancing, weldment, assembly instructions, motion study, laser parts/DXF,
+   design for milling, screw joints, handover to the manufacturer, rebuild from scan/photo.
+Postponed (user 2027-01-01): standard parts against standard sheets (no standard tables available, the user looks
+for what is possible); test on real Linux and macOS (no devices).
+Afterwards: maintainability and documentation.
 
-## Flaechen und Blech (Benutzerauftrag 2026-12-31, umgesetzt am 2027-01-01, noch nicht veroeffentlicht)
+## Surfaces and sheet metal (user order 2026-12-31, implemented on 2027-01-01, not yet published)
 
-Alle am 2026-12-31 genannten Luecken aufgenommen. Umsetzung nur auf Auftrag. Reihenfolge ist ein Vorschlag:
-1. Trim: bei mehrteiligen Flaechen alle zusammenhaengenden Stuecke behalten (laut Code bleibt nur eine Teilflaeche,
-   zuerst mit einem Test nachstellen).
-2. Trim mit projizierter Skizze/Kurve (Richtung waehlbar).
-3. Gegenseitiges Trimmen zweier Flaechen mit Vernaehen.
-4. Tangentiale Fuellflaeche nicht mehr nur als feste Kopie (`part_regenerate`).
-5. Blend an geschlossenen Kanten (z.B. runder Zapfen auf Platte); Stand der Grenze (aus 2.7.0) zuerst pruefen.
-6. Blend bei rechtwinkligem Uebergang; Erfolg mit dem CAD-Kern unsicher.
-7. Editierbarer Text auf Freiformflaechen (bisher zurueckgestellt); Machbarkeit zuerst pruefen.
-8. Blech: Pressenkollision zur Biegereihenfolge (Reihenfolge selbst gibt es seit 2.8.0 als Faustregel).
-Nicht aufnehmbar: G3 und hoeher lehnt der CAD-Kern ab.
+All gaps named on 2026-12-31 taken up. Implementation only on order. The order is a proposal:
+1. Trim: for multi-part faces keep all connected pieces (according to the code only one partial face remains,
+   reproduce with a test first).
+2. Trim with a projected sketch/curve (direction selectable).
+3. Mutual trimming of two surfaces with sewing.
+4. Tangential filling surface no longer only as a fixed copy (`part_regenerate`).
+5. Blend on closed edges (e.g. round boss on a plate); first check the state of the limit (from 2.7.0).
+6. Blend on a right-angled transition; success with the CAD kernel uncertain.
+7. Editable text on freeform surfaces (postponed so far); check feasibility first.
+8. Sheet metal: press collision for the bend sequence (the sequence itself exists since 2.8.0 as a rule of thumb).
+Cannot be taken up: G3 and higher is rejected by the CAD kernel.
 
-Ergebnis: Punkte 1-6 und 8 umgesetzt, 7 ueber `part_regenerate` statt nativ aenderbar; Grenzen im CHANGELOG.
-Geprueft (Windows): Host 204 (2 uebersprungen), nativ 155/155 und Smoke 9/9 auf 1.1.4 und 26.3.0, neue Gates
-`stagef_shaping`, `stagef_freeform_text`, `stagef_press` auf beiden (Agentenlaeufe bzw. Schlusslauf),
-`stagef_surfaces`/`stagef_options`/`stagef_text`/`stagef_sheetmetal` auf den betroffenen Versionen.
-Nicht gelaufen: Linux, Stage 12, Sichtkontrolle der Bilder.
+Result: items 1-6 and 8 implemented, 7 changeable through `part_regenerate` instead of natively; limits in the CHANGELOG.
+Checked (Windows): host 204 (2 skipped), native 155/155 and smoke 9/9 on 1.1.4 and 26.3.0, new gates
+`stagef_shaping`, `stagef_freeform_text`, `stagef_press` on both (agent runs or final run),
+`stagef_surfaces`/`stagef_options`/`stagef_text`/`stagef_sheetmetal` on the affected versions.
+Not run: Linux, stage 12, visual check of the images.
 
-## Text/Gravur, Freiform, Flaechenwerkzeuge und Skill-Luecken (2026-12-31, committet und auf main gepusht, noch nicht veroeffentlicht)
+## Text/engraving, freeform, surface tools and skill gaps (2026-12-31, committed and pushed to main, not yet published)
 
-Umgesetzt wie im CHANGELOG-Eintrag (233 Standard-Tools, 19 Skills). Gesamtlauf `release_check.py --passes 1`:
-- Windows 1.1.4 und 26.3.0: Host 204 (2 uebersprungen), nativ 155/155, alle Gates, Smoke 9/9; Stage 12 je 33/33.
-  Zwei Fehlschlaege auf 1.1.4 waren Testfehler (gemeinsames Testprofil in Stage 12, alte Werkzeugzahl im BOM-Gate),
-  korrigiert und einzeln wiederholt.
-- Linux/WSL2 (nur Gates und Smoke, 1.1.4 und 26.3.0): 67 bestanden. `stagef_cam_sim` 1.1.4 lief in die 30-s-Frist
-  (auch mit dem letzten Commit); `cam_ops.create_operation/edit_operation` jetzt in `LONG_CALLS`, Gate danach auf beiden
-  Linux-Runtimes einzeln gruen.
-Nicht gelaufen: stage12c (braucht Umgebung mit mcp 1.30.0), native Suite unter Linux, zweiter Stage-12-Durchgang, ruff
-lokal (prueft CI). Text nicht geprueft bei Handaenderungen in der GUI und in Zwischenstaenden von Parameterstudien.
-Naechster Einstieg: Release nur auf Auftrag (dann mit zwei Stage-12-Durchgaengen).
+Implemented as in the CHANGELOG entry (233 default tools, 19 skills). Full run `release_check.py --passes 1`:
+- Windows 1.1.4 and 26.3.0: host 204 (2 skipped), native 155/155, all gates, smoke 9/9; stage 12 33/33 each.
+  Two failures on 1.1.4 were test errors (shared test profile in stage 12, old tool count in the BOM gate),
+  corrected and repeated individually.
+- Linux/WSL2 (gates and smoke only, 1.1.4 and 26.3.0): 67 passed. `stagef_cam_sim` 1.1.4 ran into the 30 s deadline
+  (also with the last commit); `cam_ops.create_operation/edit_operation` now in `LONG_CALLS`, gate green afterwards on both
+  Linux runtimes individually.
+Not run: stage12c (needs an environment with mcp 1.30.0), native suite under Linux, second stage 12 pass, ruff
+locally (CI checks). Text not checked for manual changes in the GUI and in intermediate states of parameter studies.
+Next entry point: release only on order (then with two stage 12 passes).
 
-## Luecken aus dem Skill-Durchlauf (2026-12-31, im Eintrag oben enthalten)
+## Gaps from the skill run-through (2026-12-31, included in the entry above)
 
-Sieben Punkte behoben (CHANGELOG), Gate `tests/stagef_bugfixes.py` auf 1.1.4 und 26.3.0. Offen: ein laufender GUI-Aufruf ist
-nicht abbrechbar (weitere Aufrufe warten; die langen Blockaden kamen von ueberlappenden Zaehnen, je Schritt sehr teuer);
-Flaechenfarben gehen bei neuem Feature verloren (nur Objektfarbe bleibt); Poses/Antriebe halten Grenzen nicht ein (nur Meldung).
+Seven items fixed (CHANGELOG), gate `tests/stagef_bugfixes.py` on 1.1.4 and 26.3.0. Open: a running GUI call cannot
+be cancelled (further calls wait; the long blockages came from overlapping teeth, very expensive per step);
+face colours are lost on a new feature (only the object colour stays); poses/drives do not keep limits (report only).
 
-## Skills und Parametrik (2026-12-31, committet und auf main gepusht, noch nicht veroeffentlicht)
+## Skills and parametrics (2026-12-31, committed and pushed to main, not yet published)
 
-Umgesetzt wie im CHANGELOG-Eintrag (`get_skill`, `manage_configurations`, `manage_parameters`, Ausdruecke beim Erzeugen;
-232 Standard-Tools). Gates `stagef_parameters`, `stagef_expressions`, `stagef_options` auf 1.1.4 und 26.3.0, Host-Tests 204, Stage-12-PartDesign/Draft/Mesh 7/7 (1.1.4). Nicht geprueft: Linux, Headless;
-neue Werkzeuge unter Dokumentsperren/Freigabedialog; Skills nicht als Ablauf in FreeCAD
-durchgespielt (Zahnrad-Aufbau und Phasenregel nur rechnerisch; 3D-Druck-Masse sind Erfahrungswerte); echte Excel-XLSX;
-die neuen Werkzeuge sind keine `execute_batch`-Schritte. Gesamtlauf offen. Commit/Push/Release nur auf Auftrag.
+Implemented as in the CHANGELOG entry (`get_skill`, `manage_configurations`, `manage_parameters`, expressions at creation;
+232 default tools). Gates `stagef_parameters`, `stagef_expressions`, `stagef_options` on 1.1.4 and 26.3.0, host tests 204, stage 12 PartDesign/Draft/Mesh 7/7 (1.1.4). Not checked: Linux, headless;
+new tools under document locks/approval dialog; skills not played through as a flow in FreeCAD
+(gear construction and phase rule only computed; 3D printing dimensions are empirical values); real Excel XLSX;
+the new tools are no `execute_batch` steps. Full run open. Commit/push/release only on order.
 
-## Biegeradien, Normteile (L6), Punktwolke, Gerber, MJCF (2026-12-31, committet und auf main gepusht, noch nicht veroeffentlicht)
+## Bend radii, standard parts (L6), point cloud, Gerber, MJCF (2026-12-31, committed and pushed to main, not yet published)
 
-Umgesetzt wie im CHANGELOG-Eintrag. Geprueft auf FreeCAD 1.1.4 (Windows): Host-Tests 203 OK (2 uebersprungen), Gates
-`stagef_options`, `stagef_sheetmetal` (mit Workbench), `stagef_assembly_motion`, Stage 12 `mesh_exchange` und `draft`;
-API-Snapshots 1.1.4/26.3.0 neu. Nicht geprueft: die neuen Funktionen auf 26.3.0 und Linux, Gesamtlauf; Gerber nicht in
-einem Leiterplattenprogramm, MJCF nicht in MuJoCo geoeffnet. `from_solid` hat weiter einen Radius. Naechster Einstieg:
-Commit/Push und Release nur auf Auftrag; dann L1.
+Implemented as in the CHANGELOG entry. Checked on FreeCAD 1.1.4 (Windows): host tests 203 OK (2 skipped), gates
+`stagef_options`, `stagef_sheetmetal` (with workbench), `stagef_assembly_motion`, stage 12 `mesh_exchange` and `draft`;
+API snapshots 1.1.4/26.3.0 new. Not checked: the new functions on 26.3.0 and Linux, full run; Gerber not opened in a
+PCB program, MJCF not in MuJoCo. `from_solid` still has one radius. Next entry point:
+commit/push and release only on order; then L1.
 
-## Release 2.8.0 veroeffentlicht (2026-12-30)
+## Release 2.8.0 published (2026-12-30)
 
-Tag v2.8.0 auf 4667e68; PyPI, MCP-Registry und Release-Dateien nachgeprueft. Naechster Einstieg: nur auf Auftrag
-(L1, L6, L9, L10, Docker, Punktwolke; Biegeradien je Biegung beim Formblech-Erzeugen).
+Tag v2.8.0 on 4667e68; PyPI, MCP registry and release files checked afterwards. Next entry point: only on order
+(L1, L6, L9, L10, Docker, point cloud; bend radii per bend when creating formed sheet).
 
 ## Release 2.8.0 (2026-12-30)
 
-Umgesetzt: L2-L5, L7, L8, L11, L12, L13 (USD, Rhino). Offen: L1 (zurueckgestellt), L6, L9, L10, Docker, Punktwolke.
-Gesamtlauf Windows und Linux wie in docs/releases/RELEASE_2.8.0.md; Mausgate nicht wiederholt. Release folgt auf den Commit
-dieses Eintrags.
+Implemented: L2-L5, L7, L8, L11, L12, L13 (USD, Rhino). Open: L1 (postponed), L6, L9, L10, Docker, point cloud.
+Full run Windows and Linux as in docs/releases/RELEASE_2.8.0.md; mouse gate not repeated. Release follows the commit
+of this entry.
 
-## Lueckenplan 2.8.0 (Benutzerauftrag 2026-12-30)
+## Gap plan 2.8.0 (user order 2026-12-30)
 
-- Umsetzen: L2 Haerten, L3 Zeichnungspruefung, L4 neu erzeugen, L5 Biegereihenfolge, L7 Tool-Suche messen, L8 Freiform,
-  L12 FEM-Kontakt, L11 Abtragssimulation (Hoehenfeld), aus L13 nur USD und Rhino. L1 zurueckgestellt.
-- Je Punkt nur noetige Tests, Commit, Push; Tabelle/Plan in docs/Vergleich_MCP_2026-12-30.md (lokal) abhaken. Am Ende
-  vollstaendiger Lauf, dann Release vorbereiten und veroeffentlichen. Mehrere Agenten erlaubt.
+- Implement: L2 hardening, L3 drawing check, L4 regenerate, L5 bend sequence, L7 measure tool search, L8 freeform,
+  L12 FEM contact, L11 material removal simulation (height field), from L13 only USD and Rhino. L1 postponed.
+- Per item only the necessary tests, commit, push; tick off table/plan in docs/Vergleich_MCP_2026-12-30.md (local). At the end
+  a complete run, then prepare and publish the release. Several agents allowed.
 
-## Plan vor Release 2.7.0 (Benutzerauftrag 2026-12-29)
+## Plan before release 2.7.0 (user order 2026-12-29)
 
-- Je Block: nur noetige Tests auf 1.1.4 und 26.3.0, Commit und Push. Kein Release ohne neuen Auftrag. Gruendlichkeit vor Tempo.
-- A (Maengel): Platzhalter im Schriftfeld; Abmasse zu klein; Einzelheit ohne Schraffur; FEM Spannung je Teil und lokale
-  Netzverfeinerung; Helix Richtung/Aufmass; `stale_selection`/`geometry_not_ready` erst nachstellen.
-- B (Grenzen): gekoppelte Teile drehen mit; Werkzeug "neu erzeugen" fuer Text, getrimmte Flaechen, Rahmen; Tool-Suche ohne KI messen.
-- C (Extras): Normteile aus eigenen Masstabellen (nur offene, bekannte Masse; keine fremden Dateien); Schweissnaehte als Koerper
-  mit Nahtliste; Freiform (Uebergangsflaechen G1/G2, Untrim).
-- Naechstes Release danach: Biegereihenfolge/-radien. Nur auf Anfrage: weitere Formate, Docker. Hinten: CAM-Abtragsimulation,
-  FEM-Kontakt. Rendering entfaellt (glTF-Export fuer Blender vorhanden).
+- Per block: only necessary tests on 1.1.4 and 26.3.0, commit and push. No release without a new order. Thoroughness before speed.
+- A (defects): placeholders in the title block; deviations too small; detail view without hatching; FEM stress per part and local
+  mesh refinement; helix direction/allowance; reproduce `stale_selection`/`geometry_not_ready` first.
+- B (limits): coupled parts rotate along; tool "regenerate" for text, trimmed faces, frames; measure tool search without AI.
+- C (extras): standard parts from own dimension tables (only open, known dimensions; no third-party files); weld seams as solids
+  with a seam list; freeform (transition surfaces G1/G2, untrim).
+- Next release after that: bend sequence/radii. Only on request: further formats, Docker. Later: CAM material removal simulation,
+  FEM contact. Rendering dropped (glTF export for Blender exists).
 
-## Release 2.7.0 veroeffentlicht (2026-12-30)
+## Release 2.7.0 published (2026-12-30)
 
-- GitHub `v2.7.0` (3f81e85), PyPI und MCP-Registry geprueft. Naechster Einstieg nur auf Auftrag: Biegereihenfolge/-radien.
+- GitHub `v2.7.0` (3f81e85), PyPI and MCP registry checked. Next entry point only on order: bend sequence/radii.
 
-## Abschlusspruefung Release 2.7.0 (2026-12-30)
+## Final check release 2.7.0 (2026-12-30)
 
-- 6ac58e1: Windows 56/56, Linux 55 gruen + 1 uebersprungen (ruff), je 1.1.4/26.3.0, echtes Blech-Gate viermal gruen;
-  `freecad-smoke` (GitHub, Lauf 52712499818) gruen. Naechster Schritt: Tag, GitHub-Release, PyPI, Registry (beauftragt).
+- 6ac58e1: Windows 56/56, Linux 55 green + 1 skipped (ruff), each 1.1.4/26.3.0, real sheet metal gate green four times;
+  `freecad-smoke` (GitHub, run 52712499818) green. Next step: tag, GitHub release, PyPI, registry (ordered).
 
-## Normteilmasse abgeglichen (2026-12-30)
+## Standard part dimensions compared (2026-12-30)
 
-- Gegen oeffentliche Tabellen (nicht die Normen) geprueft, alle passen; Senkschrauben-Sechskanttiefe korrigiert.
-  Quellen und Luecken in CHANGELOG. Naechster Einstieg: Release 2.7.0 nur auf Auftrag.
+- Checked against public tables (not the standards), all fit; hex depth of countersunk screws corrected.
+  Sources and gaps in the CHANGELOG. Next entry point: release 2.7.0 only on order.
 
-## Gesamtlauf nach Block A-C (2026-12-30)
+## Full run after blocks A-C (2026-12-30)
 
-- Windows 56/56 (1.1.4, 26.3.0). Linux 53 gruen, 2 auf 26.3.0 (`stagea2_locks`, `stagea3_token`, "Connection refused")
-  bei Wiederholung 2x gruen, Ursache offen. Ruff unter Linux nicht installiert.
-- Echtes Blech-Gate (SHEETMETAL_DIR) gruen auf allen vier Kombinationen; dabei Zeitlimit-Fehler gefunden und behoben
-  (sheetmetal_* jetzt 600 s). Windows+26.3.0: Hat/Box rund 30 s im Add-on, Gate 18 min.
-- Naechster Einstieg: Release 2.7.0 nur auf Auftrag. Vormerken: Biegeradien/Reihenfolge; Normmasse gegen Normblaetter
-  pruefen; `blend` nur an ebenen Flaechen geprueft.
+- Windows 56/56 (1.1.4, 26.3.0). Linux 53 green, 2 on 26.3.0 (`stagea2_locks`, `stagea3_token`, "Connection refused")
+  green twice on repetition, cause open. Ruff not installed under Linux.
+- Real sheet metal gate (SHEETMETAL_DIR) green on all four combinations; a time limit bug was found and fixed
+  (sheetmetal_* now 600 s). Windows+26.3.0: hat/box around 30 s in the addon, gate 18 min.
+- Next entry point: release 2.7.0 only on order. To remember: bend radii/sequence; check standard dimensions against standard
+  sheets; `blend` only checked on planar faces.
 
-## Block C erledigt (2026-12-30)
+## Block C done (2026-12-30)
 
-- `part_standard` (`standard_ops.py`, eigene Nennmass-Tabellen), `part_weld` (`weld_ops.py`), `part_surface` blend/untrim/G2.
-  Default 229 Tools. G2 braucht fuenftgradige Seitenkurven mit der Flaechenkruemmung, sonst lehnt 26.3 knapp ab.
-- Naechster Einstieg: Gesamtlauf Windows und Linux, Bericht. Kein Release ohne Auftrag.
+- `part_standard` (`standard_ops.py`, own nominal dimension tables), `part_weld` (`weld_ops.py`), `part_surface` blend/untrim/G2.
+  Default 229 tools. G2 needs quintic side curves with the surface curvature, otherwise 26.3 narrowly rejects.
+- Next entry point: full run Windows and Linux, report. No release without order.
 
-## Block B erledigt (2026-12-30)
+## Block B done (2026-12-30)
 
-- `part_regenerate` (`recipes.py`, Rezept in `MCPRecipe`), Mitbewegung gekoppelter Teile in der Bewegungspruefung,
-  bessere `find_tools`-Treffer (`scripts/measure_tool_search.py`, `tests/test_tool_search.py`). Default 227 Tools.
-- Naechster Einstieg: Block C (Normteile aus eigenen Tabellen, Schweissnaehte mit Nahtliste, Freiform G1/G2 und Untrim).
+- `part_regenerate` (`recipes.py`, recipe in `MCPRecipe`), coupled parts move along in the motion check,
+  better `find_tools` hits (`scripts/measure_tool_search.py`, `tests/test_tool_search.py`). Default 227 tools.
+- Next entry point: block C (standard parts from own tables, weld seams with seam list, freeform G1/G2 and untrim).
 
-## Block A erledigt (2026-12-30)
+## Block A done (2026-12-30)
 
-- Umgesetzt: Schriftfeld, einzeilige Abmasse, Schraffur der Einzelheit, sichtbare Mittellinien, FEM `refine` und `parts`,
-  Helix `direction`, `allowance_mm` (profile/helix), Auswahlen bleiben nach abgelehnten Aufrufen gueltig, klarere Meldungen.
-- Befunde: 1.1.4 zeichnet kosmetische Linien mit `LineNumber` (kein Setter; Umschreiben vergibt neue Tags); 26.3 nennt die
-  Netzverfeinerungen `MeshRefinementList`; Helix 1.1 addiert das Aufmass auch auf den Innenradius.
-- Nachweis: siehe CHANGELOG 2026-12-29 (Block A). Offen: Linux und Stage 12 im Gesamtlauf.
-- Naechster Einstieg: Block B.
+- Implemented: title block, single-line deviations, hatching of the detail view, visible centre lines, FEM `refine` and `parts`,
+  helix `direction`, `allowance_mm` (profile/helix), selections stay valid after rejected calls, clearer messages.
+- Findings: 1.1.4 draws cosmetic lines with `LineNumber` (no setter; rewriting assigns new tags); 26.3 calls the
+  mesh refinements `MeshRefinementList`; helix 1.1 adds the allowance to the inner radius as well.
+- Evidence: see CHANGELOG 2026-12-29 (block A). Open: Linux and stage 12 in the full run.
+- Next entry point: block B.
 
-## Gesamtlauf auf Stand b9acc4a (2026-12-29)
+## Full run on state b9acc4a (2026-12-29)
 
-- Release-Check `--passes 2` mit 1.1.4 und 26.3.0: Windows 55 PASS; Linux/WSL2 54 PASS, `stagea3_token` 26.3.0 nur im Gesamtlauf
-  rot (Errno 111, bekannt wackelig unter WSL), zweimal einzeln gruen. Ruff (CI-Ordner) sauber. Das schliesst die "nicht gelaufen"
-  Punkte zu Passungen/Demo 7 (native Suite, Stage 12, Linux, Ruff).
-- Kein Release: PyPI bleibt 2.6.0 ohne die Aenderungen seit 21b24e9.
+- Release check `--passes 2` with 1.1.4 and 26.3.0: Windows 55 PASS; Linux/WSL2 54 PASS, `stagea3_token` 26.3.0 red only in the full run
+  (Errno 111, known flaky under WSL), green twice individually. Ruff (CI folder) clean. This closes the "not run"
+  items on fits/demo 7 (native suite, stage 12, Linux, Ruff).
+- No release: PyPI stays 2.6.0 without the changes since 21b24e9.
 
-## Passungen und Demo 7 Zykloidgetriebe (2026-12-29)
+## Fits and demo 7 cycloidal drive (2026-12-29)
 
-- Umgesetzt laut CHANGELOG. Zweimal unabhaengig gegengelesen (nur Unterlagen); gefundene Montagefehler behoben. Die Kollisionspruefung sah
-  nur die Endlage, deshalb prueft die Demo auch die Montagewege (`assembly.py`, `blocked_ways`).
-- Letzte Laeufe: `run.py` komplett Exit 0 (Motor 9/47/200 Grad ohne Ueberschneidung, 10 Montageschritte frei); CAM Platte/Ring/Scheibe
-  ohne Befund; Flansch-FEM Betrieb 0,0212 mm / 118 MPa, Huellfall 0,0266 mm / 159 MPa (keine Festigkeitsfreigabe).
-- Tests: siehe CHANGELOG. Auf dem Endstand 1.1.4 und 26.3.0 je 24 native Tests und vier Gates PASS.
-- Maengel im Server (offen): `cam_create_operation(kind="helix", direction)` wirkt nicht (nur StartSide); kein Aufmassfeld fuer
-  Profil/Helix; Helix mit OffsetExtra fehlerhaft (FreeCAD); `fem_get_results` ohne Spannung je Teil, `fem_create_mesh` ohne
-  lokale Verfeinerung; Einzelheit ohne Schraffur; Abmasse sehr klein gedruckt; vereinzelt `stale_selection`/`geometry_not_ready`.
-- Mit committet, aber schon vor Demo 7 entstanden: parametrischer Lochkreis (`assist_ops.py`, `partdesign.py`), freie Lage der
-  Durchmessermasse und Blattrand-Warnung (`techdraw_ops.py`, `techdraw.py`). `docs/Analyse_*` nie committen.
-- Lochkreis mit Variablen: nativer Test und `stagef_options` PASS auf 1.1.4 und 26.3.0. Nach einem zurueckgerollten Aufruf sind
-  Flaechenauswahlen veraltet (`stale_selection`): neu abfragen.
-- Naechster Einstieg: Push nur auf Auftrag; vor einem Release Release-Check und `freecad-smoke` (neue Tool-Optionen).
+- Implemented according to the CHANGELOG. Proofread twice independently (documents only); found assembly errors fixed. The collision check saw
+  only the end position, so the demo also checks the assembly paths (`assembly.py`, `blocked_ways`).
+- Last runs: `run.py` complete exit 0 (motor 9/47/200 degrees without intersection, 10 assembly steps free); CAM plate/ring/disc
+  without findings; flange FEM operation 0.0212 mm / 118 MPa, envelope case 0.0266 mm / 159 MPa (no strength approval).
+- Tests: see CHANGELOG. On the final state 1.1.4 and 26.3.0 each 24 native tests and four gates PASS.
+- Defects in the server (open): `cam_create_operation(kind="helix", direction)` has no effect (only StartSide); no allowance field for
+  profile/helix; helix with OffsetExtra faulty (FreeCAD); `fem_get_results` without stress per part, `fem_create_mesh` without
+  local refinement; detail view without hatching; deviations printed very small; occasionally `stale_selection`/`geometry_not_ready`.
+- Committed along, but created before demo 7 already: parametric bolt circle (`assist_ops.py`, `partdesign.py`), free position of the
+  diameter dimensions and sheet edge warning (`techdraw_ops.py`, `techdraw.py`). Never commit `docs/Analyse_*`.
+- Bolt circle with variables: native test and `stagef_options` PASS on 1.1.4 and 26.3.0. After a rolled-back call
+  face selections are stale (`stale_selection`): query again.
+- Next entry point: push only on order; before a release, release check and `freecad-smoke` (new tool options).
 
-## Demos, Vergleichslauf, Registry (2026-12-29)
+## Demos, comparison run, registry (2026-12-29)
 
-- Demo 5 (Bewegung) und 6 (Schritte) auf 1.1.4 gelaufen; GIF in Demo 6 nur mit Pillow (FreeCADs Python hat es, die venv nicht).
-- Registry: 2.6.0 seit 2026-12-29 gelistet (`io.github.JakobThiessen/freecad-mcp-server`, a105f32); kuenftig nach jedem PyPI-Upload automatisch.
-- Vergleich mit SolidCraft (lokal in der Analysedatei). Offene Maengel: Projektionsgruppe legt Ansicht ausserhalb des Blatts ohne
-  Warnung an; Lochkreis inzwischen parametrisch (Test vom 2026-12-29); Lage der Durchmessermasse.
+- Demo 5 (motion) and 6 (steps) run on 1.1.4; GIF in demo 6 only with Pillow (FreeCAD's Python has it, the venv does not).
+- Registry: 2.6.0 listed since 2026-12-29 (`io.github.JakobThiessen/freecad-mcp-server`, a105f32); in future automatically after every PyPI upload.
+- Comparison with SolidCraft (locally in the analysis file). Open defects: projection group places a view outside the sheet without
+  warning; bolt circle parametric meanwhile (test of 2026-12-29); position of the diameter dimensions.
 
-## Release 2.6.0 (2026-12-29, veroeffentlicht)
+## Release 2.6.0 (2026-12-29, published)
 
-- GitHub-Release v2.6.0 (4602656) und PyPI 2.6.0; der Release-Ausloeser von `publish.yml` funktioniert.
-- Release-Dateien aus dem Workflow-Artefakt `dist` anhaengen (gleiche Bytes wie PyPI).
-- Release-Check `--passes 2`: Windows und Linux/WSL2 je 55 PASS, 0 FAIL, 1 SKIP (Ruff, separat gruen).
+- GitHub release v2.6.0 (4602656) and PyPI 2.6.0; the release trigger of `publish.yml` works.
+- Attach release files from the workflow artefact `dist` (same bytes as PyPI).
+- Release check `--passes 2`: Windows and Linux/WSL2 each 55 PASS, 0 FAIL, 1 SKIP (Ruff, green separately).
 
 ## PyPI (2026-12-29)
 
-- 2.5.0 ist auf PyPI (Trusted Publishing, `publish.yml`, Environment `pypi`); kuenftige GitHub-Releases laden automatisch hoch.
-  Ein veroeffentlichtes Release ist damit sofort auch auf PyPI: Release weiterhin nur auf Benutzerauftrag.
+- 2.5.0 is on PyPI (Trusted Publishing, `publish.yml`, environment `pypi`); future GitHub releases upload automatically.
+  A published release is therefore immediately on PyPI too: release still only on user order.
 
-## Stufen A, B, C aus dem Vergleich (2026-12-29, committet und gepusht)
+## Stages A, B, C from the comparison (2026-12-29, committed and pushed)
 
-- Umgesetzt laut CHANGELOG; Plan in `docs/Analyse_Plan_Ausbau_2026-12-28.md` Abschnitt 9/10 (lokal, nie committen).
-  Gelenkgrenzen und verdeckte Kanten/Schriftfeld gab es schon; Chat im CAD gestrichen; Freiform/Rendering nur Vorschlag.
-- Befunde: natives Surface::Filling kann nicht tangential (OCC `BRepOffsetAPI.MakeFilling` genutzt); Fuehrungslinien-
-  WayPoints zaehlen Y nach unten; DrawWeldSymbol liess die Seitenpruefung alle Folgeaufrufe ablehnen (behoben).
-- Gesamtlauf Windows 1.1.4 (`--passes 1`): 26 PASS, Stage12 zuerst wegen veralteter Testerwartung (Bemassung mit 3 Auswahlen)
-  rot. Danach Stage12 16/33: frisch angelegte Testordner unter %TEMP% verschwanden mitten im Lauf (Ursache unbekannt, C:
-  nur 14 GB frei). Nachlauf der 17 fehlenden Teiltests 17/17; kein einzelner Lauf mit 33/33.
-- 26.3.0: `stagef_options`, `stagef_assembly_motion`, `stage13e_cam_reference` PASS. Linux/WSL nicht geprueft.
-- Offen: Freiform/Rendering nur auf Auftrag.
+- Implemented according to the CHANGELOG; plan in `docs/Analyse_Plan_Ausbau_2026-12-28.md` sections 9/10 (local, never commit).
+  Joint limits and hidden edges/title block existed already; chat in CAD dropped; freeform/rendering only a proposal.
+- Findings: native Surface::Filling cannot do tangential (OCC `BRepOffsetAPI.MakeFilling` used); guide line
+  WayPoints count Y downwards; DrawWeldSymbol made the page check reject all following calls (fixed).
+- Full run Windows 1.1.4 (`--passes 1`): 26 PASS, stage 12 first red because of an outdated test expectation (dimensioning with 3 selections).
+  Then stage 12 16/33: freshly created test folders under %TEMP% disappeared in the middle of the run (cause unknown, C:
+  only 14 GB free). Re-run of the 17 missing sub-tests 17/17; no single run with 33/33.
+- 26.3.0: `stagef_options`, `stagef_assembly_motion`, `stage13e_cam_reference` PASS. Linux/WSL not checked.
+- Open: freeform/rendering only on order.
 
-## Ausbauplan P3-P7 und Release 2.5.0 (2026-12-29)
+## Expansion plan P3-P7 and release 2.5.0 (2026-12-29)
 
-- Umgesetzt und gepusht: P4, P3, P5, P6, P7 (Teil: `cam_gcode.py`, `bim_ifc.py`), Version 2.5.0, `docs/releases/RELEASE_2.5.0.md` (CHANGELOG).
-- Nicht umgesetzt: Punkt 20 (Tools zusammenfassen, Trefferquote nicht messbar), Punkt 29 (Blech, nur bei Bedarf), 27c/32/33.
-- Befunde: Kopplungsgelenke fuehren beim statischen Loesen das zweite Teil nicht mit; Addon-Proben mit `-M` laden zusaetzlich das
-  installierte Addon des Benutzers (Mod-Ordner).
-- Gesamtlauf (Release-Stand): Windows 52 PASS + `stage12c` einzeln auf beiden Versionen; Linux/WSL2 50 PASS, 3 Gates (26.3.0:
-  a2_locks, a3_token, sheetmetal) erst im Einzellauf gruen (Verbindung abgelehnt / 30-s-Timeout). Stage12 je 66/66, nativ 152.
-- Alte SDK-Umgebung fuer `stage12c`: WSL `~/venv-old`; Windows nur eine venv im Temp-Ordner einer alten Sitzung (kann verschwinden).
-- Maus-Gate `stagec7d_mouse` PASS (Windows 1.1.4, 2026-12-29, Klicks per Computer-Use; Hintergrundklick geht bei Qt-Dialogen nicht,
-  Vollbildsteuerung noetig; `FREECAD_TEST_VISIBLE=1`).
-- Release 2.5.0 am 2026-12-29 auf Auftrag veroeffentlicht (Tag v2.5.0, GitHub-Release); PyPI laedt der Benutzer hoch.
-  Offen: Punkte 20, 29, Rest von P7.
+- Implemented and pushed: P4, P3, P5, P6, P7 (part: `cam_gcode.py`, `bim_ifc.py`), version 2.5.0, `docs/releases/RELEASE_2.5.0.md` (CHANGELOG).
+- Not implemented: item 20 (merge tools, hit rate not measurable), item 29 (sheet metal, only if needed), 27c/32/33.
+- Findings: coupling joints do not move the second part along in static solving; addon probes with `-M` additionally load the
+  user's installed addon (Mod folder).
+- Full run (release state): Windows 52 PASS + `stage12c` individually on both versions; Linux/WSL2 50 PASS, 3 gates (26.3.0:
+  a2_locks, a3_token, sheetmetal) green only in the individual run (connection refused / 30 s timeout). Stage 12 66/66 each, native 152.
+- Old SDK environment for `stage12c`: WSL `~/venv-old`; Windows only a venv in the temp folder of an old session (may disappear).
+- Mouse gate `stagec7d_mouse` PASS (Windows 1.1.4, 2026-12-29, clicks by computer use; background click does not work on Qt dialogs,
+  full screen control needed; `FREECAD_TEST_VISIBLE=1`).
+- Release 2.5.0 published on order on 2026-12-29 (tag v2.5.0, GitHub release); the user uploads to PyPI.
+  Open: items 20, 29, rest of P7.
 
-## Ausbauplan P1/P2 (2026-12-29)
+## Expansion plan P1/P2 (2026-12-29)
 
-- P1 und P2 umgesetzt (CHANGELOG). Neues Gate `tests/stagef_batch_check.py` (in release_check).
-- Lehre: Testausgaben nicht kuerzen; P1 wurde mit roten Host-Tests gepusht, in P2 behoben.
+- P1 and P2 implemented (CHANGELOG). New gate `tests/stagef_batch_check.py` (in release_check).
+- Lesson: do not shorten test output; P1 was pushed with red host tests, fixed in P2.
 
-## Ausbauplan P0 (2026-12-29)
+## Expansion plan P0 (2026-12-29)
 
-- Benutzerauftrag: Ausbauplan P0..P7 (ohne HTTP, FEM-Kontakt, CAM-Abtragsimulation), je Paket pushen, am Ende Gesamtlauf und Release vorbereiten.
-- P0: unbekannte Argumente abgelehnt, `set_placement` behaelt Werte, 600 s fuer FEM-Ergebnisaufrufe, Fliesskurve instationaer abgelehnt.
-- Geprueft: Host 195 OK, `stagef_fem_advanced` 1.1.4 Windows. Nativer Test `set_placement` erweitert, laeuft erst im Gesamtlauf.
-  Ladezeit grosser FEM-Ergebnisse ohne Last weiterhin nicht gemessen (Limit angehoben statt gemessen).
+- User order: expansion plan P0..P7 (without HTTP, FEM contact, CAM material removal simulation), push per package, at the end full run and prepare the release.
+- P0: unknown arguments rejected, `set_placement` keeps values, 600 s for FEM result calls, yield curve rejected in transient.
+- Checked: host 195 OK, `stagef_fem_advanced` 1.1.4 Windows. Native test `set_placement` extended, runs only in the full run.
+  Load time of large FEM results without load still not measured (limit raised instead of measured).
 
-## FEM Verformung und Waerme (2026-12-28)
+## FEM deformation and heat (2026-12-28)
 
-- Umgesetzt ohne neue Tools: `nonlinear_geometry`, `analysis_type="thermomech"` mit `temperature`/`heat_flux`/`convection` und thermischem Material.
-- 26.3 benennt um: GeometricalNonlinearity ist bool; DistributedHeatFlux statt DFlux; InitialTemperature statt initialTemperature.
-- Geprueft: `tests/stagef_fem_thermal.py` 1.1.4 und 26.3.0; Gates 15b/15d beide, 15c 1.1.4; Hosttests 193 OK (2 skip); ruff sauber.
-- Offen: Linux, Gesamtlauf; Gate noch nicht in release_check.
+- Implemented without new tools: `nonlinear_geometry`, `analysis_type="thermomech"` with `temperature`/`heat_flux`/`convection` and thermal material.
+- 26.3 renames: GeometricalNonlinearity is bool; DistributedHeatFlux instead of DFlux; InitialTemperature instead of initialTemperature.
+- Checked: `tests/stagef_fem_thermal.py` 1.1.4 and 26.3.0; gates 15b/15d both, 15c 1.1.4; host tests 193 OK (2 skip); ruff clean.
+- Open: Linux, full run; gate not yet in release_check.
 
-## FEM Plastizitaet, instationaer, verklebt (2026-12-28)
+## FEM plasticity, transient, bonded (2026-12-28)
 
-- Umgesetzt ohne neue Tools: `yield_curve`, `duration_s`/`time_step_s`, `shape_names`/`parts` (Details docs/FEM.md). Kontakt zurueckgestellt.
-- Geprueft: `tests/stagef_fem_advanced.py`, thermal, 15b/15c/15d auf 1.1.4 und 26.3.0 unter Linux/WSL2; advanced auch unter Windows.
-- Offen: Gesamtlauf; Kombinationen Plastizitaet+instationaer/verklebt ungeprueft.
+- Implemented without new tools: `yield_curve`, `duration_s`/`time_step_s`, `shape_names`/`parts` (details docs/FEM.md). Contact postponed.
+- Checked: `tests/stagef_fem_advanced.py`, thermal, 15b/15c/15d on 1.1.4 and 26.3.0 under Linux/WSL2; advanced also under Windows.
+- Open: full run; combinations plasticity+transient/bonded unchecked.
 
-## Blech (2026-12-28)
+## Sheet metal (2026-12-28)
 
-- Benutzer: "SheetMetal ok" (Download fuer Entwicklung/Tests). Klon liegt ausserhalb des Repos (Scratchpad `smdl/SheetMetal`, 0.8.31, e0812b2);
-  Gate braucht `SHEETMETAL_DIR`. Benutzer-Mod-Ordner nicht veraendert. Nicht in release_check.py aufgenommen.
-- Offen: nur drei Werkzeuge (kein Fold/Sketch-on-Bend/Relief-Optionen, keine k-Faktor-Tabelle).
-- Stufe 1 (2026-12-28): Umschlag, Falten an Linie, Gehrung/Freischnitt, Materialtabelle (5 Tools, `all,sheetmetal` = 232); Gate auf beiden Runtimes, Windows und Linux gruen. Stufe 2 umgesetzt (create_shape, from_solid, rip, corner_relief, cutout; `all,sheetmetal` = 238), Gate beide Runtimes, Windows und Linux gruen; offen dort: Abwicklung aufgerissener Teile, Hat/Box, weitere Eckformen. Stufe 3 umgesetzt (add_forming, bend_table; `all,sheetmetal` = 240), Gate beide Runtimes, Windows und Linux gruen; Grenzen 2026-12-28 geprueft (Rundung, offen, Drehung, Zuschnitt), Gates in release_check. Offen: Biegereihenfolge/Pressenkollision. Alle drei Blech-Stufen (Praegungen, Biegetabelle); Tabellenregel mit networkx ungeprueft.
-- Linux/WSL2 (2026-12-28): `tests/stagef_sheetmetal.py` mit und ohne Addon auf 1.1.4 und 26.3.0 gruen, gleiche Werte wie Windows.
+- User: "SheetMetal ok" (download for development/tests). The clone lies outside the repository (scratchpad `smdl/SheetMetal`, 0.8.31, e0812b2);
+  the gate needs `SHEETMETAL_DIR`. User Mod folder not changed. Not included in release_check.py.
+- Open: only three tools (no fold/sketch-on-bend/relief options, no k-factor table).
+- Stage 1 (2026-12-28): hem, fold along a line, miter/relief, material table (5 tools, `all,sheetmetal` = 232); gate green on both runtimes, Windows and Linux. Stage 2 implemented (create_shape, from_solid, rip, corner_relief, cutout; `all,sheetmetal` = 238), gate both runtimes, Windows and Linux green; open there: unfolding of ripped parts, hat/box, further corner shapes. Stage 3 implemented (add_forming, bend_table; `all,sheetmetal` = 240), gate both runtimes, Windows and Linux green; limits checked 2026-12-28 (rounding, open, rotation, blank), gates in release_check. Open: bend sequence/press collision. All three sheet metal stages (formings, bend table); table rule with networkx unchecked.
+- Linux/WSL2 (2026-12-28): `tests/stagef_sheetmetal.py` with and without addon green on 1.1.4 and 26.3.0, same values as Windows.
 
-## Vier Fehler aus dem Demobau (2026-12-28)
+## Four bugs from the demo building (2026-12-28)
 
-- Benutzerauftrag: Ansichten verkippt, linuxcnc-Post 26.3, XZ-Skizze, Bahnen in Bildern beheben; committen und pushen, **Gesamtlauf und Release erst einmalig am Schluss**.
-- Umgesetzt und gezielt geprueft (siehe CHANGELOG). Kein Gesamtlauf, kein Linux.
-- Offen: Live-Fenster zeigt neue CAM-Bahnen nicht/teilweise (erst nach Speichern + Oeffnen; Neuzeichnen-Versuche wirkungslos).
-- Zurueckgestellt vom Benutzer: CAM-Abtragsimulation; Getriebe/Bewegung, Auffindbarkeit, Wartbarkeit (braucht erst mehr Kontext).
-- Zu entscheiden: GRBL-Werkzeugwechsel (erklaert, noch nicht umgesetzt), SheetMetal, FEM-Ausbau (welche Teile).
+- User order: fix tilted views, linuxcnc post 26.3, XZ sketch, toolpaths in images; commit and push, **full run and release only once at the end**.
+- Implemented and checked specifically (see CHANGELOG). No full run, no Linux.
+- Open: the live window does not show new CAM paths or only partly (only after saving + opening; redraw attempts without effect).
+- Postponed by the user: CAM material removal simulation; gears/motion, discoverability, maintainability (needs more context first).
+- To decide: GRBL tool change (explained, not yet implemented), SheetMetal, FEM expansion (which parts).
 
 ## Demos (2026-12-28)
 
-- `demos/01_enclosure` .. `05_vise`, Helfer `demos/_demo.py` (nur MCP-Tools, neue Dokumente, Ausgaben in temporaeren Ordner). Auf 1.1.4 und 26.3.0
-  (Windows) gelaufen; Linux nicht.
-- Dabei gefunden, nicht geaendert: `capture_view` mit `objects`/`section` zeigt die isometrische Ansicht verkippt (render.py `setViewDirection`
-  ohne Hochachse); CAM-Export fuer GRBL warnt nicht, dass ein Werkzeugwechsel nur als Kommentar `(M6)` im Programm steht; Bildausgabe zeigt keine Fraesbahnen.
+- `demos/01_enclosure` .. `05_vise`, helper `demos/_demo.py` (MCP tools only, new documents, output into a temporary folder). Run on 1.1.4 and 26.3.0
+  (Windows); not Linux.
+- Found on the way, not changed: `capture_view` with `objects`/`section` shows the isometric view tilted (render.py `setViewDirection`
+  without up axis); CAM export for GRBL does not warn that a tool change appears only as a comment `(M6)` in the program; image output shows no toolpaths.
 
 ## Release 2.4.0 (2026-12-28)
 
-- **Veroeffentlicht:** Tag `v2.4.0` (ca92636), GitHub-Release mit Wheel, sdist, SHA256SUMS (aus `git archive`); `test`, `codeql` und
-  `freecad-smoke` (Lauf 52367379117, 1.1.4 und 26.3.0 je 9/9) erfolgreich. PyPI nicht veroeffentlicht.
-- Release-Pruefung: Windows und Linux/WSL2, je 1.1.4/26.3.0: Stage12 66/66, nativ 152, 20 Gates, Smoke 9/9, Host-Tests und Ruff (Windows).
-  Erster Host-Test rot (CHANGELOG-Eintrag fehlte). Unter Linux 7 Gates und 1 nativer Test erst im Einzellauf gruen: Zeitueberschreitungen
-  bei zwei parallelen Gesamtlaeufen (Ursache angenommen, weil einzeln gruen) und zu enge Frequenztoleranz (jetzt 0,1 %).
-- Nicht gelaufen: Maus-Gate `stagec7d_mouse`. Offen: Laden grosser transienter FEM-Ergebnisse kann ueber dem 30-s-GUI-Limit liegen
-  (Dauer ohne Last nicht gemessen); Kontakt zurueckgestellt; CAM-Simulation und echte Maschine.
-- `docs/Analyse_*` bleibt lokal (nie committen, kein `git add -A`).
+- **Published:** tag `v2.4.0` (ca92636), GitHub release with wheel, sdist, SHA256SUMS (from `git archive`); `test`, `codeql` and
+  `freecad-smoke` (run 52367379117, 1.1.4 and 26.3.0 9/9 each) successful. PyPI not published.
+- Release check: Windows and Linux/WSL2, each 1.1.4/26.3.0: stage 12 66/66, native 152, 20 gates, smoke 9/9, host tests and Ruff (Windows).
+  First host test red (CHANGELOG entry missing). Under Linux 7 gates and 1 native test green only in the individual run: timeouts
+  with two parallel full runs (cause assumed, because green individually) and a too narrow frequency tolerance (now 0.1 %).
+- Not run: mouse gate `stagec7d_mouse`. Open: loading large transient FEM results may exceed the 30 s GUI limit
+  (duration without load not measured); contact postponed; CAM simulation and real machine.
+- `docs/Analyse_*` stays local (never commit, no `git add -A`).
 
 ## Release 2.3.0 (2026-12-28)
 
-- **Veroeffentlicht:** Tag `v2.3.0` (870218e), GitHub-Release mit Wheel, sdist, SHA256SUMS; `codeql`, `test` und der
-  `freecad-smoke`-Workflow (Lauf 52264544490; auch der zu 2.2.0) erfolgreich. PyPI nicht veroeffentlicht.
-- Nachtauftrag Punkt 4 erledigt und gepusht: Headless (a320d79), Absichts-Tools (360db0d), FEM Frequenz/Beulen (c41d1b2), Mesh/Draft (76acb97),
-  IFC-Einzelelemente (e318859), CAM-Gewindebohren (dd462db), Vorbereitung 6cebbc6. 227 Default-Tools.
-- Release-Pruefung (6cebbc6 + Testanpassung 5df006a): Windows und Linux/WSL2, je 1.1.4/26.3.0: Stage12 66/66, nativ 150/150, 17 Gates,
-  Smoke 9/9; Host-Tests und Ruff ohne Befund. Vier Gates hatten veraltete Tool-Zahlen.
-- Offen: Blech (braucht fremdes Addon SheetMetal, Zustimmung fehlt), CAM-Simulation und echte Maschine, FEM nichtlinear/thermisch/Kontakt,
-  IFC-Elemente nicht parametrisch, Gewindebohren auf 26.x gesperrt. PyPI nicht veroeffentlicht.
-- Gesehen, nicht geaendert: `create_job(post="linuxcnc")` wirft auf 26.3.0 ValueError; XZ-Skizze hat V nach globalem -Z.
+- **Published:** tag `v2.3.0` (870218e), GitHub release with wheel, sdist, SHA256SUMS; `codeql`, `test` and the
+  `freecad-smoke` workflow (run 52264544490; also the one for 2.2.0) successful. PyPI not published.
+- Night order item 4 done and pushed: headless (a320d79), intent tools (360db0d), FEM frequency/buckling (c41d1b2), mesh/Draft (76acb97),
+  IFC single elements (e318859), CAM tapping (dd462db), preparation 6cebbc6. 227 default tools.
+- Release check (6cebbc6 + test adaptation 5df006a): Windows and Linux/WSL2, each 1.1.4/26.3.0: stage 12 66/66, native 150/150, 17 gates,
+  smoke 9/9; host tests and Ruff without findings. Four gates had outdated tool counts.
+- Open: sheet metal (needs the third-party addon SheetMetal, approval missing), CAM simulation and real machine, FEM nonlinear/thermal/contact,
+  IFC elements not parametric, tapping blocked on 26.x. PyPI not published.
+- Seen, not changed: `create_job(post="linuxcnc")` raises ValueError on 26.3.0; the XZ sketch has V along global -Z.
 
 ## Release 2.2.0 (2026-12-28)
 
-- **Veroeffentlicht:** Tag `v2.2.0` (910aeb1), GitHub-Release mit Wheel, sdist, SHA256SUMS. Pakete aus `git archive` gebaut; sdist schliesst
-  `docs/Analyse_*` aus (lokale Datei). PyPI nicht veroeffentlicht.
-- Version 2.2.0, Release-Text `docs/releases/RELEASE_2.2.0.md`. Nachpruefung nach 3212fb1: Host, nativ 145, Smoke (Windows/Linux), Stage12 1 Durchlauf 33/33 (Windows);
-  veralteter Test (Farbe auf `App::Link`) angepasst (9fc2023). Gates nicht erneut gelaufen.
+- **Published:** tag `v2.2.0` (910aeb1), GitHub release with wheel, sdist, SHA256SUMS. Packages built from `git archive`; the sdist excludes
+  `docs/Analyse_*` (local file). PyPI not published.
+- Version 2.2.0, release text `docs/releases/RELEASE_2.2.0.md`. Re-check after 3212fb1: host, native 145, smoke (Windows/Linux), stage 12 1 pass 33/33 (Windows);
+  outdated test (colour on `App::Link`) adapted (9fc2023). Gates not run again.
 
-## Release-Pruefung (2026-12-28, Stand e4571f7)
+## Release check (2026-12-28, state e4571f7)
 
-- Windows (1.1.4, 26.3.0) und Linux/WSL2 (beide): je 39 PASS (Host, nativ 144, 16 Gates, Stage12 66/66, Smoke); Ruff separat ohne Befund.
-- Danach (nur gezielt nativ auf Windows geprueft): `set_layout` hidden_lines/center_marks, Link-Farben, README gekuerzt.
+- Windows (1.1.4, 26.3.0) and Linux/WSL2 (both): 39 PASS each (host, native 144, 16 gates, stage 12 66/66, smoke); Ruff separately without findings.
+- Afterwards (checked only specifically, natively on Windows): `set_layout` hidden_lines/center_marks, link colours, README shortened.
 
-## Nachtauftrag (Benutzer, 2026-12-27 spaet) - ohne Rueckfragen abarbeiten
+## Night order (user, late 2026-12-27) - work through without questions
 
-1. Release-Pruefung Windows (1.1.4, 26.3.0) und Linux; committen, pushen.
-2. Kleine offene Punkte: TechDraw Mittellinien/verdeckte Kanten; `set_color` auf `App::Link`; README kuerzen (mit Beispiel).
-3. Release 2.2.0 (GitHub-Release ist vom Benutzer beauftragt; PyPI NICHT).
-4. Analyse-Tabelle "Noch nicht umgesetzt": alles "mittel" und "niedrig" und "Absichts-Tools", der Reihe nach, je testen, committen, pushen:
-   PartDesign (Helix, Grundkoerper, Gewinde), Betrieb ohne GUI, Blech (SheetMetal NUR mit ausdruecklichem "SheetMetal ok": fremder Code),
-   FEM, CAM (Gewindebohren, Simulation; echte Maschine geht nicht), BIM (IFC-Import), Mesh, Draft, Absichts-Tools (Lochbild auf Flaeche u.a.).
-   Nicht beauftragt: Getriebe/Bewegungssimulation (hoch), Auffindbarkeit, Wartbarkeit.
-5. Release 2.3.0, dann Demo-Vorschlaege. Keine `claude`-CLI-Laeufe. Analysedatei nie committen.
+1. Release check Windows (1.1.4, 26.3.0) and Linux; commit, push.
+2. Small open items: TechDraw centre lines/hidden edges; `set_color` on `App::Link`; shorten the README (with an example).
+3. Release 2.2.0 (the GitHub release is ordered by the user; PyPI NOT).
+4. Analysis table "not yet implemented": everything "medium" and "low" and "intent tools", in order, test, commit, push each:
+   PartDesign (helix, primitives, thread), operation without GUI, sheet metal (SheetMetal ONLY with an explicit "SheetMetal ok": third-party code),
+   FEM, CAM (tapping, simulation; a real machine is not possible), BIM (IFC import), mesh, Draft, intent tools (hole pattern on a face and more).
+   Not ordered: gears/motion simulation (high), discoverability, maintainability.
+5. Release 2.3.0, then demo proposals. No `claude` CLI runs. Never commit the analysis file.
 
-## Schritt 5 Normteile (2026-12-27)
+## Step 5 standard parts (2026-12-27)
 
-- Benutzerentscheidung: kein Modul und keine mitgelieferten Teile, nur Anleitung `docs/PART_LIBRARY.md` (eigene Bibliothek mit vorhandenen Tools).
-- Lizenzstand falls doch gewuenscht: Fasteners-Workbench LGPL-2.1+, FreeCAD-library CC-BY 3.0, Projekt MIT.
-- Alle fuenf Schritte der Analyse sind erledigt; offen vor einem Release: Stage 12, Linux, volle Suite auf 26.3.0 mit dem Stand ab Schritt 4.
+- User decision: no module and no shipped parts, only the guide `docs/PART_LIBRARY.md` (own library with existing tools).
+- Licence situation if wanted after all: Fasteners workbench LGPL-2.1+, FreeCAD-library CC-BY 3.0, project MIT.
+- All five steps of the analysis are done; open before a release: stage 12, Linux, full suite on 26.3.0 with the state from step 4.
 
-## Schritt 4 Absichts-Tools (2026-12-27)
+## Step 4 intent tools (2026-12-27)
 
-- `freecad_addon/freecad_ai_bridge/assist_ops.py`, Host in `tools/partdesign.py`; Modul in `security.py` und `gui_executor.py` (mutates).
-- Maschinenmasse (DIN/ISO-Ueblichwerte) stehen in `assist_ops.SCREWS`; Profil-Masse erlauben keine Funktionen, min/max als abgeleitete VarSet-Werte.
-- Offen: Schraubenkoerper (Schritt 5, Lizenz klaeren), Deckel ohne Rastung, Gehaeuse ohne Ausschnitte.
+- `freecad_addon/freecad_ai_bridge/assist_ops.py`, host in `tools/partdesign.py`; module in `security.py` and `gui_executor.py` (mutates).
+- Machine dimensions (usual DIN/ISO values) are in `assist_ops.SCREWS`; profile dimensions allow no functions, min/max as derived VarSet values.
+- Open: screw bodies (step 5, clarify licence), lid without snap fit, enclosure without cut-outs.
 
-## Schritt 3 Assembly-Gelenke (2026-12-27)
+## Step 3 assembly joints (2026-12-27)
 
-- `distance`, `parallel`, `angle` in `assembly_ops.py` (`_orient`, `_apply_value`, `_require_satisfied`) und `tools/assembly.py`;
-  Vertrag in docs/CONTRACTS.md. Gearbox-/Riemen-/Schraubgelenke und `perpendicular` (= angle 90) nicht umgesetzt.
-- Geprueft: nativ 1.1.4 und 26.3.0, Hosttests, Ruff, Aufgaben-Selbsttest 15/15, KI-Aufgabe `joints` auf 1.1.4. Stage 12 und Linux offen.
-- Offen: `set_color` auf `App::Link` geht nicht; naechstes waere Schritt 4 (Absichts-Tools), nur auf Auftrag.
+- `distance`, `parallel`, `angle` in `assembly_ops.py` (`_orient`, `_apply_value`, `_require_satisfied`) and `tools/assembly.py`;
+  contract in docs/CONTRACTS.md. Gearbox/belt/screw joints and `perpendicular` (= angle 90) not implemented.
+- Checked: native 1.1.4 and 26.3.0, host tests, Ruff, task self-test 15/15, AI task `joints` on 1.1.4. Stage 12 and Linux open.
+- Open: `set_color` on `App::Link` does not work; next would be step 4 (intent tools), only on order.
 
-## Schritt 2 Aufgabensammlung (2026-12-27)
+## Step 2 task collection (2026-12-27)
 
-- Gebaut: `scripts/task_eval.py`, `task_defs.py` (14 Aufgaben), `task_check.py`, `docs/TASKS.md`. Selbsttest 14/14 auf 1.1.4 und 26.3.0.
-- KI-Lauf 2026-12-27: 14/14 (Details und Befunde in `docs/TASKS.md`), seit dem CLI-Login des Benutzers (Pro-Abo, keine Zusatznutzung) aus der App lauffaehig.
-- Behoben: Hinweis gegen `execute_python` (app.py `USAGE_NOTES`), Batch-Pocket ohne `length`. Offen: keine Mittellinien/verdeckten Kanten,
-  schwerere Aufgaben mit Wiederholungen. Naechstes: Schritt 3 Assembly-Gelenke.
-- Test-FreeCAD laeuft unsichtbar (`tests/freecad_process.py`, eigener Desktop); die `mcp__freecad__*`-Tools der Sitzung zeigen auf die FreeCAD-Instanz des
-  Benutzers und werden nicht fuer Tests benutzt.
+- Built: `scripts/task_eval.py`, `task_defs.py` (14 tasks), `task_check.py`, `docs/TASKS.md`. Self-test 14/14 on 1.1.4 and 26.3.0.
+- AI run 2026-12-27: 14/14 (details and findings in `docs/TASKS.md`), runnable from the app since the user's CLI login (Pro subscription, no extra usage).
+- Fixed: hint against `execute_python` (app.py `USAGE_NOTES`), batch pocket without `length`. Open: no centre lines/hidden edges,
+  harder tasks with repetitions. Next: step 3 assembly joints.
+- Test FreeCAD runs invisibly (`tests/freecad_process.py`, own desktop); the session's `mcp__freecad__*` tools point to the user's
+  FreeCAD instance and are not used for tests.
 
-## Release-Pruefung c06b9e7 (2026-12-27, Windows)
+## Release check c06b9e7 (2026-12-27, Windows)
 
-- `release_check.py` mit 1.1.4 und 26.3.0: 39 PASS, 0 FAIL, 1 SKIP (Ruff nicht in der venv, separat ohne Befund). Stage 12 je 66/66, native je 140, Smoke je 9/9.
-- WSL-Wrapper noch nie ausgefuehrt.
+- `release_check.py` with 1.1.4 and 26.3.0: 39 PASS, 0 FAIL, 1 SKIP (Ruff not in the venv, separately without findings). Stage 12 66/66 each, native 140 each, smoke 9/9 each.
+- WSL wrapper never run so far.
 
-## Nach 2.1.0, Schritt 1 "Sehen" (2026-12-27)
+## After 2.1.0, step 1 "seeing" (2026-12-27)
 
-- Reihenfolge 1 Sehen, 2 Aufgabensammlung, 3 Assembly-Gelenke, 4 Absichts-Tools, 5 Normteile (Benutzer bestaetigt). Immer gegen
-  `docs/Analyse_FreeCAD_MCP_2026-12-27.md` (nur lokal, nie committen) pruefen, was offen ist.
-- `capture_view`: `direction`, `section`, `objects`, `page_name` (Zeichnen in `freecad_ai_bridge/render.py`). Erkenntnisse: Flaechenfarben als 3-Tupel
-  (Alpha 0 ist in 1.1 durchsichtig); Zeichnungsrahmen nur bei geoeffneter Seitenansicht; Ursprungsebenen aus `App::Part` sind "sichtbar" und unendlich.
-- Geprueft (Windows): Hosttests, Ruff, native Suite je 141 auf 1.1.4 und 26.3.0. Stage 12 und Linux/WSL mit diesem Stand nicht gelaufen.
-- Naechstes: Schritt 2 Aufgabensammlung.
+- Order 1 seeing, 2 task collection, 3 assembly joints, 4 intent tools, 5 standard parts (confirmed by the user). Always check against
+  `docs/Analyse_FreeCAD_MCP_2026-12-27.md` (local only, never commit) what is open.
+- `capture_view`: `direction`, `section`, `objects`, `page_name` (drawing in `freecad_ai_bridge/render.py`). Findings: face colours as 3-tuple
+  (alpha 0 is transparent in 1.1); drawing frames only with the page view open; origin planes of `App::Part` are "visible" and infinite.
+- Checked (Windows): host tests, Ruff, native suite 141 each on 1.1.4 and 26.3.0. Stage 12 and Linux/WSL not run with this state.
+- Next: step 2 task collection.
 
-## Nach 2.1.0: Analyse, Release-Skript, Aufteilung (2026-12-27)
+## After 2.1.0: analysis, release script, splitting (2026-12-27)
 
-- Analyse (Staerken/Schwaechen/Nutzung) an den Benutzer geliefert (ausserhalb des Repos). Auftrag: Punkte 1 (Release-Skript), 2 (Objektarten-Test), 5 (Entschlacken).
-- Umgesetzt, siehe CHANGELOG. Neue Tools kuenftig in `src/freecad_mcp/tools/<bereich>.py`; `server.py` reicht alle Namen durch.
-- `.gitattributes` (LF fuer `*.sh`) auf Benutzerfreigabe angelegt.
+- Analysis (strengths/weaknesses/usage) delivered to the user (outside the repository). Order: items 1 (release script), 2 (object type test), 5 (slimming).
+- Implemented, see CHANGELOG. New tools in future in `src/freecad_mcp/tools/<area>.py`; `server.py` passes all names through.
+- `.gitattributes` (LF for `*.sh`) created with the user's approval.
 
-## Nach 2.0.0: FEM-Ergebnisansicht (2026-12-27, Branch `v2`, nicht committet)
+## After 2.0.0: FEM result view (2026-12-27, branch `v2`, not committed)
 
-- `fem_show_results` (M41) umgesetzt; `stage15b/c/d` auf 1.1.4 und 26.3.0 (Windows) gruen. Offen: Linux, Stage 12, Release (vermutlich 2.1.0, nur auf Auftrag).
-- Gefunden und behoben: `list_objects`/`list_objects_page` scheiterten bei Dokumenten mit FEM-Netz (auch 2.0.0). Kandidat fuer ein Patch-Release.
-- **Veroeffentlicht:** 2.1.0 (2f8a007, Tag `v2.1.0`), GitHub-Release mit Wheel, sdist, SHA256SUMS; GitHub `test`, `codeql`, `freecad-smoke` gruen. Offen: PyPI (Benutzer).
-- Release 2.1.0: Windows und Linux/WSL2, 1.1.4 und 26.3.0 gruen (Stage 12 66/66, native 139/139, 16 Gates, Smoke 9/9 Windows).
-- Regressionslauf 2026-12-27: Windows, 1.1.4 und 26.3.0: native Suite 139/139, Stage 12 parallel 33/33 (1 Durchlauf), 16 Gates gruen (stage15b nach Korrektur der erwarteten Toolzahl im Gate), Smoke 9/9, Hosttests 193, Ruff. Linux nicht gelaufen.
-- Lokale Installation am 2026-12-27 auf 2.0.0 (d9f8554, Addon 1.0.0 in v1-1 und v26-3; altes Addon in `%USERPROFILE%\FreecadAIBridge-0.12.0-Backup`).
-- BIM B16-Zaun und B19 als `bim_create_specialist` umgesetzt, `stage14a` 1.1.4/26.3.0 gruen.
-- Auftrag 2026-12-27: erst FEM, dann BIM (Zaun, B19), danach alles noch auf 1.x Stehende auf 2.0 umstellen.
+- `fem_show_results` (M41) implemented; `stage15b/c/d` green on 1.1.4 and 26.3.0 (Windows). Open: Linux, stage 12, release (presumably 2.1.0, only on order).
+- Found and fixed: `list_objects`/`list_objects_page` failed on documents with a FEM mesh (2.0.0 too). Candidate for a patch release.
+- **Published:** 2.1.0 (2f8a007, tag `v2.1.0`), GitHub release with wheel, sdist, SHA256SUMS; GitHub `test`, `codeql`, `freecad-smoke` green. Open: PyPI (user).
+- Release 2.1.0: Windows and Linux/WSL2, 1.1.4 and 26.3.0 green (stage 12 66/66, native 139/139, 16 gates, smoke 9/9 Windows).
+- Regression run 2026-12-27: Windows, 1.1.4 and 26.3.0: native suite 139/139, stage 12 parallel 33/33 (1 pass), 16 gates green (stage15b after correcting the expected tool count in the gate), smoke 9/9, host tests 193, Ruff. Linux not run.
+- Local installation on 2026-12-27 to 2.0.0 (d9f8554, addon 1.0.0 in v1-1 and v26-3; old addon in `%USERPROFILE%\FreecadAIBridge-0.12.0-Backup`).
+- BIM B16 fence and B19 implemented as `bim_create_specialist`, `stage14a` 1.1.4/26.3.0 green.
+- Order 2026-12-27: first FEM, then BIM (fence, B19), afterwards move everything still on 1.x to 2.0.
 
-## Version 2.0, V2e: Release 2.0.0 (2026-12-27)
+## Version 2.0, V2e: release 2.0.0 (2026-12-27)
 
-- **Veroeffentlicht:** `main` auf 0200d4f, Tag `v2.0.0`, GitHub-Release mit Wheel, sdist, SHA256SUMS; GitHub `test`, `codeql`, `freecad-smoke` auf 0200d4f gruen.
-  Offen: PyPI (Benutzer; vorher `twine check`, hier nicht installiert). Lokales `main` im Hauptordner steht noch auf 4d5d0f9: `git pull` erst zusammen mit dem Addon-Update.
-- Version 2.0.0, Migrationsanleitung (README EN/DE, `docs/releases/RELEASE_2.0.0.md`), `docs/CONTRACTS.md`/`USER_GUIDE.md` auf 2.0; README-Beispiel auf 1.1.4 und 26.3.0 durchgespielt.
-- Pruefung: Windows und Linux/WSL2, je 1.1.4/26.3.0: Stage 12 (2 Durchgaenge) 66/66, native 139/139, 16 Gates; Windows `freecad-smoke` lokal 9/9. Nicht gelaufen: `stagec7d_mouse`.
-- Korrektur zu V2d: die native Suite dort lief gegen das installierte 0.12.0-Addon. Ein eigenes Testmakro muss die beim FreeCAD-Start geladenen `freecad_ai_bridge`-Module
-  entfernen (wie `tests/start_bridge.FCMacro`) und den Ladepfad pruefen.
-- Testfehler nach dem Release behoben (2026-12-27): `tests/freecad_process.py` beendet unter Linux die ganze Prozessgruppe (vorher blieb FreeCAD 1.1.4 hinter `AppRun` auf dem Port).
-  Neue Laeufer, die FreeCAD starten, `freecad_process.start`/`stop` verwenden. Naechstes laut Benutzer: BIM, FEM usw., danach Worktree/Branch `v2` entfernen.
-- Benutzerentscheidung 2026-12-26: BIM, FEM und die uebrigen offenen Punkte sowie das Loeschen von Worktree/Branch `v2` erst nach Release 2.0.0.
+- **Published:** `main` at 0200d4f, tag `v2.0.0`, GitHub release with wheel, sdist, SHA256SUMS; GitHub `test`, `codeql`, `freecad-smoke` green on 0200d4f.
+  Open: PyPI (user; `twine check` before, not installed here). The local `main` in the main folder still points to 4d5d0f9: `git pull` only together with the addon update.
+- Version 2.0.0, migration guide (README EN/DE, `docs/releases/RELEASE_2.0.0.md`), `docs/CONTRACTS.md`/`USER_GUIDE.md` to 2.0; README example played through on 1.1.4 and 26.3.0.
+- Check: Windows and Linux/WSL2, each 1.1.4/26.3.0: stage 12 (2 passes) 66/66, native 139/139, 16 gates; Windows `freecad-smoke` locally 9/9. Not run: `stagec7d_mouse`.
+- Correction to V2d: the native suite there ran against the installed 0.12.0 addon. An own test macro must remove the `freecad_ai_bridge` modules loaded at FreeCAD start
+  (like `tests/start_bridge.FCMacro`) and check the load path.
+- Test bug fixed after the release (2026-12-27): `tests/freecad_process.py` ends the whole process group under Linux (before, FreeCAD 1.1.4 behind `AppRun` stayed on the port).
+  New runners that start FreeCAD must use `freecad_process.start`/`stop`. Next according to the user: BIM, FEM etc., then remove worktree/branch `v2`.
+- User decision 2026-12-26: BIM, FEM and the other open items as well as deleting worktree/branch `v2` only after release 2.0.0.
 
-## Version 2.0, V2d: Pflicht-Dokument, Bridge-API 1.0.0 (2026-12-26, Branch `v2`, umgesetzt und unter Windows geprueft, nicht freigegeben)
+## Version 2.0, V2d: required document, bridge API 1.0.0 (2026-12-26, branch `v2`, implemented and checked under Windows, not approved)
 
-- Host: `doc_name` ueberall Pflicht (`server.py`, `schema.py`), `save_document`/`close_document` uebersetzen auf `name`. Addon: `gui_executor.py` lehnt fehlendes Dokument mit `document_required` ab; `contracts.py` 2.0/1.0.0.
-- **Nachweis (eigene Instanzen, 1.1.4 und 26.3.0, Windows):** Ruff sauber, Hosttests gruen; native Suite 139/139; Stage 12 `--passes 1` 33/33 (24 im Hauptlauf, 9 nachgeholt, nachdem zwei Gates ihre
-  absichtlichen Aufrufe ohne Dokument mit `document_omitted` kennzeichnen); 16 weitere Gates; `ci_freecad_smoke` 9/9; Mischpaare 1.x-Host/neues Addon und neuer Host/0.12.0-Addon (eigenes Probeskript, nicht im Repository).
-- **Nicht gelaufen:** `stagec7d_mouse` (braucht Bedienung), Linux, zweiter Durchgang.
-- **Naechster Einstieg (nur auf Auftrag):** V2d committen, dann V2e (Doku, READMEs, Release 2.0.0).
+- Host: `doc_name` required everywhere (`server.py`, `schema.py`), `save_document`/`close_document` translate to `name`. Addon: `gui_executor.py` rejects a missing document with `document_required`; `contracts.py` 2.0/1.0.0.
+- **Evidence (own instances, 1.1.4 and 26.3.0, Windows):** Ruff clean, host tests green; native suite 139/139; stage 12 `--passes 1` 33/33 (24 in the main run, 9 made up after two gates
+  mark their intentional calls without a document with `document_omitted`); 16 further gates; `ci_freecad_smoke` 9/9; mixed pairs 1.x host/new addon and new host/0.12.0 addon (own probe script, not in the repository).
+- **Not run:** `stagec7d_mouse` (needs operation), Linux, second pass.
+- **Next entry point (only on order):** commit V2d, then V2e (docs, READMEs, release 2.0.0).
 
-## Version 2.0, V2c: einheitliches Ergebnisformat (2026-12-26, Branch `v2`, umgesetzt und unter Windows geprueft, nicht freigegeben)
+## Version 2.0, V2c: uniform result format (2026-12-26, branch `v2`, implemented and checked under Windows, not approved)
 
-- Neu `src/freecad_mcp/contracts.py` (Umschlag 2.0, `success`, `contract_failure`, `tool_result`); `server.py` und `schema.py` umgestellt, Addon und Bridge-API 0.12.0 unveraendert.
-  `tests/test_deprecation_v2a.py` heisst jetzt `tests/test_envelope.py`. Neue Umgebungsvariable `FREECAD_GATE_FIELD_LOG` (protokolliert die Antwortfelder).
-- **Nachweis (eigene Instanzen, 1.1.4 und 26.3.0, Windows):** Ruff sauber, Hosttests gruen; Stage 12 `--workers 3 --passes 1` je 33/33, 16 weitere Gates je Version PASS.
-  Feldabgleich: 115 von 117 Tools live gesehen; nicht gesehen `export_obj`, `part_surface`, `partdesign_shapebinder`.
-- **Nicht gelaufen:** native Suite (Addon unveraendert), `stagec7d_mouse`, Linux, `freecad-smoke`, zweiter Durchgang.
-- V2c und V2d werden nur zusammen freigegeben; `main` bleibt bis dahin auf 1.x. Gearbeitet wird in `.claude/worktrees/v2` (`PYTHONPATH` auf dessen `src` setzen, die venv zeigt auf `main`).
-- **Naechster Einstieg:** V2d auf Branch `v2`.
+- New `src/freecad_mcp/contracts.py` (envelope 2.0, `success`, `contract_failure`, `tool_result`); `server.py` and `schema.py` converted, addon and bridge API 0.12.0 unchanged.
+  `tests/test_deprecation_v2a.py` is now called `tests/test_envelope.py`. New environment variable `FREECAD_GATE_FIELD_LOG` (logs the answer fields).
+- **Evidence (own instances, 1.1.4 and 26.3.0, Windows):** Ruff clean, host tests green; stage 12 `--workers 3 --passes 1` 33/33 each, 16 further gates PASS per version.
+  Field comparison: 115 of 117 tools seen live; not seen `export_obj`, `part_surface`, `partdesign_shapebinder`.
+- **Not run:** native suite (addon unchanged), `stagec7d_mouse`, Linux, `freecad-smoke`, second pass.
+- V2c and V2d are only approved together; `main` stays on 1.x until then. Work happens in `.claude/worktrees/v2` (set `PYTHONPATH` to its `src`, the venv points to `main`).
+- **Next entry point:** V2d on branch `v2`.
 
-## Version 2.0, V2b: Testgates vorbereitet (2026-12-26, umgesetzt und unter Windows geprueft, nur Tests)
+## Version 2.0, V2b: test gates prepared (2026-12-26, implemented and checked under Windows, tests only)
 
-- Neu `tests/gate_client.py` (Lesen beider Formate, `GateSession` verweigert Aufrufe ohne Dokument, `document_omitted`, `FREECAD_GATE_SIMULATE_V2=1`) und `tests/test_gate_client.py`;
-  umgestellt: `mcp_smoke.py`, `stage12c_operations.py` (gemeinsamer Client `Mcp`), Opt-in-Gates, `stagea1`-`a3`, `stagec7d_approval`, `test_tool_contracts.py`, eine Zeile in `freecad_integration.py`.
-- **Nachweis (eigene Instanzen, 1.1.4 und 26.3.0):** Host 182/182, Ruff sauber; Stage 12 `--workers 3 --passes 1` 33/33 (1573 s / 2269 s), danach wegen einer Testkorrektur
-  `draft` und `stage12b_draft` je Version wiederholt; native Suite 139/139 (auf 1.1.4 vor der letzten Zeilenaenderung, der geaenderte Test einzeln wiederholt);
-  elf Opt-in-Gates, `stagea1`-`a3`, `stagec7d_approval`, `stage12c_operations` gruen.
-- Nachgebildetes 2.0-Format auf 1.1.4: Stage 12 33/33 (29 im Gesamtlauf, die uebrigen nach der Korrektur), 14 von 15 weiteren Gates; `stagea2_locks` erwartet den echten Code `document_locked`.
-- **Nicht gelaufen:** `stagec7d_mouse` (braucht Bedienung), Linux, `freecad-smoke`, zweiter Durchgang.
-- `stage12c_operations` braucht `FREECAD_12C_OLD_PYTHON` (venv mit `mcp<2`, geprueft mit 1.30.0). Kein `FREECAD_MCP_PORT` in der Umgebung setzen: Es ueberschreibt den Port jeder Testinstanz.
-  Eigene MCP-Proben immer mit eigenem Port starten; ohne Angabe gilt 9875, also die Sitzung des Benutzers.
-- **Naechster Einstieg (nur auf Auftrag):** V2c auf eigenem Branch (Restliste in docs/archive/V2_CONTRACT.md, "Stand V2b") oder Release 1.11.0.
+- New `tests/gate_client.py` (reading both formats, `GateSession` refuses calls without a document, `document_omitted`, `FREECAD_GATE_SIMULATE_V2=1`) and `tests/test_gate_client.py`;
+  converted: `mcp_smoke.py`, `stage12c_operations.py` (shared client `Mcp`), opt-in gates, `stagea1`-`a3`, `stagec7d_approval`, `test_tool_contracts.py`, one line in `freecad_integration.py`.
+- **Evidence (own instances, 1.1.4 and 26.3.0):** host 182/182, Ruff clean; stage 12 `--workers 3 --passes 1` 33/33 (1573 s / 2269 s), then because of a test correction
+  `draft` and `stage12b_draft` repeated per version; native suite 139/139 (on 1.1.4 before the last line change, the changed test repeated individually);
+  eleven opt-in gates, `stagea1`-`a3`, `stagec7d_approval`, `stage12c_operations` green.
+- Simulated 2.0 format on 1.1.4: stage 12 33/33 (29 in the full run, the others after the correction), 14 of 15 further gates; `stagea2_locks` expects the real code `document_locked`.
+- **Not run:** `stagec7d_mouse` (needs operation), Linux, `freecad-smoke`, second pass.
+- `stage12c_operations` needs `FREECAD_12C_OLD_PYTHON` (venv with `mcp<2`, checked with 1.30.0). Do not set `FREECAD_MCP_PORT` in the environment: it overrides the port of every test instance.
+  Always start own MCP probes with an own port; without it 9875 applies, that is the user's session.
+- **Next entry point (only on order):** V2c on an own branch (remaining list in docs/archive/V2_CONTRACT.md, "Stand V2b") or release 1.11.0.
 
-## Version 2.0, V2a: Warnung bei fehlendem Dokument (2026-12-26, umgesetzt und unter Windows geprueft, keine Versionsaenderung)
+## Version 2.0, V2a: warning on a missing document (2026-12-26, implemented and checked under Windows, no version change)
 
-- Code nur im Host: `schema.py` (`DOCUMENT_FALLBACK_TOOLS`, `with_deprecation_warning`, `deprecations_report`, Aufruf in `_serialized`), `get_capabilities.deprecations` in `server.py`.
-  120 Tools; `list_objects` und `screenshot` warnen in einem zweiten Textblock. Vertrag: docs/CONTRACTS.md. Addon und Bridge-API 0.12.0 unveraendert.
-- **Nachweis (eigene Instanzen):** Host 174/174 (neu `tests/test_deprecation_v2a.py`), Ruff 0.17.8 sauber; Stage 12 `--workers 2 --passes 1`, beide Versionen gleichzeitig:
-  1.1.4 33/33 (2115 s), 26.3.0 33/33 (2897 s); MCP-Probe der Warnung (Objekt, Liste, Bild, Speichern, Fehler) auf beiden.
-- **Nicht gelaufen:** native Suite (Addon unveraendert), Opt-in-Gates, Linux, `freecad-smoke`, zweiter Durchgang.
-- 1.11.0 ist nicht vorbereitet; die Texte nennen `since: 1.11.0`. Wird die Version anders vergeben, `deprecations_report` anpassen.
-- `inspect_object` gibt fuer manche Eigenschaften Text mit Speicheradressen aus (`<Solid object at ...>`): beim Vergleich 1.x gegen 2.0 in V2c maskieren.
-- **Naechster Einstieg (nur auf Auftrag):** V2b (Gates: gemeinsame Hilfsfunktion, `doc_name` ueberall) oder Release 1.11.0.
+- Code only in the host: `schema.py` (`DOCUMENT_FALLBACK_TOOLS`, `with_deprecation_warning`, `deprecations_report`, call in `_serialized`), `get_capabilities.deprecations` in `server.py`.
+  120 tools; `list_objects` and `screenshot` warn in a second text block. Contract: docs/CONTRACTS.md. Addon and bridge API 0.12.0 unchanged.
+- **Evidence (own instances):** host 174/174 (new `tests/test_deprecation_v2a.py`), Ruff 0.17.8 clean; stage 12 `--workers 2 --passes 1`, both versions at the same time:
+  1.1.4 33/33 (2115 s), 26.3.0 33/33 (2897 s); MCP probe of the warning (object, list, image, save, error) on both.
+- **Not run:** native suite (addon unchanged), opt-in gates, Linux, `freecad-smoke`, second pass.
+- 1.11.0 is not prepared; the texts say `since: 1.11.0`. If the version is assigned differently, adapt `deprecations_report`.
+- `inspect_object` returns text with memory addresses for some properties (`<Solid object at ...>`): mask when comparing 1.x against 2.0 in V2c.
+- **Next entry point (only on order):** V2b (gates: shared helper, `doc_name` everywhere) or release 1.11.0.
 
-## Version 2.0: Vertrag bestaetigt (2026-12-26, nur Planung)
+## Version 2.0: contract confirmed (2026-12-26, planning only)
 
-- Vertrag [docs/archive/V2_CONTRACT.md](docs/archive/V2_CONTRACT.md): einheitliches Ergebnisformat und Pflicht-`doc_name`, Brueche je Tool, Migration, Teilstufen V2a-V2e. **Entscheidungen V1-V10 am 2026-12-26 vom Benutzer wie empfohlen bestaetigt.**
-- Neu gezaehlt auf `86a41e9` aus der Tool-Registrierung (Regel und Skript im Vertrag): 275 Tools, 127 nicht strukturiert, bei 119 davon darf `doc_name` fehlen
-  (dazu `save_document` mit `name`, also 120). Alle liegen in core, sketch, part und partdesign. Die alte Zahl 126 war schon am 2026-12-24 um eins zu niedrig.
-- Wichtigster Befund: Die 127 Tools melden Fehler mit `isError=true` ohne Code, die 148 strukturierten mit `isError=false`. Entscheidung V1: ueberall `isError=true` und Umschlag.
-- Offene Pull Requests und Issues am 2026-12-26: keine. Nicht geprueft: die Feldlisten je Tool gegen echte Antworten (aus dem Quelltext abgeleitet, Abnahme in V2c); FreeCAD lief nicht.
+- Contract [docs/archive/V2_CONTRACT.md](docs/archive/V2_CONTRACT.md): uniform result format and required `doc_name`, breaks per tool, migration, partial stages V2a-V2e. **Decisions V1-V10 confirmed by the user as recommended on 2026-12-26.**
+- Recounted on `86a41e9` from the tool registration (rule and script in the contract): 275 tools, 127 not structured, of which `doc_name` may be missing for 119
+  (plus `save_document` with `name`, so 120). All are in core, sketch, part and partdesign. The old number 126 was already one too low on 2026-12-24.
+- Most important finding: the 127 tools report errors with `isError=true` without a code, the 148 structured ones with `isError=false`. Decision V1: `isError=true` and envelope everywhere.
+- Open pull requests and issues on 2026-12-26: none. Not checked: the field lists per tool against real answers (derived from the source, acceptance in V2c); FreeCAD did not run.
 
-## Aeltere Eintraege
+## Older entries
 
-Stand bis 2.0 (Releases bis 1.10.1, Stufenprotokolle 1-15, Modellauftraege): [docs/archive/memory_bis_2026-12-25.md](docs/archive/memory_bis_2026-12-25.md). Neue Eintraege kommen weiter hierher, oben.
+State up to 2.0 (releases up to 1.10.1, stage logs 1-15, model orders): [docs/archive/memory_bis_2026-12-25.md](docs/archive/memory_bis_2026-12-25.md). New entries keep coming here, at the top.
 
-## Umgebung und Installation
+## Environment and installation
 
 - Workspace: `D:/Proj/FreeCad/FreeCad_MCP_Server`.
-- Verifiziert mit FreeCAD 1.1 unter Windows und MCP-Host Python 3.10.
-- FreeCAD-Programm: `C:/Program Files/FreeCAD 1.1/bin/freecad.exe` (seit 2026-11-10
-  Version 1.1.4; 1.1.1 deinstalliert). MCP-SDK venv 1.30.0, pyproject `>=1.30.0,<2`.
-- Installiertes Addon beim letzten Abgleich:
+- Verified with FreeCAD 1.1 under Windows and MCP host Python 3.10.
+- FreeCAD program: `C:/Program Files/FreeCAD 1.1/bin/freecad.exe` (since 2026-11-10
+  version 1.1.4; 1.1.1 uninstalled). MCP SDK venv 1.30.0, pyproject `>=1.30.0,<2`.
+- Installed addon at the last comparison:
   `%APPDATA%/FreeCAD/v1-1/Mod/FreecadAIBridge`.
-- Vor Update wurde gesichert nach:
+- Before the update it was backed up to:
   `%APPDATA%/FreeCAD/v1-1/FreecadAIBridge_Backup_20260915_231952`.
-- Alle elf installierten Python-Dateien stimmten beim letzten Hashvergleich
-  mit dem Workspace ueberein. Kein Nachweis fuer den aktuellen geladenen Code.
-- `tests/start_bridge.FCMacro` startet eine workspace-basierte Bridge auf
-  Port 9876 in einer separaten FreeCAD-Instanz. Standardinstallation: Port 9875.
-- Letzte Arbeitsinstanz enthielt das Schraubstockmodell. Prozess-IDs,
-  Verbindungen und offene Dokumente sind nicht chatuebergreifend verlaesslich.
-- Addon-Aenderungen erfordern Reload/Neustart; MCP-Schemaaenderungen erfordern
-  MCP-Neustart. Benutzersitzung nicht ungefragt beenden oder ueberschreiben.
-- Viele bestehende Codeaenderungen sind noch uncommitted. Aktuellen Git-Status
-  pruefen und alle vorhandenen Aenderungen erhalten; keine automatischen Commits.
+- All eleven installed Python files matched the workspace at the last hash
+  comparison. No evidence for the currently loaded code.
+- `tests/start_bridge.FCMacro` starts a workspace-based bridge on
+  port 9876 in a separate FreeCAD instance. Default installation: port 9875.
+- The last working instance contained the vice model. Process IDs,
+  connections and open documents are not reliable across chats.
+- Addon changes need reload/restart; MCP schema changes need
+  an MCP restart. Do not end or overwrite a user session unasked.
+- Many existing code changes are still uncommitted. Check the current Git status
+  and keep all existing changes; no automatic commits.
 
-## Relevante Dateien und Modell
+## Relevant files and model
 
-- `src/freecad_mcp/server.py`: MCP-Werkzeugregistrierung und Weiterleitung.
-- `src/freecad_mcp/connection.py`: XML-RPC-Client.
-- `freecad_addon/freecad_ai_bridge/`: Executor, Sicherheit und CAD-Operationen.
-- `tests/test_*.py`: lokale Regressionen und Werkzeugvertraege.
-- `tests/freecad_integration.py`: Live-Geometrietests.
-- `tests/mcp_smoke.py`: echter MCP-stdio-End-to-End-Test.
-- `tests/verify_model.py`: gespeichertes Beispiel und Exporte pruefen.
-- `models/praezisions_schraubstock.py`: reproduzierbarer Demoaufbau in Etappen.
-- `examples/Praezisions_Schraubstock_MCP.FCStd` sowie `.step`, `.stl`, `.png`:
-  Schraubstock mit 17 Koerpern, 133 Baumobjekten, 18 bestimmten Skizzen.
-- Modell hat vereinfachtes Gewinde, keine zertifizierte Belastbarkeit und keine
-  vollstaendige globale Parameterverknuepfung. Bisher per Python aufgebaut;
-  daher noch kein Beweis fuer den neuen Workflow ohne Python-Ausweichweg.
+- `src/freecad_mcp/server.py`: MCP tool registration and forwarding.
+- `src/freecad_mcp/connection.py`: XML-RPC client.
+- `freecad_addon/freecad_ai_bridge/`: executor, security and CAD operations.
+- `tests/test_*.py`: local regressions and tool contracts.
+- `tests/freecad_integration.py`: live geometry tests.
+- `tests/mcp_smoke.py`: real MCP stdio end-to-end test.
+- `tests/verify_model.py`: check the saved example and exports.
+- `models/praezisions_schraubstock.py`: reproducible demo build in stages.
+- `examples/Praezisions_Schraubstock_MCP.FCStd` and `.step`, `.stl`, `.png`:
+  vice with 17 bodies, 133 tree objects, 18 fully constrained sketches.
+- The model has a simplified thread, no certified load capacity and no
+  complete global parameter linking. Built by Python so far;
+  therefore no proof yet of the new workflow without a Python way out.
 
-## Verifizierte technische Stolperstellen
+## Verified technical pitfalls
 
-- `Sketch.solve()` liefert Solverstatus, nicht Freiheitsgrade; `DoF` und
-  `FullyConstrained` verwenden. Kein `Sketcher.Constraint("Lock", ...)`.
-- FreeCAD 1.1 Pad: `SideType`; aelterer Fallback: `Midplane`.
-- PartDesign-Loft/Pipe haben keine `Solid`-Eigenschaft. Shell-Anforderungen
-  gehoeren zu Part und werden bisher fuer PartDesign abgelehnt.
-- Musterreferenzen sind LinkSub-Verweise auf Body-OriginFeatures nach `Role`.
-- Hole muss vor Zuweisung von `Depth` im Body sein. ISO-Groessen heissen
-  beispielsweise `M6x1.0`, nicht einfach `M6`.
-- GUI vor `fitAll()` aktualisieren; nach Mesh-Export vor Bildausgabe erneut
-  aktualisieren/einpassen. Sonst kann die Vorschau abgeschnitten erscheinen.
-- Roh-Python ist keine Sandbox. Loopback ohne Authentifizierung ist nur fuer
-  vertrauenswuerdige lokale Clients geeignet; keine Portweiterleitung.
-- Bereits laufende CAD-Berechnungen koennen nach Timeout noch fertig werden.
-- Pylance-MCP benoetigt hier explizit `workspaceRoot`. `rg` war nicht verfuegbar.
+- `Sketch.solve()` returns the solver status, not degrees of freedom; use `DoF` and
+  `FullyConstrained`. No `Sketcher.Constraint("Lock", ...)`.
+- FreeCAD 1.1 pad: `SideType`; older fallback: `Midplane`.
+- PartDesign loft/pipe have no `Solid` property. Shell requirements
+  belong to Part and are rejected for PartDesign so far.
+- Pattern references are LinkSub references to body OriginFeatures by `Role`.
+- A hole must be in the body before `Depth` is assigned. ISO sizes are called
+  for example `M6x1.0`, not just `M6`.
+- Update the GUI before `fitAll()`; after a mesh export update/fit again before
+  image output. Otherwise the preview can look clipped.
+- Raw Python is no sandbox. Loopback without authentication is only suitable for
+  trusted local clients; no port forwarding.
+- CAD computations already running can still finish after a timeout.
+- Pylance MCP needs an explicit `workspaceRoot` here. `rg` was not available.
 
-## Pflege bei jeder Uebergabe
+## Upkeep at every handover
 
-Folgenden Block pro bearbeiteter Stufe ergaenzen und oben Status/Naechsten
-Schritt aktualisieren. Wiederkehrende Basisinformationen nicht duplizieren.
-Zusaetzlich je abgeschlossenem Schritt einen datierten Kurzeintrag oben in
-[CHANGELOG.md](CHANGELOG.md) ergaenzen (Neu/Geaendert/Behoben/Tests/Doku).
+Add the following block per stage worked on and update status/next
+step at the top. Do not duplicate recurring basic information.
+Additionally per completed step add a dated short entry at the top of
+[CHANGELOG.md](CHANGELOG.md) (new/changed/fixed/tests/docs).
 
 ```text
-Datum / Stufe / Status:
-Umgesetzt (konkrete Funktionen und Varianten):
-Betroffene Dateien und API-Aenderungen:
-Tests (Befehl, Umgebung, Ergebnis; nicht ausgefuehrte Tests mit Grund):
-Abnahmekriterien (erfuellt / offen):
-Entscheidungen und begruendete Planabweichungen:
-Blocker oder verbleibende Teilaufgaben:
-Installation / geladener Code / offene Testdokumente:
-Konkreter Startauftrag fuer den naechsten Chat:
+Date / stage / status:
+Implemented (concrete functions and variants):
+Affected files and API changes:
+Tests (command, environment, result; tests not run with reason):
+Acceptance criteria (met / open):
+Decisions and reasoned deviations from the plan:
+Blockers or remaining sub-tasks:
+Installation / loaded code / open test documents:
+Concrete start order for the next chat:
 ```

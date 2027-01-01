@@ -1,96 +1,99 @@
-# Skizze und PartDesign im Stapelaufruf: Vertrag und Abnahme
+# Sketch and PartDesign in a batch call: contract and acceptance
 
-Stand: 2026-12-24. **Status: Q1 und Q2 umgesetzt und unter Windows auf FreeCAD 1.1.4 und 26.3.0 geprueft.** D1-D5 am 2026-12-24 wie empfohlen bestaetigt.
-Grundlage: [CONTRACTS.md](CONTRACTS.md) (Transaktionen und Batch), [SKETCH_PROFILES.md](SKETCH_PROFILES.md), [memory.md](../memory.md).
+**English** | [Deutsch](BATCH_MODELING.de.md)
 
-## Anlass und Ziel
 
-Eine Platte mit Loch und Lochreihe braucht heute acht Aufrufe. `execute_batch` kennt keine Body-, Skizzen- oder PartDesign-Schritte, und
-`sketch_add_profile` kann dort nur eine schon vorhandene Skizze nennen. Ziel: **ein Aufruf = ein fertiges parametrisches Teil, ein Undo-Schritt,
-bei einem Fehler kein Rest im Dokument.** Rein additiv, Standard-Toolzahl bleibt 219.
+As of 2026-12-24. **Status: Q1 and Q2 implemented and tested under Windows on FreeCAD 1.1.4 and 26.3.0.** D1-D5 confirmed as recommended on 2026-12-24.
+Basis: [CONTRACTS.md](CONTRACTS.md) (transactions and batch), [SKETCH_PROFILES.md](SKETCH_PROFILES.md), [memory.md](../memory.md).
 
-## Umfang
+## Reason and goal
 
-| ID | Funktion | Status | Teilstufe |
+A plate with a hole and a row of holes used to take eight calls. `execute_batch` knew no Body, sketch or PartDesign steps, and
+`sketch_add_profile` could only name an existing sketch there. Goal: **one call = one finished parametric part, one undo step,
+nothing left in the document on an error.** Purely additive, the default tool count stays 219 (at that state).
+
+## Scope
+
+| ID | Function | Status | Sub-stage |
 |---|---|---|---|
-| Q01 | Schritte `partdesign_body`, `create_sketch` | getestet | Q1 |
-| Q02 | Ergebnisreferenz `{"$ref": id}` fuer `body_name` und `sketch_name` | getestet | Q1 |
-| Q03 | Schritte `partdesign_pad`, `_pocket`, `_revolution`, `_groove`, `_hole` | getestet | Q1 |
-| Q04 | Bindungen ueberleben Undo und Redo eines Stapels | getestet | Q1 (D1) |
-| Q05 | Schritt `create_varset` | getestet | Q2 |
-| Q06 | Schritte `partdesign_linear_pattern`, `_polar_pattern`, `_mirrored`, `partdesign_datum` | getestet | Q2 |
-| Q07 | Referenzen in Listen (`feature_names`, `sketch_names`), dazu `partdesign_loft`, `_subtractive_loft`, `_multi_transform` | getestet | Q2 |
-| Q08a | Fillet und Chamfer mit `edge_filter` ([EDGE_FILTER.md](EDGE_FILTER.md), K05) | getestet | K2 |
-| Q08b | Flaechenauswahl (Thickness, Draft, Skizze an Flaeche, "bis Flaeche") | ausgeschlossen | spaeter, braucht Flaechenfilter (K06) |
-| Q09 | Einzelne `sketch_add_*`/`sketch_constrain_*`-Schritte mit Geometrieindizes | ausgeschlossen | - |
+| Q01 | Steps `partdesign_body`, `create_sketch` | tested | Q1 |
+| Q02 | Result reference `{"$ref": id}` for `body_name` and `sketch_name` | tested | Q1 |
+| Q03 | Steps `partdesign_pad`, `_pocket`, `_revolution`, `_groove`, `_hole` | tested | Q1 |
+| Q04 | Bindings survive undo and redo of a batch | tested | Q1 (D1) |
+| Q05 | Step `create_varset` | tested | Q2 |
+| Q06 | Steps `partdesign_linear_pattern`, `_polar_pattern`, `_mirrored`, `partdesign_datum` | tested | Q2 |
+| Q07 | References in lists (`feature_names`, `sketch_names`), plus `partdesign_loft`, `_subtractive_loft`, `_multi_transform` | tested | Q2 |
+| Q08a | Fillet and chamfer with `edge_filter` ([EDGE_FILTER.md](EDGE_FILTER.md), K05) | tested | K2 |
+| Q08b | Face selection (thickness, draft, sketch on face, "up to face") | excluded | later, needs a face filter (K06) |
+| Q09 | Single `sketch_add_*`/`sketch_constrain_*` steps with geometry indices | excluded | - |
 
-Q08b ist ausgeschlossen, weil Auswahlen an den Dokumentstand gebunden sind: Der erste Schritt des Stapels macht sie ungueltig (`stale_selection`).
+Q08b is excluded because selections are bound to the document state: the first step of the batch invalidates them (`stale_selection`).
 
-## Vertrag
+## Contract
 
-- Argumente, Grenzen und Ergebnisse je Schritt wie beim gleichnamigen Tool, ohne `doc_name`. 1..100 Schritte, 64 KiB, `atomic` und `preview` wie bisher.
-- `$ref` verweist rueckwaerts im selben Dokument auf einen Schritt, der das passende Objekt liefert. Die Art wird **vorher** geprueft: `sketch_name` nur auf
-  `create_sketch` oder `sketch_add_profile`, `body_name` nur auf `partdesign_body`, `feature_name` nur auf Pad, Pocket, Revolution, Groove, Hole oder Loft (nicht auf ein
-  Muster), `axis_name`/`direction_name` nur auf ein `partdesign_datum` mit `kind="axis"`, `plane_name` nur auf eines mit `kind="plane"`. Sonst `invalid_batch`.
-- In Listen steht `$ref` je Eintrag: `feature_names`, `sketch_names` und die `*_name`-Felder in `transformations`. Namen und Verweise duerfen gemischt sein.
-- `create_varset` legt genau den verlangten Namen an (sonst Fehler), spaetere Schritte binden daher mit `{"expression": "Params.PlateWidth"}`.
-- Auswahlparameter (`*_selection`, `edges`, `faces`) sind in den neuen Schritten nicht erlaubt: `invalid_batch` mit Hinweis auf den Einzelaufruf.
-- Laufzeitfehler (Kernel, Profil ausserhalb des Koerpers) rollen bei `atomic=true` alles zurueck; der Fehler nennt den Schritt.
+- Arguments, limits and results per step as for the tool of the same name, without `doc_name`. 1..100 steps, 64 KiB, `atomic` and `preview` as before.
+- `$ref` refers backwards, within the same document, to a step that yields the matching object. The type is checked **beforehand**: `sketch_name` only to
+  `create_sketch` or `sketch_add_profile`, `body_name` only to `partdesign_body`, `feature_name` only to Pad, Pocket, Revolution, Groove, Hole or Loft (not to a
+  pattern), `axis_name`/`direction_name` only to a `partdesign_datum` with `kind="axis"`, `plane_name` only to one with `kind="plane"`. Otherwise `invalid_batch`.
+- In lists `$ref` is given per entry: `feature_names`, `sketch_names` and the `*_name` fields in `transformations`. Names and references may be mixed.
+- `create_varset` creates exactly the requested name (otherwise an error), so later steps bind with `{"expression": "Params.PlateWidth"}`.
+- Selection parameters (`*_selection`, `edges`, `faces`) are not allowed in the new steps: `invalid_batch` pointing to the single call.
+- Runtime errors (kernel, profile outside the solid) roll everything back with `atomic=true`; the error names the step.
 
-Beispiel (gekuerzt):
+Example (shortened):
 
 ```json
 {"steps": [
-  {"id": "body", "operation": "partdesign_body", "doc_name": "Halter", "arguments": {"name": "Body"}},
-  {"id": "plate", "operation": "create_sketch", "doc_name": "Halter", "arguments": {"name": "Plate", "body_name": {"$ref": "body"}}},
-  {"id": "base", "operation": "sketch_add_profile", "doc_name": "Halter", "arguments": {"sketch_name": {"$ref": "plate"}, "name": "Base",
+  {"id": "body", "operation": "partdesign_body", "doc_name": "Holder", "arguments": {"name": "Body"}},
+  {"id": "plate", "operation": "create_sketch", "doc_name": "Holder", "arguments": {"name": "Plate", "body_name": {"$ref": "body"}}},
+  {"id": "base", "operation": "sketch_add_profile", "doc_name": "Holder", "arguments": {"sketch_name": {"$ref": "plate"}, "name": "Base",
     "profile": {"kind": "rectangle", "width": {"expression": "Params.PlateWidth"}, "height": 20}}},
-  {"id": "pad", "operation": "partdesign_pad", "doc_name": "Halter", "arguments": {"sketch_name": {"$ref": "plate"}, "length": 5}}
+  {"id": "pad", "operation": "partdesign_pad", "doc_name": "Holder", "arguments": {"sketch_name": {"$ref": "plate"}, "length": 5}}
 ]}
 ```
 
-### Bindungen nach Undo, Redo und Rollback
+### Bindings after undo, redo and rollback
 
-FreeCAD stellt ein Objekt samt Expression wieder her, meldet ihm Aenderungen der Variablen aber nicht mehr. Gemessen auf beiden Versionen, fuer Skizzen
-ebenso wie fuer einen Part-Quader: nach Redo einer Erzeugung, nach Undo einer Loeschung und nach dem Rollback einer Loeschung.
-Die Tools `undo` und `redo` sowie das Rollback jeder Bridge-Transaktion setzen die Expressions wiederhergestellter Objekte (und der Objekte, die auf sie
-verweisen) deshalb neu. `undo`/`redo` nennen sie in `rebound_expressions`. Undo- und Redo-Liste bleiben erhalten. Damit ist auch P13 aus
-[SKETCH_PROFILES.md](SKETCH_PROFILES.md) erledigt.
+FreeCAD restores an object including its expression but no longer tells it about changes of the variables. Measured on both versions, for sketches
+as well as for a Part box: after redoing a creation, after undoing a deletion and after rolling back a deletion.
+The tools `undo` and `redo` and the rollback of every bridge transaction therefore set the expressions of restored objects (and of objects referring to
+them) again. `undo`/`redo` name them in `rebound_expressions`. Undo and redo lists are kept. This also settles P13 from
+[SKETCH_PROFILES.md](SKETCH_PROFILES.md).
 
-**Grenze:** Undo und Redo ueber die Schaltflaechen in FreeCAD laufen nicht ueber den Server und verlieren die Bindung weiterhin, bis die Expression neu
-gesetzt oder die Datei neu geoeffnet wird. Zellformeln in Tabellen wurden nicht untersucht.
+**Limit:** undo and redo with the buttons in FreeCAD do not go through the server and still lose the binding until the expression is set again
+or the file is reopened. Cell formulas in spreadsheets were not examined.
 
-## Laufzeitprobe (2026-12-24, eigene GUI-Instanzen, Windows, FreeCAD 1.1.4 und 26.3.0)
+## Runtime probe (2026-12-24, own GUI instances, Windows, FreeCAD 1.1.4 and 26.3.0)
 
-Acht Schritte (Body, zwei Skizzen, zwei Profile, Pad, Pocket, lineares Muster) ueber `run_batch` mit nur zur Laufzeit erweiterter Freigabeliste.
-Nicht ueber MCP und nicht unter Linux. Beide Versionen gleich:
+Eight steps (Body, two sketches, two profiles, Pad, Pocket, linear pattern) through `run_batch` with an allow list extended only at run time.
+Not through MCP and not under Linux. Both versions alike:
 
-- Volumen 3811,5044 mm3 wie berechnet, **ein** Undo-Eintrag, danach 0 neue Objekte, Redo stellt das Volumen her; 0,3 bis 1,4 s.
-- Fehler im neunten Schritt: alles zurueckgerollt, 0 Objekte.
-- **Befund B3 bestaetigt:** Entstehen Skizze und Bindung im selben Stapel, steht die Expression nach Undo+Redo noch da, wirkt aber nicht: Variable 40 -> 60,
-  Volumen unveraendert. Expression entfernen und neu setzen heilt (Volumen wie berechnet). Ohne Undo/Redo tritt das nicht auf.
+- Volume 3811.5044 mm3 as calculated, **one** undo entry, afterwards 0 new objects, redo restores the volume; 0.3 to 1.4 s.
+- Error in the ninth step: everything rolled back, 0 objects.
+- **Finding B3 confirmed:** if sketch and binding are created in the same batch, the expression is still there after undo+redo but has no effect: variable 40 -> 60,
+  volume unchanged. Removing and setting the expression again heals it (volume as calculated). Without undo/redo this does not occur.
 
-## Entscheidungen
+## Decisions
 
-| Nr. | Frage | Empfehlung |
+| No. | Question | Recommendation |
 |---|---|---|
-| D1 | Was tun gegen den Bindungsverlust nach Redo (B3, P13)? | **Das Tool `redo` setzt Expressions auf `Constraints.*` neu.** Die Redo-Schaltflaeche in FreeCAD bleibt betroffen; das wird dokumentiert. Zuerst pruefen, ob weitere Redo-Schritte erhalten bleiben |
-| D2 | Umfang zuerst? | **Q1**, dann Q2 |
-| D3 | Auswahlen im Stapel erlauben? | **Nein**, erst mit dem Kantenfilter |
-| D4 | Referenzart vorab pruefen? | **Ja**, sonst scheitert der Stapel erst beim Rechnen |
-| D5 | Eigenes Tool statt `execute_batch`? | **Nein**, bestehendes Tool erweitern |
+| D1 | What to do about the lost binding after redo (B3, P13)? | **The `redo` tool sets expressions on `Constraints.*` again.** FreeCAD's redo button stays affected; this is documented. First check whether further redo steps are kept |
+| D2 | Scope first? | **Q1**, then Q2 |
+| D3 | Allow selections in a batch? | **No**, only with the edge filter |
+| D4 | Check the reference type beforehand? | **Yes**, otherwise the batch fails only while computing |
+| D5 | Own tool instead of `execute_batch`? | **No**, extend the existing tool |
 
-## Nachweis (2026-12-24, Windows, FreeCAD 1.1.4 und 26.3.0)
+## Evidence (2026-12-24, Windows, FreeCAD 1.1.4 and 26.3.0)
 
-Nativ `test_batch_builds_part_and_keeps_bindings` und `test_batch_part_failures_leave_nothing` (Platte und Flansch mit Revolution, Groove und Hole, analytische
-Volumen, zweimal Undo und Redo, Rollback an drei Stellen, `atomic=false`), Hosttest der Vorabpruefung, MCP-Gate `batch_modeling`
-(`--batch-modeling-only`, 32. Stage-12-Gate). Q2: `test_batch_variables_patterns_and_lofts` (27 Schritte mit Variablen, zwei Bezugsachsen, Bezugsebene, vier Musterarten und 15
-Loechern; Loft und Abzugsloft als Pyramidenstumpf), Hosttest der Listenreferenzen, zweiter Teil im selben Gate. Gesamtlaeufe in [memory.md](../memory.md).
+Native `test_batch_builds_part_and_keeps_bindings` and `test_batch_part_failures_leave_nothing` (plate and flange with revolution, groove and hole, analytic
+volumes, undo and redo twice, rollback at three places, `atomic=false`), host test of the pre-check, MCP gate `batch_modeling`
+(`--batch-modeling-only`, 32nd stage-12 gate). Q2: `test_batch_variables_patterns_and_lofts` (27 steps with variables, two datum axes, datum plane, four pattern types and 15
+holes; loft and subtractive loft as a truncated pyramid), host test of the list references, second part in the same gate. Full runs in [memory.md](../memory.md).
 
-## Abnahmekriterien
+## Acceptance criteria
 
-1. Platte mit Loch und Flansch je in einem Stapel, Volumen analytisch; Variable aendern, Volumen folgt.
-2. Ein Undo entfernt alles; nach Redo ueber das Tool folgt das Teil weiter der Variablen, auch bei zwei Undo- und zwei Redo-Schritten.
-3. Fehler im ersten, mittleren und letzten Schritt: keine Objekte, keine offene Transaktion. `atomic=false` meldet Teilstatus.
-4. Falsche Referenzart, Vorwaertsreferenz, Auswahlparameter und fremdes Dokument: `invalid_batch` vor jeder Aenderung.
-5. Bisherige zwoelf Operationen unveraendert; Speichern und Oeffnen erhaelt Bindungen. Host-, native und MCP-Tests auf 1.1.4 und 26.3.0, danach Stage 12.
+1. Plate with hole and flange each in one batch, volume analytic; change a variable, the volume follows.
+2. One undo removes everything; after redo through the tool the part still follows the variable, also with two undo and two redo steps.
+3. Error in the first, middle and last step: no objects, no open transaction. `atomic=false` reports partial status.
+4. Wrong reference type, forward reference, selection parameter and foreign document: `invalid_batch` before any change.
+5. The previous twelve operations unchanged; save and open keeps bindings. Host, native and MCP tests on 1.1.4 and 26.3.0, then stage 12.
