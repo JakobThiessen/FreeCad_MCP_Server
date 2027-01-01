@@ -1,56 +1,58 @@
-# Eigene Teilebibliothek
+# Your own part library
 
-**Eingebaute Normteile (`part_standard`):** Zylinder-, Sechskant-, Senk-, Linsenkopfschraube, Gewindestift, Mutter (auch flach),
-Scheibe (auch gross), Kugellager, Passfeder, Stift. Mit `seat` (Kreiskante einer Bohrung) folgen Lage und Groesse aus der Bohrung;
-eine Schraube ohne `length` bekommt die naechste Normlaenge: bei Kernloch oder Gewindebohrung darunter rund ein Durchmesser
-Einschraubtiefe, sonst Durchgang plus Mutter und zwei Gewindegaenge; `seat_offset` beruecksichtigt eine Scheibe. Ergaenzt wurden
-ISO 7380-1, ISO 4026, ISO 4035, ISO 7093-1 und Lager 63xx, 68xx, 69xx; Masse nicht gegen Normblaetter geprueft.
+**English** | [Deutsch](PART_LIBRARY.de.md)
 
-Normteile und eigene Teile brauchen kein Zusatzmodul: Ein Teil ist eine Datei, ein Ordner ist die Bibliothek. Vorhandene Dateien
-(`.FCStd`, STEP) werden mit ihrer echten Geometrie in mm eingebaut. Fehlende Teile kann die KI mit den normalen Werkzeugen erzeugen.
 
-Geprueft am 2026-12-27 auf FreeCAD 1.1.4 (Windows) ueber den MCP-Weg: Zylinderschraube, Sechskantmutter und Scheibe wie unten, Volumen
-gleich der Rechnung, auch nach Groessenwechsel; STEP-Export und -Import; Einbau der Mutter zweimal in eine Baugruppe.
+**Built-in standard parts (`part_standard`):** cap, hex, countersunk and button head screws, set screw, nut (also thin),
+washer (also large), ball bearing, parallel key, pin. With `seat` (the circular edge of a hole) position and size follow from the hole;
+a screw without `length` gets the next standard length: with a core hole or threaded hole below about one diameter of
+engagement, otherwise clearance plus nut and two threads; `seat_offset` allows for a washer. Added were
+ISO 7380-1, ISO 4026, ISO 4035, ISO 7093-1 and bearings 63xx, 68xx, 69xx; dimensions not checked against standard sheets.
 
-## Teil einbauen, das schon vorhanden ist
+Standard parts and your own parts need no extra module: one part is one file, one folder is the library. Existing files
+(`.FCStd`, STEP) are inserted with their real geometry in mm. Missing parts can be created by the AI with the normal tools.
 
-- **`.FCStd`:** `open_document`, dann `assembly_add_component` mit `source_document` und `source_object` (meist `Body`). Die Baugruppe
-  muss gespeichert sein; die Teiledatei bleibt verknuepft und muss erhalten bleiben.
-- **STEP:** `exchange_import` mit `format="step"`. Ergebnis ist ein fester Koerper ohne Parameter.
-- **Gewicht:** `get_mass_properties` mit `density_kg_m3` (Stahl 7850). Die Schraube M6 x 30 unten ergibt rund 9,8 g.
+Tested on 2026-12-27 on FreeCAD 1.1.4 (Windows) through MCP: cap screw, hex nut and washer as below, volume
+matching the calculation, also after a size change; STEP export and import; the nut inserted twice into an assembly.
 
-Die KI kennt den Inhalt des Ordners nicht. Nennen Sie Pfad oder Dateiname: "Die Teile liegen in `D:/Teile`, nimm `ISO4032_M5.FCStd`."
+## Inserting a part that already exists
 
-## Teil erzeugen und ablegen
+- **`.FCStd`:** `open_document`, then `assembly_add_component` with `source_document` and `source_object` (usually `Body`). The assembly
+  must be saved; the part file stays linked and must be kept.
+- **STEP:** `exchange_import` with `format="step"`. The result is a fixed solid without parameters.
+- **Weight:** `get_mass_properties` with `density_kg_m3` (steel 7850). The M6 x 30 screw below gives about 9.8 g.
 
-Beispiele fuer Auftraege an die KI:
+The AI does not know what is in the folder. Name the path or file: "The parts are in `D:/Parts`, take `ISO4032_M5.FCStd`."
 
-- "Erzeuge eine Zylinderschraube DIN 912 M5 x 20 ohne Gewinde, alle Masse in einem VarSet `Params`, und speichere sie als
-  `D:/Teile/DIN912_M5x20.FCStd`."
-- "Aendere in dieser Datei `ShankLength` auf 30 und speichere eine Kopie als `D:/Teile/DIN912_M5x30.FCStd`."
+## Creating and storing a part
 
-Die KI baut das in einem `execute_batch`-Aufruf (VarSet, Body, Skizzen mit `sketch_add_profile`, Pad und Pocket) und bindet danach die
-Feature-Laengen mit `set_expression` an die Variablen. Alle Skizzen liegen auf der XY-Ebene, deshalb passt sich das Teil bei jeder
-Aenderung an.
+Examples of orders to the AI:
 
-| Teil | Variablen | Aufbau |
+- "Create a DIN 912 M5 x 20 cap screw without thread, all dimensions in a VarSet `Params`, and save it as
+  `D:/Parts/DIN912_M5x20.FCStd`."
+- "In this file change `ShankLength` to 30 and save a copy as `D:/Parts/DIN912_M5x30.FCStd`."
+
+The AI builds this in one `execute_batch` call (VarSet, Body, sketches with `sketch_add_profile`, Pad and Pocket) and then binds the
+feature lengths to the variables with `set_expression`. All sketches lie on the XY plane, so the part adapts to every change.
+
+| Part | Variables | Construction |
 |---|---|---|
-| Zylinderschraube | `ShankDiameter`, `ShankLength`, `HeadDiameter`, `HeadHeight`, `SocketFlats`, `SocketDepth` | Kopf: Pad `HeadHeight` nach unten. Schaft: Pad `HeadHeight + ShankLength` nach unten. Innensechskant: Pocket `SocketDepth` (nach dem Schaft). Kopfoberseite bei Z=0. |
-| Sechskantmutter | `AcrossFlats`, `Thickness`, `HoleDiameter` | Sechseck und Kreis in einer Skizze, ein Pad. |
-| Scheibe | `InnerDiameter`, `OuterDiameter`, `Thickness` | Zwei Kreise in einer Skizze, ein Pad. |
+| Cap screw | `ShankDiameter`, `ShankLength`, `HeadDiameter`, `HeadHeight`, `SocketFlats`, `SocketDepth` | Head: Pad `HeadHeight` downwards. Shank: Pad `HeadHeight + ShankLength` downwards. Hex socket: Pocket `SocketDepth` (after the shank). Top of the head at Z=0. |
+| Hex nut | `AcrossFlats`, `Thickness`, `HoleDiameter` | Hexagon and circle in one sketch, one Pad. |
+| Washer | `InnerDiameter`, `OuterDiameter`, `Thickness` | Two circles in one sketch, one Pad. |
 
-Beispielwerte M5 in mm (gegen die eigene Quelle pruefen):
+Example values M5 in mm (check against your own source):
 
-| Teil | Werte |
+| Part | Values |
 |---|---|
-| DIN 912 / ISO 4762 | Kopf 8,5 x 5; Schaft 5; Innensechskant 4, 2,5 tief |
-| ISO 4032 | Schluesselweite 8; Hoehe 4,7; Loch 5 |
-| ISO 7089 | 5,3 / 10 x 1 |
+| DIN 912 / ISO 4762 | head 8.5 x 5; shank 5; hex socket 4, 2.5 deep |
+| ISO 4032 | width across flats 8; height 4.7; hole 5 |
+| ISO 7089 | 5.3 / 10 x 1 |
 
-## Grenzen
+## Limits
 
-- Kein modelliertes Gewinde: Schaft und Mutterloch sind glatt, das Gewicht weicht etwas vom echten Teil ab.
-- Masse, die die KI aus ihrem Wissen nimmt, koennen falsch sein. Geben Sie eine Masstabelle mit oder pruefen Sie jedes Teil einmal
-  (`measure`, `capture_view`), bevor es in die Bibliothek kommt.
-- Teiledateien, die Sie weitergeben oder in ein Repository legen, muessen weitergegeben werden duerfen. Downloads von Herstellern sind
-  oft nicht frei.
+- No modelled thread: shank and nut hole are smooth, the weight differs slightly from the real part.
+- Dimensions the AI takes from its own knowledge can be wrong. Provide a table or check every part once
+  (`measure`, `capture_view`) before it goes into the library.
+- Part files you pass on or put into a repository must be allowed to be passed on. Downloads from manufacturers are
+  often not free.

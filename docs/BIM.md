@@ -1,162 +1,164 @@
-# BIM/Arch: Abdeckungsmatrix und Abnahmevertrag (Stufe 14)
+# BIM/Arch: coverage matrix and acceptance contract (stage 14)
 
-Stand: 2026-12-03. **Status: Kern 14a-14e geprueft (Gesamtabnahme 2026-12-03, siehe CHANGELOG/memory.md).
-B16-B18 sind seit 2026-12-16 als `bim_create_element` umgesetzt (siehe Zeilen), B19 und Zaun (makeFence) sind seit 2026-12-27 als `bim_create_specialist` umgesetzt. Die Zeilenstatus unten gelten je Teilstufe.**
-Entwurf: Umfang und die offenen Entscheidungen (Abschnitt "Zur Bestaetigung") muss der
-Benutzer bestaetigen, bevor 14a beginnt (analog Stufe 1).
-Grundlage: [AGENTS.md](../AGENTS.md), [COVERAGE.md](archive/COVERAGE.md), [ACCEPTANCE.md](archive/ACCEPTANCE.md)
-(gemeinsame Regeln G, Austausch X), [CONTRACTS.md](CONTRACTS.md), [memory.md](../memory.md).
+**English** | [Deutsch](BIM.de.md)
 
-## Leseregeln und Grenzen
 
-- Plattform wie der Kern: FreeCAD 1.1.4 (Referenz), Windows, GUI-Bridge, echter MCP-stdio-Transport.
-  Keine freie Python-Ausfuehrung als Ausweg; `execute_python` zaehlt nicht als Abnahme.
-- Statuswerte wie in COVERAGE: `vorhanden`, `teilweise`, `fehlt`, `getestet`, `ausgeschlossen`.
-- Kennzeichen: R = lesen, W = Dokument aendern, F = Datei-I/O.
-- Alle Laengen in mm, Winkel in Grad (Kernkonvention). Hoehenlage ueber Level-Placement in mm.
-- **Ausgeschlossen:** Tragwerksnachweis, Bauordnungs-/Normkonformitaet, FEM, Kosten/Zeitplanung (4D/5D),
-  Bonsai/Blender-Kompatibilitaet, Drittanbieter-BIM-Workbenches. Gueltige Arch-Geometrie ist keine
-  Fachzusage (AGENTS: keine Sicherheits-/Festigkeitszusagen).
-- Bestehende Kernwerkzeuge (`set_properties`, `set_placement`, `delete_objects`, `measure`,
-  `create_sketch`, `draft_create_element`, `exchange_export`, `capture_view`, `techdraw_*`) werden
-  wiederverwendet statt neu gebaut; BIM-Werkzeuge nur fuer Arch-spezifische Semantik.
+As of 2026-12-03. **Status: core 14a-14e tested (overall acceptance 2026-12-03, see CHANGELOG/memory.md).
+B16-B18 are implemented since 2026-12-16 as `bim_create_element` (see the rows), B19 and fence (makeFence) since 2026-12-27 as `bim_create_specialist`. The row statuses below apply per sub-stage.**
+The text keeps the draft character of the plan: scope and the open decisions (section "For confirmation") had to be confirmed by the
+user before 14a began (as in stage 1).
+Basis: [AGENTS.md](../AGENTS.md), [COVERAGE.md](archive/COVERAGE.md), [ACCEPTANCE.md](archive/ACCEPTANCE.md)
+(common rules G, exchange X), [CONTRACTS.md](CONTRACTS.md), [memory.md](../memory.md).
 
-## Ist-Nachweis Laufzeit (2026-12-02, headless `freecadcmd` 1.1.4, eigener Prozess, Wegwerf-Dokumente in TEMP)
+## Reading rules and limits
 
-| Pruefung | Ergebnis |
+- Platform as for the core: FreeCAD 1.1.4 (reference), Windows, GUI bridge, real MCP stdio transport.
+  No free Python execution as a way out; `execute_python` does not count as acceptance.
+- Status values as in COVERAGE: present, partial, missing, tested, excluded.
+- Codes: R = read, W = change the document, F = file I/O.
+- All lengths in mm, angles in degrees (core convention). Elevation through level placement in mm.
+- **Excluded:** structural verification, building code/standard conformity, FEM, cost/schedule planning (4D/5D),
+  Bonsai/Blender compatibility, third-party BIM workbenches. Valid Arch geometry is no professional
+  promise (AGENTS: no safety/strength promises).
+- Existing core tools (`set_properties`, `set_placement`, `delete_objects`, `measure`,
+  `create_sketch`, `draft_create_element`, `exchange_export`, `capture_view`, `techdraw_*`) are
+  reused instead of rebuilt; BIM tools only for Arch-specific semantics.
+
+## Runtime evidence (2026-12-02, headless `freecadcmd` 1.1.4, own process, throw-away documents in TEMP)
+
+| Check | Result |
 |---|---|
-| FreeCAD | 1.1.4 (Build 20260928) |
-| `Arch`-Modul | importierbar; 38 `make*`-Funktionen (Liste unten) |
-| IfcOpenShell | **0.8.4** gebuendelt |
-| Wand aus Draft-Linie 4000 mm, Breite 200, Hoehe 2800 | Volumen 2 240 000 000 mm^3 = 4000*200*2800 (exakt), `IfcType=Wall` |
-| Level (`makeFloor`) + Building (`makeBuilding`) | erzeugt |
-| IFC-Export (`importers.exportIFC.export`) | 2520 Byte, Schema **IFC4**, enthaelt IfcProject, IfcBuilding, IfcBuildingStorey, IfcWall (kein IfcSite) |
-| IFC-Import (`importers.importIFC.insert`) | **schlaegt fehl:** `'Settings' object has no attribute 'USE_BREP_DATA'` (gleiche Ursache wie FreeCAD-Issue 33854; also auch unter 1.1.4, nicht nur 1.1.1) |
-| NativeIFC (`nativeifc.ifc_tools`) | vorhanden (`create_document`, `convert_document`, `save`, `get_ifcfile`); Import-Pfad **nicht** geprueft |
+| FreeCAD | 1.1.4 (build 20260928) |
+| `Arch` module | importable; 38 `make*` functions (list below) |
+| IfcOpenShell | **0.8.4** bundled |
+| Wall from a Draft line 4000 mm, width 200, height 2800 | volume 2 240 000 000 mm^3 = 4000*200*2800 (exact), `IfcType=Wall` |
+| Level (`makeFloor`) + Building (`makeBuilding`) | created |
+| IFC export (`importers.exportIFC.export`) | 2520 bytes, schema **IFC4**, contains IfcProject, IfcBuilding, IfcBuildingStorey, IfcWall (no IfcSite) |
+| IFC import (`importers.importIFC.insert`) | **fails:** `'Settings' object has no attribute 'USE_BREP_DATA'` (same cause as FreeCAD issue 33854; so also under 1.1.4, not only 1.1.1) |
+| NativeIFC (`nativeifc.ifc_tools`) | present (`create_document`, `convert_document`, `save`, `get_ifcfile`); import path **not** checked |
 
-`Arch.make*`-Funktionen in 1.1.4: make2DDrawing, makeAxis, makeAxisSystem, makeBuilding, makeBuildingPart,
+`Arch.make*` functions in 1.1.4: make2DDrawing, makeAxis, makeAxisSystem, makeBuilding, makeBuildingPart,
 makeComponent, makeCompoundFromSelected, makeCurtainWall, makeEquipment, makeFace, makeFence, makeFloor,
 makeFrame, makeGrid, makeIfcSpreadsheet, makeMaterial, makeMultiMaterial, makePanel, makePanelCut,
 makePanelSheet, makePipe, makePipeConnector, makeProfile, makeProject, makeRailing, makeRebar,
 makeReference, makeRoof, makeSchedule, makeSectionPlane, makeSite, makeSpace, makeStairs,
 makeStructuralSystem, makeStructure, makeTruss, makeWall, makeWindow, makeWindowPreset.
 
-Konsequenz: IFC-**Export** ist auf 1.1.4 tragfaehig; IFC-**Import** ueber den Legacy-Importer ist es nicht.
-Das Roundtrip-Kriterium (X-Vertrag) darf daher nicht auf dem Legacy-Import aufbauen (Entscheidung E3).
+Consequence: IFC **export** is viable on 1.1.4; IFC **import** through the legacy importer is not.
+The round-trip criterion (contract X) therefore must not build on the legacy import (decision E3).
 
-## Architektur (Vorschlag, mit Entscheidungen E1/E2)
+## Architecture (proposal, with decisions E1/E2)
 
-- Addon: neues Modul `freecad_ai_bridge/bim_ops.py`; `import Arch` nur lazy innerhalb der Operationen, damit
-  FreeCAD ohne Arch/BIM-Workbench unveraendert laeuft. Capabilities melden Arch- und IfcOpenShell-Version.
-- Server: Werkzeuge mit Praefix `bim_`, eigenes Toolset `bim` in `OPTIONAL_TOOLSETS`
+- Addon: new module `freecad_ai_bridge/bim_ops.py`; `import Arch` only lazily inside the operations, so that
+  FreeCAD runs unchanged without the Arch/BIM workbench. Capabilities report Arch and IfcOpenShell versions.
+- Server: tools with prefix `bim_`, own toolset `bim` in `OPTIONAL_TOOLSETS`
   ([schema.py](../src/freecad_mcp/schema.py)).
-- **Migration (E1):** Der Default von `FREECAD_MCP_TOOLSETS` ist heute "alle Tools". Ein neues Toolset `bim` wuerde
-  die Standard-Toolliste (194) still vergroessern. Vorschlag: `bim` ist **nicht** Teil des Defaults, nur mit
-  `FREECAD_MCP_TOOLSETS=all,bim` bzw. `...,bim` aktivierbar, bis Stufe 14 abgenommen ist; `get_capabilities`
-  nennt das Toolset. Danach neue Entscheidung ueber Default.
-- Batch (`execute_batch`): nur Operationen erlaubt, die im Vertrag stehen; BIM-Erzeuger wie bestehende Erzeuger
-  mit Ergebnisreferenzen und Rollback. Referenzen per Names (wie Draft), keine stillschweigende Neuzuordnung.
+- **Migration (E1):** the default of `FREECAD_MCP_TOOLSETS` is "all tools". A new toolset `bim` would silently
+  enlarge the default tool list (194 at that time). Proposal: `bim` is **not** part of the default, only enabled with
+  `FREECAD_MCP_TOOLSETS=all,bim` or `...,bim` until stage 14 is accepted; `get_capabilities`
+  names the toolset. Then a new decision about the default.
+- Batch (`execute_batch`): only operations named in the contract; BIM creators like the existing creators
+  with result references and rollback. References by name (as in Draft), no silent reassignment.
 
 ## Matrix
 
-Zielstufen: 14a Struktur und Waende, 14b Oeffnungen, Platten, Dach, Treppen, 14c Raeume, Mengen, Bearbeiten,
-Auswertung, 14d IFC-Export/Inspektion/Roundtrip, 14e Gesamtabnahme. Optionale Bauteile gesondert (14x).
-Werkzeugnamen sind Vorschlaege; Gruppierung folgt `draft_create_element` (eine Familie mit `kind`).
+Target stages: 14a structure and walls, 14b openings, slabs, roof, stairs, 14c spaces, quantities, editing,
+evaluation, 14d IFC export/inspection/round trip, 14e overall acceptance. Optional elements separately (14x).
+Tool names were proposals; grouping follows `draft_create_element` (one family with `kind`).
 
-### Gebaeudestruktur
+### Building structure
 
-| ID | Funktion | Arch-Quelle | Tool (Vorschlag) | Art | Status | Stufe | Pruefkriterium |
+| ID | Function | Arch source | Tool (proposal) | Type | Status | Stage | Check criterion |
 |---|---|---|---|---|---|---|---|
-| B01 | Projekt, Site, Building, Level anlegen, Hierarchie | makeProject/makeSite/makeBuilding/makeFloor/makeBuildingPart | `bim_create_structure` | W | getestet (14a, 2026-12-02) | 14a | Hierarchie Project>Site>Building>Level lesbar; Level-Hoehen 0/3000 mm; Containment per Inspect |
-| B02 | Elemente einem Level/Building zuordnen und loesen | Group/`Additions` | `bim_set_containment` | W | getestet (14a, 2026-12-02) | 14a | Zuordnung, Umhaengen, Undo/Redo; Ziel ist kein Level -> strukturierter Fehler |
-| B03 | Achsen, Achssysteme, Raster | makeAxis/makeAxisSystem/makeGrid | `bim_create_axes` | W | getestet (14b-2 Achsen, 14b-3 Achssystem `bim_create_axis_system` und Raster `bim_create_grid` inkl. ungleiche Zellen `row_sizes`/`column_sizes`, 14c-4) | 14b | Achsabstaende gegen Sollmass; Wand daran ausrichtbar |
-| B04 | Hierarchie lesen/inspizieren | Arch-Objekte | `bim_inspect` | R | getestet (14a, 2026-12-02) | 14a | begrenzte Antwort (kein Vollabzug): Typ, IfcType, Level, Host, Material, Mengen |
+| B01 | Create project, site, building, level, hierarchy | makeProject/makeSite/makeBuilding/makeFloor/makeBuildingPart | `bim_create_structure` | W | tested (14a, 2026-12-02) | 14a | hierarchy Project>Site>Building>Level readable; level heights 0/3000 mm; containment via inspect |
+| B02 | Assign elements to a level/building and release them | Group/`Additions` | `bim_set_containment` | W | tested (14a, 2026-12-02) | 14a | assign, move, undo/redo; target is not a level -> structured error |
+| B03 | Axes, axis systems, grids | makeAxis/makeAxisSystem/makeGrid | `bim_create_axes` | W | tested (14b-2 axes, 14b-3 axis system `bim_create_axis_system` and grid `bim_create_grid` incl. unequal cells `row_sizes`/`column_sizes`, 14c-4) | 14b | axis spacing against nominal size; wall can be aligned to it |
+| B04 | Read/inspect the hierarchy | Arch objects | `bim_inspect` | R | tested (14a, 2026-12-02) | 14a | limited answer (no full dump): type, IfcType, level, host, material, quantities |
 
-### Bauteile
+### Elements
 
-| ID | Funktion | Arch-Quelle | Tool | Art | Status | Stufe | Pruefkriterium |
+| ID | Function | Arch source | Tool | Type | Status | Stage | Check criterion |
 |---|---|---|---|---|---|---|---|
-| B10 | Wand: aus Linie/Skizze/Draft-Wire (Mitte/links/rechts), aus zwei Punkten, aus Volumen | makeWall | `bim_create_wall` | W | getestet (14a; Ausrichtung Left einer +X-Basis liegt auf -Y) | 14a | gerade Wand 4000x200x2800 -> V=2.24e9 mm^3 (im Ist-Nachweis bestaetigt); Ausrichtung links/Mitte/rechts verschiebt Mittellinie um t/2 |
-| B11 | Wandparameter nachtraeglich aendern (Breite, Hoehe, Ausrichtung, Basislinie) | Wall-Properties | `bim_edit_element` | W | getestet (14c-1: Wand/Struktur; Level-Edit offen) | 14c | Hoehe 2800->3000 -> V=2.4e9; Undo/Redo; schreibgeschuetzte/ungueltige Werte abgelehnt |
-| B12 | Fenster/Tuer inkl. Preset und Wand-Host | makeWindow/makeWindowPreset | `bim_create_opening` | W | getestet (14b-1) | 14b | Oeffnung 1000x1200 in Wand t=200 reduziert V um 2.4e8 (Soll, in 14b zu verifizieren); Fenster ausserhalb Wand -> Fehler |
-| B13 | Stuetze/Balken/Platte als Structure mit IfcType-Preset | makeStructure/makeProfile | `bim_create_structure_element` | W | getestet (14b-1) | 14b | Stuetze 300x300x3000 -> V=2.7e8; Platte 6000x4000x300 -> V=7.2e9 |
-| B14 | Dach (aus Profil/Wire, Neigung) | makeRoof | `bim_create_roof` | W | getestet (14b-2/14b-3; Steigung ueber Rise run*tan(angle), je Kante inkl. Giebel 90 Grad) | 14b | Neigung 30 Grad: Flaechennormale gegen Soll; ungueltiges Profil -> Fehler |
-| B15 | Treppe (Laenge, Breite, Stufenzahl) | makeStairs | `bim_create_stairs` | W | getestet (14b-2/14b-3; gerade und U-Treppe mit Zwischenpodest; Eck-/Wendeltreppen bietet Arch nativ nicht an = Grenze) | 14b | Stufenzahl/Hoehe gegen Level-Differenz; Steigung/Auftritt gemeldet |
-| B16 | Gelaender (an Treppe), Zaun | makeRailing/makeFence | `bim_create_element` (`kind=railing`), `bim_create_specialist` (`kind=fence`) | W | getestet (1.1.4, 26.3.0) | 14x | Zaunvolumen exakt (Abschnitte um die Pfostenbreite gekuerzt), 3 Abschnitte / 4 Pfosten |
-| B17 | Fassade/Vorhangwand, Panel, Frame | makeCurtainWall/makePanel/makeFrame | `bim_create_element` (`kind=curtain_wall|panel|frame`) | W | getestet (1.1.4, 26.3.0) | 14x | Panelvolumen exakt, Vorhangwand/Frame Ausdehnung und Volumen > 0 |
-| B18 | Ausstattung, Equipment | makeEquipment | `bim_create_element` (`kind=equipment`) | W | getestet (1.1.4, 26.3.0) | 14x | Quadervolumen und Ausdehnung exakt |
-| B19 | Fachbauteile: Truss, Pipe/PipeConnector, Rebar, StructuralSystem, PanelCut/PanelSheet | je make* | `bim_create_specialist` | W | getestet (MCP, 1.1.4, 26.3.0) | 14x | Rohr, Hohlrohr, Bewehrung, Tragwerk Sollvolumen exakt; Verbinder kuerzt Rohre; Binder Hoehe; Zuschnitt/Platte Masse und Fuellgrad; Fehlerfall ohne Reste; Undo/Redo |
+| B10 | Wall: from line/sketch/Draft wire (centre/left/right), from two points, from a solid | makeWall | `bim_create_wall` | W | tested (14a; alignment Left of a +X base lies on -Y) | 14a | straight wall 4000x200x2800 -> V=2.24e9 mm^3 (confirmed in the runtime evidence); alignment left/centre/right shifts the centre line by t/2 |
+| B11 | Change wall parameters later (width, height, alignment, base line) | wall properties | `bim_edit_element` | W | tested (14c-1: wall/structure; level edit open) | 14c | height 2800->3000 -> V=2.4e9; undo/redo; read-only/invalid values rejected |
+| B12 | Window/door incl. preset and wall host | makeWindow/makeWindowPreset | `bim_create_opening` | W | tested (14b-1) | 14b | opening 1000x1200 in a wall t=200 reduces V by 2.4e8; window outside the wall -> error |
+| B13 | Column/beam/slab as Structure with IfcType preset | makeStructure/makeProfile | `bim_create_structure_element` | W | tested (14b-1) | 14b | column 300x300x3000 -> V=2.7e8; slab 6000x4000x300 -> V=7.2e9 |
+| B14 | Roof (from profile/wire, pitch) | makeRoof | `bim_create_roof` | W | tested (14b-2/14b-3; slope via rise run*tan(angle), per edge incl. gable 90 degrees) | 14b | pitch 30 degrees: face normal against nominal; invalid profile -> error |
+| B15 | Stairs (length, width, number of steps) | makeStairs | `bim_create_stairs` | W | tested (14b-2/14b-3; straight and U stairs with intermediate landing; Arch offers no corner/spiral stairs natively = limit) | 14b | step count/height against level difference; rise/tread reported |
+| B16 | Railing (on stairs), fence | makeRailing/makeFence | `bim_create_element` (`kind=railing`), `bim_create_specialist` (`kind=fence`) | W | tested (1.1.4, 26.3.0) | 14x | fence volume exact (sections shortened by the post width), 3 sections / 4 posts |
+| B17 | Curtain wall, panel, frame | makeCurtainWall/makePanel/makeFrame | `bim_create_element` (`kind=curtain_wall|panel|frame`) | W | tested (1.1.4, 26.3.0) | 14x | panel volume exact, curtain wall/frame extent and volume > 0 |
+| B18 | Equipment | makeEquipment | `bim_create_element` (`kind=equipment`) | W | tested (1.1.4, 26.3.0) | 14x | box volume and extent exact |
+| B19 | Special elements: truss, pipe/pipe connector, rebar, structural system, panel cut/sheet | each make* | `bim_create_specialist` | W | tested (MCP, 1.1.4, 26.3.0) | 14x | pipe, hollow pipe, rebar, structural system nominal volume exact; connector shortens pipes; truss height; cut/sheet dimensions and fill ratio; error case leaves nothing; undo/redo |
 
-### Raeume, Material, Bearbeitung
+### Spaces, material, editing
 
-| ID | Funktion | Arch-Quelle | Tool | Art | Status | Stufe | Pruefkriterium |
+| ID | Function | Arch source | Tool | Type | Status | Stage | Check criterion |
 |---|---|---|---|---|---|---|---|
-| B20 | Raum aus Begrenzungen (Space) | makeSpace | `bim_create_space` | W | getestet (14c-2: Wandring/Solid; offener Ring -> Fehler) | 14c | Raum 5800x3800 innen -> Flaeche 22.04 m^2 gegen Soll; offene Begrenzung -> Fehler |
-| B21 | Material und Mehrschichtmaterial zuweisen | makeMaterial/makeMultiMaterial | `bim_set_material` | W | getestet (14c-1) | 14c | Schichtdicken summieren auf Wandbreite; unbekanntes Material -> Fehler |
-| B22 | IFC-Typ und IFC-Properties setzen/lesen | IfcType/IfcProperties | `bim_set_ifc` | W/R | getestet (14c-1; Wirkung im Export 14d offen) | 14c | IfcType-Aenderung wirkt im Export (14d); ungueltiger IfcType -> Fehler mit Auswahlliste |
-| B23 | Host/Oeffnungs-Beziehungen verwalten (Additions/Subtractions) | Component | `bim_set_hosting` | W | getestet (14b-1) | 14b | Fenster loesen -> Wandvolumen wieder voll |
-| B24 | Elemente loeschen mit Abhaengigkeiten (Fenster beim Loeschen der Wand) | -- | vorhandenes `delete_objects` + Vorschau | W | getestet (14c-2: BIM-Container zaehlen nicht als Abhaengigkeit, Wandbasis geht mit) | 14c | Vorschau nennt Folgeobjekte; Rollback bei Fehler |
+| B20 | Space from boundaries | makeSpace | `bim_create_space` | W | tested (14c-2: wall ring/solid; open ring -> error) | 14c | space 5800x3800 inside -> area 22.04 m^2 against nominal; open boundary -> error |
+| B21 | Assign material and multi-layer material | makeMaterial/makeMultiMaterial | `bim_set_material` | W | tested (14c-1) | 14c | layer thicknesses add up to the wall width; unknown material -> error |
+| B22 | Set/read IFC type and IFC properties | IfcType/IfcProperties | `bim_set_ifc` | W/R | tested (14c-1; effect in the export 14d open) | 14c | IfcType change takes effect in the export (14d); invalid IfcType -> error with a choice list |
+| B23 | Manage host/opening relations (Additions/Subtractions) | Component | `bim_set_hosting` | W | tested (14b-1) | 14b | release window -> wall volume full again |
+| B24 | Delete elements with dependencies (window when deleting the wall) | -- | existing `delete_objects` + preview | W | tested (14c-2: BIM containers do not count as dependency, wall base goes with it) | 14c | preview names follow-on objects; rollback on error |
 
-### Auswertung und Ausgabe
+### Evaluation and output
 
-| ID | Funktion | Arch-Quelle | Tool | Art | Status | Stufe | Pruefkriterium |
+| ID | Function | Arch source | Tool | Type | Status | Stage | Check criterion |
 |---|---|---|---|---|---|---|---|
-| B30 | Mengen (Flaeche, Volumen, Laenge, Anzahl) je Element/Level/Building | Shape/Component | `bim_quantities` | R | getestet (14c-1) | 14c | Summe Wandvolumen gegen Einzelvolumen; Soll analytisch |
-| B31 | Schedule/Auswertung als Spreadsheet | makeSchedule | `bim_create_schedule` | W/R | getestet (14c-2: count/volume/length/area gegen B30; 14c-4: Zeilenfilter `kind`/`ifc_type`/`material`; IFC-Eigenschaften als Spalten nativ nicht moeglich = Grenze) | 14c | Zeilenzahl/Summen gegen Mengen B30 |
-| B32 | Schnittebene und 2D-Ansicht | makeSectionPlane + TechDraw | `bim_create_section_plane`, `bim_create_section_view`, vorhandene `techdraw_*` | W | getestet (14c-2: Schnittregionen/-breite; 14c-4: `bim_create_section_view` = DrawViewArch auf TechDraw-Seite, nur in GUI-Sitzung gerendert) | 14c | Schnitt durch Wand zeigt Wandbreite 200; PDF/SVG ueber vorhandenen Export |
-| B33 | Ansichten/Screenshot | vorhanden | `capture_view`, `set_view` | R | vorhanden | -- | Kern, keine Neuarbeit |
+| B30 | Quantities (area, volume, length, count) per element/level/building | Shape/Component | `bim_quantities` | R | tested (14c-1) | 14c | sum of wall volumes against single volumes; analytic nominal |
+| B31 | Schedule/evaluation as spreadsheet | makeSchedule | `bim_create_schedule` | W/R | tested (14c-2: count/volume/length/area against B30; 14c-4: row filter `kind`/`ifc_type`/`material`; IFC properties as columns not natively possible = limit) | 14c | row count/sums against quantities B30 |
+| B32 | Section plane and 2D view | makeSectionPlane + TechDraw | `bim_create_section_plane`, `bim_create_section_view`, existing `techdraw_*` | W | tested (14c-2: section regions/width; 14c-4: `bim_create_section_view` = DrawViewArch on a TechDraw page, rendered only in a GUI session) | 14c | section through a wall shows wall width 200; PDF/SVG via the existing export |
+| B33 | Views/screenshot | existing | `capture_view`, `set_view` | R | present | -- | core, no new work |
 
 ### IFC
 
-| ID | Funktion | Quelle | Tool | Art | Status | Stufe | Pruefkriterium |
+| ID | Function | Source | Tool | Type | Status | Stage | Check criterion |
 |---|---|---|---|---|---|---|---|
-| B40 | IFC-Export (IFC4) | `importers.exportIFC` | `bim_export_ifc` | F | getestet (14d: IFC4, Hierarchie, Typen, Volumen gegen Modell, No-Clobber/Overwrite, Fehlerfaelle) | 14d | im Ist-Nachweis 2520 Byte/IFC4; Zielstufe: Entitaetenzahl je Typ gegen Modell, Hierarchie, Mengen; No-Clobber/Overwrite wie X |
-| B41 | IFC-Datei inspizieren (ohne FreeCAD-Import): Schema, Entitaeten je Typ, Hierarchie, Mengen | IfcOpenShell (lesend) | `bim_inspect_ifc` | R/F | getestet (14d: Schema, Entitaeten je Typ, Struktur, Volumen; defekte Datei -> `invalid_ifc`) | 14d | Export aus B40 wird gelesen; defekte/fremde Datei -> strukturierter Fehler |
-| B42 | IFC-Import in ein Dokument | Legacy-Importer defekt, NativeIFC ungeprueft | `bim_import_ifc` (NativeIFC, E3-Spike bestanden) | F | getestet (14d: geometry-only Projektobjekt, Volumen gegen IFC; Verlustliste im Ergebnis) | 14d | siehe E3; unzulaessige Konvertierung/Informationsverlust explizit melden (X) |
-| B43 | IFC-Roundtrip (Export -> Inspect/Import -> Vergleich) | B40+B41(+B42) | `bim_export_ifc` + `bim_inspect_ifc` + `bim_import_ifc` | F | getestet (14d: Export -> Inspect -> Import, Volumen auf 0.5 % gleich; Import nur geometrisch) | 14d/14e | Entitaeten- und Mengenvergleich, Einheiten mm, Verlustliste |
+| B40 | IFC export (IFC4) | `importers.exportIFC` | `bim_export_ifc` | F | tested (14d: IFC4, hierarchy, types, volume against model, no-clobber/overwrite, error cases) | 14d | 2520 bytes/IFC4 in the evidence; target: entity count per type against the model, hierarchy, quantities; no-clobber/overwrite as X |
+| B41 | Inspect an IFC file (without FreeCAD import): schema, entities per type, hierarchy, quantities | IfcOpenShell (read) | `bim_inspect_ifc` | R/F | tested (14d: schema, entities per type, structure, volume; broken file -> `invalid_ifc`) | 14d | export from B40 is read; broken/foreign file -> structured error |
+| B42 | Import IFC into a document | legacy importer broken, NativeIFC unchecked | `bim_import_ifc` (NativeIFC, E3 spike passed) | F | tested (14d: geometry-only project object, volume against IFC; loss list in the result) | 14d | see E3; report inadmissible conversion/information loss explicitly (X) |
+| B43 | IFC round trip (export -> inspect/import -> compare) | B40+B41(+B42) | `bim_export_ifc` + `bim_inspect_ifc` + `bim_import_ifc` | F | tested (14d: export -> inspect -> import, volume equal to 0.5 %; import geometry only) | 14d/14e | entity and quantity comparison, unit mm, loss list |
 
-## Referenzaufgaben
+## Reference tasks
 
-- **BA1 Raum mit Oeffnungen (14a-14c):** Level 0 (z=0) und 1 (z=3000); vier Waende t=200, h=2800 an
-  einem Rechteck von 6000x4000 (Mittellinie), Platte 6000x4000x300, ein Fenster 1000x1200 und eine
-  Tuer 900x2100 in verschiedenen Waenden. Soll: Einzelwand 4000 lang V=2.24e9 mm^3; Fenster-/Tueroeffnungen
-  mit Void 1000*1200*200=2.4e8 bzw. 900*2100*200=3.78e8 mm^3 (in 14b gegen reale Arch-Booleans zu verifizieren,
-  sonst Soll mit Begruendung korrigieren). Bearbeiten: Wandhoehe 2800->3000, Fenster verschieben.
-- **BA2 Zweigeschoss (14b/14c):** BA1 plus Obergeschoss, Treppe, Dach, Raum je Level, Schedule.
-- **BA3 IFC-Export/Inspektion (14d):** BA1/BA2 nach IFC4, Entitaeten und Mengen ueber `bim_inspect_ifc`
-  gegen das Modell vergleichen, Datei erneut inspizieren.
+- **BA1 room with openings (14a-14c):** level 0 (z=0) and 1 (z=3000); four walls t=200, h=2800 on
+  a rectangle of 6000x4000 (centre line), slab 6000x4000x300, one window 1000x1200 and one
+  door 900x2100 in different walls. Nominal: single wall 4000 long V=2.24e9 mm^3; window/door openings
+  with void 1000*1200*200=2.4e8 and 900*2100*200=3.78e8 mm^3 (to be verified in 14b against real Arch booleans,
+  otherwise correct the nominal with a reason). Editing: wall height 2800->3000, move the window.
+- **BA2 two storeys (14b/14c):** BA1 plus upper floor, stairs, roof, one space per level, schedule.
+- **BA3 IFC export/inspection (14d):** BA1/BA2 to IFC4, compare entities and quantities through `bim_inspect_ifc`
+  with the model, inspect the file again.
 
-## Abnahmekriterien (gelten zusaetzlich zu G)
+## Acceptance criteria (in addition to G)
 
-- Alle BA ohne `execute_python` ueber den echten MCP-Transport, `raw_python=false`.
-- Erstellen, Bearbeiten, Fehlerfaelle (ungueltige Referenz, falscher Typ, Wand ohne Basis, Fenster ohne
-  Host, Raum ohne geschlossene Begrenzung), Undo/Redo, Rollback ohne Teilmodelle, Speichern, FCStd-Reopen,
-  zweite Aenderung nach Reopen (wie A1-A3).
-- Analytische Soll-Volumina/-Flaechen/-Hoehen mit Toleranzen aus G; Mengen B30 stimmen mit Einzelmessung.
-- Fremddokument-Isolation und Batch-Rollback mit zwei Dokumenten fuer mindestens `bim_create_wall`.
-- Toolschema-/Vertragstests (Pflichtfelder, Argumentweitergabe, Toolset-Gating `bim`), `get_capabilities`
-  meldet Arch/IfcOpenShell-Version und fehlende Module als strukturierte Antwort statt Absturz.
-- IFC: Export gueltig (IfcOpenShell oeffnet, Schema IFC4), Hierarchie/Typen/Mengen gegen Modell, Verlust-
-  und Versionsgrenzen in CONTRACTS dokumentiert. Roundtrip-Zusage nur im Umfang, den E3 festlegt.
-- Regression: bestehende Gates (`--stage12-only` 50/50) bleiben unveraendert gruen; Toolzahl im Default
-  bleibt 194 (E1).
+- All BA without `execute_python` through the real MCP transport, `raw_python=false`.
+- Create, edit, error cases (invalid reference, wrong type, wall without base, window without
+  host, space without closed boundary), undo/redo, rollback without partial models, save, FCStd reopen,
+  second change after reopen (as A1-A3).
+- Analytic nominal volumes/areas/heights with tolerances from G; quantities B30 match single measurements.
+- Foreign-document isolation and batch rollback with two documents for at least `bim_create_wall`.
+- Tool schema/contract tests (required fields, argument passing, toolset gating `bim`), `get_capabilities`
+  reports the Arch/IfcOpenShell version and missing modules as a structured answer instead of a crash.
+- IFC: export valid (IfcOpenShell opens it, schema IFC4), hierarchy/types/quantities against the model, loss and
+  version limits documented in CONTRACTS. A round-trip promise only to the extent E3 defines.
+- Regression: existing gates (`--stage12-only` 50/50) stay green; the default tool count stays 194 (E1).
 
-## Zur Bestaetigung (offene Entscheidungen)
+## For confirmation (open decisions)
 
-- **E1 Toolset/Default: BESTAETIGT (2026-12-02, Benutzer): `bim` ist opt-in und nicht im Default.** `all` bleibt
-  "alle bisherigen Sets" (194 Tools); BIM nur ueber `all,bim` oder `bim`. Umsetzung als erster Schritt von 14a in einem neuen Chat.
-  Hinweis: Ein paralleler Chat prueft, ob FEM ebenfalls als opt-in Toolset integriert werden kann; die Toolset-Mechanik
-  (`enabled_toolsets`, Bedeutung von `all`) sollte dann einheitlich fuer opt-in Sets (bim, ggf. fem) entschieden werden.
-- **E2 BESTAETIGT (2026-12-02):** 14a-14e im Kern (B01-B04, B10-B15, B20-B23, B30-B32, B40-B43); B16-B19 als 14x
-  spaeter/optional, Rebar/Pipe/Truss nicht im Kern.
-- **E3 BESTAETIGT (2026-12-02): NativeIFC-Spike in 14d.** Legacy-Importer ist auf 1.1.4 defekt. Spike prueft den
-  NativeIFC-Importpfad; sein Ergebnis entscheidet ueber die Import-Zusage. Rueckfall: nur Export plus lesende
-  `bim_inspect_ifc`, Import ausdruecklich nicht zugesagt. Eigener IfcOpenShell-Reader (c) nicht geplant.
-- **E4 BESTAETIGT (2026-12-02): IFC4.** IFC2x3/IFC4.3 nicht zugesagt.
-- **Alle Entscheidungen E1-E4 sind bestaetigt; 14a kann in einem neuen Chat starten.**
+- **E1 toolset/default: CONFIRMED (2026-12-02, user): `bim` is opt-in and not in the default.** `all` remains
+  "all previous sets" (194 tools); BIM only through `all,bim` or `bim`. Implementation as the first step of 14a in a new chat.
+  Note: a parallel chat checked whether FEM can also be integrated as an opt-in toolset; the toolset mechanics
+  (`enabled_toolsets`, meaning of `all`) should then be decided uniformly for opt-in sets (bim, possibly fem).
+- **E2 CONFIRMED (2026-12-02):** 14a-14e in the core (B01-B04, B10-B15, B20-B23, B30-B32, B40-B43); B16-B19 as 14x
+  later/optional, rebar/pipe/truss not in the core.
+- **E3 CONFIRMED (2026-12-02): NativeIFC spike in 14d.** The legacy importer is broken on 1.1.4. The spike checks the
+  NativeIFC import path; its result decides the import promise. Fallback: only export plus the reading
+  `bim_inspect_ifc`, import explicitly not promised. An own IfcOpenShell reader (c) is not planned.
+- **E4 CONFIRMED (2026-12-02): IFC4.** IFC2x3/IFC4.3 not promised.
+- **All decisions E1-E4 are confirmed; 14a can start in a new chat.**
 
-## Nachweisstatus
+## State of evidence at plan time
 
-Nur Plan und Ist-Probe. Nichts implementiert, keine Tools registriert, kein MCP-Gate, keine Aenderung an
-Server oder Addon. Die Probe lief in einem getrennten `freecadcmd`-Prozess; die Benutzer-GUI-Sitzung wurde
-nicht beruehrt. Naechster Einstieg: Entscheidungen E1-E4 klaeren, dann 14a (B01, B04, B10).
+Only plan and runtime probe at the time of writing: nothing implemented, no tools registered, no MCP gate, no change to
+server or addon. The probe ran in a separate `freecadcmd` process; the user's GUI session was not
+touched. The row statuses above record what was implemented and tested afterwards.

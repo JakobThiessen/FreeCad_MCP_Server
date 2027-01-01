@@ -1,60 +1,61 @@
-# Aufbau
+# Architecture
 
-Zwei Teile in zwei Prozessen:
+**English** | [Deutsch](ARCHITECTURE.de.md)
+
+
+Two parts in two processes:
 
 ```
-MCP-Client  <-- stdio oder HTTP -->  Server (src/freecad_mcp)  <-- XML-RPC, 127.0.0.1:9875 -->  Addon in FreeCAD
+MCP client  <-- stdio or HTTP -->  Server (src/freecad_mcp)  <-- XML-RPC, 127.0.0.1:9875 -->  Addon inside FreeCAD
                                                                                                (freecad_addon/freecad_ai_bridge)
 ```
 
-Der Server kennt FreeCAD nicht und enthält keine Geometrie: Er prüft Parameter, ruft im Addon eine benannte Funktion auf und
-verpackt das Ergebnis immer gleich. Alles, was FreeCAD anfasst, steht im Addon.
+The server does not know FreeCAD and holds no geometry: it checks parameters, calls a named function in the addon and
+always wraps the result the same way. Everything that touches FreeCAD lives in the addon.
 
-## Weg eines Aufrufs
+## The path of a call
 
-1. Ein Tool in `tools/*.py` oder `server.py` nimmt die Parameter an.
-2. `connection.py` ruft `execute_function(modul, funktion, argumente)` im Addon auf.
-3. `rpc_server.py` prüft Token, Dokumentsperren und die Liste erlaubter Module und stellt den Aufruf in die Warteschlange.
-4. `gui_executor.py` führt ihn im GUI-Thread von FreeCAD aus, Änderungen in einer Transaktion (`transactions.py`, ein
-   Undo-Schritt).
-5. Die Antwort geht als einheitlicher Umschlag zurück (`contracts.py`): Status, Daten, Verweise, Warnungen, Fehlercode.
+1. A tool in `tools/*.py` or `server.py` takes the parameters.
+2. `connection.py` calls `execute_function(module, function, arguments)` in the addon.
+3. `rpc_server.py` checks the token, document locks and the list of allowed modules and queues the call.
+4. `gui_executor.py` runs it in FreeCAD's GUI thread, changes inside a transaction (`transactions.py`, one undo step).
+5. The answer returns in a uniform envelope (`contracts.py`): status, data, references, warnings, error code.
 
-FreeCAD-Arbeit läuft immer nacheinander im GUI-Thread. Der RPC-Server selbst nimmt Anfragen in Threads an, damit
-`cancel_job` auch während eines langen Laufs ankommt. Abbrechen wirkt nur zwischen zwei Arbeitsschritten (`cancel.py`).
+FreeCAD work always runs one after the other in the GUI thread. The RPC server itself accepts requests in threads, so that
+`cancel_job` arrives even during a long run. Cancelling only takes effect between two steps of work (`cancel.py`).
 
 ## Server (`src/freecad_mcp`)
 
-| Datei | Aufgabe |
+| File | Job |
 |---|---|
-| `app.py`, `server.py` | gemeinsames Serverobjekt, Kern-Tools, Toolsets, Skills |
-| `tools/` | Tools je Bereich |
-| `connection.py` | Verbindung, Zeitgrenzen, lange Aufrufe |
-| `contracts.py`, `schema.py` | Ergebnisformat, Parameterbeschreibungen |
-| `annotations.py`, `vocabulary.py` | Tool-Hinweise, Suchwörter |
-| `cli.py`, `http_transport.py` | Kommandozeile (Installation, Diagnose), HTTP-Zugang |
-| `skills/<name>/SKILL.md` | abrufbare Arbeitsanleitungen (`get_skill`) |
+| `app.py`, `server.py` | shared server object, core tools, toolsets, skills |
+| `tools/` | tools per area |
+| `connection.py` | connection, time limits, long calls |
+| `contracts.py`, `schema.py` | result format, parameter descriptions |
+| `annotations.py`, `vocabulary.py` | tool hints, search words |
+| `cli.py`, `http_transport.py` | command line (install, diagnosis), HTTP access |
+| `skills/<name>/SKILL.md` | work instructions loaded on demand (`get_skill`) |
 
 ## Addon (`freecad_addon/freecad_ai_bridge`)
 
-| Gruppe | Module |
+| Group | Modules |
 |---|---|
-| Brücke | `rpc_server`, `gui_executor`, `transactions`, `batch`, `contracts`, `endpoint`, `headless`, `headless_start` |
-| Schutz | `security`, `auth`, `locks`, `approval`, `activity`, `cancel` |
-| Modellieren | `sketcher_ops`, `sketch_profiles`, `partdesign_ops`, `part_ops`, `assist_ops`, `face_forms`, `frame_ops`, `weld_ops`, `standard_ops`, `surface_tools`, `freeform_forms`, `freeform_text`, `network_surface`, `lettering_guard`, `recipes` |
-| Dokument | `operations`, `document_ops`, `parameter_ops`, `geometry_ops`, `lint_ops`, `view_ops`, `render`, `face_colors` |
-| Baugruppe, Zeichnung | `assembly_ops`, `motion_study`, `urdf_export`, `techdraw_ops`, `gdt_symbols`, `drawing_check`, `iso_fits` |
-| Fertigung, Analyse | `cam_ops`, `cam_gcode`, `cam_gouge`, `cam_sim`, `fem_ops`, `bim_ops`, `bim_ifc`, `sheetmetal_ops`, `press_brake` |
-| Austausch | `exchange_ops`, `file_formats`, `scene_exchange`, `mesh_ops`, `draft_ops` |
+| Bridge | `rpc_server`, `gui_executor`, `transactions`, `batch`, `contracts`, `endpoint`, `headless`, `headless_start` |
+| Protection | `security`, `auth`, `locks`, `approval`, `activity`, `cancel` |
+| Modelling | `sketcher_ops`, `sketch_profiles`, `partdesign_ops`, `part_ops`, `assist_ops`, `face_forms`, `frame_ops`, `weld_ops`, `standard_ops`, `surface_tools`, `freeform_forms`, `freeform_text`, `network_surface`, `lettering_guard`, `recipes` |
+| Document | `operations`, `document_ops`, `parameter_ops`, `geometry_ops`, `lint_ops`, `view_ops`, `render`, `face_colors` |
+| Assembly, drawing | `assembly_ops`, `motion_study`, `urdf_export`, `techdraw_ops`, `gdt_symbols`, `drawing_check`, `iso_fits` |
+| Manufacturing, analysis | `cam_ops`, `cam_gcode`, `cam_gouge`, `cam_sim`, `fem_ops`, `bim_ops`, `bim_ifc`, `sheetmetal_ops`, `press_brake` |
+| Exchange | `exchange_ops`, `file_formats`, `scene_exchange`, `mesh_ops`, `draft_ops` |
 
-Die großen Module `<bereich>_ops` enthalten die öffentlichen Operationen, ihre internen Helfer stehen in
-`<bereich>_support`. Der Fernaufruf erlaubt nur Funktionen, die im aufgerufenen Modul selbst definiert sind;
-öffentliche Operationen bleiben deshalb in `_ops`.
+The large modules `<area>_ops` hold the public operations, their internal helpers live in `<area>_support`. The remote
+call only allows functions that are defined in the called module itself, so public operations stay in `_ops`.
 
-## Regeln, die man beim Ändern kennen muss
+## Rules to know when changing things
 
-- Jeder Aufruf nennt Dokument und Objekte ausdrücklich; es gibt kein "aktives Dokument" als Ersatz.
-- Kein freier Python-Code von außen: Das Addon ruft nur öffentliche Funktionen freigegebener Module auf.
-- Lange Aufrufe stehen in **beiden** Listen: `connection.LONG_CALLS` und `rpc_server.LONG_CALLS`.
-- Ein Fehler darf kein halbes Modell zurücklassen.
-- Nach neuen oder geänderten Tools `python scripts/generate_tool_docs.py` ausführen (ein Hosttest prüft das).
-- Vorgaben und Abnahmeregeln: [AGENTS.md](../AGENTS.md).
+- Every call names document and objects explicitly; there is no "active document" as a fallback.
+- No free Python code from outside: the addon only calls public functions of released modules.
+- Long calls are listed in **both** lists: `connection.LONG_CALLS` and `rpc_server.LONG_CALLS`.
+- An error must not leave half a model behind.
+- After new or changed tools run `python scripts/generate_tool_docs.py` (a host test checks this).
+- Requirements and acceptance rules: [AGENTS.md](../AGENTS.md) (German).

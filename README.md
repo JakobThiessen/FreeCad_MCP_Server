@@ -10,7 +10,7 @@
   <a href="https://github.com/JakobThiessen/FreeCad_MCP_Server"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FJakobThiessen/FreeCad_MCP_Server%2Ftraffic-data%2Fbadge-clones.json&style=for-the-badge" alt="Clones"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/JakobThiessen/FreeCad_MCP_Server?style=for-the-badge" alt="MIT license"></a>
   <a href="#freecad-versions"><img src="https://img.shields.io/badge/Windows-reference-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows"></a>
-  <a href="#linux"><img src="https://img.shields.io/badge/Linux-tested%20(WSL2%20%2F%20Ubuntu%2024.04)-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux"></a>
+  <a href="#linux-and-running-without-a-window"><img src="https://img.shields.io/badge/Linux-tested%20(WSL2%20%2F%20Ubuntu%2024.04)-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux"></a>
 </p>
 
 **English** | [Deutsch](README.de.md)
@@ -67,7 +67,7 @@ Upgrading from 1.x: the result format changed in 2.0, see [release notes 2.0.0](
 
 ## FreeCAD versions
 
-**FreeCAD 26.3.0 (final release 2026-12-03) is verified as well, since 1.2.0:** with 2.2.0 the parallel Stage 12 run passes 66/66 and the native suite 145/145 on both 26.3.0 and 1.1.4, on Windows and on Linux (WSL2); BIM/FEM/CAM gates and contracts pass on both. Patch releases such as 26.3.1 are not covered until they are tested. 1.1.4 stays the reference runtime (see [Linux](#linux)).
+**FreeCAD 26.3.0 (final release 2026-12-03) is verified as well, since 1.2.0:** with 2.2.0 the parallel Stage 12 run passes 66/66 and the native suite 145/145 on both 26.3.0 and 1.1.4, on Windows and on Linux (WSL2); BIM/FEM/CAM gates and contracts pass on both. Patch releases such as 26.3.1 are not covered until they are tested. 1.1.4 stays the reference runtime (see [Linux](#linux-and-running-without-a-window)).
 
 Reference and target runtime is **FreeCAD 1.1.4** (security fixes for
 FCStd files); since maintenance step W2 (2026-11-11) this is the only
@@ -159,7 +159,7 @@ freecad-mcp print-config             # or print the entry and add it by hand
 > [PyPI](https://pypi.org/project/freecad-mcp-server/) holds the latest release. For the newer state of `main`, run
 > `pipx install .` in a clone, then `freecad-mcp install-addon` again.
 
-- `install-addon` writes to `%APPDATA%\FreeCAD\v1-1\Mod\FreecadAIBridge` (Windows, FreeCAD 1.1); on Linux it uses `~/.local/share/FreeCAD/v1-1/Mod/FreecadAIBridge` if exactly one existing FreeCAD `v1-1` folder is found (verified with the AppImage, see [Linux](#linux); macOS paths are unverified), otherwise pass `--target`. Use `--target <Mod folder>` for another location, `--dry-run` to preview, `--force` to reinstall an identical copy or replace a foreign folder. An existing copy is replaced; the SHA-256 of the old and new addon is reported and the copy is verified. It warns if FreeCAD is running; restart FreeCAD afterwards.
+- `install-addon` writes to `%APPDATA%\FreeCAD\v1-1\Mod\FreecadAIBridge` (Windows, FreeCAD 1.1); on Linux it uses `~/.local/share/FreeCAD/v1-1/Mod/FreecadAIBridge` if exactly one existing FreeCAD `v1-1` folder is found (verified with the AppImage, see [Linux](#linux-and-running-without-a-window); macOS paths are unverified), otherwise pass `--target`. Use `--target <Mod folder>` for another location, `--dry-run` to preview, `--force` to reinstall an identical copy or replace a foreign folder. An existing copy is replaced; the SHA-256 of the old and new addon is reported and the copy is verified. It warns if FreeCAD is running; restart FreeCAD afterwards.
 - `doctor` compares the packaged addon, the installed copy and (if FreeCAD is running) the loaded bridge (`get_capabilities.bridge_install`), and reports Bridge API 1.0.0, the `mcp` SDK and the FreeCAD version. Options: `--target`, `--host`, `--port`, `--json`. Exit code 1 on mismatch or missing addon; a missing bridge connection is only a warning.
 - `print-config` prints the MCP client entry using the installed launcher; `print-config --uvx` prints a `uvx --from freecad-mcp-server freecad-mcp` entry instead (the addon is then installed with `uvx --from freecad-mcp-server freecad-mcp install-addon`).
 - `setup <client>` writes the `freecad` entry into the user configuration of Claude Desktop, Cursor or VS Code (other entries stay, the old file is kept as `.bak`, a different existing entry needs `--force`, `--dry-run` previews). For Claude Code it prints the `claude mcp add` command to run.

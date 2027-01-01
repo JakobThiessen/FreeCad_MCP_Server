@@ -129,6 +129,7 @@ class ToolCountDocumentationTests(unittest.TestCase):
             "docs/TOOLSETS.md": [f"({coordination} in total;", f"({sheet} in total;", f"= {every})", f"{all_but_sheet} tools"],
             "docs/TOOLSETS.de.md": [f"({coordination} insgesamt;", f"({sheet} insgesamt;", f"= {every})", f"zusammen {all_but_sheet} Tools"],
             "docs/TOOLS.md": [f"{default} tools by default, {every} with every opt-in set."],
+            "docs/TOOLS.de.md": [f"{default} Tools als Standard, {every} mit allen Opt-in-Sets."],
             "docs/MULTI_AGENT.md": [f"{coordination} in total)"],
             "docs/MULTI_AGENT.de.md": [f"`get_activity_log`; {coordination}"],
         }.items():
@@ -140,7 +141,8 @@ class ToolCountDocumentationTests(unittest.TestCase):
         skills = len(list((SRC / "freecad_mcp" / "skills").glob("*/SKILL.md")))
         for page, snippets in {"README.md": [f"{skills} skills", f"| Skills for the AI | ✅ {skills} |"],
                                "README.de.md": [f"{skills} Skills", f"| Skills für die KI | ✅ {skills} |"],
-                               "docs/USER_GUIDE.md": [f"{skills} Anleitungen"]}.items():
+                               "docs/USER_GUIDE.md": [f"{skills} instructions"],
+                               "docs/USER_GUIDE.de.md": [f"{skills} Anleitungen"]}.items():
             for snippet in snippets:
                 with self.subTest(page=page, snippet=snippet):
                     self.assertIn(snippet, _read(page))
@@ -151,8 +153,9 @@ class ToolCountDocumentationTests(unittest.TestCase):
             import generate_tool_docs
         finally:
             sys.path.remove(str(ROOT / "scripts"))
-        self.assertTrue(generate_tool_docs.render() == _read("docs/TOOLS.md"),
-                        "docs/TOOLS.md is out of date: run python scripts/generate_tool_docs.py")
+        for language, page in (("en", "docs/TOOLS.md"), ("de", "docs/TOOLS.de.md")):
+            self.assertTrue(generate_tool_docs.render(language) == _read(page),
+                            f"{page} is out of date: run python scripts/generate_tool_docs.py")
 
     def test_default_toolset_excludes_every_opt_in_prefix(self):
         default_names = [n for n in self.names if self.schema.toolset_of(n) in self.schema.enabled_toolsets("all")]

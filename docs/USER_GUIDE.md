@@ -1,33 +1,36 @@
-# Benutzerhandbuch: Einrichtung, Client-Konfigurationen, Beispiel-Workflows (Plan B, 2026-12-20)
+# User guide: setup, client configurations, example workflows (plan B, 2026-12-20)
 
-Kurzfassung der Installation steht in der [README](../README.de.md); hier stehen fertige Konfigurationen je Client, die
-Umgebungsvariablen an einer Stelle und fuenf Arbeitsablaeufe zum Nachmachen. Alle JSON-Bloecke werden von
-`tests/test_user_guide.py` auf gueltiges JSON und auf bekannte Umgebungsvariablen geprueft; die Arbeitsablaeufe sind
-**Vorlagen fuer Gespraeche mit dem Assistenten**, keine automatisch ausgefuehrten Tests (die geprueften Abnahmeablaeufe liegen in
-`tests/mcp_smoke.py`, Matrix in [COVERAGE.md](archive/COVERAGE.md)).
+**English** | [Deutsch](USER_GUIDE.de.md)
 
-## 1. Voraussetzungen und Installation in drei Schritten
 
-1. **FreeCAD 1.1.4** (oder 26.3.0) installieren; das Addon in den FreeCAD-Modulordner kopieren:
+The short installation is in the [README](../README.md); here are ready configurations per client, the
+environment variables in one place and five workflows to follow. All JSON blocks are checked by
+`tests/test_user_guide.py` for valid JSON and known environment variables; the workflows are
+**templates for conversations with the assistant**, not automatically executed tests (the tested acceptance flows are in
+`tests/mcp_smoke.py`, matrix in [COVERAGE.md](archive/COVERAGE.md)).
+
+## 1. Requirements and installation in three steps
+
+1. Install **FreeCAD 1.1.4** (or 26.3.0); copy the addon into FreeCAD's module folder:
    ```
-   freecad-mcp install-addon --dry-run     # zeigt Ziel und Aenderungen
-   freecad-mcp install-addon               # kopiert das Addon, legt eine Sicherung an
+   freecad-mcp install-addon --dry-run     # shows target and changes
+   freecad-mcp install-addon               # copies the addon, makes a backup
    ```
-2. **MCP-Server** installieren: `pip install freecad-mcp-server` (oder aus dem Quellbaum `pip install -e . --no-deps` nach
-   `pip install --require-hashes -r requirements.lock`). Alternative ohne Installation: `uvx --from freecad-mcp-server freecad-mcp`.
-3. **FreeCAD starten**, dann den Client starten und das Werkzeug `connect` aufrufen. `freecad-mcp doctor` prueft Port, Addon und
-   Version vorab (`--json` fuer Skripte).
+2. Install the **MCP server**: `pip install freecad-mcp-server` (or from the source tree `pip install -e . --no-deps` after
+   `pip install --require-hashes -r requirements.lock`). Without installing: `uvx --from freecad-mcp-server freecad-mcp`.
+3. **Start FreeCAD**, then start the client and call the `connect` tool. `freecad-mcp doctor` checks port, addon and
+   version beforehand (`--json` for scripts).
 
-`freecad-mcp print-config` (`--uvx`, `--exe <Pfad>`) gibt den passenden `mcpServers`-Eintrag aus.
+`freecad-mcp print-config` (`--uvx`, `--exe <path>`) prints the matching `mcpServers` entry.
 
-## 2. Client-Konfigurationen
+## 2. Client configurations
 
-Der Server spricht MCP ueber **stdio**; jeder Client, der einen lokalen stdio-Server starten kann, funktioniert. Die Beispiele
-verwenden den installierten Befehl `freecad-mcp`. Bei einer virtuellen Umgebung den vollstaendigen Pfad eintragen
-(Windows `C:\\...\\.venv\\Scripts\\freecad-mcp.exe`, sonst `.../.venv/bin/freecad-mcp`).
+The server speaks MCP over **stdio**; any client that can start a local stdio server works. The examples
+use the installed command `freecad-mcp`. With a virtual environment enter the full path
+(Windows `C:\\...\\.venv\\Scripts\\freecad-mcp.exe`, otherwise `.../.venv/bin/freecad-mcp`).
 
 ### Claude Desktop (`claude_desktop_config.json`)
-Windows `%APPDATA%\Claude\`, macOS `~/Library/Application Support/Claude/`, Linux `~/.config/Claude/`. Danach Claude Desktop neu starten.
+Windows `%APPDATA%\Claude\`, macOS `~/Library/Application Support/Claude/`, Linux `~/.config/Claude/`. Restart Claude Desktop afterwards.
 
 ```json
 {
@@ -46,7 +49,7 @@ claude mcp add freecad -- freecad-mcp
 claude mcp add freecad --env FREECAD_MCP_TOOLSETS=all,cam -- freecad-mcp
 ```
 
-### VS Code (`.vscode/mcp.json`, im Repository bereits enthalten)
+### VS Code (`.vscode/mcp.json`, already in the repository)
 ```json
 {
   "servers": {
@@ -59,11 +62,11 @@ claude mcp add freecad --env FREECAD_MCP_TOOLSETS=all,cam -- freecad-mcp
 }
 ```
 
-### Cursor, Windsurf, Cline und andere Clients mit `mcpServers`
-Gleicher Block wie bei Claude Desktop; Speicherort je Client (z. B. Cursor `~/.cursor/mcp.json`). Clients ohne Umgebungsvariablen-Block
-koennen die Variablen aus Abschnitt 3 im Betriebssystem setzen.
+### Cursor, Windsurf, Cline and other clients with `mcpServers`
+Same block as for Claude Desktop; location per client (for example Cursor `~/.cursor/mcp.json`). Clients without an environment block
+can set the variables from section 3 in the operating system.
 
-### Ohne Installation (uvx)
+### Without installation (uvx)
 ```json
 {
   "mcpServers": {
@@ -75,20 +78,20 @@ koennen die Variablen aus Abschnitt 3 im Betriebssystem setzen.
 }
 ```
 
-### Aus dem Quellbaum (Entwicklung)
+### From the source tree (development)
 ```json
 {
   "mcpServers": {
     "freecad": {
-      "command": "C:\\Pfad\\zu\\FreeCad_MCP_Server\\.venv\\Scripts\\python.exe",
+      "command": "C:\\path\\to\\FreeCad_MCP_Server\\.venv\\Scripts\\python.exe",
       "args": ["-m", "freecad_mcp.server"],
-      "env": { "PYTHONPATH": "C:\\Pfad\\zu\\FreeCad_MCP_Server\\src" }
+      "env": { "PYTHONPATH": "C:\\path\\to\\FreeCad_MCP_Server\\src" }
     }
   }
 }
 ```
 
-### Mehrere Agenten, abgesicherte Bruecke, mehr Werkzeuge (Beispiel mit allen Optionen)
+### Several agents, secured bridge, more tools (example with all options)
 ```json
 {
   "mcpServers": {
@@ -98,125 +101,125 @@ koennen die Variablen aus Abschnitt 3 im Betriebssystem setzen.
       "env": {
         "FREECAD_MCP_PORT": "9876",
         "FREECAD_MCP_AGENT_ID": "agent-a",
-        "FREECAD_MCP_TOKEN": "<mindestens 16 Zeichen, gleicher Wert wie in FreeCAD>",
+        "FREECAD_MCP_TOKEN": "<at least 16 characters, same value as in FreeCAD>",
         "FREECAD_MCP_TOOLSETS": "all,coordination,cam"
       }
     }
   }
 }
 ```
-Das Token steht im Klartext in der Konfigurationsdatei: Datei nur fuer den eigenen Benutzer lesbar halten und nicht einchecken.
+The token is stored in plain text in the configuration file: keep the file readable for your own user only and do not commit it.
 
-## 3. Umgebungsvariablen
+## 3. Environment variables
 
-| Variable | Wo | Wirkung | Standard |
+| Variable | Where | Effect | Default |
 |---|---|---|---|
-| `FREECAD_MCP_PORT`, `FREECAD_MCP_HOST` | FreeCAD **und** MCP-Server | Port/Adresse der Bruecke (nur Loopback). Je Agent eine Instanz mit eigenem Port. | 9875, 127.0.0.1 |
-| `FREECAD_MCP_TOKEN` | FreeCAD **und** MCP-Server (gleicher Wert) | Gemeinsames Geheimnis (16..512 Zeichen); ohne passendes Token antwortet die Bruecke mit 401. | aus |
-| `FREECAD_MCP_TOOLSETS` | MCP-Server | Eingeschraenkte oder erweiterte Werkzeugliste, z. B. `core,sketch,partdesign` oder `all,bim,fem,cam,procurement,coordination`. | `all` (226 Werkzeuge) |
-| `FREECAD_MCP_LOCKS` | FreeCAD | `1` schaltet die Dokumentsperren ein (Werkzeuge im Toolset `coordination`). | aus |
-| `FREECAD_MCP_AGENT_ID` | MCP-Server | Kennung des Agenten fuer Sperren und `get_activity_log`. | zufaellig je Prozess |
-| `FREECAD_MCP_CONFIRM` | FreeCAD | Freigabedialog vor aendernden/zerstoerenden Aufrufen (`destructive`, `all`). | aus |
-| `FREECAD_MCP_CONFIRM_TIMEOUT_SECONDS` | FreeCAD | Wartezeit des Dialogs, danach Ablehnung. | siehe README |
-| `FREECAD_MCP_TIMEOUT_SECONDS`, `FREECAD_MCP_GUI_TIMEOUT_SECONDS` | MCP-Server / FreeCAD | Zeitgrenzen fuer Aufrufe bzw. die GUI-Ausfuehrung (lange Berechnungen als Auftrag starten). | siehe README |
-| `FREECAD_MCP_ALLOW_RAW_PYTHON` | FreeCAD | Entwicklermodus fuer `execute_python`; im Normalbetrieb **aus** lassen. Damit das Tool auch in der Liste erscheint, dieselbe Variable beim MCP-Server setzen. | aus |
+| `FREECAD_MCP_PORT`, `FREECAD_MCP_HOST` | FreeCAD **and** MCP server | Port/address of the bridge (loopback only). One instance with its own port per agent. | 9875, 127.0.0.1 |
+| `FREECAD_MCP_TOKEN` | FreeCAD **and** MCP server (same value) | Shared secret (16..512 characters); without the matching token the bridge answers 401. | off |
+| `FREECAD_MCP_TOOLSETS` | MCP server | Reduced or extended tool list, for example `core,sketch,partdesign` or `all,bim,fem,cam,procurement,coordination`. | `all` (233 tools) |
+| `FREECAD_MCP_LOCKS` | FreeCAD | `1` enables document locks (tools in the toolset `coordination`). | off |
+| `FREECAD_MCP_AGENT_ID` | MCP server | Identifier of the agent for locks and `get_activity_log`. | random per process |
+| `FREECAD_MCP_CONFIRM` | FreeCAD | Approval dialog before changing/destructive calls (`destructive`, `all`). | off |
+| `FREECAD_MCP_CONFIRM_TIMEOUT_SECONDS` | FreeCAD | Waiting time of the dialog, then rejection. | see README |
+| `FREECAD_MCP_TIMEOUT_SECONDS`, `FREECAD_MCP_GUI_TIMEOUT_SECONDS` | MCP server / FreeCAD | Time limits for calls and for GUI execution (start long computations as a job). | see README |
+| `FREECAD_MCP_ALLOW_RAW_PYTHON` | FreeCAD | Developer mode for `execute_python`; leave it **off** in normal operation. For the tool to appear in the list, set the same variable for the MCP server. | off |
 
-**Empfehlung:** Fuer normale Teile `FREECAD_MCP_TOOLSETS=basic` setzen (44 statt 226 Werkzeuge). Das spart Kontext bei Clients, die alle Werkzeuge
-vorab laden. Es fehlen dann unter anderem Part, Baugruppen, Zeichnungen, Variablen und Messen; bei Bedarf Sets ergaenzen (`basic,assembly`) oder die
-Variable weglassen. Der Standard bleibt "alle Werkzeuge".
+**Recommendation:** for ordinary parts set `FREECAD_MCP_TOOLSETS=basic` (45 instead of 233 tools). This saves context with clients that load all
+tools up front. Missing then are among others Part, assemblies, drawings, variables and measuring; add sets when needed (`basic,assembly`) or leave
+the variable out. The default remains "all tools".
 
-Genaue Regeln und Grenzen: [CONTRACTS.md](CONTRACTS.md) und der Abschnitt "Security" der README.
+Exact rules and limits: [CONTRACTS.md](CONTRACTS.md) and the "Security" section of the README.
 
-## 4. Beispiel-Workflows
+## 4. Example workflows
 
-Jeder Ablauf beginnt mit `connect`. Jeder weitere Aufruf nennt sein Dokument mit `doc_name` (Name aus der Antwort von `create_document` oder
-`open_document`); die Nutzdaten stehen in `structuredContent.data`, Fehler erkennt man an `isError` und `error.code`. Werte sind Beispiele; Einheiten sind mm und Grad. Zur Kontrolle jeweils `get_mass_properties`,
-`measure` oder `screenshot` verwenden und das Ergebnis mit der eigenen Erwartung vergleichen (Volumen, Bounding Box).
+Every flow begins with `connect`. Every further call names its document with `doc_name` (the name from the answer of `create_document` or
+`open_document`); the payload is in `structuredContent.data`, errors show as `isError` and `error.code`. Values are examples; units are mm and degrees. For checking use `get_mass_properties`,
+`measure` or `screenshot` and compare the result with your own expectation (volume, bounding box).
 
-Varianten eines Teils: `manage_configurations` (speichern, anwenden, je Variante exportieren). Vorhandene feste Maße
-werden mit `manage_parameters(action="promote")` zu Variablen. Anleitungen für die KI liefert `get_skill`.
+Variants of a part: `manage_configurations` (save, apply, export per variant). Existing fixed dimensions
+become variables with `manage_parameters(action="promote")`. `get_skill` returns instructions for the AI.
 
-### 4.1 Parametrisches Gehaeuse mit Tabelle
-1. "Lege ein Dokument 'Gehaeuse' an und eine Tabelle mit den Aliasen `laenge=80`, `breite=50`, `hoehe=30`, `wand=2`."
+### 4.1 Parametric enclosure with a spreadsheet
+1. "Create a document 'Enclosure' and a spreadsheet with the aliases `length=80`, `width=50`, `height=30`, `wall=2`."
    (`create_document`, `create_spreadsheet`, `set_spreadsheet_cells`, `set_spreadsheet_alias`)
-2. "Skizziere ein Rechteck auf XY und bemasse es ueber die Tabellenwerte" (`partdesign_body`, `create_sketch`, `sketch_add_profile`
-   mit an die Tabelle gebundenen Massen; fuer andere Formen `sketch_add_*`, `sketch_constrain_*`, `set_expression`), danach `partdesign_pad` und `partdesign_thickness` fuer die Wand.
-3. "Aendere `hoehe` auf 40 und pruefe das Volumen." (`set_spreadsheet_cells`, `recompute_document`, `get_mass_properties`)
-4. `save_document_safe`, anschliessend `lint_document` fuer Hinweise auf unbestimmte Skizzen oder lose Objekte.
-5. Statt einer Tabelle geht auch ein VarSet mit Einheiten: `create_varset` (Variablen `Laenge` als length, `Winkel` als angle), Objekte per `set_expression`
-   binden (`Variables.Laenge * 2`), Werte spaeter mit `edit_varset` aendern, Nutzung mit `inspect_varset` pruefen.
-6. Regressionskontrolle: nach `save_document_safe` und weiteren Aenderungen vergleicht `compare_document_state` (Pfad der gespeicherten `.FCStd`)
-   je Objekt Volumen, Flaeche, Bounding-Box, Schwerpunkt und Objektliste mit dem offenen Dokument und nennt Abweichungen samt Toleranz;
-   die Datei wird nur gelesen, das Dokument nicht veraendert oder neu berechnet.
+2. "Sketch a rectangle on XY and dimension it from the spreadsheet values" (`partdesign_body`, `create_sketch`, `sketch_add_profile`
+   with dimensions bound to the spreadsheet; for other shapes `sketch_add_*`, `sketch_constrain_*`, `set_expression`), then `partdesign_pad` and `partdesign_thickness` for the wall.
+3. "Change `height` to 40 and check the volume." (`set_spreadsheet_cells`, `recompute_document`, `get_mass_properties`)
+4. `save_document_safe`, then `lint_document` for hints on under-constrained sketches or loose objects.
+5. Instead of a spreadsheet a VarSet with units works too: `create_varset` (variables `Length` as length, `Angle` as angle), bind objects with `set_expression`
+   (`Variables.Length * 2`), change values later with `edit_varset`, check the use with `inspect_varset`.
+6. Regression check: after `save_document_safe` and further changes, `compare_document_state` (path of the saved `.FCStd`)
+   compares volume, area, bounding box, centre of mass and object list per object with the open document and names deviations including tolerance;
+   the file is only read, the document is not changed or recomputed.
 
-### 4.2 Welle mit Flansch und Bohrbild
-`create_sketch` (Profil), `partdesign_revolution`, zweite Skizze auf der Flanschflaeche, `partdesign_pad`, `partdesign_hole` mit
-`partdesign_polar_pattern` (z. B. 6 Bohrungen), `partdesign_fillet` auf Kanten, die ueber `list_subelements`/`resolve_subelement`
-gefunden werden (keine festen Kantennummern annehmen). Pruefen: `get_mass_properties`, `screenshot`.
+### 4.2 Shaft with flange and hole pattern
+`create_sketch` (profile), `partdesign_revolution`, second sketch on the flange face, `partdesign_pad`, `partdesign_hole` with
+`partdesign_polar_pattern` (for example 6 holes), `partdesign_fillet` on edges found with `list_subelements`/`resolve_subelement`
+(do not assume fixed edge numbers). Check: `get_mass_properties`, `screenshot`.
 
-Weitere Part-Primitive: `part_wedge` (Keil/Pyramidenstumpf aus Grund- und Deckrechteck), `part_helix` (Schraubenlinie als Draht, z. B. als Pfad
-fuer `part_sweep`) und `part_shapestring` (Text als ebene Flaechen; ohne `font_file` wird die mit FreeCAD gelieferte Schrift benutzt, sonst nur
-der von Ihnen genannte absolute Pfad einer `.ttf`/`.otf`/`.ttc`-Datei; mit `part_extrude` entstehen daraus Volumenbuchstaben).
+Further Part primitives: `part_wedge` (wedge/truncated pyramid from base and top rectangle), `part_helix` (helix as a wire, for example as a path
+for `part_sweep`) and `part_shapestring` (text as planar faces; without `font_file` the font shipped with FreeCAD is used, otherwise only
+the absolute path of a `.ttf`/`.otf`/`.ttc` file you name; `part_extrude` turns it into solid letters).
 
-Text auf Teile (graviert oder erhaben, mehrzeilig, auf Ebenen und Aussenzylindern aenderbar): `part_shapestring` mit `face_selection`,
-siehe Skill `lettering`. Freiformen aus Punkten, mit Fuehrungskurven oder als Kurvennetz (`part_spline`, `part_loft`, `part_sweep`,
-`part_surface`): Skill `freeform`.
+Text on parts (engraved or raised, multi-line, editable on planes and outer cylinders): `part_shapestring` with `face_selection`,
+see the skill `lettering`. Freeform shapes from points, with guide curves or as a curve network (`part_spline`, `part_loft`, `part_sweep`,
+`part_surface`): skill `freeform`.
 
-### 4.3 Baugruppe mit Gelenk und Stueckliste
-Zwei Bauteil-Dokumente speichern, in der Baugruppe `assembly_create`, `assembly_add_component`, `assembly_set_grounded`,
-`assembly_create_joint` (z. B. Drehgelenk), Bewegung ueber `assembly_set_joint`, `assembly_check_collisions`. Eigenschaften je Bauteil mit
-`add_properties` setzen (Zeichnungsnummer, Material), `assembly_get_bom` / `assembly_export_bom`, optional `assembly_create_exploded_view`.
-Details und Grenzen: [BOM.md](BOM.md).
+### 4.3 Assembly with a joint and bill of materials
+Save two part documents, in the assembly `assembly_create`, `assembly_add_component`, `assembly_set_grounded`,
+`assembly_create_joint` (for example a revolute joint), motion through `assembly_set_joint`, `assembly_check_collisions`. Set properties per component with
+`add_properties` (drawing number, material), `assembly_get_bom` / `assembly_export_bom`, optionally `assembly_create_exploded_view`.
+Details and limits: [BOM.md](BOM.md).
 
-### 4.4 Technische Zeichnung mit Schnitt und Massen
-`techdraw_list_templates`, `techdraw_create_page`, `techdraw_create_projection_group` (Vorder-, Seiten-, Draufsicht), `techdraw_create_section`,
-`techdraw_create_dimension`, bei Baugruppen `techdraw_create_bom_table` und `techdraw_create_balloons`, dann `techdraw_export_page` (PDF/SVG).
-Passungen und Toleranzen: `techdraw_create_dimension` mit `tolerance={"fit":"H7"}` oder `upper`/`lower`, `count=6` fuer `6x`.
-Nach Modellaenderungen `techdraw_update_page`.
+### 4.4 Technical drawing with section and dimensions
+`techdraw_list_templates`, `techdraw_create_page`, `techdraw_create_projection_group` (front, side, top view), `techdraw_create_section`,
+`techdraw_create_dimension`, for assemblies `techdraw_create_bom_table` and `techdraw_create_balloons`, then `techdraw_export_page` (PDF/SVG).
+Fits and tolerances: `techdraw_create_dimension` with `tolerance={"fit":"H7"}` or `upper`/`lower`, `count=6` for `6x`.
+After model changes `techdraw_update_page`.
 
-### 4.5 Austausch und Netze
-`exchange_export` (STEP, IGES, STL, OBJ, 3MF, DXF, SVG, ASCII-USD, Rhino `.3dm` nur als Netz und mit optionalem `rhino3dm`, Punktwolken XYZ/PLY/PCD, Gerber-Platinenumriss, MJCF einer Baugruppe; `mesh_inspect` mit `compare_to` misst die Abweichung eines Scans vom Modell) und `exchange_import` (USD nicht; Details in [CONTRACTS.md](CONTRACTS.md)); Netze mit `mesh_inspect`, `mesh_repair`, `mesh_to_shape`.
-Verluste bei der Konvertierung (Einheiten, Farben, Struktur) meldet der Server in den Warnungen des Ergebnisses; nicht stillschweigend davon ausgehen,
-dass alles erhalten bleibt.
+### 4.5 Exchange and meshes
+`exchange_export` (STEP, IGES, STL, OBJ, 3MF, DXF, SVG, ASCII USD, Rhino `.3dm` as mesh only and with the optional `rhino3dm`, point clouds XYZ/PLY/PCD, Gerber board outline, MJCF of an assembly; `mesh_inspect` with `compare_to` measures the deviation of a scan from the model) and `exchange_import` (not USD; details in [CONTRACTS.md](CONTRACTS.md)); meshes with `mesh_inspect`, `mesh_repair`, `mesh_to_shape`.
+Losses in conversion (units, colours, structure) are reported by the server in the result warnings; do not silently assume
+that everything is kept.
 
-### Weitere Toolsets (opt-in, `FREECAD_MCP_TOOLSETS=all,<name>`)
-`bim` (Bauelemente, IFC), `fem` (linear-statisch, Eigenfrequenz, Beulen; CalculiX/Gmsh; Ergebnisse sind Solver-Beobachtungen, keine Festigkeitsfreigabe), `cam`
-(Fraesen, GRBL-Ziel; G-Code ist nicht maschinengeprueft), `procurement` (Beschaffungsdaten), `coordination` (Sperren, Aktivitaetsprotokoll).
+### Further toolsets (opt-in, `FREECAD_MCP_TOOLSETS=all,<name>`)
+`bim` (building elements, IFC), `fem` (linear static, natural frequencies, buckling; CalculiX/Gmsh; results are solver observations, no strength approval), `cam`
+(milling, GRBL target; G-code is not machine-checked), `procurement` (procurement data), `coordination` (locks, activity log).
 
-Eigene Teile und Normteile als Bibliothek: [PART_LIBRARY.md](PART_LIBRARY.md).
+Your own parts and standard parts as a library: [PART_LIBRARY.md](PART_LIBRARY.md).
 
-## Skills: fertige Arbeitsanleitungen
+## Skills: ready work instructions
 
-Der Server bringt 29 Anleitungen mit, die die KI bei Bedarf abruft (`get_skill`). Man muss sie nicht kennen; es hilft aber,
-die Aufgabe beim Namen zu nennen, z. B. "prüfe die Zeichnung" oder "mach eine Bewegungsstudie".
+The server ships 29 instructions that the AI loads when needed (`get_skill`). You do not need to know them; it helps
+to name the task, for example "check the drawing" or "make a motion study".
 
-| Aufgabe | Skill |
+| Task | Skill |
 |---|---|
-| Konstruieren, ändern, prüfen | `design`, `modeling`, `changing`, `checking`, `parametric` |
-| Besondere Formen | `freeform`, `lettering`, `gears`, `enclosure`, `sheetmetal` |
-| Baugruppe und Bewegung | `mechanisms`, `motion-study`, `screw-joints`, `standard-parts`, `assembly-instructions` |
-| Zeichnung | `drawing`, `drawing-review`, `tolerancing` |
-| Fertigung | `printing`, `milling-design`, `laser-cutting`, `weldment`, `cam`, `manufacturing-handover` |
-| Weitere | `bim`, `fem`, `import-repair`, `scan-rebuild`, `reporting` |
+| Design, change, check | `design`, `modeling`, `changing`, `checking`, `parametric` |
+| Special shapes | `freeform`, `lettering`, `gears`, `enclosure`, `sheetmetal` |
+| Assembly and motion | `mechanisms`, `motion-study`, `screw-joints`, `standard-parts`, `assembly-instructions` |
+| Drawing | `drawing`, `drawing-review`, `tolerancing` |
+| Manufacturing | `printing`, `milling-design`, `laser-cutting`, `weldment`, `cam`, `manufacturing-handover` |
+| Other | `bim`, `fem`, `import-repair`, `scan-rebuild`, `reporting` |
 
-## Neu seit 2.10.0
+## New since 2.10.0
 
-- **Bewegung mit Löser:** "Bewege den Kurbeltrieb und zeig die Bahn des Bolzens" (Gelenkketten; bleibt am ersten nicht lösbaren
-  Schritt stehen).
-- **Zeichnungsprüfung:** "Prüfe, was auf der Zeichnung fehlt." Die Prüfung ist eine Hilfe und ersetzt nicht den Blick auf das Blatt.
-- **Abbrechen:** Lange Läufe (Stapel, Kollisionsfahrt, Studien, Export) halten zwischen zwei Schritten an; ein einzelner
-  Rechenschritt von FreeCAD läuft zu Ende.
-- **Verbindungsfehler** nennen den Grund: nichts lauscht auf dem Port, oder FreeCAD antwortet nicht rechtzeitig.
+- **Motion with the solver:** "Move the crank drive and show the path of the pin" (joint chains; stops at the first step that cannot be
+  solved).
+- **Drawing check:** "Check what is missing on the drawing." The check is a help and does not replace looking at the sheet.
+- **Cancel:** long runs (batch, collision sweep, studies, export) stop between two steps; a single
+  FreeCAD computation runs to its end.
+- **Connection errors** name the reason: nothing listens on the port, or FreeCAD does not answer in time.
 
-## 5. Haeufige Probleme
+## 5. Frequent problems
 
-| Meldung / Symptom | Ursache und Abhilfe |
+| Message / symptom | Cause and remedy |
 |---|---|
-| `Failed to connect ... Is FreeCAD running` | FreeCAD nicht gestartet, Addon nicht installiert oder anderer Port; `freecad-mcp doctor`. |
-| `the bridge requires a token` | FreeCAD hat `FREECAD_MCP_TOKEN` gesetzt, der MCP-Server nicht (oder anderer Wert). Beide Seiten gleich setzen und neu starten. |
-| `document_locked` | Ein anderer Agent hat das Dokument beansprucht (`get_document_locks`); freigeben lassen oder warten. |
-| Unklarer Fehler, der im Antworttext fehlt | `get_console_log` (lesend) zeigt die letzten Zeilen der Berichtsansicht, mit `level="error"` nur Fehler und Tracebacks. |
-| `document_required` | Der Aufruf nennt kein Dokument. Seit 2.0 ist `doc_name` Pflicht; das aktive Dokument wird nie ersatzweise genommen. |
-| Zeitueberschreitung bei langer Operation | Mit `start_batch_job` bzw. Auftraegen arbeiten, `get_job` abfragen; den Aufruf nicht blind wiederholen. |
-| Werkzeug fehlt in der Liste | Toolset nicht aktiv: `FREECAD_MCP_TOOLSETS` pruefen (Opt-in-Sets stehen nicht in `all`). |
-| Mehrere Agenten stoeren sich | Je Agent eine FreeCAD-Instanz mit eigenem `FREECAD_MCP_PORT` (siehe README "Several agents on one FreeCAD instance"). |
+| `Failed to connect ... Is FreeCAD running` | FreeCAD not started, addon not installed or another port; `freecad-mcp doctor`. |
+| `the bridge requires a token` | FreeCAD has `FREECAD_MCP_TOKEN` set, the MCP server does not (or another value). Set both the same and restart. |
+| `document_locked` | Another agent has claimed the document (`get_document_locks`); have it released or wait. |
+| Unclear error missing from the answer text | `get_console_log` (read only) shows the last lines of the report view, with `level="error"` only errors and tracebacks. |
+| `document_required` | The call names no document. Since 2.0 `doc_name` is required; the active document is never used as a fallback. |
+| Timeout on a long operation | Work with `start_batch_job` or jobs, query `get_job`; do not blindly repeat the call. |
+| A tool is missing from the list | Toolset not active: check `FREECAD_MCP_TOOLSETS` (opt-in sets are not part of `all`). |
+| Several agents disturb each other | One FreeCAD instance per agent with its own `FREECAD_MCP_PORT` (see [MULTI_AGENT.md](MULTI_AGENT.md)). |

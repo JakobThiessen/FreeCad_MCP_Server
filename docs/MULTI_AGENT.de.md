@@ -1,5 +1,8 @@
 # Mehrere Agenten
 
+[English](MULTI_AGENT.md) | **Deutsch**
+
+
 ## Mehrere Agenten gleichzeitig (eine FreeCAD-Instanz je Agent)
 
 Alle Agenten teilen den Zustand der FreeCAD-Instanz, mit der sie sprechen: aktives Dokument, Undo-Verlauf, Auswahl und Jobs; die

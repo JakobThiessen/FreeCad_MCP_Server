@@ -1,4 +1,4 @@
-"""Gate A3 (docs/archive/CI_PLAN.md, docs/CONTRACTS.md "Bridge-Token"): opt-in shared secret between MCP server and bridge.
+"""Gate A3 (docs/archive/CI_PLAN.md, docs/CONTRACTS.md "Bridge token"): opt-in shared secret between MCP server and bridge.
 
     python tests/live_agents_token.py --freecad "C:/Program Files/FreeCAD 1.1/bin/freecad.exe" [--ports 9961,9962]
 

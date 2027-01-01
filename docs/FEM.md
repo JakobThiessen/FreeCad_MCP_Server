@@ -1,330 +1,332 @@
-# FEM: Abdeckungsmatrix und Abnahmevertrag (Stufe 15)
+# FEM: coverage matrix and acceptance contract (stage 15)
 
-Stand: 2026-12-03. **Status: Stufe 15a (Vertrag + Laufzeitprobe) abgenommen; 15b-15e umgesetzt und geprueft (15d/15e am 2026-12-04); Stage-12-Gesamtlauf auf dem 15e-Stand 50/50 bestanden (2026-12-04).
-Jede Matrixzeile ist `fehlt`, bis eine Teilstufe sie abnimmt.**
-Benutzerentscheidungen (2026-12-02): FEM als **opt-in Toolset `fem`**, **nur Gmsh** (kein Netgen).
-Grundlage: [AGENTS.md](../AGENTS.md), [BIM.md](BIM.md) (Toolset-Muster), [CONTRACTS.md](CONTRACTS.md), [memory.md](../memory.md).
+**English** | [Deutsch](FEM.de.md)
 
-## Grenzen
 
-- Plattform wie der Kern: FreeCAD 1.1.4, Windows, GUI-Bridge, echter MCP-stdio-Transport. Kein `execute_python`.
-- Stand der Stufe 15: **linear-statische Analyse** (spaetere Erweiterungen siehe unten) mit CalculiX (ccx 2.22), Netz mit Gmsh 4.15, Volumenkoerper (Tet10).
-  Ausgeschlossen (Stand Stufe 15, Kontakt seit 2026-12-30 siehe unten): nichtlinear, Kontakt, Dynamik/Eigenfrequenz, Thermik, Buckling, CFD, Elmer/Z88/Mystran, Netgen,
-  Balken-/Schalenelemente (spaeter gesondert), freie Solver-Decks und freie ccx-Argumente.
-- **Keine Festigkeitszusage.** Ergebnisse sind Solver-Beobachtungen zu dem modellierten Lastfall; jede Antwort
-  traegt einen Warnhinweis (kein Nachweis, Netz-/Randbedingungsabhaengig). Einheiten: mm, N, MPa, t/mm^3.
-- Wiederverwendung: Geometrieauswahl (`resolve_subelement`, `select_subelement`), Jobs (`start_batch_job`, `get_job`,
-  `cancel_job`), Eigenschaften, Undo/Redo, Speichern. Neue Werkzeuge nur fuer FEM-Semantik.
+As of 2026-12-03. **Status: stage 15a (contract + runtime probe) accepted; 15b-15e implemented and tested (15d/15e on 2026-12-04); stage-12 full run on the 15e state 50/50 passed (2026-12-04).
+Every matrix row is "missing" until a sub-stage accepts it.**
+User decisions (2026-12-02): FEM as an **opt-in toolset `fem`**, **Gmsh only** (no Netgen).
+Basis: [AGENTS.md](../AGENTS.md), [BIM.md](BIM.md) (toolset pattern), [CONTRACTS.md](CONTRACTS.md), [memory.md](../memory.md).
 
-## Ist-Nachweis Laufzeit (2026-12-02, headless `freecadcmd` 1.1.4, eigener Prozess, Temp-Verzeichnis)
+## Limits
 
-| Pruefung | Ergebnis |
+- Platform as for the core: FreeCAD 1.1.4, Windows, GUI bridge, real MCP stdio transport. No `execute_python`.
+- State of stage 15: **linear static analysis** (later extensions see below) with CalculiX (ccx 2.22), mesh with Gmsh 4.15, solids (Tet10).
+  Excluded (state of stage 15; contact since 2026-12-30, see below): nonlinear, contact, dynamics/eigenfrequency, thermal, buckling, CFD, Elmer/Z88/Mystran, Netgen,
+  beam/shell elements (separately later), free solver decks and free ccx arguments.
+- **No strength promise.** Results are solver observations for the modelled load case; every answer
+  carries a warning (no proof, depends on mesh and boundary conditions). Units: mm, N, MPa, t/mm^3.
+- Reuse: geometry selection (`resolve_subelement`, `select_subelement`), jobs (`start_batch_job`, `get_job`,
+  `cancel_job`), properties, undo/redo, saving. New tools only for FEM semantics.
+
+## Runtime evidence (2026-12-02, headless `freecadcmd` 1.1.4, own process, temp directory)
+
+| Check | Result |
 |---|---|
-| `ccx.exe` | `C:\Program Files\FreeCAD 1.1\bin\ccx.EXE`, Version 2.22, von `femsolver.settings` gefunden |
-| `gmsh.exe` | `...\bin\gmsh.exe`, Version 4.15.0; FreeCAD-Einstellung `gmshBinaryPath` ist leer (Pfad wird aufgeloest, nicht gesetzt) |
-| FEM-Module | `Fem`, `ObjectsFem`, `femtools.ccxtools`, `femmesh.gmshtools` importierbar |
-| Kragbalken 1000x100x100, E=210000 MPa, F=1000 N | 25 237 Tet10, 40 455 Knoten; Verschiebung 0.19113 mm vs. analytisch FL^3/(3EI)=0.19048 mm, **Abweichung 0.34 %** (`tests/fem_native_feasibility.py`, `FEM15A_PASS`) |
-| Spannung (Information) | von-Mises max 7.0 MPa (Einspannstelle, Singularitaet) vs. Biegespannung 6.0 MPa am Balken; Maximum nahe Einspannung ist netzabhaengig |
+| `ccx.exe` | `C:\Program Files\FreeCAD 1.1\bin\ccx.EXE`, version 2.22, found by `femsolver.settings` |
+| `gmsh.exe` | `...\bin\gmsh.exe`, version 4.15.0; the FreeCAD setting `gmshBinaryPath` is empty (the path is resolved, not set) |
+| FEM modules | `Fem`, `ObjectsFem`, `femtools.ccxtools`, `femmesh.gmshtools` importable |
+| Cantilever 1000x100x100, E=210000 MPa, F=1000 N | 25,237 Tet10, 40,455 nodes; displacement 0.19113 mm vs. analytic FL^3/(3EI)=0.19048 mm, **deviation 0.34 %** (`tests/fem_native_feasibility.py`, `FEM15A_PASS`) |
+| Stress (information) | von Mises max 7.0 MPa (clamped end, singularity) vs. bending stress 6.0 MPa on the beam; the maximum near the clamp depends on the mesh |
 
-**Befunde fuer den Vertrag**
+**Findings for the contract**
 
-1. **Einheitenfalle:** `ConstraintForce.Force = 1000` (Zahl ohne Einheit) wird in FreeCAD-Basiseinheiten (mN) gelesen:
-   Ergebnis 1000-fach zu klein (0.00019 mm). Server uebergibt Groessen immer als Quantity (`"1000 N"`); Tests pruefen das.
-2. ccx liefert Exit-Code 0 auch bei `*ERROR`; Erfolg wird aus `.frd`/`.dat`/Konsolenausgabe beurteilt (15d).
-3. Kraftrichtung braucht eine Richtungsreferenz (Kante/Flaeche); ohne sie gilt die Flaechennormale (Zug statt Biegung).
-4. Gmsh-Pfad wird in `_probe_runtime` aus Einstellung, FreeCAD-`bin` und PATH aufgeloest (15a, nur lesend).
+1. **Unit trap:** `ConstraintForce.Force = 1000` (number without unit) is read in FreeCAD base units (mN):
+   result 1000 times too small (0.00019 mm). The server always passes sizes as quantities (`"1000 N"`); tests check this.
+2. ccx returns exit code 0 even on `*ERROR`; success is judged from `.frd`/`.dat`/console output (15d).
+3. The force direction needs a direction reference (edge/face); without it the face normal applies (tension instead of bending).
+4. The Gmsh path is resolved in `_probe_runtime` from setting, FreeCAD `bin` and PATH (15a, read only).
 
-## Architektur
+## Architecture
 
-- Addon: `freecad_ai_bridge/fem_ops.py`; `import Fem/ObjectsFem` nur lazy. 15a liefert nur `_probe_runtime()`
-  (in `get_capabilities` als `fem_runtime`: `usable`, `fem_module`, `ccx`/`gmsh` Pfad und Version, `problems`).
-- Server: Werkzeuge mit Praefix `fem_`, Toolset `fem` **opt-in** (nicht im Default der 194 Tools), aktivierbar ueber
-  `FREECAD_MCP_TOOLSETS=all,fem`. Der generische Mechanismus (`OPT_IN_TOOLSETS` in `schema.py`) stammt aus 14a; 15b fuegt nur
-  `fem` hinzu. 15b: 5 Tools, 15c: 2, 15d/15e: 5 weitere (12 Tools; `all,fem` = 206, `all,bim,fem` = 229), keine Batch-Schritte. `bridge_api_version` bleibt 0.11.0
-  (rein additiv, opt-in).
-- 15b-Eigenheiten (FreeCAD 1.1.4): Selbstgewicht ist ein Python-Feature (`TypeId Fem::ConstraintPython`, Proxy-Typ
-  `Fem::ConstraintSelfWeight`, Beschleunigung `GravityAcceleration`, Richtung -Z); Kraftrichtung nur ueber gerade Kante oder
-  ebene Flaeche (kein freier Vektor); Material gilt fuer das ganze Modell (ein Material je Analyse); Loeschen eines Constraints
-  geht ueber `preview_delete`/`delete_objects` (Analysemitgliedschaft zaehlt wie BIM-Containment nicht als Abhaengigkeit).
-- Prozesse: ccx und Gmsh laufen als externe Prozesse im Arbeitsverzeichnis unter Temp, mit Timeout und Abbruch;
-  keine frei waehlbaren Argumente, keine Skripte, kein beliebiger Dateipfad fuer Decks.
+- Addon: `freecad_ai_bridge/fem_ops.py`; `import Fem/ObjectsFem` only lazily. 15a delivers only `_probe_runtime()`
+  (in `get_capabilities` as `fem_runtime`: `usable`, `fem_module`, `ccx`/`gmsh` path and version, `problems`).
+- Server: tools with prefix `fem_`, toolset `fem` **opt-in** (not in the default of 194 tools), enabled with
+  `FREECAD_MCP_TOOLSETS=all,fem`. The generic mechanism (`OPT_IN_TOOLSETS` in `schema.py`) comes from 14a; 15b only adds
+  `fem`. 15b: 5 tools, 15c: 2, 15d/15e: 5 more (12 tools; `all,fem` = 206, `all,bim,fem` = 229), no batch steps. `bridge_api_version` stays 0.11.0
+  (purely additive, opt-in).
+- 15b particularities (FreeCAD 1.1.4): self weight is a Python feature (`TypeId Fem::ConstraintPython`, proxy type
+  `Fem::ConstraintSelfWeight`, acceleration `GravityAcceleration`, direction -Z); force direction only through a straight edge or
+  planar face (no free vector); material applies to the whole model (one material per analysis); deleting a constraint
+  goes through `preview_delete`/`delete_objects` (analysis membership does not count as a dependency, like BIM containment).
+- Processes: ccx and Gmsh run as external processes in the working directory under temp, with timeout and cancel;
+  no freely chosen arguments, no scripts, no arbitrary file path for decks.
 
 ## Matrix
 
-Zielstufen: 15a Vertrag/Laufzeit, 15b Analyse aufbauen, 15c Netz, 15d Solver-Job, 15e Ergebnisse und Gesamtabnahme.
-Werkzeugnamen sind Vorschlaege. Art: R lesen, W Dokument aendern, J Job/externer Prozess.
+Target stages: 15a contract/runtime, 15b set up the analysis, 15c mesh, 15d solver job, 15e results and overall acceptance.
+Tool names were proposals. Type: R read, W change the document, J job/external process.
 
-| ID | Funktion | Quelle | Tool (Vorschlag) | Art | Status | Stufe | Pruefkriterium |
+| ID | Function | Source | Tool (proposal) | Type | Status | Stage | Check criterion |
 |---|---|---|---|---|---|---|---|
-| M01 | Laufzeit melden (FEM-Modul, ccx, gmsh, Versionen, Probleme) | `_probe_runtime` | `get_capabilities.fem_runtime` | R | getestet (Host) | 15a | Fehlende Teile werden strukturiert gemeldet, kein Absturz; Versionen 2.22 / 4.15.0 |
-| M02 | Native Machbarkeit Gmsh+ccx | FEM-API | `tests/fem_native_feasibility.py` | J | getestet (nativ) | 15a | Abweichung <= 3 % gegen FL^3/(3EI) (gemessen 0.34 %) |
-| M10 | Analyse anlegen (Container, Solver static/linear) | makeAnalysis/makeSolverCalculiXCcxTools | `fem_create_analysis` | W | getestet (nativ, MCP) | 15b | Analyse lesbar, Undo/Redo, Speichern/Reopen; zweite Analyse im selben Dokument isoliert |
-| M11 | Material setzen (Stahl/Alu/frei: E, nu, Dichte) | makeMaterialSolid | `fem_set_material` | W | getestet (nativ, MCP) | 15b | E/nu gegen Eingabe; Einheiten MPa/kg/m^3; nu<=0 oder >=0.5, E<=0 abgelehnt |
-| M12 | Einspannung (fest, Verschiebung gesperrt) | makeConstraintFixed | `fem_add_constraint` (`kind`) | W | getestet (nativ, MCP) | 15b | Referenz per revisionsgeprueftem Flaechenverweis; veraltete Referenz -> Fehler |
-| M13 | Kraft (Betrag, Richtung per Kante/Flaeche/Vektor), Druck, Gravitation | makeConstraintForce/Pressure/SelfWeight | `fem_add_constraint` | W | getestet (nativ, MCP) | 15b | Quantity-Pflicht (N, MPa); Zahl ohne Einheit abgelehnt oder als N dokumentiert; Richtung gegen Soll |
-| M14 | Constraints/Material lesen, aendern, loeschen | Properties | `fem_inspect`, `fem_edit_constraint` | R/W | getestet (nativ, MCP) | 15b | begrenzte Antwort; Aenderung wirkt im naechsten Lauf; Referenz auf nicht vorhandene Geometrie -> Fehler |
-| M20 | Gmsh-Netz erzeugen (max/min Elementgroesse, Ordnung 1/2) | makeMeshGmsh/GmshTools | `fem_create_mesh` | W/J | getestet (nativ, MCP) | 15c | Netz auf Quader/Zylinder; Elementzahl plausibel; Limit (z. B. 500 000 Elemente) -> Ablehnung vor Start |
-| M21 | Netzinfo und Qualitaet (Knoten, Elemente, Seitenverhaeltnis) | FemMesh | `fem_mesh_info` | R | getestet (nativ, MCP) | 15c | Zahlen gegen Einzelzaehlung; leeres Netz -> Fehler |
-| M30 | Lauf vorbereiten und pruefen (fehlende Einspannung, Material, Netz, Last) | `check_prerequisites` | `fem_check` | R | getestet (nativ, MCP) | 15d | Negativfaelle liefern verwertbare Liste; keine Dateien geschrieben |
-| M31 | Solver als Job (Start, Status, Abbruch) | ccxtools/Jobs | `fem_solve`, `fem_solve_status`, `fem_cancel_solve` (eigene Job-Verwaltung statt `get_job`/`cancel_job`: ccx ist ein externer Prozess, kein Batch-Auftrag) | J | getestet (nativ, MCP) | 15d | ccx-`*ERROR`/singulaer/Timeout als strukturierter Fehler; kein Teilzustand; Wiederholung nach Timeout nicht blind dupliziert |
-| M40 | Ergebnisse (max. Verschiebung/von-Mises + Ort, Reaktionskraefte) | FemResultObject | `fem_get_results` | R | getestet (nativ, MCP) | 15e | Kragbalken gegen FL^3/(3EI) <= 3 %; Summe Reaktionskraefte = Last; Warnhinweis je Antwort |
-| M41 | Ergebnisansicht (Verformung/Spannung einfaerben) und Screenshot | Result view | `fem_show_results` | R | getestet (MCP, 1.1.4, 26.3.0) | 15f | Bild zeigt die ganze Skala blau-gruen-rot; Legende gegen `fem_get_results`; verformt und unverformt verschieden; Sichtbarkeit und Dokument unveraendert; `keep_visible` |
-| M42 | Konvergenz: zwei Netzgroessen vergleichen | -- | zwei `fem_solve`-Laeufe | R | getestet (MCP) | 15e | beide Netze (50/25 mm) innerhalb 3 % der Analytik und untereinander < 1 %; Monotonie wird nicht zugesagt (grobes Netz lag zufaellig naeher: 0.09 % gegen 0.26 %) |
+| M01 | Report the runtime (FEM module, ccx, gmsh, versions, problems) | `_probe_runtime` | `get_capabilities.fem_runtime` | R | tested (host) | 15a | missing parts reported structured, no crash; versions 2.22 / 4.15.0 |
+| M02 | Native feasibility Gmsh+ccx | FEM API | `tests/fem_native_feasibility.py` | J | tested (native) | 15a | deviation <= 3 % against FL^3/(3EI) (measured 0.34 %) |
+| M10 | Create an analysis (container, solver static/linear) | makeAnalysis/makeSolverCalculiXCcxTools | `fem_create_analysis` | W | tested (native, MCP) | 15b | analysis readable, undo/redo, save/reopen; second analysis in the same document isolated |
+| M11 | Set material (steel/aluminium/free: E, nu, density) | makeMaterialSolid | `fem_set_material` | W | tested (native, MCP) | 15b | E/nu against input; units MPa/kg/m^3; nu<=0 or >=0.5, E<=0 rejected |
+| M12 | Clamp (fixed, displacement locked) | makeConstraintFixed | `fem_add_constraint` (`kind`) | W | tested (native, MCP) | 15b | reference by revision-checked face reference; stale reference -> error |
+| M13 | Force (value, direction by edge/face/vector), pressure, gravity | makeConstraintForce/Pressure/SelfWeight | `fem_add_constraint` | W | tested (native, MCP) | 15b | quantity required (N, MPa); number without unit rejected or documented as N; direction against nominal |
+| M14 | Read, change, delete constraints/material | properties | `fem_inspect`, `fem_edit_constraint` | R/W | tested (native, MCP) | 15b | limited answer; change takes effect in the next run; reference to missing geometry -> error |
+| M20 | Create a Gmsh mesh (max/min element size, order 1/2) | makeMeshGmsh/GmshTools | `fem_create_mesh` | W/J | tested (native, MCP) | 15c | mesh on box/cylinder; element count plausible; limit (500,000 elements) -> rejection before start |
+| M21 | Mesh info and quality (nodes, elements, aspect ratio) | FemMesh | `fem_mesh_info` | R | tested (native, MCP) | 15c | numbers against single count; empty mesh -> error |
+| M30 | Prepare and check a run (missing clamp, material, mesh, load) | `check_prerequisites` | `fem_check` | R | tested (native, MCP) | 15d | negative cases give a usable list; no files written |
+| M31 | Solver as job (start, status, cancel) | ccxtools/jobs | `fem_solve`, `fem_solve_status`, `fem_cancel_solve` (own job management instead of `get_job`/`cancel_job`: ccx is an external process, not a batch job) | J | tested (native, MCP) | 15d | ccx `*ERROR`/singular/timeout as structured error; no partial state; repetition after timeout not blindly duplicated |
+| M40 | Results (max displacement/von Mises + location, reaction forces) | FemResultObject | `fem_get_results` | R | tested (native, MCP) | 15e | cantilever against FL^3/(3EI) <= 3 %; sum of reaction forces = load; warning per answer |
+| M41 | Result view (colour deformation/stress) and screenshot | result view | `fem_show_results` | R | tested (MCP, 1.1.4, 26.3.0) | 15f | image shows the whole blue-green-red scale; legend against `fem_get_results`; deformed and undeformed differ; visibility and document unchanged; `keep_visible` |
+| M42 | Convergence: compare two mesh sizes | -- | two `fem_solve` runs | R | tested (MCP) | 15e | both meshes (50/25 mm) within 3 % of the analytic value and < 1 % of each other; monotony is not promised (the coarse mesh happened to be closer: 0.09 % against 0.26 %) |
 
-## Referenzaufgaben
+## Reference tasks
 
-- **FA1 Kragbalken (15e):** 1000x100x100 mm Stahl (E=210000 MPa, nu=0.3), Flaeche x=0 fest, Querkraft 1000 N auf x=L.
-  Soll: delta = F L^3 / (3 E I) = 0.1905 mm (Toleranz 3 %); Reaktionskraft 1000 N; Netzverfeinerung nicht weiter weg.
-  Bearbeiten: Kraft auf 2000 N -> doppelte Verschiebung; Material Alu -> Verschiebung ~ E-Verhaeltnis. Undo/Redo, Reopen.
-- **FA2 Negativfaelle:** nicht eingespannt (singulaer), Material fehlt, veraltete Flaechenreferenz, Netz zu fein,
-  Timeout/Abbruch -> jeweils strukturierter Fehler, kein Teilmodell.
-- **FA3 Bauteil aus dem Kern (optional):** Flansch aus PartDesign, Last auf Bohrungsflaeche; nur Plausibilitaet
-  (Reaktionskraefte, Richtung), keine Nachweiszusage.
+- **FA1 cantilever (15e):** 1000x100x100 mm steel (E=210000 MPa, nu=0.3), face x=0 fixed, transverse force 1000 N on x=L.
+  Nominal: delta = F L^3 / (3 E I) = 0.1905 mm (tolerance 3 %); reaction force 1000 N; mesh refinement not further away.
+  Editing: force to 2000 N -> double displacement; material aluminium -> displacement ~ E ratio. Undo/redo, reopen.
+- **FA2 negative cases:** not clamped (singular), material missing, stale face reference, mesh too fine,
+  timeout/cancel -> each a structured error, no partial model.
+- **FA3 part from the core (optional):** flange from PartDesign, load on the hole face; plausibility only
+  (reaction forces, direction), no proof promise.
 
-## Abnahmekriterien (zusaetzlich zu G)
+## Acceptance criteria (in addition to G)
 
-- FA1/FA2 ohne `execute_python` ueber den echten MCP-Transport, `raw_python=false`.
-- Toolset-Gating `fem` (Default unveraendert 194 Tools), Schema-/Vertragstests, Capabilities melden ccx/gmsh/Version.
-- Fremddokument-Isolation und Rollback; Jobabbruch beendet ccx/gmsh-Prozess; Temp-Verzeichnis wird aufgeraeumt.
-- Jede Ergebnisantwort enthaelt den Hinweis "Solver-Beobachtung, keine Festigkeitsfreigabe".
-- Regression: `--stage12-only` bleibt gruen.
+- FA1/FA2 without `execute_python` over the real MCP transport, `raw_python=false`.
+- Toolset gating `fem` (default unchanged 194 tools), schema/contract tests, capabilities report ccx/gmsh/version.
+- Foreign-document isolation and rollback; job cancel ends the ccx/gmsh process; the temp directory is cleaned up.
+- Every result answer contains the note "solver observation, no strength approval".
+- Regression: `--stage12-only` stays green.
 
-## Offene Entscheidungen
+## Open decisions
 
-- **F1 Toolzahl (entschieden 2026-12-03):** opt-in bleibt bis nach 15e (ca. 10-12 Tools); 15b liefert 5, 15c 2, 15d/15e 5 (12). **Endgueltig entschieden 2026-12-04: `fem` bleibt dauerhaft opt-in (`FREECAD_MCP_TOOLSETS=all,fem`), keine Default-Aufnahme.**
-- **F2 Limits (entschieden 2026-12-03):** Netz hoechstens 500 000 Elemente (15c: Schaetzung `V / (0.1179 h^3)` vor dem Start, tatsaechliche Zahl danach), Gmsh-Timeout 600 s (15c); Solver-Job-Timeout 600 s ab 15d.
-- **F3 Arbeitsverzeichnis (entschieden 2026-12-03):** Ergebnisdateien (`.frd`/`.inp`) nur im Temp-Verzeichnis, nicht im
-  Dokumentordner (wirksam ab 15d).
-- **F4 Zusammenfuehrung (erledigt 2026-12-03):** BIM-Kern ist in `main`; `OPT_IN_TOOLSETS` existiert, 15b fuegt nur `fem` hinzu.
+- **F1 tool count (decided 2026-12-03):** opt-in stays until after 15e (about 10-12 tools); 15b delivers 5, 15c 2, 15d/15e 5 (12). **Finally decided 2026-12-04: `fem` stays opt-in permanently (`FREECAD_MCP_TOOLSETS=all,fem`), not added to the default.**
+- **F2 limits (decided 2026-12-03):** mesh at most 500,000 elements (15c: estimate `V / (0.1179 h^3)` before the start, actual number afterwards), Gmsh timeout 600 s (15c); solver job timeout 600 s from 15d.
+- **F3 working directory (decided 2026-12-03):** result files (`.frd`/`.inp`) only in the temp directory, not in the
+  document folder (effective from 15d).
+- **F4 merge (done 2026-12-03):** the BIM core is in `main`; `OPT_IN_TOOLSETS` exists, 15b only adds `fem`.
 
-## Nachweisstatus
+## Evidence
 
-15b (2026-12-03, Stand main ba6341d + 15b, FreeCAD 1.1.4): Host 87/87; native Suite 93/93 inkl.
-`test_stage15b_fem_analysis_setup_native` (Analyse, Material, Constraints, Fehlerfaelle mit Rollback, Undo/Redo, Loeschen,
-Speichern/Reopen, Fremddokument-Isolation); MCP-Gate `tests/live_fem_setup.py` auf eigener GUI Exit 0 (194 / 199 / 222
-Tools, `raw_python=false`, Gating, Fehlercodes, Undo/Redo, Loeschen, Reopen); `mcp_smoke --contracts-only` Exit 0 (194).
-15c (2026-12-03, FreeCAD 1.1.4, gmsh 4.15.0): Host 87/87; native Suite in eigener GUI 94/94 inkl. `test_live_fem_mesh_native` (Zaehlungen, Volumen gegen Formvolumen < 1e-4, Seitenverhaeltnis, Neuerzeugen, Limits, Timeout, Temp-Aufraeumen, Undo/Redo, Reopen); MCP-Gate `tests/live_fem_mesh.py` Exit 0 (201 Tools); `stage15a`/`stage15b`-Gates und `mcp_smoke --contracts-only` Exit 0. Kein `--stage12-only` auf dem 15c-Stand.
-15d/15e (2026-12-04, FreeCAD 1.1.4, ccx 2.22, gmsh 4.15.0): Host 87/87; native Suite in eigener GUI 95/95 inkl. `test_live_fem_solve_native` (Check, Job, FA1 Kragbalken, Bearbeiten/stale, solver_failed, Abbruch, Timeout, Reopen); MCP-Gate `tests/live_fem_solve.py` (Port 9993, `raw_python=false`, 206 Tools) Exit 0: FA1 0.19097 mm gegen 0.19048 mm (0.26 %), Kraft x2 -> Verschiebung x2 (<1 %), Aluminium x3 (<1 %), Reaktionssumme = Last (<1 N), `job_running`, Abbruch, `stale_selection`, Reopen; Gates 15a/15b/15c und `mcp_smoke --contracts-only` erneut Exit 0. FA3 (2026-12-04, Gate `live_fem_solve.py`): Flansch aus PartDesign (Scheibe R50 x 10, Bohrung R10, Netz aus dem Body, 3710 Elemente), Aussenrand fest, 1000 N axial auf der Bohrungsflaeche -> Reaktionssumme (0, 0, 998.06) N, Maximalverschiebung an der Bohrung (0.0032 mm), nur Plausibilitaet. Ausstiegs-Hook (`atexit`) stoppt laufende ccx-Prozesse und raeumt Temp-Verzeichnisse auf (nativ getestet ueber `_cleanup_solves`).
-Stage-12-Gesamtlauf auf dem 15e-Stand (2026-12-04, FreeCAD 1.1.4, Port 9993, raw_python=0, 194 Default-Tools): **50/50 bestanden** (Report `freecad-stage12-mcp-i2x08kdg`). Frueher auf dem 15b-Stand: **nicht bestanden** (A1-Redo-Flake in Durchlauf 2, Gate 33; A1 allein ok; siehe memory.md).
-15a abgenommen (2026-12-03): Laufzeitprobe (`_probe_runtime`), natives Gate `tests/fem_native_feasibility.py` und
-MCP-Live-Gate `tests/live_fem_runtime.py` (eigene isolierte GUI, Default 194 Tools, `fem_runtime` usable,
-ccx 2.22, gmsh 4.15.0) bestanden. Nicht separat auf diesem Stand gelaufen: `--stage12-only` (50/50 auf dem BIM-Stand,
-der den 15a-Code enthaelt); 15a selbst registrierte keine `fem_`-Tools. F4 erledigt (Mechanik in `main`).
-Naechster Einstieg: keiner offen; `fem` bleibt dauerhaft opt-in (F1, 2026-12-04). Weitere FEM-Arbeit nur auf Auftrag.
+15b (2026-12-03, state main ba6341d + 15b, FreeCAD 1.1.4): host 87/87; native suite 93/93 incl.
+`test_stage15b_fem_analysis_setup_native` (analysis, material, constraints, error cases with rollback, undo/redo, deletion,
+save/reopen, foreign-document isolation); MCP gate `tests/live_fem_setup.py` on an own GUI exit 0 (194 / 199 / 222
+tools, `raw_python=false`, gating, error codes, undo/redo, deletion, reopen); `mcp_smoke --contracts-only` exit 0 (194).
+15c (2026-12-03, FreeCAD 1.1.4, gmsh 4.15.0): host 87/87; native suite in an own GUI 94/94 incl. `test_live_fem_mesh_native` (counts, volume against shape volume < 1e-4, aspect ratio, regeneration, limits, timeout, temp cleanup, undo/redo, reopen); MCP gate `tests/live_fem_mesh.py` exit 0 (201 tools); `stage15a`/`stage15b` gates and `mcp_smoke --contracts-only` exit 0. No `--stage12-only` on the 15c state.
+15d/15e (2026-12-04, FreeCAD 1.1.4, ccx 2.22, gmsh 4.15.0): host 87/87; native suite in an own GUI 95/95 incl. `test_live_fem_solve_native` (check, job, FA1 cantilever, editing/stale, solver_failed, cancel, timeout, reopen); MCP gate `tests/live_fem_solve.py` (port 9993, `raw_python=false`, 206 tools) exit 0: FA1 0.19097 mm against 0.19048 mm (0.26 %), force x2 -> displacement x2 (<1 %), aluminium x3 (<1 %), reaction sum = load (<1 N), `job_running`, cancel, `stale_selection`, reopen; gates 15a/15b/15c and `mcp_smoke --contracts-only` again exit 0. FA3 (2026-12-04, gate `live_fem_solve.py`): flange from PartDesign (disc R50 x 10, hole R10, mesh from the body, 3710 elements), outer rim fixed, 1000 N axial on the hole face -> reaction sum (0, 0, 998.06) N, maximum displacement at the hole (0.0032 mm), plausibility only. An exit hook (`atexit`) stops running ccx processes and cleans up temp directories (tested natively through `_cleanup_solves`).
+Stage-12 full run on the 15e state (2026-12-04, FreeCAD 1.1.4, port 9993, raw_python=0, 194 default tools): **50/50 passed** (report `freecad-stage12-mcp-i2x08kdg`). Earlier on the 15b state: **not passed** (A1 redo flake in pass 2, gate 33; A1 alone ok; see memory.md).
+15a accepted (2026-12-03): runtime probe (`_probe_runtime`), native gate `tests/fem_native_feasibility.py` and
+MCP live gate `tests/live_fem_runtime.py` (own isolated GUI, default 194 tools, `fem_runtime` usable,
+ccx 2.22, gmsh 4.15.0) passed. Not run separately on this state: `--stage12-only` (50/50 on the BIM state,
+which contains the 15a code); 15a itself registered no `fem_` tools. F4 done (mechanism in `main`).
+Next entry point: none open; `fem` stays opt-in permanently (F1, 2026-12-04). Further FEM work only on order.
 
-## Grosse Verformungen, Waerme und Waermespannung (2026-12-28, auf Benutzerauftrag ueber "nur linear-statisch" hinaus)
+## Large deformations, heat and thermal stress (2026-12-28, ordered by the user beyond "linear static only")
 
-- `nonlinear_geometry=true` (static, thermomech): CalculiX `NLGEOM`. Das Material bleibt dabei linear-elastisch, solange keine `yield_curve` gesetzt ist (siehe Plastizitaet unten). Nicht zusammen mit Kontakt.
-- `analysis_type="thermomech"`: stationaer, gekoppelt. `initial_temperature_c` (Default 20) ist die spannungsfreie Ausgangstemperatur und zugleich
-  Bezugstemperatur der Waermedehnung im Material. Mechanische Lasten sind zusaetzlich moeglich, aber nicht noetig.
-- Randbedingungen nur in thermomech: `temperature` (`temperature_c`), `heat_flux` (`heat_flux_w_m2`, positiv ins Bauteil), `convection`
-  (`film_coefficient_w_m2k`, `ambient_temperature_c`). Mindestens `temperature` oder `convection` und ein `fixed` sind Pflicht.
-- Material: Presets enthalten die thermischen Werte; eigene Werte nur alle drei zusammen. Nach einem Addon-Update muss das Material einer alten
-  Analyse fuer thermomech nicht geaendert werden, eine neue thermomech-Analyse braucht aber `fem_set_material`.
-- Instationaer siehe unten. Nicht umgesetzt: Strahlung, Waermequelle im Volumen.
-- Gepruefte Referenzen (`tests/live_fem_thermal.py`, 1.1.4 und 26.3.0, Windows): Kragblech 200x10x1 mm mit 8 N: 97,34 mm (Elastica 97,82 mm,
-  linear 121,1 mm); Stab 100x10x10 mm, +100 K: freie Dehnung 0,12 mm, beidseitig gehalten 25,99 kN (einachsig E*alpha*dT*A = 25,2 kN, Querdehnung
-  an den Enden behindert); Waermestrom 10 kW/m^2: 40,0 Grad; Konvektion 500 W/(m^2 K): 60,0 Grad.
+- `nonlinear_geometry=true` (static, thermomech): CalculiX `NLGEOM`. The material stays linear elastic as long as no `yield_curve` is set (see plasticity below). Not together with contact.
+- `analysis_type="thermomech"`: steady state, coupled. `initial_temperature_c` (default 20) is the stress-free starting temperature and at the same time
+  the reference temperature of the thermal expansion in the material. Mechanical loads are possible in addition but not needed.
+- Boundary conditions only in thermomech: `temperature` (`temperature_c`), `heat_flux` (`heat_flux_w_m2`, positive into the part), `convection`
+  (`film_coefficient_w_m2k`, `ambient_temperature_c`). At least `temperature` or `convection` and one `fixed` are required.
+- Material: the presets contain the thermal values; own values only all three together. After an addon update the material of an old
+  analysis need not be changed for thermomech, but a new thermomech analysis needs `fem_set_material`.
+- Transient see below. Not implemented: radiation, heat source in the volume.
+- Checked references (`tests/live_fem_thermal.py`, 1.1.4 and 26.3.0, Windows): cantilever sheet 200x10x1 mm with 8 N: 97.34 mm (elastica 97.82 mm,
+  linear 121.1 mm); bar 100x10x10 mm, +100 K: free expansion 0.12 mm, held at both ends 25.99 kN (uniaxial E*alpha*dT*A = 25.2 kN, transverse
+  strain restrained at the ends); heat flux 10 kW/m^2: 40.0 degrees; convection 500 W/(m^2 K): 60.0 degrees.
 
-## Eigenfrequenzen und lineares Beulen (2026-12-28, auf Benutzerauftrag ueber "nur linear-statisch" hinaus)
+## Natural frequencies and linear buckling (2026-12-28, ordered by the user beyond "linear static only")
 
-- `fem_create_analysis(..., analysis_type="static"|"frequency"|"buckling", mode_count?)`; `mode_count` 1..50 (Vorgabe 6 bzw. 3).
-- `frequency`: Lasten und Lager nicht erforderlich; ohne Lager erscheinen Starrkoerpermoden nahe 0 Hz. `buckling`: Lager und Last wie statisch.
-- `fem_get_results` liefert `modes[].frequency_hz` bzw. `buckling_factors` (aus der `.dat`); keine Ergebnisobjekte und keine Bilder,
-  weil der FreeCAD-Import der `.frd` bei gleichen Frequenzen abbricht ("Values need to be unique", 1.1.4). Gespeichert als
-  `McpSolveInfo` an der Analyse; `stale` wie bei statisch.
-- Gepruefte Referenz (Kragbalken 200x10x10 mm, Stahl): erste Frequenz 209,1 Hz (analytisch 208,9 Hz), Beulfaktor 10,8 bei 1 kN (Euler 10,8).
+- `fem_create_analysis(..., analysis_type="static"|"frequency"|"buckling", mode_count?)`; `mode_count` 1..50 (default 6 or 3).
+- `frequency`: loads and supports not required; without supports rigid body modes near 0 Hz appear. `buckling`: support and load as for static.
+- `fem_get_results` returns `modes[].frequency_hz` or `buckling_factors` (from the `.dat`); no result objects and no images,
+  because FreeCAD's import of the `.frd` fails for equal frequencies ("Values need to be unique", 1.1.4). Stored as
+  `McpSolveInfo` on the analysis; `stale` as for static.
+- Checked reference (cantilever 200x10x10 mm, steel): first frequency 209.1 Hz (analytic 208.9 Hz), buckling factor 10.8 at 1 kN (Euler 10.8).
 
-## Plastizitaet, instationaere Waerme, verklebte Teile (2026-12-28, auf Benutzerauftrag)
+## Plasticity, transient heat, bonded parts (2026-12-28, ordered by the user)
 
-Drei Erweiterungen ohne neue Werkzeuge, nur neue Parameter. Alle Ergebnisse sind Solver-Beobachtungen, keine Festigkeitsfreigabe.
+Three extensions without new tools, only new parameters. All results are solver observations, no strength approval.
 
-### Plastizitaet
+### Plasticity
 
-`fem_set_material(..., yield_curve=[[Spannung_MPa, plastische Dehnung], ...])` in Analysen `static` und `thermomech`.
+`fem_set_material(..., yield_curve=[[stress_MPa, plastic strain], ...])` in `static` and `thermomech` analyses.
 
-**Die Kurve**
+**The curve**
 
-- 1 bis 20 Punkte. Der erste Punkt ist die Streckgrenze bei plastischer Dehnung 0. Dehnungen steigen, Spannungen fallen nicht.
-- Spannung = wahre Spannung in MPa, Dehnung = **plastische** logarithmische Dehnung (ohne den elastischen Anteil), als Zahl, nicht in Prozent.
-- Die Presets `steel` und `aluminium` enthalten keine Fliesskurve. Die Werte kommen aus dem Werkstoffzeugnis oder der Norm.
-  Normwerte sind Mindestwerte; das Ergebnis ist damit nicht "das Verhalten dieses Bauteils".
-- Ein Punkt `[[235, 0]]` rechnet ideal plastisch (ohne Verfestigung). Das findet schlecht ein Gleichgewicht, sobald ein ganzer
-  Querschnitt fliesst; eine flache Verfestigung ist meist die bessere Eingabe.
-- Jeder Aufruf von `fem_set_material` beschreibt das Material vollstaendig: **ohne `yield_curve` wird die Kurve wieder entfernt.**
+- 1 to 20 points. The first point is the yield strength at plastic strain 0. Strains rise, stresses do not fall.
+- Stress = true stress in MPa, strain = **plastic** logarithmic strain (without the elastic part), as a number, not in percent.
+- The presets `steel` and `aluminium` contain no yield curve. The values come from the material certificate or the standard.
+  Standard values are minimum values; the result is therefore not "the behaviour of this part".
+- A single point `[[235, 0]]` computes ideally plastic (no hardening). That finds an equilibrium badly as soon as a whole
+  cross-section yields; a flat hardening is usually the better input.
+- Every call of `fem_set_material` describes the material completely: **without `yield_curve` the curve is removed again.**
 
-**Umrechnung aus einem Zugversuch** (technische Werte `s`, `e`; gilt nur bis zur Einschnuerung, also bis zur Gleichmassdehnung):
+**Conversion from a tensile test** (engineering values `s`, `e`; valid only up to necking, that is up to the uniform elongation):
 
 ```text
-wahre Spannung        = s * (1 + e)
-plastische Dehnung    = ln(1 + e) - wahre Spannung / E
+true stress      = s * (1 + e)
+plastic strain   = ln(1 + e) - true stress / E
 ```
 
-Rechenbeispiel mit angenommenen Werten (Streckgrenze 235, Zugfestigkeit 360 MPa bei 18 % Gleichmassdehnung, E = 210000):
-wahre Spannung 360 * 1,18 = 425 MPa, plastische Dehnung ln(1,18) - 425/210000 = 0,163, also `[[235, 0], [425, 0.163]]`.
-Die Bruchdehnung A aus dem Datenblatt ist **nicht** die Gleichmassdehnung und gehoert nicht in diese Formel.
+Worked example with assumed values (yield 235, tensile strength 360 MPa at 18 % uniform elongation, E = 210000):
+true stress 360 * 1.18 = 425 MPa, plastic strain ln(1.18) - 425/210000 = 0.163, that is `[[235, 0], [425, 0.163]]`.
+The elongation at break A from the data sheet is **not** the uniform elongation and does not belong in this formula.
 
-**Aufruf**
+**Call**
 
 ```text
 fem_set_material(doc, analysis, preset="steel", yield_curve=[[235, 0], [335, 0.1]])
 fem_solve(...)  ->  fem_solve_status(...)  ->  fem_get_results(...)
 ```
 
-**Ergebnis lesen**
+**Reading the result**
 
-| Feld | Bedeutung |
+| Field | Meaning |
 |---|---|
-| `yielded` | `true`, sobald irgendwo plastische Dehnung auftritt |
-| `max_equivalent_plastic_strain` | groesste plastische Vergleichsdehnung mit Knoten und Ort |
-| `max_von_mises_mpa` | nahe an der Fliesskurve; sie ist keine Sicherheit mehr |
-| `max_displacement_mm` | Verschiebung **unter Last**, nicht die bleibende Verformung |
+| `yielded` | `true` as soon as plastic strain occurs anywhere |
+| `max_equivalent_plastic_strain` | largest equivalent plastic strain with node and location |
+| `max_von_mises_mpa` | close to the yield curve; it is no margin any more |
+| `max_displacement_mm` | displacement **under load**, not the permanent deformation |
 
-- Ist die Last groesser als das, was das Material tragen kann, endet der Lauf mit `solver_failed` (kein Gleichgewicht). Das ist eine
-  Aussage zur Eingabe (Last, Kurve, Lagerung), kein gemessenes Bruchverhalten.
-- Die Last wird in Schritten aufgebracht; gespeichert wird nur der Zustand bei voller Last. Die Rechnung dauert laenger als linear.
-- An scharfen Innenecken und an festen Lagern waechst die plastische Dehnung mit feinerem Netz weiter. Ecken ausrunden, mit zwei
-  Netzgroessen vergleichen und den Spitzenwert dort nicht als Ergebnis nehmen.
-- Biegung braucht Elemente 2. Ordnung (Vorgabe) und mehrere Elemente ueber die Dicke, sonst wird das Fliessen der Randfaser verfehlt.
-- Grosse Verformungen zusaetzlich mit `nonlinear_geometry=true` rechnen.
+- If the load is larger than the material can carry, the run ends with `solver_failed` (no equilibrium). That is a
+  statement about the input (load, curve, support), not a measured failure behaviour.
+- The load is applied in steps; only the state at full load is stored. The computation takes longer than linear.
+- At sharp inner corners and fixed supports the plastic strain keeps growing with a finer mesh. Round the corners, compare with two
+  mesh sizes and do not take the peak there as a result.
+- Bending needs second order elements (default) and several elements over the thickness, otherwise yielding of the outer fibre is missed.
+- Compute large deformations additionally with `nonlinear_geometry=true`.
 
-**Nicht enthalten:** Entlastung, Rueckfederung, Eigenspannungen nach der Last, Wechselbelastung, Ermuedung, Kriechen, Bruch oder
-Schaedigung, richtungsabhaengiges Material, temperaturabhaengige Kurven. Fuer Umformen (Biegen, Praegen) ist die Rechnung nicht gedacht.
+**Not included:** unloading, springback, residual stresses after the load, cyclic loading, fatigue, creep, fracture or
+damage, direction dependent material, temperature dependent curves. The computation is not meant for forming (bending, embossing).
 
-### Instationaere Waerme
+### Transient heat
 
 `fem_create_analysis(..., analysis_type="thermomech", initial_temperature_c, duration_s, time_step_s)`
 
-- `duration_s` und `time_step_s` immer zusammen; `duration_s` muss 1 bis 100 ganze Schritte ergeben. Feste Schrittweite.
-- `initial_temperature_c` ist die Temperatur bei t = 0 und zugleich die spannungsfreie Temperatur.
-- Randbedingungen wie stationaer (`temperature`, `heat_flux`, `convection`); sie gelten ab t = 0 konstant, ohne Zeitkurven.
-  Instationaer genuegt auch ein Waermestrom allein.
-- Das Material braucht Waermeleitfaehigkeit, Waermedehnung und spezifische Waerme (Presets enthalten sie) und die Dichte.
-- `fem_get_results` liefert den letzten Zeitpunkt und `history`: je Schritt `time_s`, kleinste und groesste Temperatur,
-  groesste Verschiebung und Vergleichsspannung.
-- Das Laden vieler Zeitschritte kann laenger als die 30 s Wartezeit dauern: `fem_solve_status` meldet dann `execution_timeout`,
-  FreeCAD laedt aber weiter. Dieselbe `job_id` erneut abfragen, den Lauf nicht neu starten.
-- Schrittweite pruefen: einmal mit halber Schrittweite rechnen. Aendert sich das Ergebnis deutlich, war der Schritt zu gross.
-  Ein sehr kurzer erster Schritt bei grobem Netz kann ueberschwingen (Temperaturen ausserhalb der Randwerte).
+- `duration_s` and `time_step_s` always together; `duration_s` must give 1 to 100 whole steps. Fixed step size.
+- `initial_temperature_c` is the temperature at t = 0 and at the same time the stress-free temperature.
+- Boundary conditions as steady state (`temperature`, `heat_flux`, `convection`); they apply constantly from t = 0, without time curves.
+  Transient, a heat flux alone is enough.
+- The material needs thermal conductivity, thermal expansion and specific heat (the presets contain them) and the density.
+- `fem_get_results` returns the last point in time and `history`: per step `time_s`, minimum and maximum temperature,
+  maximum displacement and equivalent stress.
+- Loading many time steps can take longer than the 30 s wait: `fem_solve_status` then reports `execution_timeout`,
+  but FreeCAD keeps loading. Query the same `job_id` again, do not restart the run.
+- Check the step size: compute once with half the step. If the result changes clearly, the step was too large.
+  A very short first step on a coarse mesh can overshoot (temperatures outside the boundary values).
 
-**Nicht enthalten:** Strahlung, Waermequelle im Volumen, Zeitkurven fuer Randbedingungen, temperaturabhaengige Werkstoffwerte,
-Massentraegheit in der Mechanik. Mechanische Lasten in einer instationaeren Rechnung sind nicht geprueft.
+**Not included:** radiation, heat source in the volume, time curves for boundary conditions, temperature dependent material values,
+mass inertia in the mechanics. Mechanical loads in a transient computation are not tested.
 
-### Verklebte Teile
+### Bonded parts
 
-`fem_create_mesh(..., shape_names=["TeilA", "TeilB"], max_element_size_mm=...)`, dann `fem_set_material(..., parts=["TeilB"])`
+`fem_create_mesh(..., shape_names=["PartA", "PartB"], max_element_size_mm=...)`, then `fem_set_material(..., parts=["PartB"])`
 
-1. 2 bis 20 Objekte mit je genau einem Volumenkoerper. Sie muessen sich **flaechig beruehren** (kein Spalt) und duerfen sich nicht
-   ueberlappen, sonst `invalid_geometry`. Alle Teile muessen zusammenhaengen.
-2. Daraus entsteht ein Objekt `Bonded` mit gemeinsamen Flaechen und Netzknoten. **Lager und Lasten danach auf `data.shape` legen.**
-   Seine Flaechenliste enthaelt auch die Klebeflaechen: Endflaechen nach ihrer Position auswaehlen, nicht nur nach der Normalen.
-3. `fem_set_material` ohne `parts` ist das Material aller Teile ohne eigenes; mit `parts` nur fuer die genannten.
-   `fem_check` meldet `material_missing`, wenn ein Teil keines hat.
+1. 2 to 20 objects with exactly one solid each. They must **touch face to face** (no gap) and must not
+   overlap, otherwise `invalid_geometry`. All parts must be connected.
+2. This creates an object `Bonded` with shared faces and mesh nodes. **Put supports and loads on `data.shape` afterwards.**
+   Its face list also contains the bond faces: choose end faces by their position, not only by the normal.
+3. `fem_set_material` without `parts` is the material of all parts without an own one; with `parts` only for those named.
+   `fem_check` reports `material_missing` if a part has none.
 
-**Was "verklebt" hier heisst:** die Teile sind ideal starr verbunden. Die Fuge gibt nicht nach, hat keine Festigkeit und kann sich
-nicht loesen, egal ob Klebung, Schweissnaht oder Pressung gemeint ist. Eine nachgiebige Klebschicht als eigenen duennen Koerper mit
-eigenem Material modellieren (dann noetige Netzfeinheit beachten). Spannungen direkt an der Grenze zweier Materialien werden an den
-Knoten gemittelt und sind dort nicht belastbar. Teile, die nur aufliegen oder gleiten, brauchen Kontakt (siehe unten).
+**What "bonded" means here:** the parts are ideally rigidly connected. The joint does not give, has no strength and cannot
+come apart, whether glue, weld or press fit is meant. Model a compliant adhesive layer as an own thin body with
+own material (then mind the necessary mesh fineness). Stresses directly at the border of two materials are averaged at the
+nodes and are not reliable there. Parts that only rest on each other or slide need contact (see below).
 
-### Lokale Verfeinerung und Ergebnisse je Teil
+### Local refinement and results per part
 
-`fem_create_mesh(..., refine=[{"references": [...], "element_size_mm": 1}])` macht das Netz nur an den genannten Flaechen
-feiner (z. B. Uebergaenge, Loecher). Bei verklebten Teilen liefert `fem_get_results` zusaetzlich `parts` mit der groessten
-Spannung und Verschiebung je Teil. Knoten in der Klebefuge gehoeren zu beiden Teilen.
+`fem_create_mesh(..., refine=[{"references": [...], "element_size_mm": 1}])` makes the mesh finer only on the named faces
+(for example transitions, holes). With bonded parts `fem_get_results` additionally returns `parts` with the largest
+stress and displacement per part. Nodes in the bond joint belong to both parts.
 
-### Gepruefte Referenzen
+### Checked references
 
-`tests/live_fem_advanced.py` auf FreeCAD 1.1.4 und 26.3.0, Windows und Linux/WSL2:
+`tests/live_fem_advanced.py` on FreeCAD 1.1.4 and 26.3.0, Windows and Linux/WSL2:
 
-| Fall | Ergebnis | Vergleich |
+| Case | Result | Comparison |
 |---|---|---|
-| Zugstab 100x10x10, 200 MPa | 0,0949 mm, `yielded=false` | 0,0952 mm (elastisch) |
-| Zugstab, 275 MPa, Kurve `[[235,0],[335,0.1]]` | 4,00 mm | 4,13 mm (einachsig, die Einspannung behindert die Querdehnung) |
-| Zugstab, 400 MPa | `solver_failed` | Kurve endet bei 335 MPa |
-| Stahlwuerfel 10 mm, 100 Grad, Konvektion, nach 60 s | 50,4 bis 50,9 Grad C | 50,15 Grad C (Blockkapazitaet) |
-| Kragbalken aus zwei verklebten Lagen | wie aus einem Stueck (1,91 mm) | Abweichung unter 1 % |
-| Zugstab halb Stahl, halb Aluminium | 0,0950 mm | 0,0952 mm |
-| Bimetallstreifen +100 K | 4,09 mm | 3,95 mm (Timoshenko) |
+| Tension bar 100x10x10, 200 MPa | 0.0949 mm, `yielded=false` | 0.0952 mm (elastic) |
+| Tension bar, 275 MPa, curve `[[235,0],[335,0.1]]` | 4.00 mm | 4.13 mm (uniaxial; the clamp restrains transverse strain) |
+| Tension bar, 400 MPa | `solver_failed` | the curve ends at 335 MPa |
+| Steel cube 10 mm, 100 degrees, convection, after 60 s | 50.4 to 50.9 degrees C | 50.15 degrees C (lumped capacity) |
+| Cantilever of two bonded layers | as one piece (1.91 mm) | deviation under 1 % |
+| Tension bar half steel, half aluminium | 0.0950 mm | 0.0952 mm |
+| Bimetal strip +100 K | 4.09 mm | 3.95 mm (Timoshenko) |
 
-**Kombinationen (2026-12-29):** Plastizitaet mit verklebten Teilen ist geprueft. Plastizitaet in einer instationaeren Waermerechnung
-wird mit `unsupported_feature` abgelehnt (CalculiX konvergiert nicht, auch bei elastischer Last).
-**Nicht geprueft:** Plastizitaet zusammen mit Waermespannung; Plastizitaet unter Biegung
-gegen eine Handrechnung.
+**Combinations (2026-12-29):** plasticity with bonded parts is tested. Plasticity in a transient heat computation
+is rejected with `unsupported_feature` (CalculiX does not converge, even at elastic load).
+**Not tested:** plasticity together with thermal stress; plasticity under bending
+against a hand calculation.
 
-## Kontakt zwischen Teilen (2026-12-30, auf Benutzerauftrag)
+## Contact between parts (2026-12-30, ordered by the user)
 
-Teile, die sich beruehren und dabei abheben oder gleiten duerfen. Keine neuen Werkzeuge. Ergebnisse sind Solver-Beobachtungen,
-keine Festigkeitsfreigabe.
+Parts that touch and may lift off or slide. No new tools. Results are solver observations,
+no strength approval.
 
-### Aufruf
+### Call
 
 ```text
-fem_create_mesh(..., shape_names=["Unten", "Oben"], joint="separate", max_element_size_mm=5)
-   -> data.shape, data.interfaces (Paare sich beruehrender Flaechen)
-fem_add_constraint(kind="contact", references=[slave_flaeche, master_flaeche], friction_coefficient=0.2)
-fem_add_constraint(...)   # Lager und Lasten auf freien Flaechen von data.shape
+fem_create_mesh(..., shape_names=["Bottom", "Top"], joint="separate", max_element_size_mm=5)
+   -> data.shape, data.interfaces (pairs of touching faces)
+fem_add_constraint(kind="contact", references=[slave_face, master_face], friction_coefficient=0.2)
+fem_add_constraint(...)   # supports and loads on free faces of data.shape
 fem_check -> fem_solve -> fem_solve_status -> fem_get_results
 ```
 
-- `joint="separate"` laesst jedem Teil eigene Netzknoten (`joint="bonded"`, die Vorgabe, verklebt wie bisher).
-- `contact` nimmt genau zwei ebene, deckungsgleich aufliegende Flaechen verschiedener Teile: erste = Slave, zweite = Master.
-  Als Slave die kleinere Flaeche nehmen. `friction_coefficient` 0..1 (0 = reibungsfrei), `contact_stiffness_mpa_per_mm` optional.
-- Material je Teil ueber `parts` wie bei verklebten Teilen. `fem_get_results` liefert `parts` und `contacts` (Steifigkeit, Reibung).
+- `joint="separate"` leaves each part its own mesh nodes (`joint="bonded"`, the default, bonds as before).
+- `contact` takes exactly two planar, coincident faces of different parts: first = slave, second = master.
+  Take the smaller face as slave. `friction_coefficient` 0..1 (0 = frictionless), `contact_stiffness_mpa_per_mm` optional.
+- Material per part through `parts` as with bonded parts. `fem_get_results` returns `parts` and `contacts` (stiffness, friction).
 
-### Bedingungen (`fem_check` bzw. Fehlercode beim Aufruf)
+### Conditions (`fem_check` or error code of the call)
 
-| Bedingung | Meldung |
+| Condition | Message |
 |---|---|
-| Jede beruehrende Flaechenpaarung braucht einen Kontakt, sonst wuerden sich die Teile durchdringen | `contact_missing` |
-| Teil ohne `fixed` braucht Reibung an allen seinen Kontakten (und muss durch die Last angedrueckt werden) | `contact_part_unsupported` |
-| Lager und Lasten nur auf freien Flaechen von `data.shape`, nicht auf Beruehrflaechen | `contact_reference` |
-| Nur `static`; ohne `nonlinear_geometry`, `yield_curve`, Eigengewicht; Elemente 2. Ordnung; Druck nur auf ebenen Flaechen | `unsupported_feature` |
-| Kein Spalt und keine Ueberlappung zwischen den Teilen | `invalid_geometry` |
+| Every touching face pair needs a contact, otherwise the parts would penetrate each other | `contact_missing` |
+| A part without `fixed` needs friction on all its contacts (and must be pressed on by the load) | `contact_part_unsupported` |
+| Supports and loads only on free faces of `data.shape`, not on touching faces | `contact_reference` |
+| `static` only; without `nonlinear_geometry`, `yield_curve`, self weight; second order elements; pressure only on planar faces | `unsupported_feature` |
+| No gap and no overlap between the parts | `invalid_geometry` |
 
-Nicht moeglich: Anfangsspalt oder Presspassung, gekruemmte Kontaktflaechen (Bolzen im Loch), Selbstkontakt, Last auf einer
-nur teilweise ueberdeckten Flaeche (z. B. die Oberseite einer Grundplatte, auf der ein kleineres Teil steht).
+Not possible: initial gap or press fit, curved contact faces (pin in hole), self contact, a load on a face that is only
+partly covered (for example the top of a base plate on which a smaller part stands).
 
-### Was der Server an FreeCADs CalculiX-Eingabe aendert
+### What the server changes in FreeCAD's CalculiX input
 
-FreeCAD 1.1.4 und 26.3.0 liefern fuer beruehrende Teile keine brauchbare Kontaktrechnung; der Server korrigiert die Datei:
+FreeCAD 1.1.4 and 26.3.0 give no usable contact computation for touching parts; the server corrects the file:
 
-- Die Flaechen- und Knotensuche ist geometrisch: Slave und Master enthielten die Flaechen **beider** Teile, Lager nahmen
-  Knoten des Nachbarteils mit. Der Server behaelt je Menge nur das eigene Teil.
-- `SURFACE TO SURFACE` ergab eine Loesung, deren Auflagerkraefte nicht zur Last passten (rund 330 N bei 200 N Last).
-  Gerechnet wird `NODE TO SURFACE`, lineare Penalty.
-- Mit den CalculiX-Vorgaben uebertraegt ein offener Kontakt bis 3 MPa Zug (wirkt wie verklebt). Der Server setzt die
-  Zugspannung auf 0,05 * Last / Beruehrflaeche, die Steifigkeit auf 0,1 * E / maximale Elementgroesse.
-- Nur der Zustand bei voller Last wird gespeichert.
-- Die Auflagerkraefte (`reaction_sum_n`) enthalten, wie auch ohne Kontakt, keine Lastanteile, die direkt auf eingespannten
-  Knoten liegen (Lastflaeche grenzt an die Einspannflaeche). Die Gleichgewichtspruefung rechnet diese Anteile heraus.
-- Passt die Summe der Auflagerkraefte nicht auf 2 % zur Last, wird `solver_failed` gemeldet und nichts geladen.
+- The face and node search is geometric: slave and master contained the faces of **both** parts, supports took
+  nodes of the neighbouring part along. The server keeps only the own part per set.
+- `SURFACE TO SURFACE` gave a solution whose support forces did not match the load (about 330 N at 200 N load).
+  `NODE TO SURFACE`, linear penalty, is computed.
+- With the CalculiX defaults an open contact transmits up to 3 MPa tension (acts like bonded). The server sets the
+  tension to 0.05 * load / contact area and the stiffness to 0.1 * E / maximum element size.
+- Only the state at full load is stored.
+- The support forces (`reaction_sum_n`) contain, as without contact, no load shares that lie directly on clamped
+  nodes (load face adjoins the clamped face). The equilibrium check takes these shares out.
+- If the sum of the support forces does not match the load within 2 %, `solver_failed` is reported and nothing is loaded.
 
-### Genauigkeit und Grenzen
+### Accuracy and limits
 
-- Die Teile durchdringen sich um etwa Kontaktdruck / Steifigkeit (Stahl, 3 mm Elemente, 10 MPa: 0,0014 mm). Bei reiner
-  Druckverformung kann das groesser sein als die elastische Verformung; Spannungen sind davon kaum betroffen. Eine hoehere
-  `contact_stiffness_mpa_per_mm` verkleinert es, konvergiert aber schlechter.
-- **Abheben konvergiert langsam und mit feinem Netz schwerer:** zwei Kragbalken brauchen bei 5 mm Elementen etwa 20 s,
-  bei 3 mm etwa 100 s, bei 2,5 mm mehrere Minuten (Zeitlimit 600 s). Mit hoeherer Steifigkeit (0,2 * E / h) konvergierte
-  der 2,5-mm-Fall nicht. Bei `solver_failed` groeber vernetzen (nur am Kontakt verfeinern) oder die Steifigkeit senken.
-- Reibung ist Coulomb mit Haftsteifigkeit (Steifigkeit / 10), nur unter der gegebenen Last, ohne Lastgeschichte.
-- Spannungen an Kontaktkanten sind netzabhaengig. Kontaktdruckverteilung und Kontaktkraft je Paar werden nicht ausgegeben.
+- The parts penetrate each other by about contact pressure / stiffness (steel, 3 mm elements, 10 MPa: 0.0014 mm). With pure
+  compression this can be larger than the elastic deformation; stresses are hardly affected. A higher
+  `contact_stiffness_mpa_per_mm` reduces it but converges worse.
+- **Lifting off converges slowly and harder with a fine mesh:** two cantilevers need about 20 s with 5 mm elements,
+  about 100 s with 3 mm, several minutes with 2.5 mm (time limit 600 s). With a higher stiffness (0.2 * E / h) the
+  2.5 mm case did not converge. On `solver_failed` mesh coarser (refine only at the contact) or lower the stiffness.
+- Friction is Coulomb with stick stiffness (stiffness / 10), only under the given load, without load history.
+- Stresses at contact edges depend on the mesh. Contact pressure distribution and contact force per pair are not output.
 
-### Gepruefte Referenzen
+### Checked references
 
-`tests/live_fem_contact.py`, Windows, FreeCAD 1.1.4 und 26.3.0:
+`tests/live_fem_contact.py`, Windows, FreeCAD 1.1.4 and 26.3.0:
 
-| Fall | Ergebnis (1.1.4 / 26.3.0) | Vergleich |
+| Case | Result (1.1.4 / 26.3.0) | Comparison |
 |---|---|---|
-| Zwei Kragbalken 100x10x5 uebereinander, 200 N nach unten | 1,510 / 1,509 mm, Auflager je ~100 N | P L^3/(6 E I) = 1,524 mm |
-| Derselbe Aufbau, 200 N nach oben | oben 3,024 mm, unten 0,000 mm, Auflager 0 / 200 N | P L^3/(3 E I) = 3,048 mm; keine Lastuebertragung |
-| Dasselbe nach unten mit Reibung 0,3 | 1,492 mm | zwischen reibungsfrei (1,51) und verklebt (0,38) |
-| Stahlbalken auf Aluminiumbalken | 2,258 / 2,259 mm | P L^3/(3 I (E1+E2)) = 2,286 mm |
-| Wuerfel 10 mm auf Wuerfel, Reibung 0,3, 1000 N | 0,00244 mm, Spitze oben 10,1 MPa | F L/(E A) + p/k = 0,00238 mm, F/A = 10 MPa |
-| Zusaetzlich 100 N seitlich / 500 N seitlich | Auflager 100 N / `solver_failed` | Haftgrenze 0,3 * 1000 N |
-| Auflage nach oben gezogen | `solver_failed` | nichts haelt das lose Teil |
-| 10 MPa Druck auf den oberen Wuerfel | Auflager 1000 N | p * A |
+| Two cantilevers 100x10x5 stacked, 200 N downwards | 1.510 / 1.509 mm, supports ~100 N each | P L^3/(6 E I) = 1.524 mm |
+| Same setup, 200 N upwards | top 3.024 mm, bottom 0.000 mm, supports 0 / 200 N | P L^3/(3 E I) = 3.048 mm; no load transfer |
+| The same downwards with friction 0.3 | 1.492 mm | between frictionless (1.51) and bonded (0.38) |
+| Steel beam on aluminium beam | 2.258 / 2.259 mm | P L^3/(3 I (E1+E2)) = 2.286 mm |
+| Cube 10 mm on cube, friction 0.3, 1000 N | 0.00244 mm, top peak 10.1 MPa | F L/(E A) + p/k = 0.00238 mm, F/A = 10 MPa |
+| Additionally 100 N sideways / 500 N sideways | support 100 N / `solver_failed` | stick limit 0.3 * 1000 N |
+| Resting part pulled upwards | `solver_failed` | nothing holds the loose part |
+| 10 MPa pressure on the upper cube | support 1000 N | p * A |
 
-Zusaetzlich einmalig (nicht Teil des Tests) ueber die Addon-Funktionen auf 1.1.4: Aluminium, Modellmassstab 0,2 bis 5,
-Lasten von 1 % bis 500 % des Balkenfalls und 1 N bis 100 kN beim Wuerfel.
-
+Additionally once (not part of the test) through the addon functions on 1.1.4: aluminium, model scale 0.2 to 5,
+loads from 1 % to 500 % of the beam case and 1 N to 100 kN for the cube.

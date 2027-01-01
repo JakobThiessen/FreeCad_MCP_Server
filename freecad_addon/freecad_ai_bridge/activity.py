@@ -2,7 +2,7 @@
 
 No FreeCAD import (host-testable). Only changing calls are logged, reads are not. The log lives in the memory of the FreeCAD
 process (lost on restart) and holds at most MAX_ENTRIES entries. The agent ID is a label sent by the MCP server, not proof of
-identity (see docs/CONTRACTS.md, "Aktivitaetsprotokoll").
+identity (see docs/CONTRACTS.md, "Activity log").
 """
 
 import threading

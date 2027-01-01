@@ -1,5 +1,8 @@
 # Several agents
 
+**English** | [Deutsch](MULTI_AGENT.de.md)
+
+
 ## Several agents at once (one FreeCAD instance per agent)
 
 All agents share the state of the FreeCAD instance they talk to: active document, undo history, selection and jobs, and the

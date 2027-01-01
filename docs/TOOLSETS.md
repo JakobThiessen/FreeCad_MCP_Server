@@ -1,5 +1,8 @@
 # Toolsets: which tools the assistant sees
 
+**English** | [Deutsch](TOOLSETS.de.md)
+
+
 ## Recommended: a smaller tool list with `basic`
 
 If you mainly build ordinary parts, set **`FREECAD_MCP_TOOLSETS=basic`**: the assistant gets 45 tools (about 0.10 MB of schema) instead of 233

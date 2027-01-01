@@ -8,7 +8,7 @@
   <a href="https://github.com/JakobThiessen/FreeCad_MCP_Server"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FJakobThiessen/FreeCad_MCP_Server%2Ftraffic-data%2Fbadge-clones.json&style=for-the-badge" alt="Clones"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/JakobThiessen/FreeCad_MCP_Server?style=for-the-badge" alt="MIT license"></a>
   <a href="#freecad-versionen"><img src="https://img.shields.io/badge/Windows-Referenz-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows"></a>
-  <a href="#linux"><img src="https://img.shields.io/badge/Linux-getestet%20(WSL2%20%2F%20Ubuntu%2024.04)-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux"></a>
+  <a href="#linux-und-betrieb-ohne-fenster"><img src="https://img.shields.io/badge/Linux-getestet%20(WSL2%20%2F%20Ubuntu%2024.04)-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux"></a>
 </p>
 
 [English](README.md) | **Deutsch**
@@ -59,7 +59,7 @@ Fertigungszeichnungen, Stückliste, Fräsprogrammen und Festigkeitsrechnung. Noc
 <img src="demos/05_vise/motion.gif" width="426" alt="Eine Schraubstock-Baugruppe schließt sich, auf Kollisionen geprüft"></p>
 
 **Stand:** Version 2.10.1 (Bridge-API 1.0.0), Referenzlaufzeit FreeCAD 1.1.4; FreeCAD 26.3.0 ist ebenfalls geprueft (Windows und Linux/WSL2). Neu in 2.10.0: Blend, Trim und Text auf Freiformflächen, Kollisionsprüfung der Abkantpresse, Bewegung mit dem Assembly-Löser, erweiterte Zeichnungsprüfung und GD&T, Flächenfarben bleiben erhalten, Abbrechen zwischen Arbeitsschritten, 29 Skills (233 Standard-Tools; siehe [Release-Notizen](docs/releases/RELEASE_2.10.0.md)).
-Details: [CHANGELOG.md](CHANGELOG.md), [docs/CONTRACTS.md](docs/CONTRACTS.md), [docs/archive/COVERAGE.md](docs/archive/COVERAGE.md), [memory.md](memory.md); verbleibende Grenzen: [Offene Punkte](#bekannte-einschränkungen).
+Details: [CHANGELOG.md](CHANGELOG.md), [docs/CONTRACTS.de.md](docs/CONTRACTS.de.md), [docs/archive/COVERAGE.md](docs/archive/COVERAGE.md), [memory.md](memory.md); verbleibende Grenzen: [Offene Punkte](#bekannte-einschränkungen).
 
 Umstieg von 1.x: Seit 2.0 ist das Ergebnisformat anders, siehe [Release-Notizen 2.0.0](docs/releases/RELEASE_2.0.0.md).
 
@@ -85,7 +85,7 @@ Legende: **geht nicht** = Funktion auf dieser Version nicht verfuegbar.
 Bekannte 1.1.4-Eigenheiten (W2): Undo/Redo/Rollback korrigieren eine native
 Endpunktverschiebung von Draft-Wires; das aktive Dokument ist GUI-eigener
 Zustand und kann nach kurz inaktivem Hauptfenster zurueckspringen. Details in
-[docs/CONTRACTS.md](docs/CONTRACTS.md).
+[docs/CONTRACTS.de.md](docs/CONTRACTS.de.md).
 
 ## Linux und Betrieb ohne Fenster
 
@@ -157,7 +157,7 @@ freecad-mcp print-config             # oder Eintrag ausgeben und selbst einfüge
 > Auf [PyPI](https://pypi.org/project/freecad-mcp-server/) liegt das letzte Release. Den neueren Stand von `main` installiert
 > `pipx install .` in einem Klon; danach auch `freecad-mcp install-addon` erneut ausführen.
 
-- `install-addon` schreibt nach `%APPDATA%\FreeCAD\v1-1\Mod\FreecadAIBridge` (Windows, FreeCAD 1.1); unter Linux nach `~/.local/share/FreeCAD/v1-1/Mod/FreecadAIBridge`, wenn genau ein Ordner `FreeCAD/v1-1` existiert (mit dem AppImage geprüft, siehe [Linux](#linux); macOS-Pfade ungeprüft), sonst `--target` angeben. Mit `--target <Mod-Ordner>` anderer Ort, `--dry-run` zeigt nur an, `--force` installiert eine identische Kopie neu oder ersetzt einen fremden Ordner. Eine vorhandene Kopie wird ersetzt; SHA-256 von alter und neuer Kopie werden gemeldet und die Kopie geprüft. Läuft FreeCAD, erscheint eine Warnung; danach FreeCAD neu starten.
+- `install-addon` schreibt nach `%APPDATA%\FreeCAD\v1-1\Mod\FreecadAIBridge` (Windows, FreeCAD 1.1); unter Linux nach `~/.local/share/FreeCAD/v1-1/Mod/FreecadAIBridge`, wenn genau ein Ordner `FreeCAD/v1-1` existiert (mit dem AppImage geprüft, siehe [Linux](#linux-und-betrieb-ohne-fenster); macOS-Pfade ungeprüft), sonst `--target` angeben. Mit `--target <Mod-Ordner>` anderer Ort, `--dry-run` zeigt nur an, `--force` installiert eine identische Kopie neu oder ersetzt einen fremden Ordner. Eine vorhandene Kopie wird ersetzt; SHA-256 von alter und neuer Kopie werden gemeldet und die Kopie geprüft. Läuft FreeCAD, erscheint eine Warnung; danach FreeCAD neu starten.
 - `doctor` vergleicht das mitgelieferte Addon, die installierte Kopie und (bei laufendem FreeCAD) die geladene Bridge (`get_capabilities.bridge_install`) und meldet Bridge-API 1.0.0, `mcp`-SDK und FreeCAD-Version. Optionen: `--target`, `--host`, `--port`, `--json`. Exit-Code 1 bei Abweichung oder fehlendem Addon; fehlende Bridge-Verbindung ist nur eine Warnung.
 - `print-config` gibt den MCP-Client-Eintrag mit dem installierten Starter aus; `print-config --uvx` liefert stattdessen einen Eintrag mit `uvx --from freecad-mcp-server freecad-mcp` (Addon dann mit `uvx --from freecad-mcp-server freecad-mcp install-addon`).
 - `setup <Client>` schreibt den Eintrag `freecad` in die Benutzerkonfiguration von Claude Desktop, Cursor oder VS Code (andere Einträge bleiben, die alte Datei bleibt als `.bak`, ein abweichender Eintrag braucht `--force`, `--dry-run` zeigt nur an). Für Claude Code wird der Befehl `claude mcp add` ausgegeben.
@@ -265,8 +265,8 @@ sind nicht möglich; für einen entfernten Rechner einen SSH-Tunnel verwenden.
 
 ## Verfügbare Tools (233; +25 BIM mit `FREECAD_MCP_TOOLSETS=all,bim`; +13 FEM mit `all,fem`; +3 Beschaffung mit `all,procurement`; +13 CAM mit `all,cam`; +4 Koordination mit `all,coordination`)
 
-Alle Tools mit Kurzbeschreibung je Toolset (englisch): [docs/TOOLS.md](docs/TOOLS.md). Verhalten, Grenzen und Fehler:
-[docs/CONTRACTS.md](docs/CONTRACTS.md).
+Alle Tools mit Kurzbeschreibung je Toolset (englisch): [docs/TOOLS.de.md](docs/TOOLS.de.md). Verhalten, Grenzen und Fehler:
+[docs/CONTRACTS.de.md](docs/CONTRACTS.de.md).
 
 ## Konfiguration
 

@@ -9,6 +9,13 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2027-01-01 - Dokumentation englisch mit deutscher Fassung
+
+- **Geaendert:** Die Seiten unter `docs/` sind jetzt englisch (`X.md`); die bisherigen deutschen Texte liegen als `X.de.md` daneben. Jede Seite hat oben die Umschaltzeile wie das README. Deutsche Seiten und `README.de.md` verlinken auf die deutschen Fassungen. Nicht uebersetzt: `CHANGELOG.md`, `memory.md`, `AGENTS.md`, `Notice.md`, `docs/archive/`.
+- **Neu:** `scripts/generate_tool_docs.py` schreibt zusaetzlich `docs/TOOLS.de.md` (Rahmen deutsch, Tool-Beschreibungen wie im Server englisch).
+- **Behoben:** Der Linux-Sprunglink in beiden READMEs zeigte ins Leere; in `docs/LINUX.de.md` fehlten drei Tabellenzeilen.
+- **Tests:** Konsistenz- und Anleitungstests; Pruefung aller relativen Links und Anker (einziger Rest: ein alter Anker in `Notice.md`).
+
 ## 2027-01-01 - Release 2.10.1: Wartbarkeit Schritte 6 und 7
 
 - **Geaendert:** interne Helfer von `part_ops`, `bim_ops`, `cam_ops`, `partdesign_ops`, `fem_ops`, `techdraw_ops` und

@@ -1,166 +1,168 @@
-# Blech (opt-in Toolset `sheetmetal`)
+# Sheet metal (opt-in toolset `sheetmetal`)
 
-13 Werkzeuge fuer Blechteile: anlegen, biegen, ausschneiden, praegen, Biegetabelle und Abwicklung mit DXF.
-Ergebnisse sind CAD-Geometrie, keine Fertigungsfreigabe.
+**English** | [Deutsch](SHEETMETAL.de.md)
 
-## Einrichtung
 
-1. In FreeCAD **einmal** die Workbench [SheetMetal](https://github.com/shaise/FreeCAD_SheetMetal) (LGPL-2.1) installieren:
-   Werkzeuge > Addon-Manager > SheetMetal, dann FreeCAD neu starten. Der MCP-Server laedt nichts selbst herunter.
-   Fehlt sie, melden die Werkzeuge `unsupported_feature`.
-2. Toolset einschalten: `FREECAD_MCP_TOOLSETS=all,sheetmetal` (240 Werkzeuge).
+Tools for sheet metal parts: create, bend, cut, form, bend table and flat pattern with DXF.
+Results are CAD geometry, not a manufacturing approval.
 
-Geprueft mit SheetMetal 0.8.31. Die Ergebnisse bleiben in FreeCAD als SheetMetal-Features bearbeitbar. Ein gespeichertes
-Dokument braucht die Workbench auch zum Neuberechnen.
+## Setup
 
-## Werkzeuge
+1. In FreeCAD install the [SheetMetal](https://github.com/shaise/FreeCAD_SheetMetal) workbench (LGPL-2.1) **once**:
+   Tools > Addon Manager > SheetMetal, then restart FreeCAD. The MCP server downloads nothing itself.
+   If it is missing, the tools report `unsupported_feature`.
+2. Enable the toolset: `FREECAD_MCP_TOOLSETS=all,sheetmetal` (245 tools).
 
-| Werkzeug | Zweck |
+Tested with SheetMetal 0.8.31. The results stay editable in FreeCAD as SheetMetal features. A saved
+document needs the workbench for recomputing too.
+
+## Tools
+
+| Tool | Purpose |
 |---|---|
-| `sheetmetal_create_base` | Grundblech aus geschlossener Skizze oder Kantprofil aus offenem Linienzug |
-| `sheetmetal_create_shape` | fertige Form `Flat`, `L-Shape`, `U-Shape`, `Tub`, `Hat`, `Box` (Aussenmasse) |
-| `sheetmetal_from_solid` | Volumenkoerper zu Blechteil: gewaehlte Flaechen entfallen, gewaehlte Kanten werden aufgetrennt |
-| `sheetmetal_rip` | Ecken eines duennwandigen Koerpers aufschneiden |
-| `sheetmetal_add_flange` | Lasche an Kanten, mit Winkel, Radius, Gehrung und Freischnitt |
-| `sheetmetal_add_hem` | Umschlag `Flat`, `Open`, `Teardrop`, `Rolled` |
-| `sheetmetal_fold` | ebenes Blech an einer Skizzenlinie biegen |
-| `sheetmetal_corner_relief` | Eckfreischnitt, wo zwei Biegungen zusammentreffen |
-| `sheetmetal_cutout` | Loecher und Ausschnitte, auch ueber die Biegung |
-| `sheetmetal_add_forming` | Praegung mit einem Werkzeugkoerper |
-| `sheetmetal_bend_table` | alle Biegungen mit Richtung, Winkel, Radius, Laenge, Zuschlag, Lage im Zuschnitt, Reihenfolge; CSV |
-| `sheetmetal_unfold` | Abwicklung mit Zuschnittmass und DXF |
+| `sheetmetal_create_base` | base sheet from a closed sketch, or a bent profile from an open polyline |
+| `sheetmetal_create_shape` | finished shape `Flat`, `L-Shape`, `U-Shape`, `Tub`, `Hat`, `Box` (outer dimensions) |
+| `sheetmetal_from_solid` | solid to sheet part: selected faces are removed, selected edges are ripped |
+| `sheetmetal_rip` | cut open the corners of a thin-walled solid |
+| `sheetmetal_add_flange` | flange on edges, with angle, radius, mitre and relief |
+| `sheetmetal_add_hem` | hem `Flat`, `Open`, `Teardrop`, `Rolled` |
+| `sheetmetal_fold` | bend a flat sheet along a sketch line |
+| `sheetmetal_corner_relief` | corner relief where two bends meet |
+| `sheetmetal_cutout` | holes and cutouts, also across the bend |
+| `sheetmetal_add_forming` | embossing with a tool solid |
+| `sheetmetal_bend_table` | all bends with direction, angle, radius, length, allowance, position in the blank, order; CSV |
+| `sheetmetal_unfold` | flat pattern with blank size and DXF |
 
-Nach jedem Schritt aendern sich Kanten- und Flaechennummern: neu auswaehlen (`list_subelements`, `select_subelement`).
-In einem PartDesign Body gilt die Auswahl am Tip.
+Edge and face numbers change after every step: select again (`list_subelements`, `select_subelement`).
+In a PartDesign Body the selection applies to the tip.
 
-## Typischer Ablauf
+## Typical flow
 
-1. Form anlegen (`create_shape`, `create_base` oder `from_solid`).
-2. Laschen, Umschlaege, Ausschnitte, Praegungen.
-3. `sheetmetal_bend_table` mit der Flaeche, die oben liegt, und dem k-Faktor des Biegebetriebs.
-4. `sheetmetal_unfold` mit derselben Basisflaeche, `dxf_path` fuer den Zuschnitt.
+1. Create the shape (`create_shape`, `create_base` or `from_solid`).
+2. Flanges, hems, cutouts, embossings.
+3. `sheetmetal_bend_table` with the face that lies on top, and the k-factor of the bending shop.
+4. `sheetmetal_unfold` with the same base face, `dxf_path` for the blank.
 
-## Masse
+## Dimensions
 
-- `create_shape`: `length_mm`, `width_mm`, `height_mm` sind Aussenmasse. Jede Biegung braucht Radius + Dicke an Platz.
-- `add_flange`: `length_spec` legt fest, was `length_mm` misst. `Leg` (Vorgabe) ist nur das gerade Stueck hinter der Biegung,
-  `Outer Sharp` und `Inner Sharp` messen bis zum theoretischen Schnittpunkt der Aussen- bzw. Innenflaechen.
-- `radius_mm` ist immer der **Innenradius**.
+- `create_shape`: `length_mm`, `width_mm`, `height_mm` are outer dimensions. Every bend needs radius + thickness of room.
+- `add_flange`: `length_spec` defines what `length_mm` measures. `Leg` (default) is only the straight part behind the bend,
+  `Outer Sharp` and `Inner Sharp` measure to the theoretical intersection of the outer or inner faces.
+- `radius_mm` is always the **inner radius**.
 
-## k-Faktor und Zuschnitt
+## k-factor and blank
 
-Die neutrale Faser liegt bei `k * Dicke` ueber der Innenseite. Je Biegung (Winkel in Bogenmass):
+The neutral fibre lies `k * thickness` above the inner side. Per bend (angle in radians):
 
 ```text
-Zuschlag (bend allowance)  = (Radius + k * Dicke) * Winkel
-Abzug (bend deduction)     = 2 * (Radius + Dicke) * tan(Winkel / 2) - Zuschlag
-Zuschnitt                  = Summe der Aussenmasse - Summe der Abzuege
+bend allowance  = (radius + k * thickness) * angle
+bend deduction  = 2 * (radius + thickness) * tan(angle / 2) - allowance
+blank           = sum of outer dimensions - sum of deductions
 ```
 
-Beispiel: Dicke 1, Radius 2, 90 Grad, k = 0,4: Zuschlag 3,77 mm, Abzug 2,23 mm. Ein Winkel mit 50 und 30 mm Aussenmass
-braucht damit 77,77 mm Zuschnitt.
+Example: thickness 1, radius 2, 90 degrees, k = 0.4: allowance 3.77 mm, deduction 2.23 mm. An angle with outer dimensions 50 and 30 mm
+therefore needs a 77.77 mm blank.
 
-- k liegt oft zwischen 0,3 und 0,5 und haengt von Werkstoff, Dicke, Radius und Werkzeug ab. **Beim Biegebetrieb erfragen**
-  oder mit einer Probebiegung bestimmen.
-- Statt `k_factor` geht eine Materialtabelle (`material_sheet`): Spreadsheet mit A1 genau `Radius / Thickness`,
-  B1 `K-factor (ANSI)` oder `K-factor (DIN)`, darunter aufsteigend Radius/Dicke in Spalte A und k in Spalte B.
-  DIN-Werte sind doppelt so gross wie ANSI-Werte; die Biegetabelle gibt immer ANSI aus.
-- Zwischen zwei Tabellenzeilen wird nur mit installiertem `networkx` interpoliert. FreeCAD unter Windows bringt es nicht mit,
-  dann gilt die naechsthoehere Zeile. Das Ergebnis nennt die Regel als `table_rule`.
+- k is often between 0.3 and 0.5 and depends on material, thickness, radius and tooling. **Ask the bending shop**
+  or determine it with a test bend.
+- Instead of `k_factor` a material table works (`material_sheet`): spreadsheet with A1 exactly `Radius / Thickness`,
+  B1 `K-factor (ANSI)` or `K-factor (DIN)`, below it radius/thickness ascending in column A and k in column B.
+  DIN values are twice the ANSI values; the bend table always outputs ANSI.
+- Interpolation between two table rows only with `networkx` installed. FreeCAD on Windows does not ship it,
+  then the next higher row applies. The result names the rule as `table_rule`.
 
-## Biegetabelle
+## Bend table
 
-`direction` ist `up` oder `down`, gesehen mit der gewaehlten Flaeche oben. `pieces` > 1 heisst: eine Biegelinie ist durch
-Ausschnitte unterbrochen. `flange_length_mm` ist das gerade Stueck direkt hinter der Biegung, quer zur Biegelinie. Die Tabelle
-wird aus der Geometrie gelesen und aendert nichts. CSV mit Semikolon.
+`direction` is `up` or `down`, seen with the selected face on top. `pieces` > 1 means: one bend line is interrupted by
+cutouts. `flange_length_mm` is the straight part directly behind the bend, across the bend line. The table
+is read from the geometry and changes nothing. CSV with semicolons.
 
-Mit `k_factor` oder `material_sheet` kommen `flat_size_mm` und je Biegung `flat_line_mm` (Mittellinie der Biegezone) dazu.
-Koordinaten: Blick auf die gewaehlte Flaeche, x entlang global X (global Y, wenn die Flaeche quer zu X steht), Ursprung links
-unten am Zuschnitt. Die Lage im DXF von `sheetmetal_unfold` kann davon abweichen.
+With `k_factor` or `material_sheet`, `flat_size_mm` and per bend `flat_line_mm` (centre line of the bend zone) are added.
+Coordinates: looking at the selected face, x along global X (global Y if the face stands across X), origin at the bottom
+left of the blank. The position in the DXF of `sheetmetal_unfold` may differ.
 
-### Biegereihenfolge (Vorschlag)
+### Bend order (proposal)
 
-`bend_order` nennt je Schritt Biegung und Grund (CSV-Spalte `step`). Regeln:
+`bend_order` names bend and reason per step (CSV column `step`). Rules:
 
-1. Biegungen, die weiter von der gewaehlten Flaeche entfernt sind, zuerst: ein Schenkel wird gekantet, solange er noch flach
-   aufliegt.
-2. Bei gleichem Abstand: gleiche Richtung zusammen, kuerzerer Schenkel, dann kuerzere Biegelinie.
-3. Hinweise, wenn das Blech gewendet werden muss, neben der Linie schon Waende stehen oder der Winkel ueber 150 Grad liegt.
+1. Bends farther from the selected face first: a leg is bent while it still lies flat.
+2. At equal distance: same direction together, shorter leg, then shorter bend line.
+3. Hints when the sheet must be turned over, walls already stand next to the line or the angle is over 150 degrees.
 
-**Die Reihenfolge ist eine Faustregel aus der Geometrie.** Ohne `press_brake` wird nichts auf Kollision geprueft. Kein
-Vorschlag bei ringfoermig geschlossenen Waenden und bei Teilen mit Praegungen (dort auch keine Zuschnittlinien).
+**The order is a rule of thumb from the geometry.** Without `press_brake` nothing is checked for collision. No
+proposal for walls closed into a ring and for parts with embossings (no blank lines there either).
 
-### Kollisionspruefung (`press_brake`)
+### Collision check (`press_brake`)
 
-`press_brake={}` prueft jeden Schritt beim Freibiegen als 2D-Profil quer zu den Biegelinien, in 9 Stellungen von flach bis
-zum Endwinkel, mit dem Blech von beiden Seiten eingelegt. Alle Angaben sind optional (mm, Grad):
+`press_brake={}` checks every step in air bending as a 2D profile across the bend lines, in 9 positions from flat to
+the final angle, with the sheet inserted from both sides. All entries are optional (mm, degrees):
 
-| Feld | Vorgabe |
+| Field | Default |
 |---|---|
-| `die_opening_mm`, `die_angle_deg` | 8 x Blechdicke, 86 |
+| `die_opening_mm`, `die_angle_deg` | 8 x sheet thickness, 86 |
 | `die_width_mm`, `die_height_mm`, `table_width_mm` | max(60, V + 20), 80, 100 |
 | `punch`, `punch_angle_deg`, `punch_width_mm`, `punch_height_mm` | `straight`, 86, 20, 120 |
-| `gooseneck_depth_mm` (bei `punch="gooseneck"`) | 30 |
-| `punch_profile_mm` | eigener Stempelumriss `[[x, z], ...]`, Spitze bei `[0, 0]`, ersetzt `punch` |
-| `beam_width_mm` (Oberwange) | 100 |
+| `gooseneck_depth_mm` (with `punch="gooseneck"`) | 30 |
+| `punch_profile_mm` | own punch outline `[[x, z], ...]`, tip at `[0, 0]`, replaces `punch` |
+| `beam_width_mm` (upper beam) | 100 |
 
-Ergebnis: `press_brake.status` = `ok`, `collision` oder `not_checked`, je Schritt `status`, `with` (`punch`, `beam`, `die`,
-`table`, `die_support` = Schenkel zu kurz fuer die Matrize) und `at_angle_deg`. Bei Kollision wird eine andere Reihenfolge
-gesucht (`order_search`: `found` mit `collision_free_order`, `none_exists` mit diesen Werkzeugen, `stopped` nach 20 s).
-Ohne `k_factor` wird die flache Biegezone mit k = 0,44 angesetzt (`assumed_k_factor`).
+Result: `press_brake.status` = `ok`, `collision` or `not_checked`, per step `status`, `with` (`punch`, `beam`, `die`,
+`table`, `die_support` = leg too short for the die) and `at_angle_deg`. On a collision another order is
+searched (`order_search`: `found` with `collision_free_order`, `none_exists` with these tools, `stopped` after 20 s).
+Without `k_factor` the flat bend zone is set with k = 0.44 (`assumed_k_factor`).
 
-`not_checked` heisst nicht kollisionsfrei: nicht parallele Biegelinien, ringfoermige Waende, Praegungen, ungleiche Dicke,
-Material ausserhalb des gelesenen Blechprofils; einzelne Schritte mit Winkel ueber 150 Grad (Umschlag). Nicht geprueft
-werden ausserdem Einlegen und Entnehmen, Hinteranschlag, Seitenstaender, Maschinenlaenge und Presskraft, segmentierte
-Werkzeuge (Stempel und Matrize gelten als so lang wie das Teil) und Rueckfederung. Die Freigabe bleibt beim Biegebetrieb.
+`not_checked` does not mean free of collisions: non-parallel bend lines, ring-shaped walls, embossings, unequal thickness,
+material outside the sheet profile read; single steps with an angle over 150 degrees (hem). Also not checked are
+insertion and removal, back gauge, side frames, machine length and press force, segmented
+tools (punch and die are taken to be as long as the part) and springback. The approval stays with the bending shop.
 Gate: `tests/live_sheetmetal_press.py`.
 
-### Eigener Radius je Lasche
+### Own radius per flange
 
-`radius_mm` gilt je Aufruf von `add_flange` (auch `add_hem`, `fold`): fuer verschiedene Radien nacheinander aufrufen, dazwischen
-die Kante neu waehlen. Abwicklung und Biegetabelle rechnen je Biegung mit ihrem Radius.
+`radius_mm` applies per call of `add_flange` (also `add_hem`, `fold`): call one after the other for different radii and select
+the edge again in between. Flat pattern and bend table calculate every bend with its own radius.
 
-`create_shape` nimmt mit `radii_mm` je Biegung einen eigenen Radius: Waende `plus_y`, `minus_y`, `plus_x`, `minus_x`, obere
-Laschen von `Hat`/`Box` `flange_*`; nicht genannte Biegungen bekommen `radius_mm`. Weicht ein Radius ab, entsteht die Form als
-Grundplatte (`Flat`) plus Laschen-Features statt als ein SheetMetal-Formfeature: die Aussenmasse bleiben gleich, Ecken zwischen
-Waenden verschiedener Features bleiben offen, die oberen Laschen einer `Box` stehen je Ende 1 mm zurueck (sonst wickelt die
-Workbench nicht ab), und geaenderte Aussenmasse brauchen eine neue Form. `from_solid` hat weiter einen Radius fuer alle
-Biegungen.
+`create_shape` takes its own radius per bend with `radii_mm`: walls `plus_y`, `minus_y`, `plus_x`, `minus_x`, upper
+flanges of `Hat`/`Box` `flange_*`; bends not named get `radius_mm`. If a radius differs, the shape is created as a
+base plate (`Flat`) plus flange features instead of one SheetMetal shape feature: the outer dimensions stay the same, corners between
+walls of different features stay open, the upper flanges of a `Box` are set back 1 mm per end (otherwise the
+workbench does not unfold), and changed outer dimensions need a new shape. `from_solid` still has one radius for all
+bends.
 
-## Praegungen
+## Embossings
 
-Werkzeug = eigener Volumenkoerper. `tool_selections`: zuerst seine ebene Auflageflaeche, danach Flaechen, die in der Praegung
-offen bleiben sollen (z. B. Lueftungsschlitz). Position: Versatz von der Flaechenmitte oder eine Skizze mit Punkten
-bzw. Kreisen (ein Stempel je Stelle), `angle_deg` dreht das Werkzeug.
+Tool = its own solid. `tool_selections`: first its flat contact face, then faces that shall stay open in the
+embossing (for example a louvre). Position: offset from the face centre or a sketch with points
+or circles (one punch per place), `angle_deg` rotates the tool.
 
-**Was das CAD-Modell nicht zeigt:** im Modell bleibt die Blechdicke in der Praegung gleich. Wirkliches Blech behaelt sein
-Volumen und wird dort duenner. Deshalb liefert das Werkzeug
+**What the CAD model does not show:** in the model the sheet thickness stays equal in the embossing. Real sheet keeps its
+volume and gets thinner there. Therefore the tool returns
 
-- `stretch_percent`: mittlere Streckung = zusaetzliches Volumen / (Dicke * Auflageflaeche des Werkzeugs),
-- `mean_thickness_mm`: geschaetzte mittlere Restdicke = Dicke / (1 + Streckung),
-- eine Warnung ab 25 % Streckung.
+- `stretch_percent`: mean stretch = additional volume / (thickness * contact face of the tool),
+- `mean_thickness_mm`: estimated mean remaining thickness = thickness / (1 + stretch),
+- a warning from 25 % stretch.
 
-Das ist ein **Mittelwert**, keine Umformsimulation: oertlich, etwa an scharfen Kanten, ist das Blech deutlich duenner. Eine
-Praegung ohne Warnung kann trotzdem reissen. Werkzeuge ausrunden, mit der Bruchdehnung des Werkstoffs vergleichen und ein
-Muster praegen lassen.
+This is a **mean value**, no forming simulation: locally, for example at sharp edges, the sheet is clearly thinner. An
+embossing without a warning can still tear. Round off the tools, compare with the elongation at break of the material and have a
+sample formed.
 
-Die Abwicklung eines Teils mit Praegung zeigt den **glatten Zuschnitt** (die Praegung entsteht durch Strecken) und warnt je
-Praegung. Rueckfederung und Verzug sind nicht beruecksichtigt.
+The flat pattern of a part with an embossing shows the **smooth blank** (the embossing arises by stretching) and warns per
+embossing. Springback and distortion are not considered.
 
-## Geprueft
+## Tested
 
-`tests/live_sheetmetal.py` auf FreeCAD 1.1.4 und 26.3.0, Windows und Linux/WSL2, SheetMetal 0.8.31:
+`tests/live_sheetmetal.py` on FreeCAD 1.1.4 and 26.3.0, Windows and Linux/WSL2, SheetMetal 0.8.31:
 
-- Grundformen mit den angegebenen Aussenmassen; Biegerichtungen an L, Wanne, Hut und Kasten; Winkel 45 und 135 Grad.
-- Laschen mit Radius 1, 4 und 2 an einem Teil: Zuschnitt und Lage der Biegelinien wie gerechnet und wie `sheetmetal_unfold`;
-  Reihenfolge bei Lippe und Hut.
-- U-Profil: Abwicklung 115,54 x 100 mm, auch mit Ausschnitt; Biegezuschlag 3,77 mm.
-- Materialtabelle nach DIN, Tropfenumschlag, zwei Praegestempel.
-- Praegen mit gerundetem und rundem Werkzeug, offener Flaeche, um 90 Grad gedreht und versetzt; ein gebogenes und
-  gepraegtes Teil ergibt denselben Zuschnitt 100 x 84,084 mm wie ohne Praegung.
+- Basic shapes with the stated outer dimensions; bend directions on L, tub, hat and box; angles 45 and 135 degrees.
+- Flanges with radius 1, 4 and 2 on one part: blank and position of the bend lines as calculated and as `sheetmetal_unfold`;
+  order for lip and hat.
+- U profile: flat pattern 115.54 x 100 mm, also with a cutout; bend allowance 3.77 mm.
+- Material table after DIN, teardrop hem, two embossing punches.
+- Embossing with rounded and round tool, open face, rotated by 90 degrees and offset; a bent and
+  embossed part gives the same blank 100 x 84.084 mm as without the embossing.
 
-**Nicht geprueft:** Abwicklung eines aufgerissenen Teils (`rip`), Abwicklung von `Hat` und `Box`, andere Eckfreischnitte als
-`Circle`, konische Biegungen, sehr kleine Radien. Kein Zuschnitt wurde an einem gebogenen Werkstueck nachgemessen.
+**Not tested:** flat pattern of a ripped part (`rip`), flat pattern of `Hat` and `Box`, corner reliefs other than
+`Circle`, conical bends, very small radii. No blank was measured against a bent workpiece.
 
-Ausfuehren: `SHEETMETAL_DIR=<Ordner des Addons> python tests/live_sheetmetal.py`. Ohne die Variable prueft das Gate
-(auch im Release-Check) nur die Meldung bei fehlender Workbench.
+Run: `SHEETMETAL_DIR=<addon folder> python tests/live_sheetmetal.py`. Without the variable the gate
+(also in the release check) only checks the message for a missing workbench.

@@ -1,5 +1,8 @@
 # Linux und Betrieb ohne Fenster
 
+[English](LINUX.md) | **Deutsch**
+
+
 **Status:** getestet unter Ubuntu 24.04 in WSL2 mit dem FreeCAD-1.1.4-AppImage (Python 3.12, `mcp` 2.3.0). Windows bleibt die Referenzplattform; eine native Linux-Maschine, Flatpak, Distributionspakete und macOS wurden **nicht** getestet.
 
 | Prüfung unter Linux | Ergebnis |
@@ -9,6 +12,9 @@
 | `--stage10a-render` (PDF/SVG-Render-Prüfungen) | bestanden |
 | Headless auf virtuellem Display (Xvfb): contracts, 4a, 6, 9, 10a-render, 11a, 11bc | bestanden |
 | `freecad-mcp doctor`, `install-addon` (Standardpfad gefunden), Host-Tests | bestanden (78/78) |
+| BIM-Gate (14a) und FEM-Gates (15a-15d), FreeCAD 26.3.0 und 1.1.4 (2026-12-05) | bestanden |
+| `live_addon_operations.py`, FreeCAD 26.3.0 und 1.1.4 (2026-12-05) | bestanden (je 3 Phasen) |
+| native Suite, FreeCAD 26.3.0 und 1.1.4 (2026-12-05) | je 95/95 |
 
 ```bash
 # AppImage ohne FUSE: einmal entpacken, dann die GUI starten (das Addon startet die Bridge auf Port 9875)
