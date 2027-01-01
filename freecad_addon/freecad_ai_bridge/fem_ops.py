@@ -29,7 +29,6 @@ from freecad_ai_bridge.contracts import BridgeError
 from freecad_ai_bridge.document_ops import _document, _object, _reference
 from freecad_ai_bridge.fem_support import (
     CONSTRAINT_KINDS,
-    MESH_TIMEOUT_S,  # noqa: F401 - used through this module
     THERMAL_KINDS,
     _AUTO_DEFORMATION,
     _DAT_BUCKLING,

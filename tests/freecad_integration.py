@@ -2705,13 +2705,14 @@ class FreeCADIntegrationTests(unittest.TestCase):
         failure("invalid_reference", "create_mesh", analysis_name=name, shape_name=plane.Name, max_element_size_mm=50)   # no solid
         failure("object_not_found", "create_mesh", analysis_name=name, shape_name="Nope", max_element_size_mm=50)
         failure("invalid_arguments", "create_mesh", analysis_name=box, shape_name=box, max_element_size_mm=50)             # not an analysis
-        old_timeout = fem_ops.MESH_TIMEOUT_S
-        fem_ops.MESH_TIMEOUT_S = 0.01
+        from freecad_ai_bridge import fem_support
+        old_timeout = fem_support.MESH_TIMEOUT_S
+        fem_support.MESH_TIMEOUT_S = 0.01
         try:
             timeout_analysis = call("create_analysis", name="Slow")["reference"]["object"]
             failure("timeout", "create_mesh", analysis_name=timeout_analysis, shape_name=box, max_element_size_mm=8)
         finally:
-            fem_ops.MESH_TIMEOUT_S = old_timeout
+            fem_support.MESH_TIMEOUT_S = old_timeout
         self.assertEqual(scratch(), before_dirs)
         self.assertEqual(call("mesh_info", analysis_name=name)["nodes"], mesh["nodes"])   # the failed runs did not touch the mesh
 
