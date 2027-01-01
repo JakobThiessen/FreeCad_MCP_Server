@@ -9,6 +9,12 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2027-01-01 - Wartbarkeit Schritt 1: Verbindungsgrund (noch nicht veroeffentlicht)
+
+- **Neu:** `connect` und Verbindungsfehler nennen den Grund (abgelehnt, keine Antwort innerhalb der Zeitgrenze, sonstiger).
+- **Behoben (Test):** `start_bridge.FCMacro` meldete auch dann "bereit", wenn der Server nicht starten konnte.
+- **Tests:** zwei neue Hosttests; 206 gruen (2 uebersprungen).
+
 ## 2027-01-01 - Release 2.10.0
 
 - Version 2.10.0 in `pyproject.toml`, `package.xml`, `server.json`; READMEs und `docs/RELEASE_2.10.0.md`.

@@ -7,6 +7,7 @@ failure works again.
 """
 
 import json
+import socket
 import socketserver
 import threading
 import time
@@ -173,6 +174,27 @@ class ConnectionRobustnessTests(unittest.TestCase):
         self.assertEqual(seen, [True])
         fresh = FreeCADConnection(host=self.conn.host, port=self.conn.port, timeout=5)
         self.assertFalse(fresh.is_connected)  # never connected: still reported as not connected
+
+
+class ConnectFailureReasonTests(unittest.TestCase):
+    def test_nobody_listening(self):
+        bridge = FakeBridge()
+        port = bridge.port
+        bridge.server.shutdown()
+        bridge.server.server_close()
+        connection = FreeCADConnection(port=port, timeout=5)
+        self.assertFalse(connection.connect())
+        self.assertIn("refused", connection.failure)  # on Windows the refusal takes about 2 s
+
+    def test_listening_but_not_answering(self):
+        silent = socket.create_server(("127.0.0.1", 0))  # accepts into the backlog, never answers
+        self.addCleanup(silent.close)
+        connection = FreeCADConnection(port=silent.getsockname()[1], timeout=0.3)
+        self.assertFalse(connection.connect())
+        self.assertIn("busy or blocked", connection.failure)
+        with self.assertRaises(ConnectionError) as caught:
+            connection.ensure_connected()
+        self.assertIn("busy or blocked", str(caught.exception))
 
 
 if __name__ == "__main__":

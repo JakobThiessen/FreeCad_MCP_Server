@@ -88,7 +88,10 @@ if report_path:
 	Path(report_path).write_text(json.dumps(result, indent=2), encoding="utf-8")
 
 ready_path = os.environ.get("FREECAD_TEST_READY")
-if ready_path:
+if ready_path and rpc_server._server is None:
+	# the start failed (port taken?): say so instead of reporting an instance that will never answer
+	Path(ready_path).resolve().write_text('{"error": "the bridge did not start on port %d"}' % port, encoding="utf-8")
+elif ready_path:
 	import hashlib
 	import json
 	import tempfile

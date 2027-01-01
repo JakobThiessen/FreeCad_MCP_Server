@@ -262,7 +262,8 @@ def connect(host: str = "127.0.0.1", port: int = 9875) -> ContractResponse:
         return contract_failure(ConnectionError(f"Failed to connect to FreeCAD at {host}:{port}: {AUTH_HINT}."))
     else:
         return contract_failure(ConnectionError(
-            f"Failed to connect to FreeCAD at {host}:{port}. Is FreeCAD running with the AI Bridge addon?"))
+            f"Failed to connect to FreeCAD at {host}:{port}. Is FreeCAD running with the AI Bridge addon? "
+            f"Reason: {app._conn.failure}."))
 
 
 @mcp.tool()

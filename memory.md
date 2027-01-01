@@ -17,6 +17,13 @@ Release-Check 1.1.4/26.3.0: Windows 87/0 (Ruff uebersprungen, in GitHub gruen), 
 8/8. Offen: warum unter Linux eine als bereit gemeldete Instanz die erste Verbindung ablehnt (auch bei 2.9.0). Naechster
 Schritt laut Benutzer: Wartbarkeit und Dokumentation. Zurueckgestellt: Normblatt-Abgleich, echte Linux/macOS-Rechner.
 
+### Linux-Fehler `stagea3_token` untersucht (2027-01-01): Ursache nicht belegt
+
+`stagea2_locks` + `stagea3_token` achtmal im Wechsel auf WSL/26.3.0: 0 Fehler, 32/32 Serverstarts erfolgreich. Der
+Fehllauf dauerte 93 s statt 41 s: vermutlich Zeitueberschreitung beim ersten `ping` statt Ablehnung (Schluss, nicht
+belegt; `connect()` verschluckt den Grund). Testschwaeche laut Code: `start_bridge.FCMacro` meldet auch dann bereit,
+wenn der Server nicht starten konnte. Naechster Schritt nur auf Auftrag: Grund melden, bereit erst nach `ping`.
+
 ## Plan fuer 2.10.0: grosse Erweiterung (Benutzerauftrag 2027-01-01, umgesetzt und als 2.10.0 veroeffentlicht)
 
 Alle Vorschlaege umsetzen; danach Wartbarkeit und Dokumentation, erst dann Release 2.10.0 (nur auf Auftrag).

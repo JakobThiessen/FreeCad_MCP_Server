@@ -123,6 +123,15 @@ def default_endpoint() -> tuple[str, int]:
     return host, port
 
 
+def connect_failure(error, timeout) -> str:
+    """Say in words why the bridge did not answer: nobody listening and a busy FreeCAD need different remedies."""
+    if isinstance(error, ConnectionRefusedError):
+        return "connection refused: nothing is listening on this port"
+    if isinstance(error, TimeoutError):  # socket.timeout
+        return f"no answer within {timeout:g} s: FreeCAD is listening but busy or blocked"
+    return f"{type(error).__name__}: {error}"
+
+
 class FreeCADConnection:
     """Manages the XML-RPC connection to the FreeCAD AI Bridge addon."""
 
@@ -136,6 +145,7 @@ class FreeCADConnection:
         self._local = threading.local()
         self._connected = False
         self.auth_failed = False  # the bridge answered 401: token missing or wrong (A3)
+        self.failure = ""  # why the last connect() failed, in words
 
     @property
     def _proxy(self):
@@ -160,13 +170,16 @@ class FreeCADConnection:
             result = self._proxy.ping()
             self._connected = result == "pong"
             self.auth_failed = False
+            self.failure = "" if self._connected else "the server at this address is not the AI Bridge"
             return self._connected
         except xmlrpc.client.ProtocolError as error:
             self._connected = False
             self.auth_failed = error.errcode == 401
+            self.failure = f"the server answered with HTTP {error.errcode}"
             return False
-        except Exception:
+        except Exception as error:
             self._connected = False
+            self.failure = connect_failure(error, self.timeout)
             return False
 
     @property
@@ -193,7 +206,7 @@ class FreeCADConnection:
                     raise ConnectionError(f"FreeCAD AI Bridge at {self.url} rejected the connection: {AUTH_HINT}.")
                 raise ConnectionError(
                     f"Cannot connect to FreeCAD AI Bridge at {self.url}. "
-                    "Make sure FreeCAD is running with the AI Bridge addon enabled."
+                    f"Make sure FreeCAD is running with the AI Bridge addon enabled. Reason: {self.failure}."
                 )
 
     def get_version(self) -> str:
