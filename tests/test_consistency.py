@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 ALL_OPT_INS = "all,bim,fem,procurement,cam"  # the sets the READMEs total up; "coordination" (A2) is documented separately
-REGISTRY_TOOLSETS = ALL_OPT_INS + ",coordination"
+REGISTRY_TOOLSETS = ALL_OPT_INS + ",coordination,sheetmetal"
 
 
 def _read(relative: str) -> str:
@@ -118,6 +118,41 @@ class ToolCountDocumentationTests(unittest.TestCase):
             for snippet in snippets:
                 with self.subTest(readme=readme, snippet=snippet[:70]):
                     self.assertTrue(snippet in text, f"{readme} lacks: {snippet}")
+
+    def test_counts_of_the_other_opt_in_sets(self):
+        default = self.count("all")
+        sheet, coordination = self.count("all,sheetmetal"), self.count("all,coordination")
+        all_but_sheet = self.count(ALL_OPT_INS + ",coordination")
+        every = self.count(REGISTRY_TOOLSETS)
+        self.assertGreater(sheet, default)
+        for page, snippets in {
+            "docs/TOOLSETS.md": [f"({coordination} in total;", f"({sheet} in total;", f"= {every})", f"{all_but_sheet} tools"],
+            "docs/TOOLSETS.de.md": [f"({coordination} insgesamt;", f"({sheet} insgesamt;", f"= {every})", f"zusammen {all_but_sheet} Tools"],
+            "docs/TOOLS.md": [f"{default} tools by default, {every} with every opt-in set."],
+            "docs/MULTI_AGENT.md": [f"{coordination} in total)"],
+            "docs/MULTI_AGENT.de.md": [f"`get_activity_log`; {coordination}"],
+        }.items():
+            for snippet in snippets:
+                with self.subTest(page=page, snippet=snippet):
+                    self.assertIn(snippet, _read(page))
+
+    def test_skill_count_in_the_readmes(self):
+        skills = len(list((SRC / "freecad_mcp" / "skills").glob("*/SKILL.md")))
+        for page, snippets in {"README.md": [f"{skills} skills", f"| Skills for the AI | ✅ {skills} |"],
+                               "README.de.md": [f"{skills} Skills", f"| Skills für die KI | ✅ {skills} |"],
+                               "docs/USER_GUIDE.md": [f"{skills} Anleitungen"]}.items():
+            for snippet in snippets:
+                with self.subTest(page=page, snippet=snippet):
+                    self.assertIn(snippet, _read(page))
+
+    def test_tool_reference_is_current(self):
+        sys.path.insert(0, str(ROOT / "scripts"))
+        try:
+            import generate_tool_docs
+        finally:
+            sys.path.remove(str(ROOT / "scripts"))
+        self.assertTrue(generate_tool_docs.render() == _read("docs/TOOLS.md"),
+                        "docs/TOOLS.md is out of date: run python scripts/generate_tool_docs.py")
 
     def test_default_toolset_excludes_every_opt_in_prefix(self):
         default_names = [n for n in self.names if self.schema.toolset_of(n) in self.schema.enabled_toolsets("all")]

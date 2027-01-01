@@ -52,4 +52,5 @@ FreeCAD-Arbeit läuft immer nacheinander im GUI-Thread. Der RPC-Server selbst ni
 - Kein freier Python-Code von außen: Das Addon ruft nur öffentliche Funktionen freigegebener Module auf.
 - Lange Aufrufe stehen in **beiden** Listen: `connection.LONG_CALLS` und `rpc_server.LONG_CALLS`.
 - Ein Fehler darf kein halbes Modell zurücklassen.
+- Nach neuen oder geänderten Tools `python scripts/generate_tool_docs.py` ausführen (ein Hosttest prüft das).
 - Vorgaben und Abnahmeregeln: [AGENTS.md](../AGENTS.md).

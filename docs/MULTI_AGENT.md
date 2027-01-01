@@ -22,7 +22,7 @@ possible but is not isolated unless the opt-in document locks below are used.
 
 If two agents must share one instance (for example one builds while another inspects), start FreeCAD with `FREECAD_MCP_LOCKS=1` and
 the MCP servers with `FREECAD_MCP_TOOLSETS=all,coordination` (4 more tools: `claim_document`, `release_document`,
-`get_document_locks`, `get_activity_log`; 214 in total). Each MCP server identifies itself with `FREECAD_MCP_AGENT_ID` (1..64 characters of letters, digits,
+`get_document_locks`, `get_activity_log`; 237 in total). Each MCP server identifies itself with `FREECAD_MCP_AGENT_ID` (1..64 characters of letters, digits,
 `.`, `_`, `-`; default: a random `agent-...` ID per server process).
 
 - An agent **claims** a document (`claim_document`, default 15 minutes, at most 4 hours; repeating the call extends it). Everyone may

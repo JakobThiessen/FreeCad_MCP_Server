@@ -9,6 +9,14 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2027-01-01 - Wartbarkeit Schritt 5: Tool-Uebersicht und Zahlenpruefung (noch nicht veroeffentlicht)
+
+- **Neu:** `scripts/generate_tool_docs.py` erzeugt `docs/TOOLS.md`; Hosttests pruefen, dass die Datei aktuell ist, und
+  die genannten Zahlen fuer Blech, Koordination und Skills.
+- **Behoben:** veraltete Toolzahlen in den Texten zu Blech (239 statt 245), Koordination (234/214/233 statt 237) und
+  der Summe aller Opt-in-Sets (287 statt 291; mit Blech 303).
+- **Tests:** 209 Hosttests.
+
 ## 2027-01-01 - Wartbarkeit Schritt 4: README gekuerzt (noch nicht veroeffentlicht)
 
 - **Geaendert:** README (de/en) von rund 890 auf 540 bzw. 510 Zeilen; Toolsets, Linux/ohne Fenster und Mehrere Agenten

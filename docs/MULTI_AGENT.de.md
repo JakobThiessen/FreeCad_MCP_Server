@@ -21,7 +21,7 @@ teilen bleibt möglich, ist aber ohne die opt-in Dokumentsperren unten nicht iso
 ## Mehrere Agenten auf einer FreeCAD-Instanz (opt-in Dokumentsperren)
 
 Müssen sich zwei Agenten eine Instanz teilen (z. B. einer baut, einer prüft), FreeCAD mit `FREECAD_MCP_LOCKS=1` und die MCP-Server mit
-`FREECAD_MCP_TOOLSETS=all,coordination` starten (4 weitere Tools: `claim_document`, `release_document`, `get_document_locks`, `get_activity_log`; 233
+`FREECAD_MCP_TOOLSETS=all,coordination` starten (4 weitere Tools: `claim_document`, `release_document`, `get_document_locks`, `get_activity_log`; 237
 insgesamt). Jeder MCP-Server nennt sich über `FREECAD_MCP_AGENT_ID` (1..64 Zeichen aus Buchstaben, Ziffern, `.`, `_`, `-`; Standard: eine
 zufällige `agent-...`-ID je Serverprozess).
 
