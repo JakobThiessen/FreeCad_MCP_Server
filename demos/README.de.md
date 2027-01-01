@@ -1,6 +1,6 @@
 # Demos
 
-Sechs kleine Beispiele und ein großes. Jedes Skript spricht mit FreeCAD nur über die MCP-Tools, so wie ein KI-Assistent. English: [README.md](README.de.md).
+Sechs kleine Beispiele und zwei große. Jedes Skript spricht mit FreeCAD nur über die MCP-Tools, so wie ein KI-Assistent. English: [README.md](README.de.md).
 
 | # | Demo | Zeigt | Zusätzliche Tool-Gruppe |
 |---|---|---|---|
@@ -11,6 +11,7 @@ Sechs kleine Beispiele und ein großes. Jedes Skript spricht mit FreeCAD nur üb
 | 5 | [Schraubstock](05_vise/) | Baugruppe, Gelenke, bewegte Backe, Kollisionen, Stückliste | keine |
 | 6 | [Flansch Schritt für Schritt](06_step_by_step/) | ein Bild je Modellierschritt, Animation | keine |
 | 7 | [Zykloidgetriebe 19:1](07_cycloidal_drive/) | 71 Bauteile, Passungen, Zeichnungen, Stückliste, Explosionsbild, Fräsen, FEM | `cam`, `fem` (nur für `cam.py`, `fem.py`) |
+| 8 | [Zweigang-Getriebe](08_two_speed_gearbox/) | schrägverzahnte Evolventenräder, Wellen, Lager, Zahnfuß-FEM | `fem` (nur für `fem.py`) |
 
 ## Starten
 

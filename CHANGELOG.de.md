@@ -11,6 +11,15 @@ Ausfuehrliche Laufdaten: [memory.md](memory.de.md); Vertraege: [docs/CONTRACTS.m
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2027-01-01 - Demo 8: Zweigang-Getriebe
+
+- **Neu:** `demos/08_two_speed_gearbox` (schraegverzahnte Evolventenraeder, Wellen, Lager, Gehaeuse, Zahnfuss-FEM,
+  Handrechnung, Bewegungs-GIF, FEM-Bild). Zahnraddaten aus der oeffentlichen WatchYourSTEP-Aufgabe. Keine Aenderung an Server oder Addon.
+- **Tests:** `run.py`, `fem.py`, `strength.py` unter Windows, FreeCAD 1.1.4, Server und Addon vom Tag v2.10.0 durchgelaufen:
+  33 Teile, drei Zahnradpaare ohne Durchdringung, Zahnfuss-Vergleichsspannung 125/166/128/155 MPa. Nicht auf 26.3.0,
+  Linux oder 2.10.1 gelaufen.
+  `animation.py` hat die 74 Bilder ebenso erzeugt; das fertige GIF wurde daraus mit seinem `save_gif` zusammengesetzt.
+
 ## 2027-01-01 - Release-Pruefung fuer 2.10.1
 
 - **Veroeffentlicht:** Tag `v2.10.1` auf d489098; GitHub-Release, PyPI und MCP-Registry, danach nachgeprueft.

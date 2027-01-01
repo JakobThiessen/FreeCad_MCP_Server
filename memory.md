@@ -5,6 +5,13 @@
 Last updated: 2026-11-22 (release 1.1.2 prepared, Linux tested; W4 open).
 Plan and working rules: [AGENTS.md](AGENTS.md). Earlier audit: [docs/archive/AUDIT.md](docs/archive/AUDIT.md).
 
+## Demo 8 gearbox (2027-01-01): implemented and committed
+
+`demos/08_two_speed_gearbox` plus a table row in `demos/README*.md`; tested with tag v2.10.0 on Windows, FreeCAD 1.1.4 (see
+CHANGELOG). Open: model simplifications listed in the demo README. Observed: fusing the
+teeth fails when a fillet touches the core cylinder tangentially (pinion z=31; core radius + 0.03 mm), `capture_view` waits
+behind long `check_interference` calls on large gears.
+
 ## Release 2.10.1 (2027-01-01): published
 
 Windows 86/1 (FEM mesh test patched the old module; fixed in 7fecf1c, FEM tests rerun green), Linux 85/2, stage 12 66/66

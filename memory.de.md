@@ -5,6 +5,11 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.de.md). Bisheriger Audit: [docs/archive/AUDIT.md](docs/archive/AUDIT.md).
 
+## Demo 8 Getriebe (2027-01-01): umgesetzt und committet
+
+`demos/08_two_speed_gearbox` und eine Tabellenzeile in `demos/README*.md`; mit Tag v2.10.0 unter Windows, FreeCAD 1.1.4
+geprueft (siehe CHANGELOG). Offen: Modellvereinfachungen stehen in der Demo-README.
+
 ## Release 2.10.1 (2027-01-01): veroeffentlicht
 
 Windows 86/1 (FEM-Netztest ueberschrieb das alte Modul; behoben in 7fecf1c, FEM-Tests gruen wiederholt), Linux 85/2,

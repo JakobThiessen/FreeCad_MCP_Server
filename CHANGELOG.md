@@ -11,6 +11,14 @@ Detailed run data: [memory.md](memory.md); contracts: [docs/CONTRACTS.md](docs/C
 Categories: **New** (tools/options), **Changed** (contract/behaviour, migrations
 marked), **Fixed** (bugs with cause), **Tests**, **Docs**.
 
+## 2027-01-01 - Demo 8: two-speed gearbox
+
+- **New:** `demos/08_two_speed_gearbox` (helical involute gears, shafts, bearings, housing, tooth root FEM, hand check, motion GIF, FEM picture). Gear
+  data from the public WatchYourSTEP task. No server or add-on change.
+- **Tests:** `run.py`, `fem.py`, `strength.py` run through on Windows, FreeCAD 1.1.4, server and add-on of tag v2.10.0:
+  33 parts, three gear pairs without overlap, tooth root von Mises 125/166/128/155 MPa. Not run on 26.3.0, Linux or 2.10.1.
+  `animation.py` rendered the 74 frames the same way; the final GIF was assembled from them with its `save_gif`.
+
 ## 2027-01-01 - Release check for 2.10.1
 
 - **Published:** tag `v2.10.1` on d489098; GitHub release, PyPI and MCP registry, checked afterwards.
