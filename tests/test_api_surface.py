@@ -80,7 +80,8 @@ class ApiSurfaceTests(unittest.TestCase):
 
     def test_obsolete_enum_marker_is_handled_in_source(self):
         # The snapshot shows 26.3 renamed an enum choice to '?TwoAngles'; the addon must keep its guard.
-        text = (ROOT / "freecad_addon/freecad_ai_bridge/partdesign_ops.py").read_text(encoding="utf-8")
+        bridge = ROOT / "freecad_addon/freecad_ai_bridge"
+        text = "".join((bridge / f"partdesign_{part}.py").read_text(encoding="utf-8") for part in ("ops", "support"))
         self.assertTrue(re.search(r'"TwoAngles" in feature\.getEnumerationsOfProperty\("Type"\)', text))
 
 
