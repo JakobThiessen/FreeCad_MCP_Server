@@ -9,7 +9,6 @@ G-code and toolpaths are observations about the modelled job, never machine-chec
 
 from __future__ import annotations
 
-import os
 
 import FreeCAD
 

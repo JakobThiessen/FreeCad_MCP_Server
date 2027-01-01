@@ -2643,7 +2643,6 @@ class FreeCADIntegrationTests(unittest.TestCase):
         """Stage 15c: Gmsh mesh of an analysis: counts, volume check, quality, regenerate, limits, timeout, undo/redo, reopen."""
         import glob
         import tempfile
-        from freecad_ai_bridge import fem_ops
         from freecad_ai_bridge.gui_executor import GuiExecutor
         executor = GuiExecutor()
 
