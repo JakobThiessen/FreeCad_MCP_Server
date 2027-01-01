@@ -5,12 +5,13 @@
 Last updated: 2026-11-22 (release 1.1.2 prepared, Linux tested; W4 open).
 Plan and working rules: [AGENTS.md](AGENTS.md). Earlier audit: [docs/archive/AUDIT.md](docs/archive/AUDIT.md).
 
-## Release check 2.10.1 (2027-01-01): not yet published
+## Release 2.10.1 (2027-01-01): published
 
 Windows 86/1 (FEM mesh test patched the old module; fixed in 7fecf1c, FEM tests rerun green), Linux 85/2, stage 12 66/66
 everywhere. Linux 26.3.0: `live_agents_locks`/`_token` failed because the FreeCAD instance segfaults (exit -11) about 25 s
 after start. With add-on: 1 of 3 starts (2.10.1), 2 of 3 (2.10.0); without add-on 0 of 3. Not a regression; cause unknown.
-Next step: ask the user about publishing; afterwards, only on order, find the crash (backtrace with gdb).
+The user approved publishing with the crash as a known limit. Tag v2.10.1 on d489098; PyPI, MCP registry and release files
+checked afterwards. Next entry point only on order: find the crash (backtrace with gdb).
 
 ## Release 2.9.0 (2026-12-31): published
 

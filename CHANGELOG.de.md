@@ -13,6 +13,7 @@ markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
 ## 2027-01-01 - Release-Pruefung fuer 2.10.1
 
+- **Veroeffentlicht:** Tag `v2.10.1` auf d489098; GitHub-Release, PyPI und MCP-Registry, danach nachgeprueft.
 - **Behoben:** `tests/freecad_integration.py` ueberschrieb das FEM-Netz-Zeitlimit seit der Aufteilung im alten Modul.
 - **Tests:** Windows 86 bestanden / 1 rot (dieser Test, behoben und gruen wiederholt) / Ruff uebersprungen; Linux 85 / 2 / 1; Stage 12 66/66 auf allen vier Runtimes.
 - **Offen:** Unter Linux stuerzt die FreeCAD-26.3.0-Testinstanz mit Addon manchmal ab (Segfault; auch mit dem Addon 2.10.0; ohne Addon 0 von 3 Starts). Das ist die Ursache der frueheren `stagea3_token`-Fehler; warum es abstuerzt, ist unbekannt.

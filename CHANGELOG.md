@@ -13,6 +13,7 @@ marked), **Fixed** (bugs with cause), **Tests**, **Docs**.
 
 ## 2027-01-01 - Release check for 2.10.1
 
+- **Published:** tag `v2.10.1` on d489098; GitHub release, PyPI and MCP registry, checked afterwards.
 - **Fixed:** `tests/freecad_integration.py` patched the FEM mesh time limit in the old module after the split.
 - **Tests:** Windows 86 passed / 1 failed (that test, fixed and rerun green) / Ruff skipped; Linux 85 / 2 / 1; stage 12 66/66 on all four runtimes.
 - **Open:** under Linux the FreeCAD 26.3.0 test instance with the add-on sometimes segfaults (also with the 2.10.0 add-on; without add-on 0 of 3 starts). This is the cause behind the earlier `stagea3_token` failures; why it crashes is unknown.
