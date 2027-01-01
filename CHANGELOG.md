@@ -9,7 +9,7 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
-## 2027-01-01 - Version 2.10.1: Wartbarkeit Schritte 6 und 7
+## 2027-01-01 - Release 2.10.1: Wartbarkeit Schritte 6 und 7
 
 - **Geaendert:** interne Helfer von `part_ops`, `bim_ops`, `cam_ops`, `partdesign_ops`, `fem_ops`, `techdraw_ops` und
   `assembly_ops` nach `*_support.py` verschoben; Definitionen unveraendert, RPC-Oberflaeche unveraendert.
