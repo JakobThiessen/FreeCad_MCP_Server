@@ -61,16 +61,9 @@ manufacturing drawings, parts list, milling programs and strength calculation. N
 - Free Python execution is disabled in normal mode.
 
 **Status:** Version 2.10.0 (Bridge API 1.0.0), reference runtime FreeCAD 1.1.4; FreeCAD 26.3.0 is also verified (Windows and Linux/WSL2). New in 2.10.0: blend, trim and lettering on freeform faces, press brake collision check, motion through the Assembly solver, extended drawing check and GD&T, face colours are kept, cancelling between steps, 29 skills (233 default tools; see [release notes](docs/releases/RELEASE_2.10.0.md)).
-Details: [CHANGELOG.md](CHANGELOG.md), [docs/CONTRACTS.md](docs/CONTRACTS.md), [docs/archive/COVERAGE.md](docs/archive/COVERAGE.md), [memory.md](memory.md); remaining limits: [Open items](#open-items-and-roadmap).
+Details: [CHANGELOG.md](CHANGELOG.md), [docs/CONTRACTS.md](docs/CONTRACTS.md), [docs/archive/COVERAGE.md](docs/archive/COVERAGE.md), [memory.md](memory.md); remaining limits: [Open items](#known-limitations).
 
-## Upgrading from 1.x
-
-1. Update the addon and the host package together, then restart FreeCAD and the MCP client.
-2. Pass `doc_name` in every call that works on a document (use the name returned by `create_document` / `open_document`). The active document is never used instead. `save_document` and `close_document` take `doc_name` instead of `name`.
-3. Read results from `structuredContent.data`. Every tool returns `contract_version` `2.0`, `status`, `data`, `references`, `warnings` and `error`; the first text block holds the same JSON, images follow it. `list_objects` returns `data.objects`.
-4. Detect failures with `isError` and read the reason from `error.code`.
-
-Details and per-tool fields: [docs/archive/V2_CONTRACT.md](docs/archive/V2_CONTRACT.md).
+Upgrading from 1.x: the result format changed in 2.0, see [release notes 2.0.0](docs/releases/RELEASE_2.0.0.md).
 
 ## FreeCAD versions
 
@@ -96,48 +89,10 @@ endpoint shift of Draft wires; the active document is GUI-owned
 state and may jump back after the main window was briefly inactive. Details in
 [docs/CONTRACTS.md](docs/CONTRACTS.md).
 
-## Linux
+## Linux and running without a window
 
-**Status:** tested on Ubuntu 24.04 under WSL2 with the FreeCAD 1.1.4 and 26.3.0 AppImages (Python 3.12, `mcp` 2.3.0); `--stage12-only` 50/50 on both with version 1.2.0/1.2.1 (2026-12-05). Windows stays the reference platform; a native Linux machine, Flatpak, distribution packages and macOS were **not** tested.
-
-| Check on Linux | Result |
-|---|---|
-| `--stage12-only` (all 50 gates, normal mode, real MCP transport) | passed (1 h 02 min) |
-| `live_addon_operations.py` (install/update, process loss, timeout) | passed (3 phases) |
-| `--stage10a-render` (PDF/SVG render checks) | passed |
-| Headless on a virtual display (Xvfb): contracts, 4a, 6, 9, 10a-render, 11a, 11bc | passed |
-| `freecad-mcp doctor`, `install-addon` (default path found), host tests | passed (78/78) |
-| BIM gate (14a) and FEM gates (15a-15d), FreeCAD 26.3.0 and 1.1.4 (2026-12-05) | passed |
-| `live_addon_operations.py`, FreeCAD 26.3.0 and 1.1.4 (2026-12-05) | passed (3 phases each) |
-| native suite, FreeCAD 26.3.0 and 1.1.4 (2026-12-05) | 95/95 each |
-
-```bash
-# AppImage without FUSE: extract once, then start the GUI (the addon starts the bridge on port 9875)
-./FreeCAD_1.1.4-Linux-x86_64-py311.AppImage --appimage-extract
-./squashfs-root/AppRun &            # start FreeCAD once so that ~/.local/share/FreeCAD/v1-1 exists
-
-pipx install .                      # or: pip install -e . inside a venv
-freecad-mcp install-addon           # -> ~/.local/share/FreeCAD/v1-1/Mod/FreecadAIBridge (or pass --target)
-freecad-mcp doctor
-```
-
-- **Addon folder:** `FreeCAD.getUserAppDataDir()` returned `~/.local/share/FreeCAD/v1-1/`. `install-addon` uses it automatically if exactly one `FreeCAD/v1-1` folder exists; otherwise pass `--target`.
-- **No display (server, CI):** start a virtual display and run FreeCAD on it, e.g. `Xvfb :99 -screen 0 1280x1024x24 +extension GLX &` and `DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 ./squashfs-root/AppRun`. Qt's `offscreen` platform is **not** suitable: it has no OpenGL context, so screenshots and 3D views fail (the AppImage's `AppRun` also forces `QT_QPA_PLATFORM=xcb`).
-- **Tests on Linux:** `pip install pymupdf==1.28.2` (TechDraw render gate). `live_addon_operations.py` needs `FREECAD_TEST_EXE` (e.g. `squashfs-root/AppRun`) and `FREECAD_12C_OLD_PYTHON` (a venv with `mcp[cli]==1.30.0` for the old reference host) and must not run as root. Start every `--stage12-only` run on a fresh FreeCAD GUI and do not touch its window while the tests run.
-- **Platform difference (solver):** the native Assembly solver breaks a tie at exactly +-90 deg offset rotation differently (Windows +90, Linux -90, both valid mirrored solutions); the test accepts both, other angles are identical.
-
-## Running without a window
-
-```bash
-freecad-mcp headless                                   # finds freecadcmd, port 9875
-freecad-mcp headless --freecad <path to freecadcmd or AppRun> --port 9876
-```
-
-The command runs the bridge in `freecadcmd` until you press Ctrl+C; the MCP server and the client are used as usual. Modelling,
-documents, measuring, TechDraw pages and dimensions, FEM, CAM and file export work. Anything that needs a window is refused with
-`gui_required`: pictures and the 3D view, colors and transparency, TechDraw export, the Report view. STEP files are written and read
-without colors, approval dialogs (`FREECAD_MCP_CONFIRM`) are always denied, the lead-in/out CAM dressup and the size of Draft
-texts are not available. Checked with FreeCAD 1.1.4 and 26.3.0 on Windows and Linux.
+Tested with the FreeCAD AppImage under Ubuntu 24.04 in WSL2; a native Linux machine, Flatpak and macOS are **not** tested.
+Without a window, `freecad-mcp headless` runs the bridge in `freecadcmd` (no pictures or colours). Details: [docs/LINUX.md](docs/LINUX.md).
 
 ## Normal operation
 
@@ -167,66 +122,10 @@ own GUI processes). No automatic installation. Update: close FreeCAD, replace th
 `capture_view` returns pictures the assistant can look at: any viewing direction, a section with coloured cut faces (`section`), single objects
 (`objects`) and a TechDraw page with frame and title block (`page_name`). Ask for it, for example: "show me a section through the middle".
 
-### Recommended: a smaller tool list with `basic`
+### Smaller tool list
 
-If you mainly build ordinary parts, set **`FREECAD_MCP_TOOLSETS=basic`**: the assistant gets 45 tools (about 0.10 MB of schema) instead of 233
-(about 0.56 MB). Clients that load every tool up front (for example Claude Desktop) then spend much less context and pick the right tool more easily.
-Clients that load tool schemas on demand gain little. Add it to the server entry and restart the MCP client:
-
-```json
-"env": { "FREECAD_MCP_TOOLSETS": "basic" }
-```
-
-The default stays "all tools". Keep it, or add sets (`basic,sketch`, `basic,assembly`, `basic,techdraw`), if you need what `basic` leaves out: Part
-modelling, assemblies, drawings, Draft, mesh, spreadsheets and variables, expressions, measuring. The set is chosen when the MCP server starts, not
-during a conversation; the server tells the assistant which tools are not loaded.
-
-#### Search mode: `search`
-
-`FREECAD_MCP_TOOLSETS=search` (or `search,bim`, `search,fem,cam`) lists about 60 tools (0.13 MB instead of 0.40 MB of schema): the `basic`
-selection, every tool that deletes or overwrites data, `find_tools` and `call_tool`. All other default tools and the named opt-in sets stay
-usable: the assistant finds them with `find_tools` and runs them with `call_tool`, with the same argument checks as a direct call.
-Tools that delete or overwrite are never run through `call_tool`, so your client's permission prompt always names them. Whether a
-model finds the right tool as reliably as with the full list has not been measured; the default is unchanged.
-
-`FREECAD_MCP_TOOLSETS` (optional, environment of the MCP process) limits the offered tool list, e.g. `core,sketch,partdesign`
-(toolsets: `core` always, `sketch`, `part`, `partdesign`, `assembly`, `techdraw`, `draft`, `mesh`; unknown name -> startup error; default
-empty/`all` = all 233 tools). The full tool list is about 0.5 MB of schema; `core` alone is 82 tools.
-`FREECAD_MCP_TOOLSETS=basic` loads a hand-picked set of 45 tools for normal parts (documents, batch, profile sketches, PartDesign, selection, STEP/STL) without
-`core`; add whole sets as needed (`basic,sketch`, `basic,assembly`). Whenever part of the default tools is not loaded, the server tells the assistant in its MCP
-instructions and in `get_capabilities` (`host_toolsets.not_loaded`) what is missing and how to add it; changing the set needs a restart of the MCP server.
-`execute_batch` still accepts its Part operations.
-Opt-in toolsets are never part of the default or of `all`; name them explicitly: `FREECAD_MCP_TOOLSETS=all,bim` adds the
-25 BIM/Arch tools on top of the 233 (258 in total; `bim` alone = 107 tools; `bim_` prefix: structure, walls, openings, roof, stairs, axes/grid, spaces,
-quantities, schedule, section plane/view, IFC type/properties, materials, IFC4 export/inspect/import; most creators also available as `execute_batch` steps;
-IFC import yields geometry, not parametric walls; `bim_create_element` adds curtain walls, railings, panels, frames and equipment, `bim_create_specialist` fences, trusses, pipes, rebar and sheet parts). The same
-mechanism carries further optional domains as separate sets. Details and acceptance: [docs/BIM.md](docs/BIM.md).
-`FREECAD_MCP_TOOLSETS=all,fem` adds 13 FEM tools (246 in total; `all,bim,fem` = 271): analysis setup, Gmsh meshing, CalculiX solve job and result reading for static (incl. large deflection), natural frequency, linear buckling and thermomechanical analyses (stages 15b-15e, FreeCAD FEM, units mm/N/MPa).
-Results are solver observations, not a strength approval. Details and acceptance: [docs/FEM.md](docs/FEM.md).
-`FREECAD_MCP_TOOLSETS=all,procurement` adds 3 procurement tools on top of the 233 (236 in total; `procurement` alone = 85 tools: `core` plus 3; all opt-in sets together `all,bim,fem,procurement` = 274):
-BOM check, totals and copy into a Spreadsheet (see "Custom properties and bill of materials" below, [docs/BOM.md](docs/BOM.md)).
-`FREECAD_MCP_TOOLSETS=all,coordination` adds 4 coordination tools: document locks and the activity log (234 in total; see "Several agents on one FreeCAD instance"). All five opt-in sets together (`all,bim,fem,procurement,cam,coordination`) give 287 tools.
-`FREECAD_MCP_TOOLSETS=all,cam` adds 13 CAM tools (246 in total; `cam` alone = 95 tools; all opt-in sets together `all,bim,fem,procurement,cam` = 287): milling jobs with fixtures (G54-G59), tool controllers, 2.5D operations (profile, pocket, face, drilling, helix, adaptive, slot, V-carve, deburr, thread milling, engrave) plus 3D surface finishing with a ball-end mill, dressups (tags, ramp, lead in/out, dogbone, boundary, ...), check and GRBL-targeted G-code export. Postprocessors verified per FreeCAD version are listed in `get_capabilities` (`cam_runtime.verified_postprocessors`); other posts export with a warning. Waterline (constant-Z contours, `kind: waterline`, OpenCAMLib bundled with FreeCAD) since 2026-12-21. Tapping (`kind: tapping`) only on FreeCAD 1.1 with the posts `linuxcnc` or `fanuc` (GRBL has no canned cycles; FreeCAD 26.3.0 posts write a wrong feed). Material-removal simulation: `cam_check` with `simulate` (height field, not machine-checked). Not implemented: multi-axis, machine connection. Generated G-code is **not machine-checked**. Details and acceptance: [docs/CAM.md](docs/CAM.md).
-`FREECAD_MCP_TOOLSETS=all,sheetmetal` adds 12 sheet metal tools (239 in total): stamped formings from a tool solid, a bend table with angle, radius, direction, allowance and CSV export, base plate or bent profile from a sketch, ready-made shapes (L, U, tub, hat, box), conversion of a solid into a sheet part, ripping, corner reliefs, cutouts across bends, flanges (with miter and relief cuts), hems (flat, open, teardrop, rolled), folding along a sketch line, and the flat pattern with DXF export (k-factor or a material spreadsheet). They call the third-party [SheetMetal workbench](https://github.com/shaise/FreeCAD_SheetMetal) (LGPL-2.1), which you install once with FreeCAD's Addon Manager; nothing is downloaded automatically. Checked with SheetMetal 0.8.31. The flat size depends on the k-factor: take it from your bending shop. With a material spreadsheet the workbench interpolates only if `networkx` is installed; otherwise (FreeCAD as shipped on Windows) it takes the next higher table row, reported as `table_rule`. Guide with formulas and limits (German): [docs/SHEETMETAL.md](docs/SHEETMETAL.md).
-`FREECAD_MCP_TIMEOUT_SECONDS` (0.1..3600, default 30) sets the transport timeout of the MCP process; after a timeout the
-outcome is unknown (no automatic retry); after GUI loss old job IDs are `unknown`.
-`FREECAD_MCP_GUI_TIMEOUT_SECONDS` (1..3600, default 30; set in the FreeCAD GUI process) raises the addon's wait limit for a synchronous GUI call, e.g. large `execute_batch` calls on slow machines; invalid values fall back to 30.
-
-Reproducible partial test against your own empty GUI from
-[tests/start_bridge.FCMacro](tests/start_bridge.FCMacro): set an explicit free
-`FREECAD_TEST_PORT` for macro and host, disable raw Python, use separate
-TEMP configurations/ready file and run
-`.venv\Scripts\python.exe -B tests\mcp_smoke.py --stage12-only`.
-Reports, CAD files and images are created under TEMP; `success=true` of this
-runner only means its 15 gates, not all variants V. New chats must re-check
-process, port and interpreter. Details and open gates: [memory.md](memory.md). Setup, client configurations (Claude Desktop, Claude Code, VS Code, Cursor, uvx) and example workflows: [docs/USER_GUIDE.md](docs/USER_GUIDE.md) (German).
-
-**Faster total run (parallel instances):** `python tests/run_stage12_parallel.py --freecad <path to freecad GUI executable> [--workers 3] [--passes 2]`
-starts N isolated FreeCAD GUI instances (own profile, port and ready file, raw Python off, pop-up notifications off) and spreads the 25 gates x 2 passes
-over them by measured duration (`--gates a,b` for a subset, `--passes 1` for interim checks, `--weights report.json` to refine the distribution). Each
-worker runs `mcp_smoke.py --stage12-only --stage12-tasks=1:gate,2:gate,...`, closes leftover documents before every gate, and the driver merges the reports;
-exit code 0 only if all 50 tasks passed. Measured with 3 workers on a 4-core laptop: FreeCAD 26.3.0 about 32 min and Linux/WSL2 1.1.4 about 23 min
-(serial: 90-160 min). Interim checks may use one pass; the release check keeps both passes. The report lists seconds per gate and per tool.
+All default tools are loaded. With `FREECAD_MCP_TOOLSETS=basic` the assistant gets 45 tools for ordinary parts, with `search` it
+finds the rest on demand; `bim`, `fem`, `cam`, `sheetmetal`, `procurement` and `coordination` are opt-in. See [docs/TOOLSETS.md](docs/TOOLSETS.md).
 
 ## Architecture
 
@@ -399,184 +298,8 @@ interfaces; for a remote machine use an SSH tunnel.
 
 ## Available tools (233 by default; +25 BIM tools with `FREECAD_MCP_TOOLSETS=all,bim`; +13 FEM tools with `all,fem`; +3 procurement tools with `all,procurement`; +13 CAM tools with `all,cam`; +4 coordination tools with `all,coordination`)
 
-### Custom properties and bill of materials (6 + 3 opt-in)
-
-- `add_properties` (typed custom properties string/bool/integer/float/enumeration, optional preset `procurement` with PartNumber,
-  Manufacturer, Material, Supplier, UnitCost, ...), `remove_properties`; values are set with `set_properties`, or on many objects at once,
-  atomically, with `set_properties_bulk`
-- `assembly_create_bom`, `assembly_get_bom`, `assembly_export_bom`: native `Assembly::BomObject`; columns starting with `.` read that
-  property of each part; rows come back structured with paging; CSV with comma/semicolon/tab and utf-8/utf-8-sig, no clobber,
-  atomic; `format=json` writes JSON instead. The BOM is a snapshot: `get_bom`/`export_bom` refresh it from the current model (`refresh=true`, default).
-- Opt-in toolset `procurement` (`FREECAD_MCP_TOOLSETS=all,procurement`, +3 tools): `procurement_check_bom` (missing values, duplicate part numbers,
-  quantities), `procurement_summarize_bom` (Quantity x value totals, e.g. cost per currency; no conversion), `procurement_bom_to_spreadsheet`.
-  Idea and base code from pull request 3 by calebcsimmons; details in [docs/BOM.md](docs/BOM.md) and [docs/CONTRACTS.md](docs/CONTRACTS.md).
-
-### TechDraw (18)
-
-- `techdraw_list_templates`, `techdraw_create_page`, `techdraw_create_view`,
-  `techdraw_create_projection_group`, `techdraw_create_section`, `techdraw_create_detail`
-- `techdraw_create_dimension`, `techdraw_create_annotation`, `techdraw_create_leader`,
-  `techdraw_list_geometry`, `techdraw_set_layout`
-- `techdraw_inspect_page`, `techdraw_update_page`, `techdraw_export_page` (PDF/SVG)
-- `techdraw_create_bom_table`: native table of an `Assembly::BomObject` (or any spreadsheet) on the page, bound to its source;
-  scaled by the printed row height (default 7 mm), centered at x/y, must fit the paper; BOM refresh first (`refresh=true`).
-  BOM columns are uniform in width (FreeCAD resets widths on refresh).
-- `techdraw_create_balloons`: native position-number balloons (text = BOM Index; `level="detail"` includes sub-assembly rows like `3.1`) anchored at the projected component centers of
-  an assembly view; bubbles placed automatically on a frame around the view (or per Index); one undoable step ([docs/BOM.md](docs/BOM.md)).
-- `techdraw_update_bom_annotations`: refreshes the BOM and its tables, re-anchors/renumbers the MCP balloons; bubbles stay (`relayout` optional),
-  vanished rows are reported as `orphaned`.
-- `techdraw_scrub_edges` **(FreeCAD 1.1.4 only, not 1.1.1)**: 1..256 revision-checked edges; cleans face borders
-  via the native API. The result is a static Part compound, sources remain
-  unchanged; without the native API `unsupported_feature` follows.
-
-### Draft, Mesh and exchange (13)
-
-- Draft (5): `draft_create_element`, `draft_edit_element`, `draft_create_array`,
-  `draft_edit_array`, `draft_inspect`; polygon and ellipse elements, path arrays
-- Mesh (6): `mesh_create`, `mesh_inspect`, `mesh_repair`, `mesh_modify`, `mesh_from_shape`, `mesh_to_shape`
-- Exchange (2): `exchange_export`, `exchange_import` (STEP AP214/AP242, IGES, STL ASCII/binary,
-  OBJ, 3MF, planar DXF/SVG; information losses are reported)
-
-### FEM (13, opt-in toolset `fem`, not part of the 233; static incl. large deflection and plasticity, frequency, buckling, stationary and transient heat, bonded parts; CalculiX + Gmsh)
-
-- `fem_create_analysis`, `fem_set_material`, `fem_add_constraint` (fixed, force, pressure, gravity; thermomech also temperature, heat_flux, convection), `fem_edit_constraint`, `fem_inspect`
-- Mesh: `fem_create_mesh` (Gmsh tetrahedra, 1st/2nd order, refused above about 500000 elements, stopped after 600 s; may need a larger `FREECAD_MCP_GUI_TIMEOUT_SECONDS`), `fem_mesh_info`
-- Solve: `fem_check` (read-only precondition list), `fem_solve` (background job, returns a job_id; ccx stopped after 600 s), `fem_solve_status` (poll; loads the result when ccx has ended), `fem_cancel_solve`
-- Results: `fem_get_results` (peak displacement and von Mises stress with node location, reaction forces, temperature range for thermomech, `stale` flag), `fem_show_results` (picture of the deformed mesh coloured by stress, displacement or temperature, with legend values)
-- Faces and directions are revision-checked selections; quantities carry units (N, MPa, m/s^2). Results are never a strength approval.
-
-### BIM/Arch (25, opt-in toolset `bim`, not part of the 233)
-
-- Structure and elements: `bim_create_structure`, `bim_create_wall`, `bim_create_structure_element`, `bim_create_opening`,
-  `bim_create_roof`, `bim_create_stairs`, `bim_create_element` (panel, curtain wall, frame, equipment, stair railing), `bim_create_specialist` (fence, truss, pipe and connector, rebar, structural system, panel cut and sheet), `bim_create_axes`, `bim_create_axis_system`, `bim_create_grid`, `bim_create_space`,
-  `bim_edit_element`, `bim_set_containment`, `bim_set_hosting`, `bim_set_material`, `bim_set_ifc`
-- Evaluation: `bim_inspect`, `bim_quantities`, `bim_create_schedule`, `bim_create_section_plane`, `bim_create_section_view`
-- IFC4: `bim_export_ifc`, `bim_inspect_ifc`, `bim_import_ifc` (one geometry object, or with `separate_elements` one object per element with IFC class and level; not parametric)
-
-### Jobs and document overview
-
-- `start_batch_job`, `get_job`, `cancel_job` (process-local, only waiting jobs can be cancelled)
-- `list_objects_page` (bounded document overview)
-
-### Geometry selection and analysis (Stage 4a/4b)
-
-- `list_subelements`, `select_subelement`, `resolve_subelement`: combined
-  type/position/direction/radius/size filters, explicit documents, mm/degrees,
-  conservative revision check instead of silent edge reassignment.
-- `get_mass_properties`: volume, area, center of mass, mass, inertia tensor and principal moments of closed solids (optional density, per-object densities, combined total by the parallel-axis theorem).
-- `run_parameter_study`: variants/parameter study over Spreadsheet cells/aliases or object properties (grid or zip), reads shape metrics or numeric properties per run; the document is restored afterwards (optional `apply_run`).
-- `manage_configurations`: save and apply named variants, export one STEP/STL per variant, import them from CSV/XLSX. `manage_parameters`: list all driving dimensions, turn fixed dimensions into variables, set and check value ranges. PartDesign dimensions also take `{"expression": ...}` at creation.
-- `get_skill`: 17 how-to guides (modeling, sheet metal, drawings, assemblies, 3D printing, parameters, gears, enclosures, CAM, FEM, BIM and more).
-- `measure_distance`, `measure_angle`, `check_interference`: finite BReps,
-  line/plane angles and separate values for distance/intersection volume.
-- `highlight_subelements`, `get_view_state`, `capture_view`: GUI selection,
-  display values and seven targeted views as native MCP PNGs.
-  Highlighting and PNG content are separate; saveImage may hide the highlight.
-- Part/PartDesign dress-ups accept issued selection objects directly
-  in edges/faces; batches keep their previous bounded API.
-
-### Document editing and parameters (Stage 3)
-
-- `inspect_document`, `activate_document`, `recompute_document`, `save_document_safe`, `close_document_safe`
-- `compare_document_state`: read-only regression check of a saved `.FCStd` against the open document (volume, area, optional mass, bounding box, center of mass, solid/face/edge counts and object list per object, with tolerances; the file is read as an archive, nothing is opened, recomputed or written)
-- `create_container`, `set_container_members`, `set_body_tip`
-- `get_properties`, `set_properties`, `get_expressions`, `set_expression`
-- VarSet design variables (FreeCAD 1.1 `App::VarSet`): `create_varset`, `edit_varset` (add, set and remove variables atomically), `inspect_varset` (values, units and the expressions that use them); bind object properties with `set_expression`, e.g. `Variables.Width * 2`. Types: string, bool, integer, float, enumeration, length, angle, area, volume
-- `get_console_log`: read-only tail of the Report view (errors, warnings, tracebacks) with entry count, inferred level, cursor and time filters; nothing is executed or typed
-- `create_spreadsheet`, `read_spreadsheet`, `set_spreadsheet_cells`, `set_spreadsheet_alias`
-- `rename_object`, `copy_object`, `create_link`, `get_dependencies`, `preview_delete`, `delete_objects`
-
-New tools require explicit document names and return `ContractResponse`;
-always check `status`. MCP acceptance: `python tests/mcp_smoke.py --stage3-only`
-against an empty isolated workspace bridge with `FREECAD_TEST_PORT`.
-
-### Connection & documents (12)
-
-- `connect`, `get_status`, `get_capabilities`, `resolve_reference`
-- `execute_batch` (with `preview=true` for non-mutating preview)
-- `create_document`, `open_document`, `save_document`, `close_document`
-- `list_objects`, `inspect_object`, `delete_object`
-
-### Sketcher geometry and editing (23)
-- `create_sketch`
-- `sketch_add_line`, `sketch_add_rectangle`, `sketch_add_circle`
-- `sketch_add_arc`, `sketch_add_ellipse`, `sketch_add_bspline`
-- `sketch_add_point`, `sketch_add_polygon`, `sketch_add_slot`
-- `sketch_add_profile` (fully constrained rectangle, slot, circle, hole grid, bolt circle or polygon; see [docs/SKETCH_PROFILES.md](docs/SKETCH_PROFILES.md))
-- `sketch_move_point`, `sketch_set_construction`, `sketch_delete_geometry`
-- `sketch_add_external`, `sketch_delete_external`, `sketch_set_attachment`
-- `sketch_trim`, `sketch_extend`, `sketch_fillet`, `sketch_copy`, `sketch_mirror`
-- `sketch_info`
-
-### Sketcher constraints (24)
-- `sketch_constrain_coincident`, `sketch_constrain_tangent`
-- `sketch_constrain_perpendicular`, `sketch_constrain_parallel`
-- `sketch_constrain_equal`, `sketch_constrain_symmetric`
-- `sketch_constrain_horizontal`, `sketch_constrain_vertical`
-- `sketch_constrain_lock`, `sketch_constrain_block`
-- `sketch_constrain_distance`, `sketch_constrain_distance_x`, `sketch_constrain_distance_y`
-- `sketch_constrain_angle`, `sketch_constrain_radius`
-- `sketch_constrain_length`, `sketch_constrain_distance_x_between`, `sketch_constrain_distance_y_between`
-- `sketch_constrain_angle_to_axis`, `sketch_constrain_diameter`, `sketch_constrain_point_on_object`
-- `sketch_set_constraint_value`, `sketch_set_constraint_mode`, `sketch_delete_constraint`
-
-### PartDesign features (25)
-- `partdesign_body`, `partdesign_datum`, `partdesign_pad`, `partdesign_pocket`
-- `partdesign_revolution`, `partdesign_groove`
-- `partdesign_loft`, `partdesign_sweep`
-- `partdesign_subtractive_loft`, `partdesign_subtractive_pipe`
-- `partdesign_hole` (threads as metadata, or cut for real with `modeled_thread`)
-- `partdesign_helix` (spring, worm, helical groove), `partdesign_primitive` (box, cylinder, sphere, cone, torus, prism)
-- `partdesign_external_thread`: modelled ISO metric thread on a shaft or stud
-- `partdesign_fillet`, `partdesign_chamfer`
-- `partdesign_thickness`, `partdesign_draft`
-- `partdesign_linear_pattern`, `partdesign_polar_pattern`, `partdesign_mirrored`
-- `partdesign_multi_transform`, `partdesign_edit_feature`
-- `partdesign_hole_pattern`: holes on a face (single, grid, four corners, bolt circle) in one call
-- `partdesign_face_feature`: cut-out, recess or boss on a face in one call
-- `partdesign_enclosure`: box with fitting lid (optional screw bosses) in one call, parametric through a VarSet
-- `partdesign_screw_connection`: clearance holes with head recess and tap core holes for two parts in one call
-
-Standard and own parts as a library of files: see [docs/PART_LIBRARY.md](docs/PART_LIBRARY.md) (German).
-
-### Part primitives, Boolean & edges (13)
-- `part_box`, `part_cylinder` (partial angle 0 < angle <= 360), `part_sphere`, `part_cone`, `part_torus` (dimensions > 0)
-- `part_wedge` (Part::Wedge: base and top rectangle, 10 required mm values, top may collapse to a ridge or apex), `part_helix` (wire: pitch, height, radius, cone angle -80..80 deg, left-handed, at most 1000 turns; result gives length and turns), `part_shapestring` (Draft ShapeString lettering as planar faces; font = the one bundled with FreeCAD, or an absolute `.ttf`/`.otf`/`.ttc` path you name, no font search; `part_extrude` turns it into solid letters)
-- `boolean_fuse`, `boolean_cut`, `boolean_common` (distinct operands, empty results rejected)
-- `part_fillet`, `part_chamfer` (revision-checked edges, parametric)
-
-### Part and surface modeling (16)
-- `part_wire`, `part_face`, `part_shell`, `part_solid`
-- `part_extrude`, `part_revolve`, `part_loft`, `part_sweep` (`right_corner` = miter, `round` = round corner)
-- `part_validate`, `part_section`, `part_split`
-- `part_offset_2d`, `part_offset_shape` (3D only `arc`/`intersection`), `part_refine`, `part_sew`, `part_repair`
-
-### Transform (5)
-- `set_placement`, `move_object`, `rotate_object` (about the object origin), `scale_object` (0 < factor <= 1e6, about the global origin), `mirror_object` (XY/XZ/YZ)
-
-### Native Assembly (8)
-
-- `assembly_create`, `assembly_add_component`, `assembly_set_grounded`
-- `assembly_create_joint`, `assembly_set_joint`, `assembly_set_component_pose`
-- `part_surface`: Surface workbench faces (filling, geom_fill with Stretched/Curved/Coons, sections, extend); open faces, failed recomputes leave no feature.
-- `part_standard`: screws (ISO 4762, ISO 4017, DIN 7991, ISO 7380-1, ISO 4026), nuts, washers, ball bearings, keys and pins; on a hole edge (`seat`) it picks size and screw length, from built-in nominal dimensions (no third-party files; threads not modelled; compared with public supplier tables, not with the standards)
-- `part_weld`: fillet welds as bodies along the corner of two parts, with a seam list (optionally as Spreadsheet)
-- `part_surface` also: `blend` (G1/G2 transition surface between two faces) and `untrim`
-- `part_regenerate`: rebuild a frame, lettering on a face or a trimmed surface from the current sources, in the same object
-- `partdesign_shapebinder`: SubShapeBinder in a Body referencing whole objects or faces/edges/vertices of outside objects (Synchronized/Frozen/Detached).
-- MCP prompts `freecad_workflow`, `review_model` and resources `freecad://guide/{workflows,errors,toolsets}` (static guidance, no tools).
-- `assembly_inspect`, `assembly_check_collisions`
-- `assembly_create_exploded_view`, `assembly_update_exploded_view`: exploded view (radial / along an axis / manual offsets) as a static Part snapshot, usable as TechDraw source (balloons follow the exploded positions); the assembly stays unchanged.
-
-### View & visualization (6)
-- `screenshot`, `set_view`, `fit_view`
-- `set_visibility`, `set_color`, `set_transparency`
-
-### Export/Import (5)
-- `export_step`, `export_stl`, `export_obj`, `import_step`, `import_stl`
-
-### Utilities (4)
-- `measure`, `undo`, `redo`, `execute_python`
+Every tool with a short description, grouped by toolset: [docs/TOOLS.md](docs/TOOLS.md). How the tools behave, their limits and
+errors: [docs/CONTRACTS.md](docs/CONTRACTS.md).
 
 ## Configuration
 
@@ -586,52 +309,10 @@ The addon can be configured via FreeCAD preferences:
 - **Host**: default 127.0.0.1 (local only)
 - **AutoStart**: default True
 
-### Several agents at once (one FreeCAD instance per agent)
+### Several agents
 
-All agents share the state of the FreeCAD instance they talk to: active document, undo history, selection and jobs, and the
-bridge runs requests one after another. Two agents on one instance can therefore switch documents or undo each other's work.
-The safe setup is **one FreeCAD instance per agent, each on its own port**:
-
-1. Start each FreeCAD instance with its own port: `FREECAD_MCP_PORT=9875` for the first, `FREECAD_MCP_PORT=9876` for the second
-   (set the variable before starting FreeCAD; it overrides the stored Port preference; `FREECAD_MCP_HOST` likewise, loopback only).
-   Give each instance a separate profile if the instances are started from the command line (`freecad -u user2.cfg -s system2.cfg`).
-2. Start each agent's MCP server with the same variable, e.g. in the `env` block of that agent's MCP configuration
-   (`"env": {"FREECAD_MCP_PORT": "9876"}`), then call `connect` without arguments; untouched defaults follow the variable.
-3. Documents may even carry the same name in different instances; nothing is shared. An invalid `FREECAD_MCP_PORT` is an error
-   rather than a silent fallback. If a port is taken, FreeCAD's console says so and names the variable.
-
-Checked by `tests/live_agents_instances.py` (two instances, two MCP servers, concurrent edits, undo/delete in one instance
-leaves the other untouched): FreeCAD 1.1.4 and 26.3.0 on Windows and Linux/WSL2. Sharing one instance between agents remains
-possible but is not isolated unless the opt-in document locks below are used.
-
-### Several agents on one FreeCAD instance (opt-in document locks)
-
-If two agents must share one instance (for example one builds while another inspects), start FreeCAD with `FREECAD_MCP_LOCKS=1` and
-the MCP servers with `FREECAD_MCP_TOOLSETS=all,coordination` (4 more tools: `claim_document`, `release_document`,
-`get_document_locks`, `get_activity_log`; 214 in total). Each MCP server identifies itself with `FREECAD_MCP_AGENT_ID` (1..64 characters of letters, digits,
-`.`, `_`, `-`; default: a random `agent-...` ID per server process).
-
-- An agent **claims** a document (`claim_document`, default 15 minutes, at most 4 hours; repeating the call extends it). Everyone may
-  still **read** it; every **change** by another agent (single tool, `execute_batch`, `start_batch_job`, undo/redo, save, close, delete)
-  fails with `document_locked`. The error carries the owner, `since` and `expires_at` in `diagnostics`, and the model stays unchanged.
-- Documents nobody claimed stay writable for everyone, so existing workflows do not start blocking. `create_document`, `open_document`,
-  `activate_document` and view changes are always allowed; every modelling tool names its document with `doc_name`, so activating a
-  document does not redirect another agent's writes.
-- There is no heartbeat: an agent that disappears holds its claim until `expires_at`. Restarting FreeCAD clears all claims. Release
-  early with `release_document`.
-- Since 2.0.0 every write names its document, so it can always be checked against the claims; a call without one is refused with `document_required`.
-- Granularity is the **document**, not objects or bodies (undo, recompute and transactions are per document in FreeCAD). To let two
-  agents build one product at the same time, give each part its own document and join them in an Assembly.
-- Locks are **advisory protection against accidents, not security**: the agent ID is a label, the bridge has no authentication
-  (see Security), and the developer-only `execute` path is not covered. Without `FREECAD_MCP_LOCKS=1`, `claim_document` reports
-  `locks_disabled` and nothing is blocked; `get_capabilities` shows `document_locks.enabled`.
-
-**Who changed what (`get_activity_log`):** the bridge keeps the last 500 changing calls in memory (time, agent ID, operation such as `part_ops.make_box`, documents, status `ok`, an error code such as `document_locked`, or `queued` with `job_id` for batch jobs). Reads are not logged, arguments are not stored. Filter with `agent`. Job records (`get_job`) carry `submitted_by`. A refused write shows the requester in `diagnostics.requested_by`. The log is lost on restart; agent IDs are labels, not proof.
-
-Checked by `tests/live_agents_locks.py` (one locked and one plain instance, two MCP servers with different agent IDs: claim, foreign
-write/batch/job refused, owner and unclaimed documents writable, release, expiry, `locks_disabled`) and `tests/test_locks.py`
-(host: rules, expiry, classification of every bridge operation as read, session or write with `doc_name`).
-
+Use one FreeCAD instance per agent, each on its own port (`FREECAD_MCP_PORT`). Sharing one instance works with opt-in
+document locks. See [docs/MULTI_AGENT.md](docs/MULTI_AGENT.md).
 
 ## Security
 
@@ -659,7 +340,7 @@ write/batch/job refused, owner and unclaimed documents writable, release, expiry
 
 ## Known limitations
 
-- FreeCAD must be running. Without a window: `freecad-mcp headless` (see [Running without a window](#running-without-a-window)).
+- FreeCAD must be running. Without a window: `freecad-mcp headless` (see [Running without a window](#linux-and-running-without-a-window)).
   Pictures and colors need the GUI; on Linux without a desktop the GUI runs on a virtual display
   (`scripts/run_headless_linux.sh <FreeCAD AppRun|freecad> [port] [--smoke]`).
 - Topological naming problem: edge/face names may change after a recompute
@@ -679,35 +360,16 @@ write/batch/job refused, owner and unclaimed documents writable, release, expiry
 - Default export: visible end results, no hidden intermediate features or duplicate body tips. `obj_names=[]` is an empty selection and results in an error.
 - `screenshot` returns native MCP image content. `set_placement(rx, ry, rz)` uses X/Y/Z angles, applied in that order.
 
-## Tests and test bench
+- Exchange: per-face/link override colors are untested; external link identity, parametrics, constraints and joints are lost;
+  STL/OBJ carry no unit, material, color or structure; DXF/SVG without splines, CSS, text, images and 3D.
+- Part 3D offset `tangent`, Sketcher trim against axes/ellipses and arbitrary spline editing are not supported.
+- Assembly joint limits are stored but not enforced by the solver; motion is discrete, collision checks are static.
+- Meshes that are non-manifold, invalid or self-intersecting cannot be repaired. Part derivations are static.
+- Jobs are local to the process; a single CAD kernel operation cannot be cancelled.
 
-Verified with FreeCAD 1.1 on Windows. Findings, changes and limits are in the [audit report](docs/archive/AUDIT.md).
+## Tests
 
-```powershell
-python -m unittest discover -s tests -p "test_*.py" -v
-```
-
-For isolated live tests, open an additional FreeCAD instance with [tests/start_bridge.FCMacro](tests/start_bridge.FCMacro). It loads the addon directly from the workspace and listens on port **9876**. Then:
-
-```powershell
-python tests/mcp_smoke.py
-```
-
-The CAD tests run internally in the isolated test instance, without the blocked
-public Python path. Before starting the test instance, set:
-
-```powershell
-$env:FREECAD_TEST_PORT = "9876"
-$env:FREECAD_INTEGRATION_REPORT = "$env:TEMP\freecad-native-tests.json"
-$env:FREECAD_INTEGRATION_PATTERN = "test_*"
-```
-
-Then start FreeCAD with the test macro. `FREECAD_INTEGRATION_PATTERN="test_export*"`
-limits the run. The tests create their own documents and close them again.
-`python tests/mcp_smoke.py --audit-only` checks normal mode and API limits
-over the real MCP stdio transport against an empty isolated workspace bridge.
-
-After addon updates restart FreeCAD; after changes to the MCP tool offering also restart the MCP server in the client.
+Host tests need no FreeCAD: `python -m unittest discover -s tests -p "test_*.py"`. Everything else: [tests/README.md](tests/README.md).
 
 ## Using Gemini (Gemini CLI and Antigravity)
 
@@ -754,7 +416,7 @@ shows "Disconnected", trust the folder with `gemini trust`.
 
 - If the client cannot find `freecad-mcp`, use the full path as `command`; `freecad-mcp print-config` prints it.
 - The full tool list is large. `basic` (as in the example) or `search` save context, see
-  [smaller tool list](#recommended-a-smaller-tool-list-with-basic). Drop the `env` block to get all tools.
+  [smaller tool list](docs/TOOLSETS.md). Drop the `env` block to get all tools.
 - `"trust": true` (Gemini CLI) switches off all confirmations, including for deleting and overwriting. Better leave it out.
 - [HTTP](#http-instead-of-stdio) works too: Antigravity takes the address in `serverUrl`, Gemini CLI in `httpUrl` (there
   `url` means the older SSE), both with `"headers": { "Authorization": "Bearer <token>" }`.
@@ -875,17 +537,3 @@ Sources: [neka-nat](https://github.com/neka-nat/freecad-mcp), [spkane](https://g
 MIT License — Copyright (c) 2026 JakobThiessen
 
 See [LICENSE](LICENSE) for the full license text.
-
-## Open items and roadmap
-
-Stages 1-12, BIM (14), FEM linear static (15) and CAM milling (13) are done; progress per step is in [CHANGELOG.md](CHANGELOG.md),
-rules and history in [AGENTS.md](AGENTS.md) and [memory.md](memory.md).
-
-### Known gaps in the implemented scope
-
-- Exchange: per-face/link override colors are untested; external link identity, parametrics, constraints and joints are lost;
-  STL/OBJ carry no unit, material, color or structure; DXF/SVG without splines, CSS, text, images and 3D.
-- Part 3D offset `tangent`, Sketcher trim against axes/ellipses and arbitrary spline editing are not supported.
-- Assembly joint limits are stored but not enforced by the solver; motion is discrete, collision checks are static.
-- Meshes that are non-manifold, invalid or self-intersecting cannot be repaired. Part derivations are static.
-- Jobs are process-local; running CAD computations cannot be cancelled.

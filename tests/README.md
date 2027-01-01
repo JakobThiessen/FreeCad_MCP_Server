@@ -13,6 +13,36 @@ never visible), `gate_client.py` (reading tool results). `scripts/release_check.
 A live check runs with `FREECAD_TEST_EXE=<freecad> python -B tests/live_<name>.py --port N`; the agent checks take
 `--freecad <exe> --ports a,b` instead.
 
+## Running by hand
+
+Verified with FreeCAD 1.1 on Windows. Findings, changes and limits are in the [audit report](../docs/archive/AUDIT.md).
+
+```powershell
+python -m unittest discover -s tests -p "test_*.py" -v
+```
+
+For isolated live tests, open an additional FreeCAD instance with [tests/start_bridge.FCMacro](start_bridge.FCMacro). It loads the addon directly from the workspace and listens on port **9876**. Then:
+
+```powershell
+python tests/mcp_smoke.py
+```
+
+The CAD tests run internally in the isolated test instance, without the blocked
+public Python path. Before starting the test instance, set:
+
+```powershell
+$env:FREECAD_TEST_PORT = "9876"
+$env:FREECAD_INTEGRATION_REPORT = "$env:TEMP\freecad-native-tests.json"
+$env:FREECAD_INTEGRATION_PATTERN = "test_*"
+```
+
+Then start FreeCAD with the test macro. `FREECAD_INTEGRATION_PATTERN="test_export*"`
+limits the run. The tests create their own documents and close them again.
+`python tests/mcp_smoke.py --audit-only` checks normal mode and API limits
+over the real MCP stdio transport against an empty isolated workspace bridge.
+
+After addon updates restart FreeCAD; after changes to the MCP tool offering also restart the MCP server in the client.
+
 ## Former names (history in CHANGELOG.md and memory.md uses them)
 
 | Now | Before |

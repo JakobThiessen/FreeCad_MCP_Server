@@ -185,6 +185,29 @@ dass alles erhalten bleibt.
 
 Eigene Teile und Normteile als Bibliothek: [PART_LIBRARY.md](PART_LIBRARY.md).
 
+## Skills: fertige Arbeitsanleitungen
+
+Der Server bringt 29 Anleitungen mit, die die KI bei Bedarf abruft (`get_skill`). Man muss sie nicht kennen; es hilft aber,
+die Aufgabe beim Namen zu nennen, z. B. "prüfe die Zeichnung" oder "mach eine Bewegungsstudie".
+
+| Aufgabe | Skill |
+|---|---|
+| Konstruieren, ändern, prüfen | `design`, `modeling`, `changing`, `checking`, `parametric` |
+| Besondere Formen | `freeform`, `lettering`, `gears`, `enclosure`, `sheetmetal` |
+| Baugruppe und Bewegung | `mechanisms`, `motion-study`, `screw-joints`, `standard-parts`, `assembly-instructions` |
+| Zeichnung | `drawing`, `drawing-review`, `tolerancing` |
+| Fertigung | `printing`, `milling-design`, `laser-cutting`, `weldment`, `cam`, `manufacturing-handover` |
+| Weitere | `bim`, `fem`, `import-repair`, `scan-rebuild`, `reporting` |
+
+## Neu seit 2.10.0
+
+- **Bewegung mit Löser:** "Bewege den Kurbeltrieb und zeig die Bahn des Bolzens" (Gelenkketten; bleibt am ersten nicht lösbaren
+  Schritt stehen).
+- **Zeichnungsprüfung:** "Prüfe, was auf der Zeichnung fehlt." Die Prüfung ist eine Hilfe und ersetzt nicht den Blick auf das Blatt.
+- **Abbrechen:** Lange Läufe (Stapel, Kollisionsfahrt, Studien, Export) halten zwischen zwei Schritten an; ein einzelner
+  Rechenschritt von FreeCAD läuft zu Ende.
+- **Verbindungsfehler** nennen den Grund: nichts lauscht auf dem Port, oder FreeCAD antwortet nicht rechtzeitig.
+
 ## 5. Haeufige Probleme
 
 | Meldung / Symptom | Ursache und Abhilfe |

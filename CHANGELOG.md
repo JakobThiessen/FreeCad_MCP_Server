@@ -9,6 +9,13 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2027-01-01 - Wartbarkeit Schritt 4: README gekuerzt (noch nicht veroeffentlicht)
+
+- **Geaendert:** README (de/en) von rund 890 auf 540 bzw. 510 Zeilen; Toolsets, Linux/ohne Fenster und Mehrere Agenten
+  in eigene Seiten (`docs/TOOLSETS*.md`, `docs/LINUX*.md`, `docs/MULTI_AGENT*.md`), Testablauf in `tests/README.md`,
+  Toollisten nach `docs/TOOLS.md` (Schritt 5). Benutzerhandbuch: Skills und Neues seit 2.10.0.
+- **Tests:** 206 Hosttests.
+
 ## 2027-01-01 - Wartbarkeit Schritt 3: Dokumentation geordnet (noch nicht veroeffentlicht)
 
 - **Neu:** `docs/README.md` (Inhalt), `docs/ARCHITECTURE.md`.

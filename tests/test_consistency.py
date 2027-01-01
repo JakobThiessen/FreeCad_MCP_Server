@@ -85,6 +85,14 @@ class ToolCountDocumentationTests(unittest.TestCase):
                 f"+{fem} FEM tools with `all,fem`; +{proc} procurement tools with `all,procurement`; "
                 f"+{cam} CAM tools with `all,cam`; +{coord} coordination tools with `all,coordination`)",
                 f"{default} default tools",
+            ],
+            "README.de.md": [
+                f"{default} Werkzeuge fuer Dokumente",
+                f"{default} Standard-Tools",
+                f"## Verfügbare Tools ({default}; +{bim} BIM mit `FREECAD_MCP_TOOLSETS=all,bim`; +{fem} FEM mit `all,fem`; "
+                f"+{proc} Beschaffung mit `all,procurement`; +{cam} CAM mit `all,cam`; +{coord} Koordination mit `all,coordination`)",
+            ],
+            "docs/TOOLSETS.md": [
                 f"all {default} tools). The full tool list is about 0.5 MB of schema; `core` alone is {core} tools",
                 f"{bim} BIM/Arch tools on top of the {default} ({default + bim} in total; `bim` alone = {self.count('bim')} tools",
                 f"adds {fem} FEM tools ({default + fem} in total; `all,bim,fem` = {self.count('all,bim,fem')})",
@@ -93,14 +101,8 @@ class ToolCountDocumentationTests(unittest.TestCase):
                 f"`all,bim,fem,procurement` = {self.count('all,bim,fem,procurement')}",
                 f"adds {cam} CAM tools ({default + cam} in total; `cam` alone = {self.count('cam')} tools",
                 f"`all,bim,fem,procurement,cam` = {self.count(ALL_OPT_INS)}",
-                f"### FEM ({fem}, opt-in toolset `fem`, not part of the {default}",
-                f"### BIM/Arch ({bim}, opt-in toolset `bim`, not part of the {default}",
             ],
-            "README.de.md": [
-                f"{default} Werkzeuge fuer Dokumente",
-                f"{default} Standard-Tools",
-                f"## Verfügbare Tools ({default}; +{bim} BIM mit `FREECAD_MCP_TOOLSETS=all,bim`; +{fem} FEM mit `all,fem`; "
-                f"+{proc} Beschaffung mit `all,procurement`; +{cam} CAM mit `all,cam`; +{coord} Koordination mit `all,coordination`)",
+            "docs/TOOLSETS.de.md": [
                 f"alle {default} Tools). Die vollstaendige Toolliste ist ca. 0,5 MB Schema; `core` allein sind {core} Tools",
                 f"{bim} BIM/Arch-Tools zu den {default} hinzu ({default + bim} insgesamt; Praefix `bim_`",
                 f"fuegt {fem} FEM-Tools hinzu ({default + fem} insgesamt; `all,bim,fem` = {self.count('all,bim,fem')})",
