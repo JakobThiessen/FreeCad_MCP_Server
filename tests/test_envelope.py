@@ -1,4 +1,4 @@
-"""Host tests for the uniform result envelope of version 2.0 (docs/V2_CONTRACT.md, V2c) and the required document (V2d)."""
+"""Host tests for the uniform result envelope of version 2.0 (docs/archive/V2_CONTRACT.md, V2c) and the required document (V2d)."""
 
 import asyncio
 import inspect
@@ -59,7 +59,7 @@ def arguments_of(function, **chosen):
 
 def contract_references():
     """Tool -> reference column of the four tables of regular tools in the contract."""
-    text = (ROOT / "docs" / "V2_CONTRACT.md").read_text(encoding="utf-8")
+    text = (ROOT / "docs" / "archive" / "V2_CONTRACT.md").read_text(encoding="utf-8")
     text = text[text.index("### Regelfall"):text.index("### Sonderfaelle")]
     return {tool: reference.strip("`") for tool, reference in re.findall(r"^\| `(\w+)` \| .* \| (`[\w.]+`|Dokument) \|$", text, re.MULTILINE)}
 

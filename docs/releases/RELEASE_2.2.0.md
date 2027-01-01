@@ -10,7 +10,7 @@ Update host package and addon together, then restart FreeCAD and the MCP client.
 - **Assembly joints** `distance`, `parallel` and `angle`.
 - **`capture_view`**: free viewing direction, section at an axis plane, single objects, picture of a TechDraw page.
 - **`techdraw_set_layout`**: `hidden_lines` and `center_marks`.
-- Guide for your own part library ([PART_LIBRARY.md](PART_LIBRARY.md)); no parts are shipped.
+- Guide for your own part library ([PART_LIBRARY.md](../PART_LIBRARY.md)); no parts are shipped.
 
 ## Fixed
 
@@ -40,4 +40,4 @@ updated and rerun. Host tests and Ruff pass. Not run: the mouse gate `stagec7d_m
 - Not implemented: CAM tapping and simulation; no test on a real machine. G-code is not machine-checked.
 - Native Linux machines, Flatpak and macOS are untested.
 
-Details: [CHANGELOG.md](../CHANGELOG.md).
+Details: [CHANGELOG.md](../../CHANGELOG.md).

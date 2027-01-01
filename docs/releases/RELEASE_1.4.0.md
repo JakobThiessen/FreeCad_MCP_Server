@@ -43,4 +43,4 @@ Tool counts: 200 default, 213 with `all,cam`, 251 with all opt-in sets (`all,bim
 - The effect of the output order with several tools was not evaluated. Selecting only part of a dome's faces limits the surface path to those faces.
 - Native Linux machines, Flatpak and macOS are untested. Results of the FEM tools are solver observations, not a strength approval.
 
-Details: [docs/CAM.md](CAM.md), [docs/CONTRACTS.md](CONTRACTS.md), [CHANGELOG.md](../CHANGELOG.md).
+Details: [docs/CAM.md](../CAM.md), [docs/CONTRACTS.md](../CONTRACTS.md), [CHANGELOG.md](../../CHANGELOG.md).

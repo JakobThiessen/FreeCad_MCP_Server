@@ -1,4 +1,4 @@
-"""Result contract 2.0 (docs/V2_CONTRACT.md): every tool answers with the same envelope, built only here."""
+"""Result contract 2.0 (docs/archive/V2_CONTRACT.md): every tool answers with the same envelope, built only here."""
 
 import json
 import os

@@ -4,7 +4,7 @@ Stand: 2026-12-08, Matrixstatus, Plan M11 und M4a 2026-12-15. **Status: M1 (Prop
 Offen: Lauf auf 26.3.0 und Linux, Gesamtlauf `--stage12-only` auf dem Endstand (siehe "Nachweis und offene Punkte"), Release 1.3.0 nur auf Auftrag.
 M4 (XLSX, TechDraw-Stueckliste M11) ist nicht umgesetzt. **Plan fuer M11 (Teilstufen M4a-M4c) am 2026-12-15 vorgelegt; D1-D5 wie vorgeschlagen bestaetigt; M4a (Tabelle), M4b (Positionsnummern) und M4c (Bildkontrolle, Linux) am 2026-12-15 umgesetzt und geprueft; `--stage12-only` bewusst zurueckgestellt (Gesamtlauf erst am Ende)**, siehe "M4: TechDraw-Stueckliste (M11)".
 Der Benutzer hat die Umsetzung am 2026-12-08 beauftragt (Nachbau von PR 3 mit den Vorschlaegen E1/E5 unten als Standard).
-Grundlage: [AGENTS.md](../AGENTS.md), [COVERAGE.md](COVERAGE.md), [ACCEPTANCE.md](ACCEPTANCE.md),
+Grundlage: [AGENTS.md](../AGENTS.md), [COVERAGE.md](archive/COVERAGE.md), [ACCEPTANCE.md](archive/ACCEPTANCE.md),
 [CONTRACTS.md](CONTRACTS.md), [memory.md](../memory.md).
 
 ## Anlass und Herkunft
@@ -204,7 +204,7 @@ Instanzen ein Balloon (Standard). Die Sichtbarkeit (verdeckt/sichtbar) wird nich
 
 - Neu: `techdraw_create_bom_table` (Default, Toolset `techdraw`; Default 200 -> 201, `all,procurement` 204, `all,bim` 224, `all,fem` 213, `all,cam` 214, alle Opt-in-Sets 252;
   `core` 72 unveraendert). `techdraw_inspect_page` liefert `tables`; `techdraw_set_layout` verschiebt Tabellen und erlaubt `scale`. Keine Bridge-API-Anhebung (0.11.0).
-  Vertrag: [CONTRACTS.md](CONTRACTS.md) (TechDraw-Tabelle), Abdeckung I03f in [COVERAGE.md](COVERAGE.md).
+  Vertrag: [CONTRACTS.md](CONTRACTS.md) (TechDraw-Tabelle), Abdeckung I03f in [COVERAGE.md](archive/COVERAGE.md).
 - **Abweichung vom Plan:** statt `text_size` allein bestimmt `row_height` (Standard 7 mm) den Massstab; `text_size` (Standard halbe Zeilenhoehe), `line_width`.
   Ueberlappung mit dem Papierrand ist ein Fehler (`layout_out_of_paper`) statt einer Warnung; Schriftfeld/Ansichten werden nicht geprueft (Warnung).
 - **Befunde (FreeCAD 1.1.4, in 26.3.0 bestaetigt):** (1) TechDraw druckt Tabelleneinheiten als 96-dpi-Pixel: gedruckte Groesse = Einheiten x Scale x 25,4/96 mm

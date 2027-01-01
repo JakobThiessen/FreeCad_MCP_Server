@@ -2,7 +2,7 @@
 
 Stand: 2026-12-24. **Status: P1-P3 umgesetzt und unter Windows auf FreeCAD 1.1.4 und 26.3.0 geprueft** (siehe "Nachweis").
 P13 mit [BATCH_MODELING.md](BATCH_MODELING.md) Q1 umgesetzt. Entscheidungen S1-S7 am 2026-12-24 wie empfohlen bestaetigt.
-Grundlage: [AGENTS.md](../AGENTS.md), [CONTRACTS.md](CONTRACTS.md), [COVERAGE.md](COVERAGE.md), [memory.md](../memory.md).
+Grundlage: [AGENTS.md](../AGENTS.md), [CONTRACTS.md](CONTRACTS.md), [COVERAGE.md](archive/COVERAGE.md), [memory.md](../memory.md).
 
 ## Anlass
 

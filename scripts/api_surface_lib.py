@@ -1,4 +1,4 @@
-"""FreeCAD-free helpers for the API surface snapshots (CI plan stage C3, docs/CI_PLAN.md).
+"""FreeCAD-free helpers for the API surface snapshots (CI plan stage C3, docs/archive/CI_PLAN.md).
 
 ``scan_source`` lists what the addon source depends on; ``compare`` diffs two snapshots written by
 ``scripts/freecad_api_snapshot.py``. Both run in plain Python so host tests and CI need no FreeCAD.

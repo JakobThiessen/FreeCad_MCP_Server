@@ -1,4 +1,4 @@
-"""Stage 12 total run spread over several isolated FreeCAD instances (docs/CI_PLAN.md, S12-Laufzeit / F).
+"""Stage 12 total run spread over several isolated FreeCAD instances (docs/archive/CI_PLAN.md, S12-Laufzeit / F).
 
     python tests/run_stage12_parallel.py --freecad "C:/Program Files/FreeCAD 1.1/bin/freecad.exe" [--workers 3] [--passes 2]
                                          [--gates a,b] [--base-port 9960] [--weights report.json]

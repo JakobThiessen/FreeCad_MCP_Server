@@ -4,7 +4,7 @@ Kurzfassung der Installation steht in der [README](../README.de.md); hier stehen
 Umgebungsvariablen an einer Stelle und fuenf Arbeitsablaeufe zum Nachmachen. Alle JSON-Bloecke werden von
 `tests/test_user_guide.py` auf gueltiges JSON und auf bekannte Umgebungsvariablen geprueft; die Arbeitsablaeufe sind
 **Vorlagen fuer Gespraeche mit dem Assistenten**, keine automatisch ausgefuehrten Tests (die geprueften Abnahmeablaeufe liegen in
-`tests/mcp_smoke.py`, Matrix in [COVERAGE.md](COVERAGE.md)).
+`tests/mcp_smoke.py`, Matrix in [COVERAGE.md](archive/COVERAGE.md)).
 
 ## 1. Voraussetzungen und Installation in drei Schritten
 

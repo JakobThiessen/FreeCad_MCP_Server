@@ -1,4 +1,4 @@
-"""Record the FreeCAD API surface this project depends on (CI plan stage C3, docs/CI_PLAN.md).
+"""Record the FreeCAD API surface this project depends on (CI plan stage C3, docs/archive/CI_PLAN.md).
 
 Run inside FreeCAD, no GUI needed:
 

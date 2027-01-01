@@ -1,6 +1,6 @@
 name: codeql
 
-# Static security analysis (CodeQL, Python). Findings appear under Security > Code scanning. See docs/CI_PLAN.md (C7a).
+# Static security analysis (CodeQL, Python). Findings appear under Security > Code scanning. See docs/archive/CI_PLAN.md (C7a).
 
 on:
   push:

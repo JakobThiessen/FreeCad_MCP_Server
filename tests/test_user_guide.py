@@ -1,4 +1,4 @@
-"""Host tests for docs/USER_GUIDE.md (docs/CI_PLAN.md plan B): configuration blocks stay valid and name only real settings."""
+"""Host tests for docs/USER_GUIDE.md (docs/archive/CI_PLAN.md plan B): configuration blocks stay valid and name only real settings."""
 
 import json
 import re

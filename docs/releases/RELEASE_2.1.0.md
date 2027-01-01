@@ -31,4 +31,4 @@ Host tests and Ruff pass. Not run: the mouse gate `stagec7d_mouse`.
 - Not implemented: CAM waterline, tapping and simulation; no test on a real machine. G-code is not machine-checked.
 - Native Linux machines, Flatpak and macOS are untested.
 
-Details: [CHANGELOG.md](../CHANGELOG.md).
+Details: [CHANGELOG.md](../../CHANGELOG.md).

@@ -60,8 +60,8 @@ manufacturing drawings, parts list, milling programs and strength calculation. N
 - Collision and contact checks are static; there is no continuous collision or safety guarantee. Valid CAD geometry is no statement about strength or manufacturability.
 - Free Python execution is disabled in normal mode.
 
-**Status:** Version 2.10.0 (Bridge API 1.0.0), reference runtime FreeCAD 1.1.4; FreeCAD 26.3.0 is also verified (Windows and Linux/WSL2). New in 2.10.0: blend, trim and lettering on freeform faces, press brake collision check, motion through the Assembly solver, extended drawing check and GD&T, face colours are kept, cancelling between steps, 29 skills (233 default tools; see [release notes](docs/RELEASE_2.10.0.md)).
-Details: [CHANGELOG.md](CHANGELOG.md), [docs/CONTRACTS.md](docs/CONTRACTS.md), [docs/COVERAGE.md](docs/COVERAGE.md), [memory.md](memory.md); remaining limits: [Open items](#open-items-and-roadmap).
+**Status:** Version 2.10.0 (Bridge API 1.0.0), reference runtime FreeCAD 1.1.4; FreeCAD 26.3.0 is also verified (Windows and Linux/WSL2). New in 2.10.0: blend, trim and lettering on freeform faces, press brake collision check, motion through the Assembly solver, extended drawing check and GD&T, face colours are kept, cancelling between steps, 29 skills (233 default tools; see [release notes](docs/releases/RELEASE_2.10.0.md)).
+Details: [CHANGELOG.md](CHANGELOG.md), [docs/CONTRACTS.md](docs/CONTRACTS.md), [docs/archive/COVERAGE.md](docs/archive/COVERAGE.md), [memory.md](memory.md); remaining limits: [Open items](#open-items-and-roadmap).
 
 ## Upgrading from 1.x
 
@@ -70,7 +70,7 @@ Details: [CHANGELOG.md](CHANGELOG.md), [docs/CONTRACTS.md](docs/CONTRACTS.md), [
 3. Read results from `structuredContent.data`. Every tool returns `contract_version` `2.0`, `status`, `data`, `references`, `warnings` and `error`; the first text block holds the same JSON, images follow it. `list_objects` returns `data.objects`.
 4. Detect failures with `isError` and read the reason from `error.code`.
 
-Details and per-tool fields: [docs/V2_CONTRACT.md](docs/V2_CONTRACT.md).
+Details and per-tool fields: [docs/archive/V2_CONTRACT.md](docs/archive/V2_CONTRACT.md).
 
 ## FreeCAD versions
 
@@ -681,7 +681,7 @@ write/batch/job refused, owner and unclaimed documents writable, release, expiry
 
 ## Tests and test bench
 
-Verified with FreeCAD 1.1 on Windows. Findings, changes and limits are in the [audit report](docs/AUDIT.md).
+Verified with FreeCAD 1.1 on Windows. Findings, changes and limits are in the [audit report](docs/archive/AUDIT.md).
 
 ```powershell
 python -m unittest discover -s tests -p "test_*.py" -v

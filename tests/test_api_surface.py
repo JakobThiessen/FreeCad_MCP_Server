@@ -1,4 +1,4 @@
-"""Host tests for the FreeCAD API surface snapshots (CI plan stage C3, docs/CI_PLAN.md). No FreeCAD needed.
+"""Host tests for the FreeCAD API surface snapshots (CI plan stage C3, docs/archive/CI_PLAN.md). No FreeCAD needed.
 
 Snapshots live in tests/api_surface/freecad-<version>.json and are written by
 ``freecadcmd scripts/freecad_api_snapshot.py``. New FreeCAD version: write its snapshot, run

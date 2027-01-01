@@ -33,4 +33,4 @@ on-demand GitHub Actions `freecad-smoke` (run 50995329651, FreeCAD 1.1.4 and 26.
 - Not implemented: tapping (needs a post with canned cycles), CAM simulation, a test on a real machine; FEM result view; BIM fence and specialist parts (B19); external addons (Sheet Metal, Gears, Fasteners).
 - More than two agents and locks across users are untested. Native Linux machines, Flatpak and macOS are untested. FEM results are solver observations, not a strength approval.
 
-Details: [CHANGELOG.md](../CHANGELOG.md), [docs/CONTRACTS.md](CONTRACTS.md).
+Details: [CHANGELOG.md](../../CHANGELOG.md), [docs/CONTRACTS.md](../CONTRACTS.md).

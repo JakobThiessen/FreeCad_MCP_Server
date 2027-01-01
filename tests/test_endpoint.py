@@ -1,4 +1,4 @@
-"""Host tests for the per-agent bridge endpoint (docs/CI_PLAN.md, A1)."""
+"""Host tests for the per-agent bridge endpoint (docs/archive/CI_PLAN.md, A1)."""
 
 import importlib.util
 import sys

@@ -1,4 +1,4 @@
-"""Robustness of the host connection against a fake bridge, no FreeCAD needed (CI plan stage C5, docs/CI_PLAN.md).
+"""Robustness of the host connection against a fake bridge, no FreeCAD needed (CI plan stage C5, docs/archive/CI_PLAN.md).
 
 A real XML-RPC server in a thread plays the FreeCAD addon: slow answers, dropped connections, garbage replies,
 restarts, large and unusual payloads, concurrent callers. The contract under test (AGENTS.md): a timeout means

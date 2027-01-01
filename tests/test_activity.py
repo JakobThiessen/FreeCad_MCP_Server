@@ -1,4 +1,4 @@
-"""Host tests for the agent activity log (docs/CI_PLAN.md A4)."""
+"""Host tests for the agent activity log (docs/archive/CI_PLAN.md A4)."""
 
 import importlib.util
 import json

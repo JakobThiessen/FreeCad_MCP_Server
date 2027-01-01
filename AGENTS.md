@@ -17,7 +17,7 @@
 - Before a release that contains important changes (new or changed tools/contracts, FreeCAD or MCP SDK version
   changes, addon or connection changes), run the on-demand FreeCAD smoke workflow (GitHub Actions `freecad-smoke`,
   `workflow_dispatch`; locally `python scripts/ci_freecad_smoke.py --freecad <path>\\freecad.exe`; plan stage C4 in
-  [docs/CI_PLAN.md](docs/CI_PLAN.md)) in addition to the per-release gates, and record its result in `memory.md`.
+  [docs/archive/CI_PLAN.md](docs/archive/CI_PLAN.md)) in addition to the per-release gates, and record its result in `memory.md`.
   If it cannot be run, say so explicitly instead of skipping it silently. Pure doc/CI changes are exempt.
 - Release check: `python scripts/release_check.py --freecad <exe> ...` (WSL: `scripts/release_check_wsl.sh`) runs all gates.
 - Stage-12 runs: use `python tests/run_stage12_parallel.py --freecad <exe> [--workers 3]` (about 25-35 min instead of 90-160 min). Interim checks may use `--passes 1` or `--gates ...`; the release check keeps both passes (50/50). The serial `mcp_smoke.py --stage12-only` stays valid. Test instances run with pop-up notifications off.
@@ -160,7 +160,7 @@ Ziel: Aus dem Gesamtwunsch einen begrenzten, nachpruefbaren Umfang machen.
 - Die folgenden Stufen gegen die Matrix pruefen und bei Bedarf begruendet
   unterteilen, ohne ausgeschlossene Bereiche eigenmaechtig aufzunehmen.
 
-Lieferumfang: `docs/COVERAGE.md` und `docs/ACCEPTANCE.md`; diese beiden Dateien
+Lieferumfang: `docs/archive/COVERAGE.md` und `docs/archive/ACCEPTANCE.md`; diese beiden Dateien
 werden erst in Stufe 1 angelegt. Noch keine funktionale Servererweiterung.
 Abnahme: Jede vereinbarte Funktion hat Status, Zielstufe und Pruefkriterium;
 offene Entscheidungen und Ausschluesse sind sichtbar. Umfang dem Benutzer

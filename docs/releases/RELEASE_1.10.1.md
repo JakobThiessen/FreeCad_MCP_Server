@@ -6,7 +6,7 @@ the fix is in the addon.
 ## Fixed
 
 - **`sketch_set_constraint_value` reported success although a later feature became invalid**, for example a width below two fillet radii. It now fails with
-  `recompute_failed`, names the broken objects and keeps the old value ([contract](CONTRACTS.md)). A model that was already broken can still be changed.
+  `recompute_failed`, names the broken objects and keeps the old value ([contract](../CONTRACTS.md)). A model that was already broken can still be changed.
   Callers that relied on the old success answer now get an error.
 
 ## Verification (`run_stage12_parallel.py --workers 3 --passes 2`, real MCP transport, raw Python off)
@@ -29,4 +29,4 @@ on both versions (Windows); local `ci_freecad_smoke` 9/9 on both versions (Windo
 - Not implemented: tapping, CAM simulation, a test on a real machine; FEM result view. FEM results are solver observations, not a strength approval.
   G-code is not machine-checked.
 
-Details: [CHANGELOG.md](../CHANGELOG.md), [docs/CONTRACTS.md](CONTRACTS.md).
+Details: [CHANGELOG.md](../../CHANGELOG.md), [docs/CONTRACTS.md](../CONTRACTS.md).

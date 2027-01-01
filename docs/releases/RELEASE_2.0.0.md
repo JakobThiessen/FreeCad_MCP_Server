@@ -20,7 +20,7 @@
 3. Read results from `structuredContent.data` instead of parsing text.
 4. Detect failures with `isError` and read the reason from `structuredContent.error.code`.
 
-Per-tool fields: [V2_CONTRACT.md](V2_CONTRACT.md); rules: [CONTRACTS.md](CONTRACTS.md). There is no switch back to the old format; stay on 1.10.1 if you need it.
+Per-tool fields: [V2_CONTRACT.md](../archive/V2_CONTRACT.md); rules: [CONTRACTS.md](../CONTRACTS.md). There is no switch back to the old format; stay on 1.10.1 if you need it.
 
 ## Verification
 
@@ -45,4 +45,4 @@ Not run: the mouse gate `stagec7d_mouse`, native (non-WSL) Linux, Flatpak and ma
 - Not implemented: tapping, CAM simulation, a test on a real machine; FEM result view. FEM results are solver observations, not a strength approval. G-code is not machine-checked.
 - Native Linux machines, Flatpak and macOS are untested.
 
-Details: [CHANGELOG.md](../CHANGELOG.md).
+Details: [CHANGELOG.md](../../CHANGELOG.md).

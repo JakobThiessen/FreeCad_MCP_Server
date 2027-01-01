@@ -1,4 +1,4 @@
-"""Host tests: versions, tool counts and documentation must agree (CI plan stage C2, docs/CI_PLAN.md).
+"""Host tests: versions, tool counts and documentation must agree (CI plan stage C2, docs/archive/CI_PLAN.md).
 
 No FreeCAD needed. The numbers in the READMEs are checked against the real tool registry, so a new tool or
 a version bump cannot leave stale text behind. (Python 3.10 has no tomllib, so pyproject is read with a regex.)
@@ -38,7 +38,7 @@ class VersionConsistencyTests(unittest.TestCase):
         self.assertRegex(_read("README.md"), rf"\*\*Status:\*\* Version {re.escape(version)} \(Bridge API ")
         self.assertRegex(_read("README.de.md"), rf"\*\*Stand:\*\* Version {re.escape(version)} \(Bridge-API ")
         self.assertRegex(_read("CHANGELOG.md"), rf"Release {re.escape(version)}\b")
-        self.assertTrue((ROOT / "docs" / f"RELEASE_{version}.md").is_file(), f"docs/RELEASE_{version}.md missing")
+        self.assertTrue((ROOT / "docs" / "releases" / f"RELEASE_{version}.md").is_file(), f"docs/releases/RELEASE_{version}.md missing")
         self.assertIn(f"<version>{version}</version>", _read("package.xml"))  # FreeCAD Addon Manager
         self.assertEqual(_read("server.json").count(f'"version": "{version}"'), 2)  # MCP registry
         self.assertIn("mcp-name: io.github.JakobThiessen/freecad-mcp-server", _read("README.md"))

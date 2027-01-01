@@ -33,4 +33,4 @@ The full native suite and the gates on 26.3.0 were not rerun for this release.
 - One FreeCAD crash (heap error `0xc0000374`) was seen once on Windows 1.1.4 in gate `geometry`; not reproducible.
 - Native Linux machines, Flatpak and macOS are untested. FEM results are solver observations, not a strength approval.
 
-Details: [CHANGELOG.md](../CHANGELOG.md), [docs/CONTRACTS.md](CONTRACTS.md).
+Details: [CHANGELOG.md](../../CHANGELOG.md), [docs/CONTRACTS.md](../CONTRACTS.md).

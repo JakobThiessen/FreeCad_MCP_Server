@@ -1,7 +1,7 @@
 """Compare two FreeCAD API snapshots: ``python scripts/compare_api_snapshots.py OLD.json NEW.json``.
 
 Exit 0 when nothing got lost from OLD to NEW, 1 otherwise. Use it after running
-``freecadcmd scripts/freecad_api_snapshot.py`` on a new FreeCAD version (see docs/CI_PLAN.md, stage C3).
+``freecadcmd scripts/freecad_api_snapshot.py`` on a new FreeCAD version (see docs/archive/CI_PLAN.md, stage C3).
 """
 
 import json

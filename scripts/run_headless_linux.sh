@@ -1,6 +1,6 @@
 #!/bin/bash
 # Start FreeCAD with the AI Bridge on a virtual display (Xvfb) so the MCP server can be used without a desktop.
-# FreeCAD stays a GUI process (the bridge needs its event loop); only the display is virtual. See docs/CI_PLAN.md (C7c).
+# FreeCAD stays a GUI process (the bridge needs its event loop); only the display is virtual. See docs/archive/CI_PLAN.md (C7c).
 #
 # usage: scripts/run_headless_linux.sh <path to FreeCAD AppRun or freecad binary> [port] [--smoke]
 #   port     bridge port (default 9875, the port the MCP server connects to by default)

@@ -45,4 +45,4 @@ missing-add-on path (no SheetMetal add-on in these runs).
 - FEM results are solver observations, not a strength approval. G-code is not machine-checked. No test on a real machine.
 - Native Linux machines, Flatpak and macOS are untested.
 
-Details: [CHANGELOG.md](../CHANGELOG.md).
+Details: [CHANGELOG.md](../../CHANGELOG.md).

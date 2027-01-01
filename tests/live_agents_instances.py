@@ -1,4 +1,4 @@
-"""Gate A1 (docs/CI_PLAN.md): two agents, two FreeCAD instances, no cross effects.
+"""Gate A1 (docs/archive/CI_PLAN.md): two agents, two FreeCAD instances, no cross effects.
 
     python tests/live_agents_instances.py --freecad "C:/Program Files/FreeCAD 1.1/bin/freecad.exe" [--ports 9921,9922]
 

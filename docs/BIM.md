@@ -4,7 +4,7 @@ Stand: 2026-12-03. **Status: Kern 14a-14e geprueft (Gesamtabnahme 2026-12-03, si
 B16-B18 sind seit 2026-12-16 als `bim_create_element` umgesetzt (siehe Zeilen), B19 und Zaun (makeFence) sind seit 2026-12-27 als `bim_create_specialist` umgesetzt. Die Zeilenstatus unten gelten je Teilstufe.**
 Entwurf: Umfang und die offenen Entscheidungen (Abschnitt "Zur Bestaetigung") muss der
 Benutzer bestaetigen, bevor 14a beginnt (analog Stufe 1).
-Grundlage: [AGENTS.md](../AGENTS.md), [COVERAGE.md](COVERAGE.md), [ACCEPTANCE.md](ACCEPTANCE.md)
+Grundlage: [AGENTS.md](../AGENTS.md), [COVERAGE.md](archive/COVERAGE.md), [ACCEPTANCE.md](archive/ACCEPTANCE.md)
 (gemeinsame Regeln G, Austausch X), [CONTRACTS.md](CONTRACTS.md), [memory.md](../memory.md).
 
 ## Leseregeln und Grenzen

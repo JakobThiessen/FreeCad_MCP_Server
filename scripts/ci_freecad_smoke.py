@@ -1,4 +1,4 @@
-"""Run a small native FreeCAD smoke subset in a real FreeCAD GUI process (CI plan stage C4, docs/CI_PLAN.md).
+"""Run a small native FreeCAD smoke subset in a real FreeCAD GUI process (CI plan stage C4, docs/archive/CI_PLAN.md).
 
     python scripts/ci_freecad_smoke.py --freecad "C:/path/FreeCAD/bin/freecad.exe" [--pattern a,b] [--timeout 900]
 

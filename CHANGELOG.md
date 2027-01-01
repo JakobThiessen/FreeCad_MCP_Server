@@ -9,6 +9,12 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2027-01-01 - Wartbarkeit Schritt 3: Dokumentation geordnet (noch nicht veroeffentlicht)
+
+- **Neu:** `docs/README.md` (Inhalt), `docs/ARCHITECTURE.md`.
+- **Geaendert:** Release-Notizen liegen in `docs/releases/`; AUDIT, CI_PLAN, V2_CONTRACT, ACCEPTANCE, COVERAGE in
+  `docs/archive/`. Verweise angepasst.
+
 ## 2027-01-01 - Wartbarkeit Schritt 2: Testhelfer und Namen (noch nicht veroeffentlicht)
 
 - **Neu:** `tests/freecad_instance.py` startet Testinstanzen und wartet, bis die Bruecke antwortet; `tests/README.md`.
@@ -23,7 +29,7 @@ markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
 ## 2027-01-01 - Release 2.10.0
 
-- Version 2.10.0 in `pyproject.toml`, `package.xml`, `server.json`; READMEs und `docs/RELEASE_2.10.0.md`.
+- Version 2.10.0 in `pyproject.toml`, `package.xml`, `server.json`; READMEs und `docs/releases/RELEASE_2.10.0.md`.
 - Release-Check auf 1.1.4 und 26.3.0: Windows 87/0, Linux/WSL2 86/1 (`stagea3_token` 26.3.0 sporadisch, danach 8/8 einzeln).
 - Behoben: ungenutzter Import in `motion_study.py` (GitHub-Ruff rot).
 
@@ -62,11 +68,11 @@ markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
 ## 2026-12-31 - Release 2.9.0
 
-- Version 2.9.0 in `pyproject.toml`, `package.xml`, `server.json`; READMEs und `docs/RELEASE_2.9.0.md`.
+- Version 2.9.0 in `pyproject.toml`, `package.xml`, `server.json`; READMEs und `docs/releases/RELEASE_2.9.0.md`.
 - **Tests:** Release-Check mit zwei Stage-12-Durchgaengen unter Windows und Linux/WSL2, FreeCAD 1.1.4 und 26.3.0:
   Host 204, nativ 155/155, Stage 12 66/66, Smoke 9/9. Drei Gates fielen im Gesamtlauf je einmal aus (Zeitueberschreitung
   bzw. Bridge nicht erreichbar) und bestanden unveraendert einzeln; Ursache unter Linux nicht gefunden. Details in
-  `docs/RELEASE_2.9.0.md`.
+  `docs/releases/RELEASE_2.9.0.md`.
 - Veroeffentlicht: Tag `v2.9.0` auf 678f607; GitHub-Release mit Wheel, sdist und SHA256SUMS; PyPI und MCP-Registry 2.9.0
   nachgeprueft.
 
@@ -178,7 +184,7 @@ und freecad-smoke gruen.
 
 ## 2026-12-30 - Release 2.8.0 vorbereitet
 
-Version 2.8.0 (Text: docs/RELEASE_2.8.0.md). Gesamtlauf Windows und Linux folgt; noch nicht veroeffentlicht.
+Version 2.8.0 (Text: docs/releases/RELEASE_2.8.0.md). Gesamtlauf Windows und Linux folgt; noch nicht veroeffentlicht.
 
 ## 2026-12-30 - Lueckenplan L12: FEM-Kontakt (fuer 2.8.0)
 
@@ -243,7 +249,7 @@ Version 2.8.0 (Text: docs/RELEASE_2.8.0.md). Gesamtlauf Windows und Linux folgt;
 
 ## 2026-12-30 - Release 2.7.0 vorbereitet
 
-- Version 2.7.0 (`pyproject.toml`, `package.xml`, `server.json`), Release-Text `docs/RELEASE_2.7.0.md` mit den
+- Version 2.7.0 (`pyproject.toml`, `package.xml`, `server.json`), Release-Text `docs/releases/RELEASE_2.7.0.md` mit den
   Einschraenkungen der Normteile (nicht gegen die Normblaetter geprueft); Hinweis auch in README und Toolbeschreibung.
 
 ## 2026-12-30 - Normteilmasse abgeglichen
@@ -365,7 +371,7 @@ Version 2.8.0 (Text: docs/RELEASE_2.8.0.md). Gesamtlauf Windows und Linux folgt;
 
 ## 2026-12-29 - Release 2.6.0 vorbereitet
 
-- Version 2.6.0 (`pyproject.toml`, `package.xml`, `server.json`), Release-Text `docs/RELEASE_2.6.0.md`.
+- Version 2.6.0 (`pyproject.toml`, `package.xml`, `server.json`), Release-Text `docs/releases/RELEASE_2.6.0.md`.
 - **Tests:** Release-Check mit beiden Durchgaengen auf dem 2.6.0-Stand, je FreeCAD 1.1.4 und 26.3.0: Windows 55 PASS,
   Linux/WSL2 55 PASS, kein FAIL, kein Einzel-Nachlauf (Stage12 je 66/66, nativ je 152, `freecad-smoke` je 9/9); Ruff separat
   ohne Befund. `stagef_sheetmetal` nur Pfad ohne Addon; Maus-Gate nicht wiederholt.
@@ -409,7 +415,7 @@ Keine neuen Tools: alles als Option oder `kind` bestehender Werkzeuge (Default w
 
 ## 2026-12-29 - Release 2.5.0
 
-- Ausbauplan P0-P7 (ohne 27c, 32, 33); Release-Text `docs/RELEASE_2.5.0.md`.
+- Ausbauplan P0-P7 (ohne 27c, 32, 33); Release-Text `docs/releases/RELEASE_2.5.0.md`.
 
 ## 2026-12-29 - Ausbauplan P7: Wartbarkeit (Teil)
 
@@ -485,7 +491,7 @@ Keine neuen Tools: alles als Option oder `kind` bestehender Werkzeuge (Default w
 
 ## 2026-12-28 - Release 2.4.0
 
-- Version 2.4.0, Release-Text `docs/RELEASE_2.4.0.md`. Tag `v2.4.0` (ca92636), GitHub-Release; `test`, `codeql`, `freecad-smoke` erfolgreich.
+- Version 2.4.0, Release-Text `docs/releases/RELEASE_2.4.0.md`. Tag `v2.4.0` (ca92636), GitHub-Release; `test`, `codeql`, `freecad-smoke` erfolgreich.
 - **Doku:** `fem_solve_status` und `docs/FEM.md` sagen, dass nach `execution_timeout` (grosses Ergebnis wird noch geladen) dieselbe
   `job_id` erneut abgefragt wird.
 - **Tests:** FEM-Gate fragt nach Zeitueberschreitung erneut ab; Toleranz des Frequenzpaars im nativen Test 0,1 % statt 0,01 Hz.
@@ -606,7 +612,7 @@ Keine neuen Tools: alles als Option oder `kind` bestehender Werkzeuge (Default w
 
 ## 2026-12-28 - Release 2.3.0
 
-- Version 2.3.0 (227 Standard-Tools): die Eintraege darunter seit 2.2.0. Release-Text: docs/RELEASE_2.3.0.md.
+- Version 2.3.0 (227 Standard-Tools): die Eintraege darunter seit 2.2.0. Release-Text: docs/releases/RELEASE_2.3.0.md.
 - **Tests:** volle Release-Pruefung unter Windows und Linux/WSL2 (1.1.4, 26.3.0): Stage12 66/66, nativ 150/150, 17 Gates, Smoke 9/9, Host-Tests und
   Ruff ohne Befund. Behoben: vier Gates erwarteten noch die Tool-Liste von 2.2.0 (nur Tests geaendert, 5df006a).
 
@@ -734,7 +740,7 @@ Keine neuen Tools: alles als Option oder `kind` bestehender Werkzeuge (Default w
 
 ## 2026-12-27 - Release 2.0.0 (V2e, Commit `0200d4f`, Tag `v2.0.0`)
 
-- **Geaendert:** Version 2.0.0; Migrationsanleitung in README EN/DE und `docs/RELEASE_2.0.0.md`; `docs/CONTRACTS.md` und `docs/USER_GUIDE.md` auf 2.0 umgestellt.
+- **Geaendert:** Version 2.0.0; Migrationsanleitung in README EN/DE und `docs/releases/RELEASE_2.0.0.md`; `docs/CONTRACTS.md` und `docs/USER_GUIDE.md` auf 2.0 umgestellt.
 - **Behoben (Doku):** Die README-Beispiele riefen Tools ohne Dokument auf; das Beispiel ist auf 1.1.4 und 26.3.0 durchgespielt.
 - **Tests (2026-12-26/27):** Windows und Linux/WSL2, je 1.1.4 und 26.3.0: Stage 12 (beide Durchgaenge) 66/66, native Suite 139/139, 16 Opt-in-/Agenten-Gates;
   Windows zusaetzlich `freecad-smoke` 9/9; Hosttests und Ruff sauber. Nicht gelaufen: `stagec7d_mouse`, natives Linux, Flatpak, macOS.
@@ -753,7 +759,7 @@ Keine neuen Tools: alles als Option oder `kind` bestehender Werkzeuge (Default w
 
 - **Geaendert (Migration, nur zusammen mit V2d als 2.0.0):** Jedes Tool antwortet mit demselben Umschlag `contract_version` 2.0, `status`, `data`, `references`, `warnings`, `error`,
   gleich in `structuredContent` und im ersten Textblock, Bilder danach. Jeder Fehler setzt `isError=true`, auch bei den bisher strukturierten Tools.
-  `deprecation_warning` entfaellt; der Hinweis steht in `warnings`. Feldlisten je Tool: docs/V2_CONTRACT.md.
+  `deprecation_warning` entfaellt; der Hinweis steht in `warnings`. Feldlisten je Tool: docs/archive/V2_CONTRACT.md.
 - **Geaendert:** Veroeffentlichtes `outputSchema` kompakt; Standard-Toolliste 597.718 statt 708.925 Zeichen.
 - **Tests:** Ruff sauber, Hosttests gruen; auf 1.1.4 und 26.3.0 (Windows) Stage 12 (ein Durchgang) und 16 weitere Gates.
   Vergleich 1.x gegen 2.0 ueber 124 Tools: gleiche Bridge-Aufrufe und Daten, geplante Unterschiede nur `list_objects` und `screenshot`.
@@ -778,12 +784,12 @@ Keine neuen Tools: alles als Option oder `kind` bestehender Werkzeuge (Default w
 
 ## 2026-12-26 - Vertrag Version 2.0 (keine Code-Aenderung, keine Versionsaenderung)
 
-- **Doku:** [docs/V2_CONTRACT.md](docs/V2_CONTRACT.md) plant ein einheitliches Ergebnisformat und Pflicht-`doc_name`: neu gezaehlte Bruchliste (127 bzw. 119 von 275 Tools),
+- **Doku:** [docs/archive/V2_CONTRACT.md](docs/archive/V2_CONTRACT.md) plant ein einheitliches Ergebnisformat und Pflicht-`doc_name`: neu gezaehlte Bruchliste (127 bzw. 119 von 275 Tools),
   Migration und Teilstufen V2a-V2e. Entscheidungen V1-V10 wie empfohlen bestaetigt, nichts umgesetzt.
 
 ## 2026-12-25 - Release 1.10.1 (Tag v1.10.1)
 
-Fehlerbehebung gegenueber 1.10.0: 219 Standard-Tools, Bridge-API 0.12.0. Inhalt: der folgende Eintrag. Text: docs/RELEASE_1.10.1.md.
+Fehlerbehebung gegenueber 1.10.0: 219 Standard-Tools, Bridge-API 0.12.0. Inhalt: der folgende Eintrag. Text: docs/releases/RELEASE_1.10.1.md.
 
 - **Tests:** Stage 12 (zwei Durchgaenge) 66/66 und native Suite 139/139 je auf 1.1.4 und 26.3.0 unter Windows und Linux/WSL2; Hosttests 169/169, Ruff sauber; Opt-in-Gates (BOM, CAM, BIM 14a, FEM 15a-15d) und Smoke 9/9 auf beiden Versionen (Windows). Opt-in-Gates unter Linux nicht gelaufen.
 
@@ -795,7 +801,7 @@ Fehlerbehebung gegenueber 1.10.0: 219 Standard-Tools, Bridge-API 0.12.0. Inhalt:
 
 ## 2026-12-25 - Release 1.10.0 (Tag v1.10.0)
 
-Additiv gegenueber 1.9.0: 219 Standard-Tools, Bridge-API 0.12.0, keine geaenderten Aufrufe. Inhalt: die drei folgenden Eintraege. Text: docs/RELEASE_1.10.0.md.
+Additiv gegenueber 1.9.0: 219 Standard-Tools, Bridge-API 0.12.0, keine geaenderten Aufrufe. Inhalt: die drei folgenden Eintraege. Text: docs/releases/RELEASE_1.10.0.md.
 
 - **Tests:** Stage 12 (zwei Durchgaenge) 66/66 und native Suite 138/138 je auf 1.1.4 und 26.3.0 unter Windows und Linux/WSL2; Hosttests 169/169, Ruff sauber; Opt-in-Gates (BOM, CAM, BIM 14a, FEM 15a-15d) und Smoke 9/9 auf beiden Versionen (Windows). Opt-in-Gates unter Linux nicht gelaufen.
 
@@ -832,7 +838,7 @@ Additiv gegenueber 1.9.0: 219 Standard-Tools, Bridge-API 0.12.0, keine geaendert
 ## 2026-12-25 - Release 1.9.0 (Tag v1.9.0, Commit 0ffa670)
 
 - **Umfang:** alle Eintraege vom 2026-12-24 (Skizzenprofile, Stapelaufruf Q1/Q2, Umleitung auf den Tip, Kantenfilter K1/K2). Zwei Migrationen: `expression_driven` in
-  `sketch_set_constraint_value`, `dependency_conflict` in `sketch_set_attachment`. Notizen: [docs/RELEASE_1.9.0.md](docs/RELEASE_1.9.0.md).
+  `sketch_set_constraint_value`, `dependency_conflict` in `sketch_set_attachment`. Notizen: [docs/releases/RELEASE_1.9.0.md](docs/releases/RELEASE_1.9.0.md).
 - **Toolzahlen:** Standard 219 (vorher 218), alle sechs Sets 275; Bridge-API 0.12.0 unveraendert.
 - **Tests:** Stage 12 `--workers 3 --passes 2` 66/66 und native Suite 137/137 auf 1.1.4 und 26.3.0, jeweils Windows und Linux/WSL2 (Linux 1642 s / 2310 s);
   dazu `stage13e` und `stage13f` (grbl, linuxcnc) auf beiden Versionen (Windows); lokaler `ci_freecad_smoke` 9/9 auf beiden.
@@ -961,7 +967,7 @@ Additiv gegenueber 1.9.0: 219 Standard-Tools, Bridge-API 0.12.0, keine geaendert
 
 ## 2026-12-22 - Release 1.7.0 (Tag v1.7.0)
 
-- **Geaendert:** Version 1.7.0 (`pyproject.toml`, README EN/DE, `docs/RELEASE_1.7.0.md`); Standard bleibt 210 Tools, Bridge-API 0.12.0 unveraendert, keine Migration.
+- **Geaendert:** Version 1.7.0 (`pyproject.toml`, README EN/DE, `docs/releases/RELEASE_1.7.0.md`); Standard bleibt 210 Tools, Bridge-API 0.12.0 unveraendert, keine Migration.
   Inhalt seit 1.6.0: Mehrinstanz je Agent (A1), opt-in Dokumentsperren/Aktivitaetsprotokoll (A2/A4, Toolset `coordination`, 214 mit `all,coordination`),
   Bruecken-Token (A3), Freigabedialoge Modus `all` (D), CAM-Waterline (G), Plattformstatus (E), Ruff-Gate (C), paralleler Stage-12-Treiber (F), Gate-Aufteilung.
 - **Tests (Release-Stand):** Stage 12 `run_stage12_parallel.py --workers 3 --passes 2`: Windows 1.1.4 56/56 (1649 s), Windows 26.3.0 56/56 (1443 s),
@@ -1045,17 +1051,17 @@ Nicht gelaufen: 26.3.0/Linux mit der neuen Aufteilung, `freecad-smoke`.
 ## 2026-12-20 - A2: Dokumentsperren fuer mehrere Agenten auf einer Instanz (opt-in, nicht committet)
 - Neu: Toolset `coordination` (`claim_document`, `release_document`, `get_document_locks`; Default 210 unveraendert, `all,coordination` = 213) und Addon-Schalter `FREECAD_MCP_LOCKS=1`. Sperre je Dokument, fremde Schreibzugriffe (Einzeltool, `execute_batch`, `start_batch_job`, Undo/Redo, Speichern, Schliessen) = `document_locked` mit Eigentuemer/Ablauf in `diagnostics`; Lesen und nicht beanspruchte Dokumente bleiben frei. Agenten-ID `FREECAD_MCP_AGENT_ID` per HTTP-Header. Ablauf per TTL (900 s, max. 4 h), kein Heartbeat.
 - Neu: `get_capabilities.document_locks`; Einstufung jeder Bridge-Operation als lesend/Sitzung/schreibend mit Host-Test (eine umbenannte Operation faellt nicht still auf "schreibend").
-- Ohne Schalter unveraendert (kein Vertragsbruch). Doku: README EN/DE, `docs/CONTRACTS.md`, `docs/CI_PLAN.md`.
+- Ohne Schalter unveraendert (kein Vertragsbruch). Doku: README EN/DE, `docs/CONTRACTS.md`, `docs/archive/CI_PLAN.md`.
 - Tests: Host 141/141 (12 neue); Gate `tests/stagea2_locks.py` gruen auf FreeCAD 1.1.4 und 26.3.0, Windows und Linux/WSL2; A1-Gate danach gruen. Offen: Stage-12-Gesamtlauf und native Suite nicht neu gelaufen, ruff lokal nicht verfuegbar.
 
 ## 2026-12-20 - A2: Konzeptentwurf (keine Code-Aenderung)
-- `docs/CI_PLAN.md`: Entwurf fuer Dokument-Eigentuemer/Sperren (opt-in, Toolset `coordination`), offene Entscheidungen E1-E4. Nichts umgesetzt, nichts getestet.
+- `docs/archive/CI_PLAN.md`: Entwurf fuer Dokument-Eigentuemer/Sperren (opt-in, Toolset `coordination`), offene Entscheidungen E1-E4. Nichts umgesetzt, nichts getestet.
 
 ## 2026-12-20 - A1: eine FreeCAD-Instanz je Agent (nicht committet)
 
 **Neu**: Umgebungsvariablen `FREECAD_MCP_HOST` / `FREECAD_MCP_PORT`. Addon (`InitGui.py`, neues Modul `freecad_ai_bridge/endpoint.py`): ueberschreiben die gespeicherten Einstellungen Host/Port; Server (`connection.default_endpoint()`): `FreeCADConnection()` und `connect` ohne Argumente (unveraenderte Standardwerte) folgen der Variable; ein ungueltiger Port ist ein Fehler, kein stiller Rueckfall. Portkonflikt beim Start nennt jetzt die Variable. Keine Vertrags- oder Schemaaenderung (Tool-Schemas und Toolzahl 210 unveraendert), Bridge-API bleibt 0.12.0.
 **Tests**: Host `tests/test_endpoint.py` (3), Host gesamt 129/129. Neues Gate `tests/stagea1_multi_instance.py`: zwei isolierte FreeCAD-GUIs (eigenes Profil und Port) plus zwei MCP-Server, gleichnamige Dokumente, gleichzeitige Aenderungen, Undo/Loeschen in einer Instanz laesst die andere unberuehrt; PASS auf FreeCAD 1.1.4 und 26.3.0 unter Windows und unter Linux/WSL2 (4 Laeufe).
-**Doku**: README EN/DE Abschnitt "Several agents at once", Stand in `docs/CI_PLAN.md`. Offen: A2-A4, Test mit mehr als zwei Instanzen.
+**Doku**: README EN/DE Abschnitt "Several agents at once", Stand in `docs/archive/CI_PLAN.md`. Offen: A2-A4, Test mit mehr als zwei Instanzen.
 **Hinweis (Vorfall, kein Produktfehler)**: Beim ersten Linux-Versuch loeschte ein falsch aufgerufener `rsync --delete` (leere Variable, Ziel `/`) Dateien unter `D:\USB_STICK_ARBEIT\_Studium\BPP\source...` auf dem Windows-Laufwerk des Entwicklers; WSL haengt C:/D: jetzt schreibgeschuetzt ein (`/etc/wsl.conf` `[automount] options="ro"`, Sicherung `wsl.conf.bak-20261220`). Linux-Laeufe nur noch ueber Skripte im WSL-Home (`~/a1_linux.sh`, `~/run_linux_s12.sh`).
 
 ## 2026-12-20 - Release 1.6.0 (Default 210 Tools, Commit 26d5bf1, Tag v1.6.0)
@@ -1063,7 +1069,7 @@ Nicht gelaufen: 26.3.0/Linux mit der neuen Aufteilung, `freecad-smoke`.
 **Neu**: `lint_document` (C6), Freigabedialoge `FREECAD_MCP_CONFIRM` (C7d, opt-in), Ruff/pre-commit/CodeQL/Dependabot (C7a), `scripts/run_headless_linux.sh` (C7c); Details in den Eintraegen vom 2026-12-19. Bridge-API 0.11.0 -> **0.12.0** (additiv: `lint_document`, Fehlercodes `approval_denied`/`approval_timeout`, `get_capabilities.approval`; keine Migration), Paketversion 1.6.0.
 **Behoben**: (1) `get_status` "Not connected" aus fremdem Worker-Thread (Thread-Proxy, siehe Eintrag oben). (2) **Draft-Linien nach Undo/Redo verschoben** (Gate `stage12b_draft`, `Line001.bbox_mm`, in 3 von 5 Gesamtlaeufen auf Windows 1.1.4): Draft `Wire.onChanged` baut `Points` bei Aenderung von Start/End/Length mit der gerade gueltigen Platzierung neu auf; Undo stellt Eigenschaften in unbestimmter Reihenfolge wieder her, die Punkte verschieben sich starr. Die alte Reparatur (`repair_draft_wire_endpoints`) kannte nur eine Signatur. Neu: `transactions.draft_wire_restore_guard` tauscht waehrend `undo`/`redo` (keine offene Transaktion) `obj.Proxy` gegen einen Wrapper, der von `onChanged` nur die Buchfuehrung behaelt; gespeicherte Werte kommen unveraendert zurueck. Abbruch einer Transaktion (`abortTransaction`) bleibt bei der alten Reparatur (Proxy-Wechsel waere Teil der Transaktion). Ein Klassen- und Instanz-Patch von `onChanged` wirkte nicht (FreeCAD fragt `obj.Proxy` je Aufruf ab); der Proxy-Tausch wirkt.
 **Tests**: neuer nativer Test `test_c7_draft_wire_restore_guard`; native Suite 119/119 auf 1.1.4 und 26.3.0 (Windows); Host 126/126; `--stage12-only` (raw Python aus, echter MCP-Transport) auf dem Release-Stand **50/50** auf Windows 1.1.4, Windows 26.3.0, Linux/WSL2 1.1.4 und Linux/WSL2 26.3.0. Zwei vorherige Gesamtlaeufe auf 1.1.4 scheiterten am Draft-Fehler, ein weiterer an einem Standby des Rechners (Umgebung, kein Produktfehler). GitHub auf dem Release-Stand: `test`, `codeql` und `freecad-smoke` (Run 50635942799, 1.1.4 und 26.3.0) gruen.
-**Doku**: `docs/RELEASE_1.6.0.md`; Wartungsschritt "S12-Laufzeit" (Stage-12-Laufzeit verkuerzen, nur geplant) in `docs/CI_PLAN.md`. Offen: Stage-12-Laufzeit (ca. 90-150 min), C7e (nur Wunsch), blwfish-Testvergleich.
+**Doku**: `docs/releases/RELEASE_1.6.0.md`; Wartungsschritt "S12-Laufzeit" (Stage-12-Laufzeit verkuerzen, nur geplant) in `docs/archive/CI_PLAN.md`. Offen: Stage-12-Laufzeit (ca. 90-150 min), C7e (nur Wunsch), blwfish-Testvergleich.
 
 ## 2026-12-19 - Test-CI C7a/C7c/C7d: Analyse, Headless-Skript, Freigabedialoge (nicht committet)
 
@@ -1118,17 +1124,17 @@ Nicht gelaufen: 26.3.0/Linux mit der neuen Aufteilung, `freecad-smoke`.
 
 **Tests**: Host 102/102 (Windows, `.venv`, Python 3.10.11, 97 s); der neue Test schlug vor der Korrektur an 4 Stellen an. Nicht gelaufen: Linux/CI-Runner fuer die neuen Tests.
 
-## 2026-12-18 - Test-CI C1 (Plan docs/CI_PLAN.md, nicht committet)
+## 2026-12-18 - Test-CI C1 (Plan docs/archive/CI_PLAN.md, nicht committet)
 
 **Neu**: `.github/workflows/test.yml` (push auf main, PR, manuell): Host-Tests mit hash-geprueftem `requirements.lock` auf Ubuntu Python 3.10/3.12/3.13 und Windows 3.10; Lauf gegen die neueste `mcp` 2.x (ungepinnt, `<3`); Wheel bauen, in sauberer venv installieren, `freecad-mcp --help` und Addon-Dateien im Wheel pruefen. Kein FreeCAD noetig; FreeCAD-Gates bleiben manuell.
 
-**Doku/Regel**: [docs/CI_PLAN.md](docs/CI_PLAN.md) (Teilstufen C1-C7, Entscheidungen: kostenlos im oeffentlichen Repo, Python 3.10 bleibt, C4 nur auf Abruf). AGENTS.md: vor Releases mit wichtigen Aenderungen den FreeCAD-Smoke (C4, noch nicht gebaut) ausfuehren.
+**Doku/Regel**: [docs/archive/CI_PLAN.md](docs/archive/CI_PLAN.md) (Teilstufen C1-C7, Entscheidungen: kostenlos im oeffentlichen Repo, Python 3.10 bleibt, C4 nur auf Abruf). AGENTS.md: vor Releases mit wichtigen Aenderungen den FreeCAD-Smoke (C4, noch nicht gebaut) ausfuehren.
 
 **Tests (lokal, Workflow selbst auf GitHub noch nicht gelaufen)**: Host 97/97 mit `.venv` (Windows, Python 3.10.11, mcp 2.3.0) und 97/97 auf Ubuntu 24.04 (WSL2, Python 3.12.3, Lock-Datei); Wheel 1.5.0 gebaut, in frischer venv installiert, `freecad-mcp --help` ok, Addon und `server.py` im Wheel. Nicht geprueft: Python 3.13, ungepinntes `mcp`, Lauf auf GitHub-Runnern.
 
 ## 2026-12-16 - Release 1.5.0 (Default 209 Tools, Commit a3f2691, Tag v1.5.0)
 
-**Geaendert**: Paketversion 1.4.0 -> 1.5.0 (`pyproject.toml`), README/README.de Statuszeile und Wheel-Name, Release-Text [docs/RELEASE_1.5.0.md](docs/RELEASE_1.5.0.md). Bridge-API 0.11.0 unveraendert, rein additiv, keine Migration.
+**Geaendert**: Paketversion 1.4.0 -> 1.5.0 (`pyproject.toml`), README/README.de Statuszeile und Wheel-Name, Release-Text [docs/releases/RELEASE_1.5.0.md](docs/releases/RELEASE_1.5.0.md). Bridge-API 0.11.0 unveraendert, rein additiv, keine Migration.
 
 **Tests (`--stage12-only` auf dem Stand b3a7d0c, normaler Modus, echter MCP-Transport)**: Windows 1.1.4 50/50, Windows 26.3.0 50/50, Linux/WSL2 1.1.4 50/50, Linux/WSL2 26.3.0 50/50 (alle Exit 0). Gepusht, Tag `v1.5.0` und GitHub-Release mit Wheel, sdist und SHA256SUMS am 2026-12-16 auf Benutzerauftrag angelegt.
 
@@ -1219,7 +1225,7 @@ Nicht gelaufen: 26.3.0/Linux mit der neuen Aufteilung, `freecad-smoke`.
 
 ## 2026-12-11 - Release 1.4.0 veroeffentlicht (CAM, Tag v1.4.0 auf 1cc5eb5)
 
-- **Geaendert:** Paketversion 1.4.0 (`pyproject.toml`), README-Statuszeilen, Toolset-Abschnitt `cam`, Checkliste und Wheel-Hinweise (EN/DE), neuer Text [docs/RELEASE_1.4.0.md](docs/RELEASE_1.4.0.md), `docs/CAM.md`-Kopfzeile. Bridge-API unveraendert 0.11.0, 200 Standard-Tools unveraendert. Veroeffentlicht auf Benutzerauftrag: Tag `v1.4.0`, GitHub-Release mit Wheel, sdist und SHA256SUMS.txt.
+- **Geaendert:** Paketversion 1.4.0 (`pyproject.toml`), README-Statuszeilen, Toolset-Abschnitt `cam`, Checkliste und Wheel-Hinweise (EN/DE), neuer Text [docs/releases/RELEASE_1.4.0.md](docs/releases/RELEASE_1.4.0.md), `docs/CAM.md`-Kopfzeile. Bridge-API unveraendert 0.11.0, 200 Standard-Tools unveraendert. Veroeffentlicht auf Benutzerauftrag: Tag `v1.4.0`, GitHub-Release mit Wheel, sdist und SHA256SUMS.txt.
 - **Tests:** Host 93/93, Wheel 1.4.0 baut; Stage 12 auf Windows/1.1.4 siehe Eintrag unten, auf Windows/26.3.0 nicht neu gelaufen. Linux/WSL2 (Stand 4216972, Release-Texte danach): native Suite 109/109 und `--stage12-only` 50/50 auf FreeCAD 1.1.4 (1 h 07) und 26.3.0 (1 h 13), alle verifizierten Posts (6 auf 1.1.4, 10 auf 26.3.0) gruen.
 
 ## 2026-12-11 - Gesamtlaeufe nach CAM 13l (Stand 539899f)
@@ -1344,7 +1350,7 @@ Nicht gelaufen: 26.3.0/Linux mit der neuen Aufteilung, `freecad-smoke`.
 
 ## 2026-12-09 - Release 1.3.0 vorbereitet (Version, README, Release-Text; nicht getaggt)
 
-- **Geaendert:** Paketversion 1.3.0 (`pyproject.toml`), README-Statuszeilen und Wheel-Hinweise (EN/DE), neuer Text `docs/RELEASE_1.3.0.md`. Bridge-API unveraendert 0.11.0. Commit/Tag/Push erst auf Benutzerauftrag.
+- **Geaendert:** Paketversion 1.3.0 (`pyproject.toml`), README-Statuszeilen und Wheel-Hinweise (EN/DE), neuer Text `docs/releases/RELEASE_1.3.0.md`. Bridge-API unveraendert 0.11.0. Commit/Tag/Push erst auf Benutzerauftrag.
 
 ## 2026-12-08 - BOM M1/M2 + Erweiterungen: Properties, Assembly-Stueckliste, Pruefung/Summen/Tabelle/JSON (nicht committet)
 
@@ -1367,7 +1373,7 @@ Nachbau der Idee aus PR 3 von **calebcsimmons** ("Add custom property creation a
 - **Nicht umgesetzt:** M11 (BOM in TechDraw), XLSX-Export, Masse aus Dichte x Volumen (Summen nur ueber vorhandene numerische Spalte wie `.Mass`); M12 ausgeschlossen.
 - **Tests (FreeCAD 1.1.4, Windows, eigene GUIs):** Host 90/90; native Suite **98/98** (+M1/M2/M3-Tests); `tests/bom_m1_m2_gate.py` Exit 0 (echter Transport, Raw-Python aus, inkl. Unterbaugruppe und Toolset-Gating);
   `stage14a_bim`, `stage15a`-`15d` je Exit 0; `mcp_smoke --contracts-only` Exit 0. `mcp_smoke --stage12-only` auf dem Endstand **50/50, Exit 0** (2026-12-09, ca. 2 h 50 min, `raw_python=false`; ein erster Lauf in der Nacht wurde durch Standby des Rechners bei Gate 43 abgebrochen und komplett wiederholt). **FreeCAD 26.3.0 (Windows, `C:\FreeCAD_26.3`, eigene GUIs):** native Suite **98/98**; `bom_m1_m2_gate`, `stage14a_bim`, `stage15a`-`15d` und `mcp_smoke --contracts-only` je Exit 0 (kein `--stage12-only` auf 26.3.0 auf diesem Stand). **Linux (Ubuntu 24.04/WSL2, FreeCAD 1.1.4 AppImage, eigene GUI, Stand = Arbeitsbaum vom 2026-12-09):** native Suite **98/98**; `bom_m1_m2_gate`, `stage14a_bim`, `stage15a`-`15d` je Exit 0 (kein `--stage12-only`, kein 26.3.0 auf Linux, nach Benutzerentscheidung). Offen: native Linux-Maschine, Flatpak, macOS.
-- **Doku:** `docs/BOM.md`, `docs/CONTRACTS.md`, `docs/COVERAGE.md` (I03b-I03e), README (EN/DE), AGENTS.md.
+- **Doku:** `docs/BOM.md`, `docs/CONTRACTS.md`, `docs/archive/COVERAGE.md` (I03b-I03e), README (EN/DE), AGENTS.md.
 
 ## 2026-12-05 - Nachweis native Suite auf Linux (Doku, kein Code)
 
@@ -1393,14 +1399,14 @@ Nachbau der Idee aus PR 3 von **calebcsimmons** ("Add custom property creation a
 - **Geaendert:** Nur Paketversion 1.2.1 (Server- und Addon-Code identisch zu 1.2.0, Bridge-API 0.11.0). Der Tag `v1.2.0` blieb unveraendert bestehen; 1.2.1 weist zusaetzlich die Linux-Laeufe aus.
 - **Tests (Ubuntu 24.04 unter WSL2, Python 3.12, mcp 2.3.0, eigene GUI per WSLg, `raw_python=false`):** `mcp_smoke --stage12-only` **50/50 auf FreeCAD 1.1.4** und **50/50 auf FreeCAD 26.3.0** (Stand `4982459`). Ein erster 26.3-Lauf fiel bei Gate 8 (A1: `Redo must restore the complete post-edit state`) aus; A1 allein (`--stage8-a1-only`) bestand, der Wiederholungs-Gesamtlauf bestand 50/50. Das ist der bekannte sporadische A1-Redo-Ausfall (Ursache weiter ungeklaert). Ein allererster 26.3-Start meldete die Bridge nicht (Startkontrolle abgelaufen), der Neustart lief problemlos.
 - **Nicht geprueft:** native Linux-Maschine, Flatpak, macOS; die 14a/15x-Gates, 12c und die native Suite wurden auf Linux fuer 1.2.x nicht erneut ausgefuehrt.
-- **Doku:** README (EN/DE), `docs/RELEASE_1.2.1.md`, `memory.md`, `AGENTS.md` (neue Regel: vor Aenderungen/Commit/Tag/Release offene Pull Requests und Issues pruefen, Anlass PR 3).
+- **Doku:** README (EN/DE), `docs/releases/RELEASE_1.2.1.md`, `memory.md`, `AGENTS.md` (neue Regel: vor Aenderungen/Commit/Tag/Release offene Pull Requests und Issues pruefen, Anlass PR 3).
 
 ## 2026-12-05 - Release 1.2.0: FreeCAD 26.3.0 geprueft (W4, Windows), 1.1.4 bleibt Referenzlaufzeit
 
 - **Neu/Geaendert:** FreeCAD 26.3.0 (Py 3.13, OCCT 8) ist zusaetzlich zu 1.1.4 geprueft; `TESTED_PATCH_VERSIONS` und bim-`tested_versions` um `26.3.0` erweitert. Paketversion 1.2.0 (Bridge-API unveraendert 0.11.0, keine Vertragsaenderung, keine Migration). Linux fuer 26.3/1.2.0 noch offen (Linux wurde nur fuer 1.1.2 unter WSL2 geprueft).
 - **Behoben (nur 26.3-Verhalten, Verhalten unter 1.1.4 unveraendert):** Revolution `SideType` statt `Midplane`/`Type`; Sketch `solve()` markiert Objekt als geaendert (`purgeTouched`, Revisionszaehler ignoriert Solver-Schreibzugriffe); Verrunden mit Eckpunkt (`fillet`/`create_corner`) und `copy_geometry` ohne Hilfsgeometrie; Gmsh-Aufruf ohne `param_working_dir` (Signaturpruefung); Arch-Ebenenhoehe verschiebt Mitglied und Base nicht doppelt; TechDraw PDF-Export nur mit geoeffneter Seitenansicht, Schnittansicht-Zentrierung/Ablauf und Schnitt-von-Schnitt weiterhin abgelehnt; unbekannte Gelenk-Subelemente werden explizit abgelehnt (26.3 prueft nicht mehr); NaviCube wird im Screenshot ausgeblendet (nur FreeCAD >= 26).
 - **Tests:** Host 87/87; `mcp_smoke --stage12-only` 50/50 auf 26.3.0 und auf 1.1.4; native Suite 95/95 auf beiden; auf 26.3.0 zusaetzlich `--contracts-only`, `--stage10b-only`, `stage14a_bim`, `stage15a`-`15d` je Exit 0. Test-Aenderungen: Versionspruefung akzeptiert 1.1.4 und 26.3.0, Fillet-/Draft-/Loft-Assertions fuer 26.x angepasst.
-- **Doku:** README (EN/DE), `docs/RELEASE_1.2.0.md`, `memory.md`. Commit/Tag: `v1.2.0` (siehe Git).
+- **Doku:** README (EN/DE), `docs/releases/RELEASE_1.2.0.md`, `memory.md`. Commit/Tag: `v1.2.0` (siehe Git).
 
 ## 2026-12-04 - Entscheidung F1: `fem` bleibt dauerhaft opt-in
 
@@ -1563,7 +1569,7 @@ Nachbau der Idee aus PR 3 von **calebcsimmons** ("Add custom property creation a
 - **Tests Windows (isolierte GUI Port 9990, TEMP-Konfig):** `--stage12-only` mit den geaenderten Tests **50/50**, Exit 0, 194 Tools, raw_python=false, 104 min (Report `%TEMP%/freecad-stage12-mcp-6h5zl3vi/report.json`, SHA-256 efbed8ffcf4b9745); `stage12c_operations.py --phase all` 3/3 Phasen (234 s).
 - **Behoben (nur Tests, `tests/stage12c_operations.py`):** (1) Test-Wheel enthielt `README.md` nicht (seit 1.1.1 von `pyproject.toml` referenziert) -> Install-Phase brach ab; (2) alter Referenz-Host braucht `mcp<2` (`FREECAD_12C_OLD_PYTHON`, vorher unter mcp 2.x nicht lauffaehig); Rollback-Schritt U5 nutzt den bereits aktualisierten Host (kein alter Python); (3) portabel: `FREECAD_TEST_EXE`, Linux-Mod-Pfad, Prozessgruppe statt Einzel-PID beenden.
 - **Befund Headless:** Qt `offscreen` ungeeignet (kein OpenGL-Kontext -> 3D-Ansicht/Screenshots), `AppRun` erzwingt `QT_QPA_PLATFORM=xcb`; Xvfb funktioniert. Ohne sudo musste Xvfb aus `.deb` entpackt und auf einer Kopie der `xkbcomp`-Pfad gepatcht werden (nur lokal, nicht Teil des Projekts).
-- **Doku:** README EN/DE: Windows-/Linux-Badges oben rechts, neuer Abschnitt "Linux" (AppImage, Headless, Tests, Solver-Unterschied), korrigierte Linux-Pfade (`~/.local/share/FreeCAD/v1-1/Mod`); `docs/RELEASE_1.1.2.md` (Release-Beschreibung, Asset-Liste).
+- **Doku:** README EN/DE: Windows-/Linux-Badges oben rechts, neuer Abschnitt "Linux" (AppImage, Headless, Tests, Solver-Unterschied), korrigierte Linux-Pfade (`~/.local/share/FreeCAD/v1-1/Mod`); `docs/releases/RELEASE_1.1.2.md` (Release-Beschreibung, Asset-Liste).
 - **Offen:** native Linux-Maschine (nur WSL2 getestet), Flatpak, Distributionspakete und macOS ausdruecklich nicht geprueft/zugesagt; einmaliger nicht reproduzierbarer `transaction_conflict` (siehe Eintrag unten); Tag/Push/PyPI- und GitHub-Upload durch den Benutzer; `doctor` meldet, dass die regulaere Benutzer-Installation des Addons (`%APPDATA%`) vom gepackten Addon abweicht (nicht veraendert).
 
 ## 2026-11-21 - Linux: `--stage12-only` 50/50 (WSL2 Ubuntu-24.04, FreeCAD 1.1.4 AppImage); Testportabilitaet
@@ -1740,7 +1746,7 @@ ebenfalls zu frueh fertig wird, ist nicht ausgeschlossen.
 194 Tools, Bridge 0.11.0, Paket 0.1.0 (unveraendert). FreeCAD 1.1.4. Benutzerentscheidungen (ask_user): Formelsyntax ablehnen,
 Ausdruckseinheit/Endlichkeit ablehnen, Filterkoordinaten begrenzen (Placement-/Vektorgrenze gleichartig angewendet).
 
-- **Neu:** Zuordnungstabellen A4.1-A4.V und N01.1-N07.3 in [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md); Gate `--stage12b-core-only`.
+- **Neu:** Zuordnungstabellen A4.1-A4.V und N01.1-N07.3 in [docs/archive/ACCEPTANCE.md](docs/archive/ACCEPTANCE.md); Gate `--stage12b-core-only`.
 - **Geaendert (Migration, Ablehnung bisher akzeptierter Eingaben):** `set_spreadsheet_cells` lehnt Formeln mit Syntaxfehler ab
   (vorher stilles Textfeld); `set_expression` prueft Endlichkeit und Einheit des Ergebnisses vor dem Binden; Filterkoordinaten
   und Richtungen |v| <= 1e9; Placement-/Vektorposition |x| <= 1e9 mm; `set_container_members` meldet ein Mitglied einer anderen
@@ -1759,7 +1765,7 @@ Ausdruckseinheit/Endlichkeit ablehnen, Filterkoordinaten begrenzen (Placement-/V
 194 Tools, Bridge 0.11.0, Paket 0.1.0 (unveraendert). Referenzlaufzeit FreeCAD 1.1.4. Benutzerentscheidungen (ask_user):
 Nullmasse, Leerschnitte und Zahlengrenzen ablehnen/begrenzen. Nicht erledigt: Zuordnung A4/N01-N07 (12b-5 Rest).
 
-- **Neu:** Zuordnungstabellen A1.1-A3.5, A5.1-A5.7 und N19-Variantenaudit in [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md); neues Gate
+- **Neu:** Zuordnungstabellen A1.1-A3.5, A5.1-A5.7 und N19-Variantenaudit in [docs/archive/ACCEPTANCE.md](docs/archive/ACCEPTANCE.md); neues Gate
   `--stage12b-techdraw-only`.
 - **Geaendert (Migration, Ablehnung bisher akzeptierter Eingaben):** `techdraw_create_dimension` lehnt Nullwerte und
   entartete Auswahlen ab (`length` genau eine Kante, `distance*` zwei verschiedene Subelemente oder eine Kante);
@@ -2036,7 +2042,7 @@ Nullmasse, Leerschnitte und Zahlengrenzen ablehnen/begrenzen. Nicht erledigt: Zu
 
 ## 2026-09-16/17 - Stufen 1 bis 5 (Commit `2d3d1cf`)
 
-- **Stufe 1:** Abdeckungsmatrix `docs/COVERAGE.md` und Abnahmevertrag `docs/ACCEPTANCE.md`
+- **Stufe 1:** Abdeckungsmatrix `docs/archive/COVERAGE.md` und Abnahmevertrag `docs/archive/ACCEPTANCE.md`
   (Ausgangsbasis 82 Tools).
 - **Neu 2:** `get_capabilities`, `resolve_reference`, `execute_batch`; einheitliche
   `ContractResponse`, Transaktionen, Vorschau (Bridge 0.3.0, 85 Tools).

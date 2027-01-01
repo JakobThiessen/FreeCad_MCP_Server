@@ -90,7 +90,7 @@ abschliessen und in `memory.md` und `CHANGELOG.md` festhalten.
 
 ### C6 Modellqualitaet als Werkzeug-Pruefung (optional)
 - Lint-Idee von blwfish: offene Wires, isolierte Sketch-Punkte, unterbestimmte Skizzen als strukturierte
-  Diagnose. Teilweise durch vorhandene Sketch-Diagnose abgedeckt; erst Luecken gegen `docs/COVERAGE.md`
+  Diagnose. Teilweise durch vorhandene Sketch-Diagnose abgedeckt; erst Luecken gegen `docs/archive/COVERAGE.md`
   pruefen, dann entscheiden.
 - Umgesetzt 2026-12-19: Luecken waren offene Profile, einzelne Punkte, degenerierte Geometrie, ungueltige oder
   ungenutzte Objekte, Body-Zustaende (DoF/Konflikte deckte `sketch_info` ab). Entscheidung: ein lesendes Tool

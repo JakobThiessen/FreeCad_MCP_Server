@@ -97,7 +97,7 @@ Fertigungszusage. Artefakte `%TEMP%/freecad-stage10b-native-full.json`,
 `%TEMP%/freecad-stage10a-mcp-mz6fqlyb/`; TEMP ist kein dauerhaftes Releasearchiv.
 Kein Commit/Push/Tag, Installationsupdate oder Eingriff in Benutzerdateien.
 Stufen 11/12 **nicht gestartet**. [Vertrag](docs/CONTRACTS.md),
-[Matrix](docs/COVERAGE.md), [Abnahme](docs/ACCEPTANCE.md), [Uebergabe](memory.md).
+[Matrix](docs/archive/COVERAGE.md), [Abnahme](docs/archive/ACCEPTANCE.md), [Uebergabe](memory.md).
 
 ## Historischer Teilstand Stufe 10a
 
@@ -132,8 +132,8 @@ neu gestartet und keine Benutzerdateien geaendert. Kein Commit, Push oder Tag.
 
 Naechster Einstieg: 10b Schnitt/Detail/Projektionsgruppen/modellgebundene
 Masse/Annotationen und vollstaendiges A5. Vertraege und Matrix:
-[docs/CONTRACTS.md](docs/CONTRACTS.md), [docs/COVERAGE.md](docs/COVERAGE.md),
-[docs/ACCEPTANCE.md](docs/ACCEPTANCE.md), genaue Uebergabe [memory.md](memory.md).
+[docs/CONTRACTS.md](docs/CONTRACTS.md), [docs/archive/COVERAGE.md](docs/archive/COVERAGE.md),
+[docs/archive/ACCEPTANCE.md](docs/archive/ACCEPTANCE.md), genaue Uebergabe [memory.md](memory.md).
 
 ## Historischer Versionsaudit
 
@@ -152,7 +152,7 @@ und der Normalmodus-Audit bestehen ebenfalls unter 1.1.1.
 Zeichnungen, Draft-Modellierung und erweiterte Mesh-Bearbeitung fehlen weiterhin.
 Dieser Audit ist keine Gesamtabnahme der Roadmap und kein Beweis jeder moeglichen
 Geometrie-/Parameterkombination aller 168 Tools. Die bisherigen Stufenabnahmen
-und ihre Grenzen bleiben bestehen, siehe [docs/COVERAGE.md](docs/COVERAGE.md).
+und ihre Grenzen bleiben bestehen, siehe [docs/archive/COVERAGE.md](docs/archive/COVERAGE.md).
 FEM bleibt ausgeschlossen; CAM und BIM sind nicht aktiviert.
 
 ## Implementierte Verbesserungen
@@ -351,7 +351,7 @@ Im Auditschritt keine Benutzerdateien, Beispielmodelle oder installierten Add-on
 Portable Laufzeit, Testkonfigurationen und Berichte verbleiben in TEMP.
 
 Naechster Einstieg: zuerst [AGENTS.md](AGENTS.md), [memory.md](memory.md)
-und [docs/COVERAGE.md](docs/COVERAGE.md) lesen.
+und [docs/archive/COVERAGE.md](docs/archive/COVERAGE.md) lesen.
 Fuer neue Live-Pruefungen Prozesse, Interpreter und geladenen Workspace-Code
 neu feststellen. Stufe 10 nur auf expliziten Folgeauftrag implementieren.
 

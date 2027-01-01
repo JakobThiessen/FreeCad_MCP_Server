@@ -1,7 +1,7 @@
 name: freecad-smoke
 
 # On demand only (workflow_dispatch). Run it before a release that contains important changes
-# (rule in AGENTS.md, plan stage C4 in docs/CI_PLAN.md). It starts a real FreeCAD GUI on a Windows runner and runs
+# (rule in AGENTS.md, plan stage C4 in docs/archive/CI_PLAN.md). It starts a real FreeCAD GUI on a Windows runner and runs
 # a small subset of the native suite (scripts/ci_freecad_smoke.py). It does not replace --stage12-only.
 
 on:

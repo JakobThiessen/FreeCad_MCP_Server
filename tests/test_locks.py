@@ -1,4 +1,4 @@
-"""Host tests for opt-in document locks (docs/CI_PLAN.md A2, docs/CONTRACTS.md "Document locks")."""
+"""Host tests for opt-in document locks (docs/archive/CI_PLAN.md A2, docs/CONTRACTS.md "Document locks")."""
 
 import ast
 import importlib.util

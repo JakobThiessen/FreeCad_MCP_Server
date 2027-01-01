@@ -52,4 +52,4 @@ first connection. Run alone it then passed eight times in a row. The same happen
 Ruff did not run locally and passed in the GitHub workflow. The Windows run was done one commit before the release commit,
 which only removes an unused import (motion gate repeated on both versions).
 
-Details: [CHANGELOG.md](../CHANGELOG.md).
+Details: [CHANGELOG.md](../../CHANGELOG.md).

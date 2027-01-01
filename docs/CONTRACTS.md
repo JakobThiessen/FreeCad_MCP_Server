@@ -32,7 +32,7 @@ Gelenk-ViewProvider ist nicht implementiert und bleibt offen.
 
 30 vorhandene MCP-Gates bestanden auf GUI 1.1.1; daraus folgt keine vollstaendige
 V-Abdeckung. Der genaue Restumfang und isolierte Installationsteil stehen in
-[COVERAGE.md](COVERAGE.md). Gesamtabnahme und Benutzerfreigabe bleiben offen.
+[COVERAGE.md](archive/COVERAGE.md). Gesamtabnahme und Benutzerfreigabe bleiben offen.
 
 ## Werkzeuge und Referenzen
 
@@ -239,7 +239,7 @@ Keine Pixelidentitaet/identische Schriftfamilie beider nativen Exporter zugesagt
 optionalen Render-Gate PyMuPDF in der Host-Testumgebung, nicht im Server oder
 FreeCAD. Rasterkonturen werden mit 0,8 mm Strichbreiten-/Rastertoleranz geprueft,
 Papierabmessungen mit 0,15 mm PDF-Rundungstoleranz. Siehe
-[ACCEPTANCE.md](ACCEPTANCE.md) und [memory.md](../memory.md).
+[ACCEPTANCE.md](archive/ACCEPTANCE.md) und [memory.md](../memory.md).
 
 ### Freigabedialoge (C7d, opt-in, Vertragserweiterung ohne Versionsanhebung)
 
@@ -324,7 +324,7 @@ Jedes Tool hat ein kompaktes MCP-`outputSchema` und liefert `structuredContent` 
   Ausfuehrung; Batchlaufzeitfehler liefern in `data` zusaetzlich die Schrittstatus. `status` beschreibt den Aufruf: ein gelesener fehlgeschlagener Job ist `success`.
 - **Schemafehler** (fehlende Pflichtfelder, falscher Typ) lehnt das MCP-SDK vor dem RPC-Aufruf mit `isError=true` ab; sie haben keinen Umschlag.
 - **Nicht endliche Zahlen** werden `null`, `warnings` nennt es. `get_status` ohne Verbindung ist `success` mit `connected=false`; ein gescheitertes `connect` ist `transport_error`.
-- Feldlisten je Tool und Unterschiede zu 1.x: [V2_CONTRACT.md](V2_CONTRACT.md).
+- Feldlisten je Tool und Unterschiede zu 1.x: [V2_CONTRACT.md](archive/V2_CONTRACT.md).
 
 | Code | Bedeutung |
 | --- | --- |
@@ -1398,7 +1398,7 @@ stammen aus PR 3 von calebcsimmons; die Umsetzung hier ist ein Nachbau (Matrix, 
 - **Grenzen:** Kein TLS (HTTP auf Loopback), kein Schutz vor einem Prozess desselben Benutzers (liest die Umgebung); kein Token-Wechsel im laufenden Betrieb (beide Seiten neu starten); eine Bruecke, ein Token (alle Agenten teilen es; Agenten-IDs aus A2/A4 bleiben Etiketten).
   Loopback-Bindung und `execute_python`-Sperre bleiben unabhaengig davon bestehen.
 
-Pruefkriterien: [ACCEPTANCE.md](ACCEPTANCE.md). Aktueller Abnahmestatus und
+Pruefkriterien: [ACCEPTANCE.md](archive/ACCEPTANCE.md). Aktueller Abnahmestatus und
 reproduzierbare Testbefehle stehen in [memory.md](../memory.md).
 
 ## Massenkennwerte, Explosionsansicht, Parameterstudie (2026-12-15)

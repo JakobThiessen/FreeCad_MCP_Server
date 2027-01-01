@@ -1,7 +1,7 @@
 name: test
 
 # Host tests: no FreeCAD needed. FreeCAD gates (tests/mcp_smoke.py --stage12-only, native suite) stay manual.
-# See docs/CI_PLAN.md (stage C1).
+# See docs/archive/CI_PLAN.md (stage C1).
 
 on:
   push:

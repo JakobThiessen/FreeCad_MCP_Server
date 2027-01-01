@@ -64,4 +64,4 @@ Host tests pass on both systems; Ruff passes (not installed in the Linux environ
 gate ran with the real SheetMetal add-on on all four combinations. The GitHub workflow `freecad-smoke` passed on the same
 commit.
 
-Details: [CHANGELOG.md](../CHANGELOG.md).
+Details: [CHANGELOG.md](../../CHANGELOG.md).

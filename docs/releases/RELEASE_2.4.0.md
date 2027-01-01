@@ -14,12 +14,12 @@ Update host package and addon together, then restart FreeCAD and the MCP client.
 - **Sheet metal** (opt-in `FREECAD_MCP_TOOLSETS=all,sheetmetal`, 13 tools): base plate and ready-made shapes, solid to sheet,
   flanges, hems, folds, cutouts, reliefs, formings, bend table (CSV) and flat pattern (DXF). It needs the third-party
   [SheetMetal workbench](https://github.com/shaise/FreeCAD_SheetMetal) (LGPL-2.1), installed once by you; nothing is downloaded
-  automatically. Guide: [SHEETMETAL.md](SHEETMETAL.md).
+  automatically. Guide: [SHEETMETAL.md](../SHEETMETAL.md).
 - **FEM** (no new tools, new parameters): large deflections, stationary and transient heat with thermal stress, plasticity
-  (`yield_curve`) and ideally glued parts (`shape_names`, `parts`). Guide and limits: [FEM.md](FEM.md).
+  (`yield_curve`) and ideally glued parts (`shape_names`, `parts`). Guide and limits: [FEM.md](../FEM.md).
 - **Pictures:** `capture_view` draws CAM toolpaths.
 - **Sketches:** `create_sketch(z_up=true)` for XZ/YZ sketches with +Z up.
-- **Demos:** five runnable examples in [demos](../demos/).
+- **Demos:** five runnable examples in [demos](../../demos/).
 
 ## Fixed
 
@@ -54,4 +54,4 @@ another. Not run: the mouse gate `stagec7d_mouse`.
   mainly on a loaded machine. Check the document before repeating the call.
 - Native Linux machines, Flatpak and macOS are untested.
 
-Details: [CHANGELOG.md](../CHANGELOG.md).
+Details: [CHANGELOG.md](../../CHANGELOG.md).

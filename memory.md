@@ -1,11 +1,11 @@
 # Projektgedaechtnis: FreeCAD MCP
 
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
-Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/AUDIT.md](docs/AUDIT.md).
+Plan und Arbeitsregeln: [AGENTS.md](AGENTS.md). Bisheriger Audit: [docs/archive/AUDIT.md](docs/archive/AUDIT.md).
 
 ## Release 2.9.0 (2026-12-31): veroeffentlicht
 
-Windows und Linux/WSL2, 1.1.4 und 26.3.0, zwei Stage-12-Durchgaenge; Ergebnisse in `docs/RELEASE_2.9.0.md`. Einzeln
+Windows und Linux/WSL2, 1.1.4 und 26.3.0, zwei Stage-12-Durchgaenge; Ergebnisse in `docs/releases/RELEASE_2.9.0.md`. Einzeln
 wiederholt: `stagea2_locks` (Windows 1.1.4; Linux 26.3.0), `stagea3_token` (Linux 26.3.0). Bei Wiederholung offen
 untersuchen, warum eine als bereit gemeldete Instanz unter Linux keine Verbindung annahm. Benutzerfreigabe zur
 Veroeffentlichung: "wenn alles gruen ist". Tag v2.9.0 auf 678f607; PyPI, MCP-Registry und Release-Dateien
@@ -102,7 +102,7 @@ Tag v2.8.0 auf 4667e68; PyPI, MCP-Registry und Release-Dateien nachgeprueft. Nae
 ## Release 2.8.0 (2026-12-30)
 
 Umgesetzt: L2-L5, L7, L8, L11, L12, L13 (USD, Rhino). Offen: L1 (zurueckgestellt), L6, L9, L10, Docker, Punktwolke.
-Gesamtlauf Windows und Linux wie in docs/RELEASE_2.8.0.md; Mausgate nicht wiederholt. Release folgt auf den Commit
+Gesamtlauf Windows und Linux wie in docs/releases/RELEASE_2.8.0.md; Mausgate nicht wiederholt. Release folgt auf den Commit
 dieses Eintrags.
 
 ## Lueckenplan 2.8.0 (Benutzerauftrag 2026-12-30)
@@ -222,7 +222,7 @@ dieses Eintrags.
 
 ## Ausbauplan P3-P7 und Release 2.5.0 (2026-12-29)
 
-- Umgesetzt und gepusht: P4, P3, P5, P6, P7 (Teil: `cam_gcode.py`, `bim_ifc.py`), Version 2.5.0, `docs/RELEASE_2.5.0.md` (CHANGELOG).
+- Umgesetzt und gepusht: P4, P3, P5, P6, P7 (Teil: `cam_gcode.py`, `bim_ifc.py`), Version 2.5.0, `docs/releases/RELEASE_2.5.0.md` (CHANGELOG).
 - Nicht umgesetzt: Punkt 20 (Tools zusammenfassen, Trefferquote nicht messbar), Punkt 29 (Blech, nur bei Bedarf), 27c/32/33.
 - Befunde: Kopplungsgelenke fuehren beim statischen Loesen das zweite Teil nicht mit; Addon-Proben mit `-M` laden zusaetzlich das
   installierte Addon des Benutzers (Mod-Ordner).
@@ -309,7 +309,7 @@ dieses Eintrags.
 
 - **Veroeffentlicht:** Tag `v2.2.0` (910aeb1), GitHub-Release mit Wheel, sdist, SHA256SUMS. Pakete aus `git archive` gebaut; sdist schliesst
   `docs/Analyse_*` aus (lokale Datei). PyPI nicht veroeffentlicht.
-- Version 2.2.0, Release-Text `docs/RELEASE_2.2.0.md`. Nachpruefung nach 3212fb1: Host, nativ 145, Smoke (Windows/Linux), Stage12 1 Durchlauf 33/33 (Windows);
+- Version 2.2.0, Release-Text `docs/releases/RELEASE_2.2.0.md`. Nachpruefung nach 3212fb1: Host, nativ 145, Smoke (Windows/Linux), Stage12 1 Durchlauf 33/33 (Windows);
   veralteter Test (Farbe auf `App::Link`) angepasst (9fc2023). Gates nicht erneut gelaufen.
 
 ## Release-Pruefung (2026-12-28, Stand e4571f7)
@@ -391,7 +391,7 @@ dieses Eintrags.
 
 - **Veroeffentlicht:** `main` auf 0200d4f, Tag `v2.0.0`, GitHub-Release mit Wheel, sdist, SHA256SUMS; GitHub `test`, `codeql`, `freecad-smoke` auf 0200d4f gruen.
   Offen: PyPI (Benutzer; vorher `twine check`, hier nicht installiert). Lokales `main` im Hauptordner steht noch auf 4d5d0f9: `git pull` erst zusammen mit dem Addon-Update.
-- Version 2.0.0, Migrationsanleitung (README EN/DE, `docs/RELEASE_2.0.0.md`), `docs/CONTRACTS.md`/`USER_GUIDE.md` auf 2.0; README-Beispiel auf 1.1.4 und 26.3.0 durchgespielt.
+- Version 2.0.0, Migrationsanleitung (README EN/DE, `docs/releases/RELEASE_2.0.0.md`), `docs/CONTRACTS.md`/`USER_GUIDE.md` auf 2.0; README-Beispiel auf 1.1.4 und 26.3.0 durchgespielt.
 - Pruefung: Windows und Linux/WSL2, je 1.1.4/26.3.0: Stage 12 (2 Durchgaenge) 66/66, native 139/139, 16 Gates; Windows `freecad-smoke` lokal 9/9. Nicht gelaufen: `stagec7d_mouse`.
 - Korrektur zu V2d: die native Suite dort lief gegen das installierte 0.12.0-Addon. Ein eigenes Testmakro muss die beim FreeCAD-Start geladenen `freecad_ai_bridge`-Module
   entfernen (wie `tests/start_bridge.FCMacro`) und den Ladepfad pruefen.
@@ -428,7 +428,7 @@ dieses Eintrags.
 - **Nicht gelaufen:** `stagec7d_mouse` (braucht Bedienung), Linux, `freecad-smoke`, zweiter Durchgang.
 - `stage12c_operations` braucht `FREECAD_12C_OLD_PYTHON` (venv mit `mcp<2`, geprueft mit 1.30.0). Kein `FREECAD_MCP_PORT` in der Umgebung setzen: Es ueberschreibt den Port jeder Testinstanz.
   Eigene MCP-Proben immer mit eigenem Port starten; ohne Angabe gilt 9875, also die Sitzung des Benutzers.
-- **Naechster Einstieg (nur auf Auftrag):** V2c auf eigenem Branch (Restliste in docs/V2_CONTRACT.md, "Stand V2b") oder Release 1.11.0.
+- **Naechster Einstieg (nur auf Auftrag):** V2c auf eigenem Branch (Restliste in docs/archive/V2_CONTRACT.md, "Stand V2b") oder Release 1.11.0.
 
 ## Version 2.0, V2a: Warnung bei fehlendem Dokument (2026-12-26, umgesetzt und unter Windows geprueft, keine Versionsaenderung)
 
@@ -443,7 +443,7 @@ dieses Eintrags.
 
 ## Version 2.0: Vertrag bestaetigt (2026-12-26, nur Planung)
 
-- Vertrag [docs/V2_CONTRACT.md](docs/V2_CONTRACT.md): einheitliches Ergebnisformat und Pflicht-`doc_name`, Brueche je Tool, Migration, Teilstufen V2a-V2e. **Entscheidungen V1-V10 am 2026-12-26 vom Benutzer wie empfohlen bestaetigt.**
+- Vertrag [docs/archive/V2_CONTRACT.md](docs/archive/V2_CONTRACT.md): einheitliches Ergebnisformat und Pflicht-`doc_name`, Brueche je Tool, Migration, Teilstufen V2a-V2e. **Entscheidungen V1-V10 am 2026-12-26 vom Benutzer wie empfohlen bestaetigt.**
 - Neu gezaehlt auf `86a41e9` aus der Tool-Registrierung (Regel und Skript im Vertrag): 275 Tools, 127 nicht strukturiert, bei 119 davon darf `doc_name` fehlen
   (dazu `save_document` mit `name`, also 120). Alle liegen in core, sketch, part und partdesign. Die alte Zahl 126 war schon am 2026-12-24 um eins zu niedrig.
 - Wichtigster Befund: Die 127 Tools melden Fehler mit `isError=true` ohne Code, die 148 strukturierten mit `isError=false`. Entscheidung V1: ueberall `isError=true` und Umschlag.

@@ -58,8 +58,8 @@ Fertigungszeichnungen, Stückliste, Fräsprogrammen und Festigkeitsrechnung. Noc
 <p align="center"><img src="demos/06_step_by_step/preview.gif" width="400" alt="Ein Flansch entsteht Schritt für Schritt über MCP-Tools">
 <img src="demos/05_vise/motion.gif" width="426" alt="Eine Schraubstock-Baugruppe schließt sich, auf Kollisionen geprüft"></p>
 
-**Stand:** Version 2.10.0 (Bridge-API 1.0.0), Referenzlaufzeit FreeCAD 1.1.4; FreeCAD 26.3.0 ist ebenfalls geprueft (Windows und Linux/WSL2). Neu in 2.10.0: Blend, Trim und Text auf Freiformflächen, Kollisionsprüfung der Abkantpresse, Bewegung mit dem Assembly-Löser, erweiterte Zeichnungsprüfung und GD&T, Flächenfarben bleiben erhalten, Abbrechen zwischen Arbeitsschritten, 29 Skills (233 Standard-Tools; siehe [Release-Notizen](docs/RELEASE_2.10.0.md)).
-Details: [CHANGELOG.md](CHANGELOG.md), [docs/CONTRACTS.md](docs/CONTRACTS.md), [docs/COVERAGE.md](docs/COVERAGE.md), [memory.md](memory.md); verbleibende Grenzen: [Offene Punkte](#offene-punkte-und-roadmap).
+**Stand:** Version 2.10.0 (Bridge-API 1.0.0), Referenzlaufzeit FreeCAD 1.1.4; FreeCAD 26.3.0 ist ebenfalls geprueft (Windows und Linux/WSL2). Neu in 2.10.0: Blend, Trim und Text auf Freiformflächen, Kollisionsprüfung der Abkantpresse, Bewegung mit dem Assembly-Löser, erweiterte Zeichnungsprüfung und GD&T, Flächenfarben bleiben erhalten, Abbrechen zwischen Arbeitsschritten, 29 Skills (233 Standard-Tools; siehe [Release-Notizen](docs/releases/RELEASE_2.10.0.md)).
+Details: [CHANGELOG.md](CHANGELOG.md), [docs/CONTRACTS.md](docs/CONTRACTS.md), [docs/archive/COVERAGE.md](docs/archive/COVERAGE.md), [memory.md](memory.md); verbleibende Grenzen: [Offene Punkte](#offene-punkte-und-roadmap).
 
 ## Umstieg von 1.x
 
@@ -68,7 +68,7 @@ Details: [CHANGELOG.md](CHANGELOG.md), [docs/CONTRACTS.md](docs/CONTRACTS.md), [
 3. Ergebnisse aus `structuredContent.data` lesen. Jedes Tool liefert `contract_version` `2.0`, `status`, `data`, `references`, `warnings` und `error`; der erste Textblock enthält dasselbe JSON, Bilder folgen danach. `list_objects` liefert `data.objects`.
 4. Fehler an `isError` erkennen, die Ursache steht in `error.code`.
 
-Einzelheiten und Felder je Tool: [docs/V2_CONTRACT.md](docs/V2_CONTRACT.md).
+Einzelheiten und Felder je Tool: [docs/archive/V2_CONTRACT.md](docs/archive/V2_CONTRACT.md).
 
 ## FreeCAD-Versionen
 
@@ -629,7 +629,7 @@ Beanspruchen, fremder Schreibzugriff/Batch/Job abgewiesen, Eigentümer und freie
 
 ## Tests und Prüfstand
 
-Geprüft mit FreeCAD 1.1 unter Windows. Befunde, Änderungen und Grenzen stehen im [Prüfbericht](docs/AUDIT.md).
+Geprüft mit FreeCAD 1.1 unter Windows. Befunde, Änderungen und Grenzen stehen im [Prüfbericht](docs/archive/AUDIT.md).
 
 ```powershell
 python -m unittest discover -s tests -p "test_*.py" -v

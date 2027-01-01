@@ -1,5 +1,5 @@
 {
- "_comment": "Differences between FreeCAD versions that were reviewed and are handled. Key: baseline->new version. Every entry needs a reason; a new difference fails tests/test_api_surface.py until it is reviewed (see docs/CI_PLAN.md, C3).",
+ "_comment": "Differences between FreeCAD versions that were reviewed and are handled. Key: baseline->new version. Every entry needs a reason; a new difference fails tests/test_api_surface.py until it is reviewed (see docs/archive/CI_PLAN.md, C3).",
  "1.1.4->26.3.0": {
   "property_removed": {
    "Sketcher::SketchObject._ExternalGeoVersion": "internal bookkeeping property (leading underscore), not used by the addon",

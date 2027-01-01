@@ -39,4 +39,4 @@ Host tests and Ruff pass. Not run: the mouse gate `stagec7d_mouse`.
 - Sheet metal is not covered (needs the third-party SheetMetal add-on).
 - Native Linux machines, Flatpak and macOS are untested.
 
-Details: [CHANGELOG.md](../CHANGELOG.md).
+Details: [CHANGELOG.md](../../CHANGELOG.md).

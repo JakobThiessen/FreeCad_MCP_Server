@@ -1,4 +1,4 @@
-"""Host tests for the opt-in bridge token (docs/CI_PLAN.md A3, docs/CONTRACTS.md "Bridge-Token")."""
+"""Host tests for the opt-in bridge token (docs/archive/CI_PLAN.md A3, docs/CONTRACTS.md "Bridge-Token")."""
 
 import importlib.util
 import os

@@ -15,12 +15,12 @@ Calls to other existing tools stay valid. `edges` is no longer required by the s
 ## Highlights
 
 - **`sketch_add_profile`:** rectangle, slot, circle, hole grid, bolt circle or polygon as one fully constrained profile with named dimensions, each a number or an
-  expression bound to a variable ([contract](SKETCH_PROFILES.md)).
+  expression bound to a variable ([contract](../SKETCH_PROFILES.md)).
 - **A complete PartDesign part in one `execute_batch` call:** variables, Body, sketches, pad, pocket, revolution, groove, hole, datums, patterns, lofts, fillet and
-  chamfer. Later steps refer to earlier ones with `{"$ref": id}`; one undo step, full rollback on failure ([contract](BATCH_MODELING.md)).
+  chamfer. Later steps refer to earlier ones with `{"$ref": id}`; one undo step, full rollback on failure ([contract](../BATCH_MODELING.md)).
 - **`edge_filter` for fillets and chamfers** (PartDesign and Part): describe the edges and state the expected number, e.g.
   `{"filters": {"geometry_type": "line", "axis": [0, 0, 1], "convexity": "convex"}, "expected_count": 4}`. A different number changes nothing and lists the matches.
-  New edge filters `convexity` and `on_face` also work in `list_subelements` and `select_subelement` ([contract](EDGE_FILTER.md)).
+  New edge filters `convexity` and `on_face` also work in `list_subelements` and `select_subelement` ([contract](../EDGE_FILTER.md)).
 
 ## Fixed
 
@@ -49,4 +49,4 @@ on both versions (Windows); local `ci_freecad_smoke` 9/9 on both versions (Windo
 - Not implemented: tapping, CAM simulation, a test on a real machine; FEM result view. FEM results are solver observations, not a strength approval.
   G-code is not machine-checked.
 
-Details: [CHANGELOG.md](../CHANGELOG.md), [docs/CONTRACTS.md](CONTRACTS.md).
+Details: [CHANGELOG.md](../../CHANGELOG.md), [docs/CONTRACTS.md](../CONTRACTS.md).

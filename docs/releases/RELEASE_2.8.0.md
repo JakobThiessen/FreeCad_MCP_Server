@@ -60,4 +60,4 @@ then passed on both versions and the token gate three times in a row; the full r
 both systems. Ruff found four unused names during the Windows run; they were removed and Ruff passes (not installed in
 the Linux environment). The sheet metal gate ran with the real SheetMetal add-on on all four combinations.
 
-Details: [CHANGELOG.md](../CHANGELOG.md).
+Details: [CHANGELOG.md](../../CHANGELOG.md).

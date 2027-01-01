@@ -35,4 +35,4 @@ Tool counts: 200 default, 223 with `all,bim`, 212 with `all,fem`, 235 with `all,
 - `--stage12-only` was not rerun on 26.3.0 or on Linux for this release; Linux was verified with 1.1.4 only. Native Linux machines, Flatpak and macOS are untested.
 - Results of the FEM tools are solver observations, not a strength approval.
 
-Details: [docs/BOM.md](BOM.md), [docs/CONTRACTS.md](CONTRACTS.md), [CHANGELOG.md](../CHANGELOG.md).
+Details: [docs/BOM.md](../BOM.md), [docs/CONTRACTS.md](../CONTRACTS.md), [CHANGELOG.md](../../CHANGELOG.md).

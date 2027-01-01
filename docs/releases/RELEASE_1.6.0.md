@@ -29,4 +29,4 @@ On-demand `freecad-smoke` (GitHub Actions run 50635942799, FreeCAD 1.1.4 and 26.
 - Approval dialogs were tested with a timeout and the test hook, not with real mouse clicks; mode `all` only by host test.
 - Native Linux machines, Flatpak and macOS are untested. FEM results are solver observations, not a strength approval.
 
-Details: [CHANGELOG.md](../CHANGELOG.md), [docs/CONTRACTS.md](CONTRACTS.md).
+Details: [CHANGELOG.md](../../CHANGELOG.md), [docs/CONTRACTS.md](../CONTRACTS.md).

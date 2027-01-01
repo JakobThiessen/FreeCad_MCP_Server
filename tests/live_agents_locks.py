@@ -1,4 +1,4 @@
-"""Gate A2 (docs/CI_PLAN.md, docs/CONTRACTS.md "Document locks"): two agents share ONE FreeCAD instance.
+"""Gate A2 (docs/archive/CI_PLAN.md, docs/CONTRACTS.md "Document locks"): two agents share ONE FreeCAD instance.
 
     python tests/live_agents_locks.py --freecad "C:/Program Files/FreeCAD 1.1/bin/freecad.exe" [--ports 9931,9932]
 

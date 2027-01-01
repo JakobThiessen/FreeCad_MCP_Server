@@ -1,4 +1,4 @@
-"""Optional human approval for risky operations (C7d, docs/CI_PLAN.md).
+"""Optional human approval for risky operations (C7d, docs/archive/CI_PLAN.md).
 
 Off by default. FREECAD_MCP_CONFIRM selects the mode when FreeCAD starts (read on every call):
   off          no dialog (default)

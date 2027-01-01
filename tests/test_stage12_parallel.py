@@ -1,4 +1,4 @@
-"""Host tests for the parallel Stage 12 driver (docs/CI_PLAN.md, S12-Laufzeit / F)."""
+"""Host tests for the parallel Stage 12 driver (docs/archive/CI_PLAN.md, S12-Laufzeit / F)."""
 
 import importlib.util
 import re

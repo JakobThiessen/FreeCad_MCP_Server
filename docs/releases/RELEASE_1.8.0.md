@@ -36,4 +36,4 @@ exit 0 on 1.1.4 and 26.3.0 (Windows); local `freecad-smoke` 9/9 on both versions
 - The counter gates were not run under Linux. More than two agents and locks across users are untested. Native Linux machines, Flatpak and macOS are untested.
   FEM results are solver observations, not a strength approval. G-code is not machine-checked.
 
-Details: [CHANGELOG.md](../CHANGELOG.md), [docs/CONTRACTS.md](CONTRACTS.md).
+Details: [CHANGELOG.md](../../CHANGELOG.md), [docs/CONTRACTS.md](../CONTRACTS.md).

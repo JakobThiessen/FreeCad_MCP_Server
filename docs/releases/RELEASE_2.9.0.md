@@ -67,4 +67,4 @@ run separately on Windows; on 26.3.0 it first timed out twice under load and the
 pass on both systems (2 skipped on Windows). Ruff runs in CI (not installed on the two test systems). The sheet metal
 gate ran with the real SheetMetal add-on.
 
-Details: [CHANGELOG.md](../CHANGELOG.md).
+Details: [CHANGELOG.md](../../CHANGELOG.md).

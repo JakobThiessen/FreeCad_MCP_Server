@@ -6,7 +6,7 @@
 ## Highlights
 
 - **PartDesign results say what a step did:** `volume_change` (mm^3; 0 means the feature changed nothing, for example a pocket beside the part) and
-  `bounding_box` (exact bounds in Body coordinates, mm) ([contract](CONTRACTS.md)).
+  `bounding_box` (exact bounds in Body coordinates, mm) ([contract](../CONTRACTS.md)).
 - **A small toolset for normal parts:** `FREECAD_MCP_TOOLSETS=basic` loads 44 tools (documents, batch, profile sketches, PartDesign, selection, STEP/STL).
   Add whole areas as needed, e.g. `basic,assembly` or `basic,sketch`. The default still loads all tools.
 - **The assistant learns what is not loaded:** with any reduced tool list the server names the missing areas and how to add them, in its MCP instructions and in
@@ -37,4 +37,4 @@ on both versions (Windows); local `ci_freecad_smoke` 9/9 on both versions (Windo
 - Not implemented: tapping, CAM simulation, a test on a real machine; FEM result view. FEM results are solver observations, not a strength approval.
   G-code is not machine-checked.
 
-Details: [CHANGELOG.md](../CHANGELOG.md), [docs/CONTRACTS.md](CONTRACTS.md).
+Details: [CHANGELOG.md](../../CHANGELOG.md), [docs/CONTRACTS.md](../CONTRACTS.md).

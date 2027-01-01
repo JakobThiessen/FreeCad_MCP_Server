@@ -1,4 +1,4 @@
-"""The shared gate client must read 1.x and 2.0 results alike and refuse calls without a document (docs/V2_CONTRACT.md, V2b)."""
+"""The shared gate client must read 1.x and 2.0 results alike and refuse calls without a document (docs/archive/V2_CONTRACT.md, V2b)."""
 
 import json
 import sys

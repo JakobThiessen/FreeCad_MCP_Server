@@ -1,16 +1,16 @@
 # Abnahmevertrag: strukturierte CAD-Workflows
 
 Stand: 2026-11-20. **Umfang einschliesslich D1-D5 vom Benutzer bestaetigt; Stufe 12 am 2026-11-19 freigegeben.** Die datierten Stufenabschnitte unten sind historische Zwischenstaende, sofern nicht anders vermerkt.
-Dieser Vertrag konkretisiert [AGENTS.md](../AGENTS.md) und die Funktions-IDs in
+Dieser Vertrag konkretisiert [AGENTS.md](../../AGENTS.md) und die Funktions-IDs in
 [COVERAGE.md](COVERAGE.md). Er ist keine Zusage bereits bestandener CAD-Tests.
 
-Implementierter Stufe-2-Vertrag: [CONTRACTS.md](CONTRACTS.md).
+Implementierter Stufe-2-Vertrag: [CONTRACTS.md](../CONTRACTS.md).
 Stufe 2 am 2026-09-16 nach technischem Gate abgenommen: 28 lokale Tests,
 24 FreeCAD-Integrationstests und echter MCP-Vertragslauf mit zwei Dokumenten,
 allen elf Batchoperationen, Vorschau, atomarem Rollback/Undo/Redo, Vorvalidierung,
 Mehrdokument-Teilstatus und Cleanup bestanden. Bestehender MCP-Smoke ebenfalls
 bestanden. N01/N02 im dokumentierten Infrastrukturumfang erfuellt;
-keine Gesamtabnahme A1-A5 oder spaeterer Fachvarianten. Protokoll: [memory.md](../memory.md).
+keine Gesamtabnahme A1-A5 oder spaeterer Fachvarianten. Protokoll: [memory.md](../../memory.md).
 
 Stufe 3 am 2026-09-16 nach technischem Gate abgenommen: 30 lokale Tests,
 28 native Integrationstests, zweimal 120 strukturierte MCP-Aufrufe auf frischer
@@ -87,8 +87,8 @@ analytischer BBox-Gates; rotierte Kreise nutzen die native optimale BBox.
 
 Zum damaligen Teilgate waren nur 11a und GUI 1.1.1 geprueft; 11b/11c folgten
 in einem separaten Auftrag und wurden nicht durch diesen Draft-Nachweis ersetzt.
-Exakte Befehle, Artefakte und Laufzeitgrenzen: [memory.md](../memory.md),
-Werkzeugvertrag: [CONTRACTS.md](CONTRACTS.md).
+Exakte Befehle, Artefakte und Laufzeitgrenzen: [memory.md](../../memory.md),
+Werkzeugvertrag: [CONTRACTS.md](../CONTRACTS.md).
 
 ## Teilgates 11b/11c: Mesh und X-Austausch
 
@@ -125,7 +125,7 @@ und je zweimal innerhalb `--stage12-only`; Details in memory.md).
 Andere Patches, per-Face-/Link-Farbpaletten und allgemeines Healing ungeprueft.
 Statische Ergebnisse/Informationsverluste gemaess CONTRACTS, kein Schema-Downgrade.
 Keine Gesamtabnahme Stufe 12 und kein CAM/BIM/FEM-Auftrag. Exakte Pfade und
-Prozesscleanup in [memory.md](../memory.md); Artefakte
+Prozesscleanup in [memory.md](../../memory.md); Artefakte
 `%TEMP%/freecad-stage11bc-mcp-iyc0kc7w/{1,2}/` und report.json.
 
 ## Umfang und Freigabe
@@ -183,7 +183,7 @@ Teilgate 12b-3 Part (I27-I31/N14-N15) ist am 2026-11-13 auf FreeCAD 1.1.4 bestan
 ueber echten MCP bestanden (`tests/live_addon_operations.py`, siehe "Kriterienzuordnung 12c"). Die Migration alter
 Joint-ViewProvider ist seit 2026-11-18 erledigt (CONTRACTS). 12d (Gesamtfreigabe) ist am 2026-11-19 erteilt.
 Keine regulaere Installation geaendert, keine Benutzerfreigabe vorweggenommen.
-Feste Folgegates und genaue Laufzeit/Cleanup: [memory.md](../memory.md).
+Feste Folgegates und genaue Laufzeit/Cleanup: [memory.md](../../memory.md).
 
 Kern: Dokumente, Properties, Spreadsheet/Expressions, Sketcher, PartDesign,
 Part/Flaechen, geometrische Auswahl/Analyse/Bilder, Jobs, native Assembly,
@@ -469,7 +469,7 @@ PDF/SVG, getrennten PNGs, render-report.json und MCP-Transkripten. Native Suite:
 `%TEMP%/freecad-stage10b-native-full.json` (52/52, 66,479 s). 10a-MCP-Regression
 je 46 Aufrufe mit Renderer: `%TEMP%/freecad-stage10a-mcp-mz6fqlyb/`.
 Andere als die beiden geprueften Patchversionen ohne 10b-Zusage; keine universelle Layoutabnahme;
-Stufen 11/12 offen. Genaue Uebergabe in [memory.md](../memory.md).
+Stufen 11/12 offen. Genaue Uebergabe in [memory.md](../../memory.md).
 
 Historischer 10a-Teilnachweis:
 
@@ -518,7 +518,7 @@ nur ein Teil des Kriteriums maschinell belegt (Rest benannt); **fehlt** = kein N
 `A1` = `--stage8-a1-only`, `A2` = `--stage8-a2-only`, `A3` = `--stage8-a3-only`, `A5` = `--stage10b-only`,
 `TD` = `--stage12b-techdraw-only` (neu in 12b-5), `S12` = `--stage12-only`. Alle Gates laufen ueber den echten
 MCP-stdio-Server, `raw_python_enabled=false`, FreeCAD 1.1.4. Die Zeilennachweise stehen in
-[tests/mcp_smoke.py](../tests/mcp_smoke.py) (`check_stage8_a1/a2/a3`, `check_stage10b`, `verify_stage10b_exports`,
+[tests/mcp_smoke.py](../../tests/mcp_smoke.py) (`check_stage8_a1/a2/a3`, `check_stage10b`, `verify_stage10b_exports`,
 `check_stage12b_techdraw`). Vor 12b-5 fehlende Nachweise sind als **neu 12b-5** markiert und wurden in dieser Teilstufe
 geschlossen; ihr Auftreten in der Spalte "Nachweis" ersetzt keinen alten Lauf.
 
@@ -629,7 +629,7 @@ Das neue Gate `C` ergaenzt die frueheren Nachweise `K2/M2` (Vertrags-/Batchgates
 | N07.2 | Eindeutigkeit, veraltete Referenzen, Topologiewechsel, Undo/Redo/Reopen | getestet | `S4` (stale nach Edit/Undo/Redo/Reopen, Fillet), C: `selection_ambiguous/empty`, `resolve_subelement` mit alter Revision, ungueltigem Namen, fehlendem Dokument/Objekt | - |
 | N07.3 | Messung (Minimalabstand, Winkel, Schnittvolumen, Kontakt/Interferenz), Highlight, dokumentgezielte Ansicht | getestet | `S4` (analytische Faelle, Ansichtsisolation, sieben Voreinstellungen); C: Nicht-BRep-Objekte `invalid_geometry`, Fremddokument `coordinate_system_mismatch`, Selbstinterferenz 6000 mm^3, Highlight (Duplikat, 101, leer), `capture_view` Schemagrenzen und Bildruckgabe | nur statische diskrete Kollision |
 
-Die Spaltenangaben "neu" markieren Assertions, die in 12b-5 Rest hinzukamen; ihre Laeufe stehen in [memory.md](../memory.md).
+Die Spaltenangaben "neu" markieren Assertions, die in 12b-5 Rest hinzukamen; ihre Laeufe stehen in [memory.md](../../memory.md).
 
 ## Kriterienzuordnung 12c (Installation, Update, Betrieb, Prozessverlust), Stand 2026-11-18
 
@@ -715,7 +715,7 @@ Jede Implementierungsstufe prueft zuerst den engsten aussagekraeftigen Test,
 dann relevante CAD-Integration und echten MCP-Transport. Matrixzeilen und
 Varianten erhalten konkrete Test-IDs mit aktuellem Ergebnis, Datum und Umgebung.
 Bei Unterbrechung wird die Teilstufe mit Einstiegspunkt in
-[memory.md](../memory.md) offengehalten; keine automatische Folgestufe.
+[memory.md](../../memory.md) offengehalten; keine automatische Folgestufe.
 
 Stufe 12 besteht nur, wenn alle Kernvarianten V und A1-A5 jeweils zweimal in
 frischen Dokumenten durchgaengig bestanden haben, mit **deaktivierter freier

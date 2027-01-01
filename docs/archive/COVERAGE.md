@@ -1,8 +1,8 @@
 # Abdeckungsmatrix: strukturierter FreeCAD MCP Server
 
 Stand: 2026-11-19. **Stufen 1-11 im vereinbarten Umfang geprueft; seit W2 auf FreeCAD 1.1.4 (Referenz, zugesagt), 1.1.1 frueher geprueft. Teilnachweis 12a unten (1.1.1, in W2 auf 1.1.4 wiederholt), Stufe 12 (12a-12d) bestanden und am 2026-11-19 freigegeben.**
-Grundlage: [Plan](../AGENTS.md), [Audit vom 2026-09-15](AUDIT.md),
-[Projektgedaechtnis](../memory.md).
+Grundlage: [Plan](../../AGENTS.md), [Audit vom 2026-09-15](AUDIT.md),
+[Projektgedaechtnis](../../memory.md).
 
 ## Leseregeln und Zielplattform
 
@@ -23,15 +23,15 @@ Grundlage: [Plan](../AGENTS.md), [Audit vom 2026-09-15](AUDIT.md),
 ## Evidenz und Grenzen
 
 Geprueft werden die Registrierung in
-[server.py](../src/freecad_mcp/server.py), die oeffentlichen Funktionen der
-[Dokumentoperationen](../freecad_addon/freecad_ai_bridge/operations.py),
-[Sketcher-Operationen](../freecad_addon/freecad_ai_bridge/sketcher_ops.py),
-[PartDesign-Operationen](../freecad_addon/freecad_ai_bridge/partdesign_ops.py),
-[Part-Operationen](../freecad_addon/freecad_ai_bridge/part_ops.py),
-[Ansicht/Austausch](../freecad_addon/freecad_ai_bridge/view_ops.py) sowie der
-[RPC-Dienst](../freecad_addon/freecad_ai_bridge/rpc_server.py).
+[server.py](../../src/freecad_mcp/server.py), die oeffentlichen Funktionen der
+[Dokumentoperationen](../../freecad_addon/freecad_ai_bridge/operations.py),
+[Sketcher-Operationen](../../freecad_addon/freecad_ai_bridge/sketcher_ops.py),
+[PartDesign-Operationen](../../freecad_addon/freecad_ai_bridge/partdesign_ops.py),
+[Part-Operationen](../../freecad_addon/freecad_ai_bridge/part_ops.py),
+[Ansicht/Austausch](../../freecad_addon/freecad_ai_bridge/view_ops.py) sowie der
+[RPC-Dienst](../../freecad_addon/freecad_ai_bridge/rpc_server.py).
 
-Die vorhandenen [Vertragstests](../tests/test_tool_contracts.py) vergleichen
+Die vorhandenen [Vertragstests](../../tests/test_tool_contracts.py) vergleichen
 Weiterleitungsziele und Argumentnamen per AST, die oeffentlichen `*_ops.py`-
 Funktionen mit MCP-Zielen, die Registrierung von fuenf ergaenzten Tools und
 MCP-Bildinhalte. Das ist kein geometrischer Variantenbeweis und prueft nicht
@@ -53,7 +53,7 @@ Die vorgezogene Abschaltung ist keine Gesamtabnahme von Stufe 12.
 
 Native Suite 84/84, `--stage12-only` 50/50 (Exit 0, 194 Tools, eigene GUI FreeCAD 1.1.4, Raw-Python=0), danach mit mcp 2.3.0 erneut 50/50 (W3).
 Benutzerfreigabe am 2026-11-19 erteilt; als abgeschlossen akzeptierte Restgrenzen: nur nativ pruefbare Faelle (`brep_invalid`, Frenet auf verdrilltem 3D-Spline,
-Per-Face-/Link-Override-Farben) und README-Schritt 4 (VS Code) nur als Konfiguration geprueft. Details: [memory.md](../memory.md).
+Per-Face-/Link-Override-Farben) und README-Schritt 4 (VS Code) nur als Konfiguration geprueft. Details: [memory.md](../../memory.md).
 Die Tabelle darunter ist der **historische** Teilnachweis 12a (2026-10-10) mit den Zeilen-/Gate-Nachweisen der Folgeschritte.
 
 ### Stufe 12a: Teilnachweis 2026-10-10 (historisch)
@@ -80,7 +80,7 @@ bleiben historische Inventar-/Stufennachweise, nicht aktuelle Vollabnahme.
 
 Keine Pflichtvariante entfernt, keine G-/X-Toleranz reduziert (ausser den ausdruecklich vereinbarten Streichungen, siehe ACCEPTANCE). Gesamtabnahme
 und Benutzerfreigabe sind am 2026-11-19 erfolgt. Exakte Befehle/Artefakte/Cleanup und feste
-Folgegates: [memory.md](../memory.md).
+Folgegates: [memory.md](../../memory.md).
 
 ### Historischer Stufe-11-Nachweis
 
@@ -97,7 +97,7 @@ OBJ, DXF/SVG mit offenen/geschlossenen Konturen, Kreis/Bogen, mm-Koordinaten;
 Undo/Redo, Rollback, No-Clobber/Overwrite, FCStd-Reopen/zweiter Edit/Reexport.
 Kein Schema-Downgrade; Verlust-/Versionsgrenzen in CONTRACTS. 1.1.4 fuer 11
 ungeprueft. Artefakte `%TEMP%/freecad-stage11bc-mcp-iyc0kc7w/report.json`;
-genaue Befehle/Laufzeit/Cleanup in [memory.md](../memory.md). Kein Start 12/CAM/BIM/FEM.
+genaue Befehle/Laufzeit/Cleanup in [memory.md](../../memory.md). Kein Start 12/CAM/BIM/FEM.
 
 Historischer 11a-Nachweis:
 
@@ -112,7 +112,7 @@ Native Quellsichtbarkeit bleibt erhalten. Analytische Masse/Koordinaten nach G;
 keine Abschwaechung fuer rotierte Kreis-BBox, stattdessen nativer optimaler Pfad.
 Capabilities sagen Draft nur fuer GUI 1.1.1 zu; 1.1.4 fuer 11a noch ungeprueft.
 Referenzen Names statt UUIDs, kein freier Code, keine neuen Batchoperationen.
-Artefakte: `%TEMP%/freecad-stage11a-mcp-qwdw1ihe/report.json` und [memory.md](../memory.md).
+Artefakte: `%TEMP%/freecad-stage11a-mcp-qwdw1ihe/report.json` und [memory.md](../../memory.md).
 Zum damaligen 11a-Gate blieben N21/I34/I35 offen. Die nachfolgende separate
 11b/11c-Abnahme ist oben dokumentiert; der X-Vertrag wurde nicht reduziert.
 
@@ -132,7 +132,7 @@ eine A4-Seite, fuenf Konturen numerisch und Pflichtangaben visuell geprueft.
 1.1.1-Nachweis: `%TEMP%/freecad-stage10b-mcp-ymvmje2o/`; Capability nur 1.1.1/1.1.4 mit GUI.
 Names statt UUID, konservativer Schutz und keine universelle Blattpruefung.
 N20/N21/N22 bleiben spaetere Stufen; kein Start 11/12.
-Exakte Artefakte/Befehle: [memory.md](../memory.md).
+Exakte Artefakte/Befehle: [memory.md](../../memory.md).
 
 Historischer 10a-Teilnachweis:
 
@@ -149,7 +149,7 @@ Titelblock sowie drei Konturen mit Lage/Massstab geprueft und visuell kontrollie
 **10a unter FreeCAD 1.1.4 abgenommen; Stufe 10/A5 bleiben offen.** *(Zwischenstand 2026-10-09, ueberholt: 10b/A5 wurden am selben Tag abgenommen, siehe ACCEPTANCE "A5" und Zeile N19.)*
 Schnitt/Detail/Projektionsgruppen, modellgebundene Masse, Annotation/Leader
 fehlen. Exakte Abnahmeartefakte, Grenzen und naechster
-Einstieg in [memory.md](../memory.md). Stufen 11/12 nicht gestartet.
+Einstieg in [memory.md](../../memory.md). Stufen 11/12 nicht gestartet.
 
 Historischer Versionsaudit:
 
@@ -160,7 +160,7 @@ Additiv `techdraw_scrub_edges` als statischer, revisionsgepruefter Part-Compound
 ueber die native FreeCAD-1.1.4-API. N19 bleibt **fehlt** fuer den vereinbarten
 Zeichnungsworkflow; Kantenbereinigung alleine ist keine Zeichnungsabnahme.
 N20 Draft bleibt **fehlt**, N21 Mesh/Austausch und N22 Installation/Abnahme
-bleiben **teilweise**. Exakte Auditresultate und TODOs in [Notice.md](../Notice.md).
+bleiben **teilweise**. Exakte Auditresultate und TODOs in [Notice.md](../../Notice.md).
 
 Stufe 9 technisch abgenommen am 2026-10-01: acht additive Assembly-Tools,
 **167 Tools**, Bridge **0.10.0**. N18/A4 sind mit nativen externen Links,
@@ -182,12 +182,12 @@ erreichen DoF 0 ohne Block-Constraint, bleiben nach Massaenderung editierbar;
 Konflikte rollen auf den exakten Vorzustand zurueck. Externe Kante, planare
 Flaechenbefestigung, Trim, Extend, Fillet, Copy und Mirror sind nativ geprueft.
 Vertrags-, Stufe-4-, Stufe-3- und Bestands-MCP-Regressionslaeufe bestanden.
-Frische GUI-Bridge auf Port 9886; genaue Daten in [memory.md](../memory.md).
+Frische GUI-Bridge auf Port 9886; genaue Daten in [memory.md](../../memory.md).
 Keine Vorwegnahme Stufe 6; Installation unveraendert.
 
 Stufe 4a/4b technisch abgenommen am 2026-09-16: neun additive Tools, **116 Tools**,
 Bridge **0.5.0**. Auswahl-/Revisions- und Mess-/Ansichtsvertrag in
-[CONTRACTS.md](CONTRACTS.md). **K4:** 32 lokale Tests bestanden.
+[CONTRACTS.md](../CONTRACTS.md). **K4:** 32 lokale Tests bestanden.
 **I4:** 33 native Tests auf frisch gestarteter FreeCAD-Instanz, darunter fuenf
 Stufe-4-Tests fuer Filter/Revision/Topologie-/Namenswechsel, Container/Links,
 alle sechs Auswahlverbraucher, analytische Messungen und Ansichtsisolation.
@@ -196,18 +196,18 @@ Markierung/Darstellungs-Roundtrip, sieben Ansichten. 14 PNGs mit 800x600 Pixeln
 pixelgeprueft, finale Isometrie/Draufsicht visuell bestaetigt. Native Preset-
 Blickrichtungen geprueft; GUI-Auswahl ist kein garantiertes farbiges PNG-Overlay.
 Stufe-2-Vertragslauf, zweimal 121 Stufe-3-Regressionsaufrufe und Bestands-Smoke
-ebenfalls bestanden. Frischer Port 9883, genaue Artefakte in [memory.md](../memory.md).
+ebenfalls bestanden. Frischer Port 9883, genaue Artefakte in [memory.md](../../memory.md).
 Keine Gesamtabnahme A1-A5 oder Vorwegnahme Stufe 5; Installation unveraendert.
 
 Stufe 3 am 2026-09-16 technisch abgeschlossen: **107 Tools**, Bridge **0.4.0**,
-22 neue Werkzeuge in [document_ops.py](../freecad_addon/freecad_ai_bridge/document_ops.py).
+22 neue Werkzeuge in [document_ops.py](../../freecad_addon/freecad_ai_bridge/document_ops.py).
 **K3:** 30 lokale Tests; **I3:** 28 native Integrationstests, darunter vier
 Stufe-3-Tests mit 29 Property-Typen, Expressions, Container-/Kopier-/Loeschvarianten
 und Transformationen. **M3:** zweimal 120 protokollierte strukturierte MCP-Aufrufe,
 Gehauseparameter mit Volumen 32088/38328/49536 mm^3, Undo/Redo/Rollback,
 Kopie/Links, Dateisperrfehler, FCStd reopen und STEP/STL-Ausgabe. Stufe-2-MCP-
 Vertragsregression und Bestands-Smoke ebenfalls bestanden. Frische FreeCAD-
-Instanz auf Port 9879; exakte Berichte in [memory.md](../memory.md).
+Instanz auf Port 9879; exakte Berichte in [memory.md](../../memory.md).
 Parameterteil A1 mit Part-Box/Cut, Body/Tip separat geprueft; keine vorgezogene
 Abnahme vollstaendig bestimmter A1-Skizzen/PartDesign-Features (Stufen 5/6/8).
 Native Aliasabweichung vom Benutzer bestaetigt; sichere Save/Close als additive
@@ -219,26 +219,26 @@ Stufe 2 am 2026-09-16 abgeschlossen (K2F/M2F/I2F): **85 Tools**, drei neue
 Werkzeuge `get_capabilities`, `resolve_reference`, `execute_batch`.
 Feldmetadaten fuer alle Eingabeparameter, explizite Fehler-/Migrationsregeln,
 eigene Transaktionen, nichtmutierende Vorschau und Batch mit elf erlaubten
-Operationen. Vollstaendige Grenzen: [CONTRACTS.md](CONTRACTS.md).
+Operationen. Vollstaendige Grenzen: [CONTRACTS.md](../CONTRACTS.md).
 **28/28 lokale Tests** (0.654 s), **24/24 FreeCAD-Integrationstests** (4.788 s),
 erweiterter MCP-Vertragslauf mit allen elf Batchoperationen und Bestands-Smoke
 bestanden. FreeCAD 1.1.1 Build 20260414, Bridge-API 0.3.0, MCP 1.27.1,
 Python 3.10.11; frische Workspace-Bridge Port 9877. N01/N02 im dokumentierten
 Infrastrukturumfang abgenommen; keine Vorwegnahme spaeterer Fachvarianten.
 Benutzerinstallation nicht aktualisiert. Fehlerfunde, Korrekturen und exakte
-Laufbefehle im [Protokoll](../memory.md).
+Laufbefehle im [Protokoll](../../memory.md).
 
 Historischer Zwischenstand 2a vor der abschliessenden Implementierung:
 
 Stufe-2a-Teilfortschritt am 2026-09-16 (K2/M2): **84 Tools**, zwei neue lesende
 Werkzeuge `get_capabilities` und `resolve_reference`, 81 direkte Weiterleitungen.
-Versionierter additiver Vertrag und Migrationsgrenzen: [CONTRACTS.md](CONTRACTS.md).
+Versionierter additiver Vertrag und Migrationsgrenzen: [CONTRACTS.md](../CONTRACTS.md).
 17 lokale Tests bestanden (0.886 s); echter MCP-stdio-Vertragstest mit zwei
 Dokumenten, gleichen Objektnamen, Schema-/Referenzfehlern und Cleanup bestanden.
 FreeCAD **1.1.1**, Build 20260414, Bridge-API 0.2.0, MCP 1.27.1, Python 3.10.11,
 Workspace-Testbridge Port 9876. Bestehender MCP-Smoke ebenfalls bestanden.
 Keine Vollabnahme von N01/N02: Alt-Schematransformation und 2b bleiben offen.
-Installation nicht aktualisiert; Details und Startfehler im [Protokoll](../memory.md).
+Installation nicht aktualisiert; Details und Startfehler im [Protokoll](../../memory.md).
 
 Historischer Stufe-1-Nachweis vom selben Datum, vor Implementierung von 2a:
 
@@ -274,9 +274,9 @@ Nachweiskuerzel fuer die folgenden Tabellen:
 | K9 | 40 lokale Tests am 2026-10-01; Assembly-Schemas/Weiterleitungen, statische RPC-Abdeckung und Bestandsregression. |
 | I9 | 46 native GUI-Integrationstests auf FreeCAD 1.1.1, einschliesslich aller fuenf Gelenktypen, exakter diskreter Pose und Rollback. |
 | M9 | Zweimal 97 strukturierte A4-Aufrufe auf Bridge 0.10.0/Port 9925 mit FCStd-/STEP-Roundtrip, fehlender Quelle, Bewegung und Negativfaellen. |
-| H-I | [Integrationstests](../tests/freecad_integration.py), 23 Tests historisch am 2026-09-15 bestanden; konkrete `test_`-Suffixe stehen in den Zeilen. |
-| H-M | [MCP-Smoke](../tests/mcp_smoke.py), historisch bestanden: Box/Part-Fillet, Messen, Undo/Redo, STEP/STL/OBJ, PNG und Python-Namensraum. |
-| H-U | [Executor](../tests/test_gui_executor.py) und [Verbindung/Sicherheit](../tests/test_connection_security.py), historisch bestanden; nicht erneut ausgefuehrt. |
+| H-I | [Integrationstests](../../tests/freecad_integration.py), 23 Tests historisch am 2026-09-15 bestanden; konkrete `test_`-Suffixe stehen in den Zeilen. |
+| H-M | [MCP-Smoke](../../tests/mcp_smoke.py), historisch bestanden: Box/Part-Fillet, Messen, Undo/Redo, STEP/STL/OBJ, PNG und Python-Namensraum. |
+| H-U | [Executor](../../tests/test_gui_executor.py) und [Verbindung/Sicherheit](../../tests/test_connection_security.py), historisch bestanden; nicht erneut ausgefuehrt. |
 | H-D | Historische Demo-Pruefung eines Python-Modells; Beispiel und separater Modellpruefer beim Aufraeumen am 2026-10-09 entfernt. Kein strukturierter End-to-End-Nachweis. |
 | - | Kein dedizierter Test fuer diese Zielfunktion gefunden. |
 
@@ -317,20 +317,20 @@ Kriterienzuordnungen von ACCEPTANCE (12b-5, 12c); dortige "teilweise"/"fehlt"-Te
 | I02a | `inspect_document`, `activate_document`, `recompute_document`, `save_document_safe`, `close_document_safe` -> document_ops | R/W/F; explizite Dokumentnamen, overwrite/discard opt-in | vorhanden/getestet K3/I3/M3 | 3 | N03 erfuellt; Alt-Save/Close bleiben kompatibel, sichere Migration ueber neue Tools. |
 | I03 | `list_objects`, `inspect_object` -> O.`list_objects`, `inspect_object` | R; Dokument, Objekt; Basisdaten, Boundingbox, teils in Strings serialisierte Properties | teilweise; K, H-M (list) | 3 | N04: Typ/Einheit/Schreibbarkeit erhalten; unbekanntes Objekt und zwei gleich benannte Objekte in verschiedenen Dokumenten. |
 | I03a | `get_properties`, `set_properties` -> document_ops | R/W; typisierte Auswahl/Map, Status/Einheiten/Enums | vorhanden/getestet K3/I3/M3 | 3 | N04 erfuellt fuer 29 explizit freigegebene native Typen; Alt-inspect behaelt seine Stringausgabe. |
-| I03b | `add_properties`, `remove_properties` -> document_ops (M01-M03, [BOM.md](BOM.md)) | W; typisierte benutzerdefinierte Properties (string/bool/integer/float/enumeration), Preset `procurement`, Entfernen eigener Properties | getestet 2026-12-08 (FreeCAD 1.1.4): nativ `test_m1_custom_properties_native`, MCP-Gate `tests/live_bom.py`; 26.3.0/Linux offen | M1 | Rundlauf mit `set_properties`, Fehlerfaelle ohne Teilergebnis, Undo/Redo, Speichern/Reopen. Idee und Grundcode aus PR 3 (calebcsimmons). |
+| I03b | `add_properties`, `remove_properties` -> document_ops (M01-M03, [BOM.md](../BOM.md)) | W; typisierte benutzerdefinierte Properties (string/bool/integer/float/enumeration), Preset `procurement`, Entfernen eigener Properties | getestet 2026-12-08 (FreeCAD 1.1.4): nativ `test_m1_custom_properties_native`, MCP-Gate `tests/live_bom.py`; 26.3.0/Linux offen | M1 | Rundlauf mit `set_properties`, Fehlerfaelle ohne Teilergebnis, Undo/Redo, Speichern/Reopen. Idee und Grundcode aus PR 3 (calebcsimmons). |
 | I03c | `assembly_create_bom`, `assembly_get_bom`, `assembly_export_bom` -> assembly_ops (M04-M06) | W/R/F; natives `Assembly::BomObject`, `.`-Spalten lesen Properties, Zeilen strukturiert, CSV (Trennzeichen/Encoding, no-clobber, atomar) | getestet 2026-12-08 (FreeCAD 1.1.4): nativ `test_m2_assembly_bom_native`, MCP-Gate `tests/live_bom.py`; 26.3.0/Linux offen | M2 | Mengen/Namen/Property-Werte gegen die bekannte Konstruktion, CSV = Zeilen, Snapshot/Refresh, Undo, Reopen. Grenze: `assembly_add_component` kann auf 1.1.4 keine Unterbaugruppe einfuegen (`AssemblyLink` ohne `LinkTransform`, vorbestehend). |
 | I03d | `set_properties_bulk` -> document_ops (BOM-Erweiterung) | W; 1..100 Objekte, hoechstens 500 Werte, atomar, eine Undo-Einheit | getestet 2026-12-08 (FreeCAD 1.1.4): nativ `test_m3_bom_procurement_bulk_json_native`, Gate `live_bom.py` | M1 | Validierung vor jeder Aenderung, Fehler laesst alle Objekte unveraendert. |
 | I03e | `procurement_check_bom`, `procurement_summarize_bom`, `procurement_bom_to_spreadsheet`, `assembly_export_bom(format=json)` -> assembly_ops (M07-M10 ohne XLSX), opt-in Toolset `procurement` | R/R/W/F; Befundliste, Menge x Wert (ohne Umrechnung), statische Spreadsheet-Kopie, JSON | getestet 2026-12-08 (FreeCAD 1.1.4): nativ und Gate wie oben; 26.3.0/Linux offen | M3 | M09: keine Masse aus Dichte x Volumen (nur numerische Spalte); M11 (TechDraw) und XLSX nicht umgesetzt. |
-| I03f | `techdraw_create_bom_table` -> techdraw_ops.create_bom_table (M11, Teilstufe M4a, [BOM.md](BOM.md)); `techdraw_inspect_page` listet `tables`, `techdraw_set_layout` verschiebt/skaliert Tabellen | W; native `TechDraw::DrawViewSpreadsheet` an `Assembly::BomObject` oder Spreadsheet gebunden, Mitte x/y in Papier-mm, Massstab ueber gedruckte Zeilenhoehe, Bereich hoechstens 200 x 26, muss aufs Papier passen | getestet 2026-12-15: nativ `test_m4a_techdraw_bom_table_native` und Gate `tests/live_bom_drawing.py` auf FreeCAD 1.1.4 und 26.3.0 (Windows); Linux offen | M4a | Positionsnummern (M4b) und Gesamtabnahme (M4c) offen; Ueberlappung mit Schriftfeld/Ansichten nicht geprueft; BOM-Spalten gleich breit. |
-| I03g | `techdraw_create_balloons`, `techdraw_update_bom_annotations` -> techdraw_ops (M11, Teilstufe M4b, [BOM.md](BOM.md)); `techdraw_inspect_page` listet `balloons` | W; native Positionsnummern an projizierten Komponentenmitten, Anker mit Massstab und Rotation, Auto-Layout, Nachfuehren nach Modelländerung | getestet 2026-12-15: nativ `test_m4b_techdraw_balloons_native` und Gate `tests/live_bom_drawing.py` auf 1.1.4 und 26.3.0; offen: Bildkontrolle/Linux (M4c), verschachtelte Ebenen |
+| I03f | `techdraw_create_bom_table` -> techdraw_ops.create_bom_table (M11, Teilstufe M4a, [BOM.md](../BOM.md)); `techdraw_inspect_page` listet `tables`, `techdraw_set_layout` verschiebt/skaliert Tabellen | W; native `TechDraw::DrawViewSpreadsheet` an `Assembly::BomObject` oder Spreadsheet gebunden, Mitte x/y in Papier-mm, Massstab ueber gedruckte Zeilenhoehe, Bereich hoechstens 200 x 26, muss aufs Papier passen | getestet 2026-12-15: nativ `test_m4a_techdraw_bom_table_native` und Gate `tests/live_bom_drawing.py` auf FreeCAD 1.1.4 und 26.3.0 (Windows); Linux offen | M4a | Positionsnummern (M4b) und Gesamtabnahme (M4c) offen; Ueberlappung mit Schriftfeld/Ansichten nicht geprueft; BOM-Spalten gleich breit. |
+| I03g | `techdraw_create_balloons`, `techdraw_update_bom_annotations` -> techdraw_ops (M11, Teilstufe M4b, [BOM.md](../BOM.md)); `techdraw_inspect_page` listet `balloons` | W; native Positionsnummern an projizierten Komponentenmitten, Anker mit Massstab und Rotation, Auto-Layout, Nachfuehren nach Modelländerung | getestet 2026-12-15: nativ `test_m4b_techdraw_balloons_native` und Gate `tests/live_bom_drawing.py` auf 1.1.4 und 26.3.0; offen: Bildkontrolle/Linux (M4c), verschachtelte Ebenen |
 | I04 | `delete_object` -> O.`delete_object` | W; obj_name; jetzt nur unreferenzierte Blaetter | vorhanden/getestet K3/I3/M3 plus Stufe-2-Regression | 3 | Referenzierte Ziele ablehnen; Vorschau und bestaetigte Mengenloeschung mit Rollback ueber N06. |
 | I05 | `create_sketch` -> S.`create_sketch` | W; XY/XZ/YZ, offset=0, optional body_name; kann ohne Dokument eines anlegen | teilweise; K, H-I `sketch_plane_offsets` | 5 | Alle Ebenen/Offsets; Body ist Container, kein Flaechen-Attachment; N09 ergaenzen. |
 | I06 | `sketch_add_line`, `sketch_add_rectangle` -> S.`add_line`, `add_rectangle` | W; x1/y1/x2/y2; construction=False; Rechteck mit Coincident/H/V | vorhanden; K, H-I `sketch_degrees_of_freedom_and_lock`, `symmetric_pad` (Rechteck indirekt) | 5 | Endpunkte und Rechteckflaeche exakt; N08 liefert Bearbeiten/Loeschen, degeneriertes Rechteck ablehnen. |
 | I07 | `sketch_add_circle`, `sketch_add_arc` -> S.`add_circle`, `add_arc` | W; cx/cy/radius; Bogen start_angle/end_angle in rad; construction | vorhanden; K, H-I `additive_loft` (Kreis indirekt); Bogen ohne eigenen Live-Test | 5 | Radius, Bogenendpunkte und Sweep-Winkel; Radius <= 0 ablehnen. |
 | I08 | `sketch_add_ellipse`, `sketch_add_bspline` -> S.`add_ellipse`, `add_bspline` | W; cx/cy/major_radius/minor_radius/angle(rad); points=[[x,y],...], construction | teilweise; K | 5 | Ellipsenachsen; B-Spline interpoliert Punkte mittels `interpolate`, keine freie Pol-/Knotensteuerung trotz Docstring. Zusaetzlich N08, keine NURBS-Vollabdeckung. |
 | I09 | `sketch_add_point`, `sketch_add_polygon`, `sketch_add_slot` -> S.`add_point`, `add_polygon`, `add_slot` | W; x/y; points und close=True; Slot x1/y1/x2/y2/radius; construction | vorhanden; K, H-I `slot_is_closed_and_constrained` | 5 | Punktlage, offener/geschlossener Polygonzug; Slotflaeche = 2*r*Mittelpunktsabstand + pi*r^2; zu wenige Punkte/Slotlaenge 0 ablehnen. |
-| I09a | `sketch_add_profile` -> S.`add_profile`, `sketch_profiles.py` ([SKETCH_PROFILES.md](SKETCH_PROFILES.md), P01-P12) | W; Rechteck, Langloch, Kreis, Lochraster, Lochkreis, Vieleck; benannte Masse, Zahl oder Expression; auch in `execute_batch` | getestet 2026-12-24 (1.1.4 und 26.3.0, Windows): nativ `test_sketch_profiles_*`, Gate `sketch_profiles` | P1-P3 | 0 zusaetzliche Freiheitsgrade; Flaeche/Volumen analytisch nach Aenderung; Linux offen. |
-| I09b | `execute_batch` mit `partdesign_body`, `create_sketch`, `_pad`, `_pocket`, `_revolution`, `_groove`, `_hole` ([BATCH_MODELING.md](BATCH_MODELING.md), Q01-Q04) | W; ganzes Teil in einem Undo-Schritt, geprueftes `$ref`; Bindungen nach Undo/Redo/Rollback | getestet 2026-12-24 (1.1.4 und 26.3.0, Windows): nativ `test_batch_*`, Gate `batch_modeling` | Q1 | Volumen analytisch, kein Rest nach Fehler; Linux offen. |
+| I09a | `sketch_add_profile` -> S.`add_profile`, `sketch_profiles.py` ([SKETCH_PROFILES.md](../SKETCH_PROFILES.md), P01-P12) | W; Rechteck, Langloch, Kreis, Lochraster, Lochkreis, Vieleck; benannte Masse, Zahl oder Expression; auch in `execute_batch` | getestet 2026-12-24 (1.1.4 und 26.3.0, Windows): nativ `test_sketch_profiles_*`, Gate `sketch_profiles` | P1-P3 | 0 zusaetzliche Freiheitsgrade; Flaeche/Volumen analytisch nach Aenderung; Linux offen. |
+| I09b | `execute_batch` mit `partdesign_body`, `create_sketch`, `_pad`, `_pocket`, `_revolution`, `_groove`, `_hole` ([BATCH_MODELING.md](../BATCH_MODELING.md), Q01-Q04) | W; ganzes Teil in einem Undo-Schritt, geprueftes `$ref`; Bindungen nach Undo/Redo/Rollback | getestet 2026-12-24 (1.1.4 und 26.3.0, Windows): nativ `test_batch_*`, Gate `batch_modeling` | Q1 | Volumen analytisch, kein Rest nach Fehler; Linux offen. |
 | I09c | `execute_batch` mit `create_varset`, `partdesign_datum`, `_linear_pattern`, `_polar_pattern`, `_mirrored`, `_multi_transform`, `_loft`, `_subtractive_loft` (Q05-Q07) | W; `$ref` auch in Listen, Art vorab geprueft | getestet 2026-12-24 (1.1.4 und 26.3.0, Windows): nativ `test_batch_variables_patterns_and_lofts`, Gate `batch_modeling` | Q2 | Volumen analytisch, 15 Loecher; Linux offen. |
 | I10 | `sketch_info` -> S.`get_sketch_info` | R (ruft Solver); sketch_name; Geometrie/Constraints, DoF, FullyConstrained, Solverstatus | teilweise; K, H-I `sketch_degrees_of_freedom_and_lock` (Statushelper) | 5 | Nullwerte, vollstaendige Referenzen und Konflikt-/Redundanz-IDs fehlen (N08); DoF vor/nach Aenderung pruefen. |
 | I11 | `sketch_constrain_coincident`, `sketch_constrain_tangent` -> S.`add_constraint_coincident`, `add_constraint_tangent` | W; zwei geo_idx; Coincident mit zwei point_idx; Tangent ohne oder mit beiden point_idx | vorhanden; K; kein eigener Live-Test beider Wrapper | 5 | Zusammenfallende Punkte; Tangentenwinkel 0; nur ein point_idx muss im Zielvertrag Fehler sein. |
@@ -347,7 +347,7 @@ Kriterienzuordnungen von ACCEPTANCE (12b-5, 12c); dortige "teilweise"/"fehlt"-Te
 | I22 | `partdesign_sweep`, `partdesign_subtractive_pipe` -> D.`sweep`, `subtractive_pipe` | W; gesamter Spine oder EdgeN-/Kantenauswahl-Liste; Standard/Frenet; transformed (nur tangentenstetig)/right/round | getestet 12b-2a (2026-11-11) | 6/12b | N11: Gerade/Viertelbogen (Volumen, Schwerpunkt), Knickpfad right=640/round=624+4pi, Teilpfad ueber Auswahl; kein PartDesign-Shell/variables Profil. |
 | I23 | `partdesign_hole` -> D.`hole` | W; blind/durchgehend; simple/counterbore/countersink; ISO/UNC, Groesse/Steigung | getestet 12b-2b (2026-11-12) | 6/12b | N12: Bohrzylinder + 118-Grad-Spitze, Senkung/Senkkegel analytisch (Volumen, BBox, Schwerpunkt), Gewinde ISO Regel/Fein/UTS mit gemeldeter Groesse/Steigung/Gewindedurchmesser, angeforderter Durchmesser gilt; keine Gewindehelix. |
 | I24 | `partdesign_fillet`, `partdesign_chamfer` -> D.`fillet`, `chamfer` | W; revisionsgepruefte Kanten; konstant bzw. gleiche/ungleiche Fasenabstaende | getestet 12b-2b (2026-11-12) | 6/12b | N07/N12: nur revisionsgepruefte Kanten der Tip-Basis; Fillet-/Fasenvolumen und -schwerpunkt analytisch, Randradius = Flaechenbreite gueltig, zu grosser Wert abgelehnt. |
-| I24b | `partdesign_fillet`, `partdesign_chamfer` mit `edge_filter`; `convexity`/`on_face` in `list_subelements` ([EDGE_FILTER.md](EDGE_FILTER.md), K01-K03) | W; Kanten im Aufruf beschreiben, erwartete Anzahl Pflicht; stabile Kantennamen auf 1.1.4 | getestet 2026-12-24 (1.1.4 und 26.3.0, Windows): nativ `test_edge_filter_and_first_change_after_dressup`, Gate `edge_filter` | K1 | Volumen analytisch; Linux offen. |
+| I24b | `partdesign_fillet`, `partdesign_chamfer` mit `edge_filter`; `convexity`/`on_face` in `list_subelements` ([EDGE_FILTER.md](../EDGE_FILTER.md), K01-K03) | W; Kanten im Aufruf beschreiben, erwartete Anzahl Pflicht; stabile Kantennamen auf 1.1.4 | getestet 2026-12-24 (1.1.4 und 26.3.0, Windows): nativ `test_edge_filter_and_first_change_after_dressup`, Gate `edge_filter` | K1 | Volumen analytisch; Linux offen. |
 | I24c | `part_fillet`, `part_chamfer` mit `edge_filter`; Stapelschritte `partdesign_fillet`, `partdesign_chamfer` (K04, K05) | W; Filter wird beim Lauf des Schritts ausgewertet, falsche Anzahl rollt den Stapel zurueck | getestet 2026-12-24 (1.1.4 und 26.3.0, Windows): nativ `test_edge_filter_on_part_objects_and_in_batches`, Gate `edge_filter` | K2 | Volumen analytisch; Linux offen. |
 | I25 | `partdesign_thickness`, `partdesign_draft` -> D.`thickness`, `draft` | W; innen/aussen, arc/intersection; Neutralebene und revisionsgepruefte Pullrichtung | getestet 12b-2b (2026-11-12) | 6/12b | N12: Thickness innen/aussen korrigiert (Migration), arc/intersection analytisch; Draft Vorzeichen, Neutralebene Flaeche/Datum, Pull-Kante, Winkelgrenze 26 Grad gueltig/27 abgelehnt. |
 | I26 | Pattern plus `partdesign_multi_transform`, `partdesign_edit_feature` | W; mehrere Originale, Origin-/Datumreferenzen, geordnete Linear/Polar/Mirrored-Kette | getestet 12b-2b (2026-11-12) | 6/12b | N13: Muster 2..100 Kopien, MultiTransform <=100 Instanzen, Reihenfolge der Schritte, edit_feature mit Rollback bei ungueltigem Folgefeature. |
@@ -373,7 +373,7 @@ Die fuenf exponierten Dienstmethoden in `FreecadRPCService` sind `ping`,
 MCP-Tools und werden nicht zu den 80 CAD-Funktionen addiert.
 
 `start_server`/`stop_server`, `GuiExecutor` sowie
-[security.py](../freecad_addon/freecad_ai_bridge/security.py) mit
+[security.py](../../freecad_addon/freecad_ai_bridge/security.py) mit
 `check_command`, `check_module`, `resolve_function` sind Infrastruktur, keine
 CAD-Tools. Allowlist und Herkunftspruefung erlauben nur passende oeffentliche
 Funktionen der fuenf CAD-Module. Der GUI-Executor gruppiert bestimmte Mutationen
@@ -414,9 +414,9 @@ aufgezaehlter Variante nach V; nicht bloss je Sammelzeile.
 | N20 | Draft: Linie, offener/geschlossener Wire, Rechteck, Kreis/Bogen, Text/Custom-Label mit Placement; Ortho-XYZ- und Polararray; fuenf `draft_*`-Tools -> `draft_ops`, Loeschen ueber bestehende APIs | R/W; explizites Dokument, interne Names, vollstaendige gleichartige Spezifikation, mm/Grad, Quaternion XYZW; maximal 1000 Arrayinstanzen | vorhanden; K11a, I11a, M11a zweimal getestet auf GUI 1.1.1; andere Patches ungeprueft; 12b-4b Draft-Enums/Achsen/Grenzen auf 1.1.4 bestanden | 11a/12b-4b | Analytische Masse/Placement, 2x3=6 und Polar=4, XYZ/Polarachsen, Propagation, Undo/Redo, Negativrollback, Quellverlust, GUI-Isolation, FCStd-Reopen/zweite Aenderung bestanden. Grenzen in CONTRACTS; kein kompletter Draft-Befehlskatalog. |
 | N21 | Fuenf mesh_* -> mesh_ops fuer Diagnose/Reparatur/Konvertierung; zwei exchange_* -> exchange_ops fuer X-Formate; TechDraw PDF/SVG bei N19 | R/W/F; globale mm, absolute Triangulation, begrenzte native Reparatur, static Shape/Solid und Formatoptionen | vorhanden/getestet K11bc/I11bc/M11bc zweimal auf GUI 1.1.1 | 11b/11c | Fehlende Facette/ganze Wand repariert; Nonmanifold, nicht ausreichend geschlossene und Mehrkomponenten-Solid-Eingaben kontrolliert abgewiesen; X-Roundtrips/Geometrie/Einheiten/Verluste, FCStd-Reopen/zweiter Edit/Reexport bestanden. Keine automatische Reverse-Engineering-Parametrik. 12b-4c: Grenzen, `triangulation_failed`, SVG-Vorpruefung und degenerierte STEP-Kanten auf 1.1.4 bestanden. |
 | N22 | Normalmodus ohne freie Codeausfuehrung, Installieren/Update/MCP-Neustart, Versions-/Grenzdokumentation; optionaler Entwicklermodus nur explizit und ohne Sandboxbehauptung | C/R | 12a/12c bestanden (Allowlist, Installation/Update/Neustart per `live_addon_operations.py`); Gesamtfreigabe 12d erteilt 2026-11-19 | 12 | A1-A5 und alle I/N-Varianten ueber echten MCP-Transport; direkter RPC `execute` und indirekte Codeaufrufe im Normalmodus abweisen; frische Installation/Neustart pruefen. |
-| X01 | FEM, Solver, Lasten, Vernetzung fuer FEM, Festigkeitsnachweise | `fem_*`, opt-in Toolset `fem` | umgesetzt (nur linear-statisch); Festigkeitsnachweise ausgeschlossen | 15 | Vertrag und Abnahme: [FEM.md](FEM.md). |
-| X02 | CAM: Aufspannung, Werkzeuge, Werkzeugwege, Simulation, Postprozessoren | `cam_*`, opt-in Toolset `cam` | umgesetzt (Fraesen); Simulation und Gewindebohren fehlen | 13 | Vertrag und Abnahme: [CAM.md](CAM.md); keine Maschinensicherheitszusage. |
-| X03 | BIM/Arch: Bauelemente, Gebaeude, IFC, Auswertungen | `bim_*`, opt-in Toolset `bim` | umgesetzt; IFC-Import nur Geometrie | 14 | Vertrag und Abnahme: [BIM.md](BIM.md). |
+| X01 | FEM, Solver, Lasten, Vernetzung fuer FEM, Festigkeitsnachweise | `fem_*`, opt-in Toolset `fem` | umgesetzt (nur linear-statisch); Festigkeitsnachweise ausgeschlossen | 15 | Vertrag und Abnahme: [FEM.md](../FEM.md). |
+| X02 | CAM: Aufspannung, Werkzeuge, Werkzeugwege, Simulation, Postprozessoren | `cam_*`, opt-in Toolset `cam` | umgesetzt (Fraesen); Simulation und Gewindebohren fehlen | 13 | Vertrag und Abnahme: [CAM.md](../CAM.md); keine Maschinensicherheitszusage. |
+| X03 | BIM/Arch: Bauelemente, Gebaeude, IFC, Auswertungen | `bim_*`, opt-in Toolset `bim` | umgesetzt; IFC-Import nur Geometrie | 14 | Vertrag und Abnahme: [BIM.md](../BIM.md). |
 
 ## Stufenabgleich und bestaetigte Teilstufen
 

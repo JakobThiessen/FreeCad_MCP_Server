@@ -1,4 +1,4 @@
-"""Shared MCP client of all live gates (docs/V2_CONTRACT.md, V2b): one place that knows how tool results look.
+"""Shared MCP client of all live gates (docs/archive/V2_CONTRACT.md, V2b): one place that knows how tool results look.
 
 The gates read results only through the functions below, which understand the mixed 1.x results (JSON text or envelope, contract
 errors without isError) and the uniform 2.0 results (always an envelope, isError on every failure).
