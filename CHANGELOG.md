@@ -9,6 +9,22 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2027-01-01 - Flaechen, Text auf Freiformflaechen, Pressenkollision (noch nicht veroeffentlicht)
+
+- **Behoben:** `part_surface blend` meldete bei manchen Kantenlagen und bei geschlossenen Kanten Erfolg, obwohl die
+  Flaeche weit ueber die Kanten hinausschoss (bis 117 mm bei 30-mm-Teilen, auch in 2.9.0). Der Blend wird jetzt aus
+  Querschnittskurven aufgebaut; geschlossene Kanten (beide) gehen, gefaltete Ergebnisse werden abgelehnt.
+- **Neu:** `trim` behaelt das ganze zusammenhaengende Stueck einer mehrteiligen Flaeche, projiziert mit `direction` eine
+  Skizze/Kurve, trimmt mit `keep_tool` zwei Flaechen gegenseitig und vernaeht sie.
+- **Neu:** tangentiale Fuellflaechen lassen sich mit `part_regenerate` neu aufbauen; Wiederzuordnung der Kanten im
+  Objektkoordinatensystem (auch nach Drehen und Groessenaenderung).
+- **Neu:** `part_shapestring` praegt/graviert auf Freiformflaechen (konstante Tiefe; nicht `editable`, aber
+  `part_regenerate`); abgelehnt bei mehr als 60 Grad Flaechendrehung; 4-22 s je kurzem Wort.
+- **Neu:** `sheetmetal_bend_table(press_brake=...)`: Kollision je Biegeschritt gegen Stempel, Matrize und Balken, nur
+  parallele Biegungen, sonst `not_checked`.
+- **Tests:** neue Gates `stagef_shaping`, `stagef_freeform_text`, `stagef_press` (in `release_check`); Ergebnisse in
+  `memory.md`. README-Tippfehler in der Vergleichstabelle behoben.
+
 ## 2026-12-31 - Release 2.9.0
 
 - Version 2.9.0 in `pyproject.toml`, `package.xml`, `server.json`; READMEs und `docs/RELEASE_2.9.0.md`.

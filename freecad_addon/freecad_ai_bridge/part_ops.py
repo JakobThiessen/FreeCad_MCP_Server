@@ -4,6 +4,7 @@ Provides primitive creation, boolean operations, and transforms.
 """
 
 import math
+from types import SimpleNamespace
 import re
 
 import FreeCAD
@@ -489,7 +490,8 @@ def _editable_target(target, depth):
     owner, face = target
     surface = face.Surface
     if not isinstance(surface, (Part.Plane, Part.Cylinder)):
-        raise BridgeError("unsupported_feature", "editable text needs a planar or cylindrical face")
+        raise BridgeError("unsupported_feature", "editable text needs a planar or cylindrical face; on a freeform face "
+                          "use editable=false and change it with part_regenerate")
     if owner.getParentGeoFeatureGroup() is not None:
         raise BridgeError("unsupported_feature", "editable text needs a face of a top-level object: for a Body select the face "
                           "on the Body itself; parts inside a container are not supported")
@@ -1531,20 +1533,112 @@ def _side_curve(first, second, order):
     return curve.toShape()
 
 
-def _leaving(face, edge, point, towards):
-    """Unit direction in the tangent plane of face at point, square to the edge, pointing away from the face."""
-    normal = face.normalAt(*face.Surface.parameter(point))
-    tangent = edge.tangentAt(edge.Curve.parameter(point))
-    direction = tangent.cross(normal)
+_BLEND_SAMPLES = (64, 128, 256, 512)   # sections across; more until the edges are met closely enough to be sewn
+
+
+def _leaving_sign(face, edge, length):
+    """+1 or -1 so that sign * (edge tangent x face normal) points out of the face, the same way along the whole edge."""
+    for fraction in (0.5, 0.25, 0.75, 0.1):
+        parameter = edge.getParameterByLength(edge.Length * fraction)
+        point = edge.valueAt(parameter)
+        direction = edge.tangentAt(parameter).cross(face.normalAt(*face.Surface.parameter(point)))
+        direction.normalize()
+        step = length * 0.001
+        inward = face.distToShape(Part.Vertex(point - direction * step))[0]
+        outward = face.distToShape(Part.Vertex(point + direction * step))[0]
+        if abs(inward - outward) > step * 0.1:
+            return 1.0 if outward > inward else -1.0
+    raise ValueError("Cannot tell which side of the edge the face is on")
+
+
+def _cross_sample(face, edge, sign, fraction):
+    """(point, direction out of the face) at a fraction of the edge length."""
+    parameter = edge.getParameterByLength(edge.Length * fraction)
+    point = edge.valueAt(parameter)
+    direction = edge.tangentAt(parameter).cross(face.normalAt(*face.Surface.parameter(point))) * sign
     direction.normalize()
-    probe = point - direction * (edge.Length * 0.01)
-    if face.distToShape(Part.Vertex(probe))[0] > face.distToShape(Part.Vertex(point + direction * (edge.Length * 0.01)))[0]:
-        direction = -direction
-    return direction if direction.dot(towards - point) >= -edge.Length else -direction
+    return point, direction
+
+
+def _pairing(edges, closed):
+    """The running direction and start of the second edge that give the shortest connections to the first."""
+    count = _BLEND_SAMPLES[0]
+    points = [[edge.valueAt(edge.getParameterByLength(edge.Length * index / count)) for index in range(count + (not closed))]
+              for edge in edges]
+    if not closed:
+        straight = points[0][0].distanceToPoint(points[1][0]) + points[0][-1].distanceToPoint(points[1][-1])
+        crossed = points[0][0].distanceToPoint(points[1][-1]) + points[0][-1].distanceToPoint(points[1][0])
+        return (1, 0) if straight <= crossed else (-1, 0)
+    return min(((turn, shift) for turn in (1, -1) for shift in range(count)),
+               key=lambda pair: sum(points[0][index].distanceToPoint(points[1][(pair[1] + pair[0] * index) % count]) ** 2
+                                    for index in range(count)))
+
+
+def _cross_surface(rows, closed):
+    """The B-spline surface whose sections across are the given Bezier curves (rows of poles, one row per sample)."""
+    count = len(rows) - 1
+    parameters = [index / count for index in range(count + 1)]
+    columns = []
+    for column in range(len(rows[0])):
+        curve = Part.BSplineCurve()
+        points = [row[column] for row in rows]
+        if closed:
+            curve.interpolate(Points=points[:count], Parameters=parameters, PeriodicFlag=True)   # the last repeats
+        else:
+            curve.interpolate(Points=points, Parameters=parameters)
+        columns.append(curve)
+    degree = len(rows[0]) - 1
+    surface = Part.BSplineSurface()
+    surface.buildFromPolesMultsKnots(
+        [[column.getPole(index) for column in columns] for index in range(1, columns[0].NbPoles + 1)],
+        columns[0].getMultiplicities(), [degree + 1, degree + 1], columns[0].getKnots(), [0.0, 1.0],
+        closed, False, columns[0].Degree, degree)
+    return surface
+
+
+def _normal_curvature(surface, u, v, direction):
+    """Curvature of a surface in the given tangent direction, signed along its own normal."""
+    du, dv = surface.getDN(u, v, 1, 0), surface.getDN(u, v, 0, 1)
+    normal = du.cross(dv)
+    normal.normalize()
+    e, f, g = du.dot(du), du.dot(dv), dv.dot(dv)
+    a, b = direction.dot(du), direction.dot(dv)
+    x, y = (a * g - b * f) / (e * g - f * f), (b * e - a * f) / (e * g - f * f)
+    second = (surface.getDN(u, v, 2, 0).dot(normal) * x * x + 2 * surface.getDN(u, v, 1, 1).dot(normal) * x * y
+              + surface.getDN(u, v, 0, 2).dot(normal) * y * y)
+    return second / (e * x * x + 2 * f * x * y + g * y * y), normal
+
+
+def _blend_errors(surface, faces, edges, order):
+    """Largest gap, angle and curvature difference between the patch and both faces, between the sample points."""
+    gap = angle = curvature = 0.0
+    for index in range(_BLEND_SAMPLES[0]):
+        u = (index + 0.5) / _BLEND_SAMPLES[0]
+        for side, (face, edge) in enumerate(zip(faces, edges)):
+            point = surface.value(u, float(side))
+            gap = max(gap, Part.Vertex(point).distToShape(edge)[0])
+            normal = face.normalAt(*face.Surface.parameter(point))
+            own = surface.getDN(u, float(side), 1, 0).cross(surface.getDN(u, float(side), 0, 1))
+            own.normalize()
+            angle = max(angle, math.acos(min(1.0, abs(own.dot(normal)))))
+            if order == 2:
+                across = surface.getDN(u, float(side), 0, 1)
+                across = across - normal * across.dot(normal)
+                across.normalize()
+                mine, own = _normal_curvature(surface, u, float(side), across)
+                parameters = face.Surface.parameter(point)
+                theirs, facing = _normal_curvature(face.Surface, *parameters, across) \
+                    if hasattr(face.Surface, "getDN") else (0.0, normal)
+                curvature = max(curvature, abs(mine - theirs * (1 if own.dot(facing) > 0 else -1)))
+    return gap, angle, curvature
 
 
 def _blend_patch(doc, sources, order, name):
-    """Transition surface between one edge of each of two faces, tangent or curvature continuous to both."""
+    """Transition surface between one edge of each of two faces, tangent or curvature continuous to both.
+
+    Built from cross curves: at 64 places along the edges a curve leaves one face and enters the other. Open edges and
+    closed ones (a round boss on a plate) work the same way.
+    """
     links = _surface_links(doc, [{key: value for key, value in source.items() if key != "faces"} for source in sources],
                            "edge", 2, 2, "blend")
     if [len(edges) for _obj, edges in links] != [1, 1]:
@@ -1552,42 +1646,46 @@ def _blend_patch(doc, sources, order, name):
     support = _tangent_faces(links, [source.get("faces") for source in sources])
     edges = [obj.Shape.Edges[int(names[0][4:]) - 1] for obj, names in links]
     faces = [obj.Shape.Faces[int(face[4:]) - 1] for (obj, _names), face in zip(links, support)]
-    ends = [[edge.valueAt(edge.FirstParameter), edge.valueAt(edge.LastParameter)] for edge in edges]
-    if ends[0][0].distanceToPoint(ends[1][0]) + ends[0][1].distanceToPoint(ends[1][1]) > \
-            ends[0][0].distanceToPoint(ends[1][1]) + ends[0][1].distanceToPoint(ends[1][0]):
-        ends[1].reverse()
-    sides = []
-    for index in range(2):
-        first, second = ends[0][index], ends[1][index]
-        sides.append(_side_curve((first, _leaving(faces[0], edges[0], first, second), faces[0]),
-                                 (second, _leaving(faces[1], edges[1], second, first), faces[1]), order))
-    if any(side is None for side in sides):
-        raise ValueError("The two edges touch; use filling for a corner")
-    # No single solver setting fits every pair of faces: try the fine one first, then others, keep the first that is
-    # accurate enough. (Default settings leave G1 gaps of up to 0.3 mm between curved or shifted faces.)
-    failure = None
-    for resolution, approximation in (((30, 4), (10, 20)), (None, None)):
-        try:
-            filling = Part.BRepOffsetAPI.MakeFilling()
-            if resolution:
-                filling.setResolParam(NbPtsOnCur=resolution[0], NbIter=resolution[1])
-                filling.setApproxParam(MaxDegree=approximation[0], MaxSegments=approximation[1])
-            for edge, face in zip(edges, faces):
-                filling.add(edge, face, order)
-            for side in sides:
-                filling.add(side, 0)
-            filling.build()
-            patch = filling.shape()
-        except Exception as error:
-            failure = error
-            continue
-        result = links, patch, filling
-        if _patch_fits(patch, filling, order):
-            return result
-        failure = result
-    if isinstance(failure, tuple):
-        return failure   # _checked_patch reports how far it is off
-    raise ValueError(f"No transition surface fits between these edges ({failure})")
+    closed = [edge.isClosed() for edge in edges]
+    if closed[0] != closed[1]:
+        raise ValueError("A closed edge can only be blended with another closed edge")
+    closed = closed[0]
+    turn, shift = _pairing(edges, closed)
+    span = edges[0].valueAt(edges[0].FirstParameter).distanceToPoint(edges[1].valueAt(edges[1].FirstParameter))
+    signs = [_leaving_sign(face, edge, max(edge.Length, span)) for face, edge in zip(faces, edges)]
+    for count in _BLEND_SAMPLES:
+        rows = []
+        for index in range(count + 1):
+            fraction = index / count
+            if closed:
+                start_at = shift / _BLEND_SAMPLES[0]
+                other = (start_at + turn * fraction) % 1.0
+                fraction = fraction % 1.0
+            else:
+                other = fraction if turn == 1 else 1 - fraction
+            (start, out_start), (end, out_end) = (_cross_sample(face, edge, sign, value) for face, edge, sign, value
+                                                  in zip(faces, edges, signs, (fraction, other)))
+            curve = _side_curve((start, out_start, faces[0]), (end, out_end, faces[1]), order)
+            if curve is None:
+                raise ValueError("The two edges touch; use filling for a corner")
+            rows.append(curve.Curve.getPoles())
+        surface = _cross_surface(rows, closed)
+        miss = max(Part.Vertex(surface.value((index + 0.5) / count, float(side))).distToShape(edge)[0]
+                   for index in range(count) for side, edge in enumerate(edges))
+        if miss < 2e-6:
+            break
+    patch = surface.toShape()
+    gap, angle, curvature = _blend_errors(surface, faces, edges, order)
+    previous = None
+    for index in range(_BLEND_SAMPLES[0] + 1):   # a fold turns the surface normal over, along or across
+        normals = [surface.normal(index / _BLEND_SAMPLES[0], step / 16) for step in range(17)]
+        if (any(one.dot(other) < 0 for one, other in zip(normals, normals[1:]))
+                or previous and any(one.dot(other) < 0 for one, other in zip(previous, normals))):
+            raise ValueError("No transition surface fits between these edges: it would fold over itself; check which "
+                             "faces the edges belong to")
+        previous = normals
+    measured = SimpleNamespace(G0Error=lambda: gap, G1Error=lambda: angle, G2Error=lambda: curvature)
+    return links, patch, measured
 
 
 def _patch_fits(patch, filling, order):
@@ -1652,7 +1750,13 @@ def _tangent_patch(doc, sources, name, order=1):
         patch = filling.shape()
     except Exception as error:
         raise ValueError(f"No tangent patch fits these edges ({error})") from error
-    return _checked_patch(doc, patch, filling, order, links, name, "filling")
+    result = _checked_patch(doc, patch, filling, order, links, name, "filling")
+    from freecad_ai_bridge import recipes
+
+    support = iter(_tangent_faces(links, neighbours))
+    marks = [recipes.blend_mark(obj, edge_name, next(support)) for obj, edges in links for edge_name in edges]
+    recipes.record(doc.getObject(result["name"]), "tangent_filling", {"continuity": f"G{order}"}, extra={"edges": marks})
+    return result
 
 
 def _tangent_faces(links, neighbours):
@@ -1673,33 +1777,98 @@ def _tangent_faces(links, neighbours):
     return support
 
 
-def _trim_surface(doc, sources, keep, name):
-    """Cut a surface with a tool shape and keep the piece next to the point keep (a fixed copy)."""
+def _cutting_shape(cutter, shape, direction):
+    """What the surface is split with: the tool itself, or its curves swept both ways along direction (projection)."""
+    if direction is None:
+        return Part.makeCompound(cutter.Faces) if cutter.Faces else cutter
+    vector = Vector(*(_finite("direction", value) for value in direction))
+    if vector.Length < 1e-9:
+        raise ValueError("direction must not be zero")
+    vector.normalize()
+    if cutter.Faces or not cutter.Edges:
+        raise ValueError("With direction the second source gives curves to project: a sketch, a wire or edges")
+    box = shape.BoundBox
+    box.add(cutter.BoundBox)
+    reach = 2 * box.DiagonalLength + 1
+    walls = []
+    for group in Part.sortEdges(cutter.Edges):
+        wire = Part.Wire(group).copy()
+        wire.translate(vector * -reach)
+        walls.append(wire.extrude(vector * (2 * reach)))
+    return Part.makeCompound(walls)
+
+
+def _trim_pieces(shape, cutting, point, what):
+    """The faces of shape that stay: the one next to point and everything reached from it without crossing the cut."""
     from BOPTools import SplitAPI
 
+    if len(shape.Faces) > 1:
+        shape = Part.makeCompound(shape.Faces).copy()
+        shape.sewShape()
+    pieces = SplitAPI.slice(shape, [cutting], "Split").Faces
+    if not pieces:
+        raise ValueError(f"The cutting shape does not divide the {what}")
+
+    def open_edge(edge):
+        if edge.Degenerated:
+            return False
+        middle = edge.valueAt((edge.FirstParameter + edge.LastParameter) / 2)
+        return Part.Vertex(middle).distToShape(cutting)[0] > 1e-5
+
+    edges = [[edge for edge in face.Edges if open_edge(edge)] for face in pieces]
+    near = Part.Vertex(point)
+    kept = {min(range(len(pieces)), key=lambda index: pieces[index].distToShape(near)[0])}
+    waiting = list(kept)
+    while waiting:
+        current = waiting.pop()
+        for index in range(len(pieces)):
+            if index not in kept and any(one.isSame(other) for one in edges[current] for other in edges[index]):
+                kept.add(index)
+                waiting.append(index)
+    if len(kept) == len(pieces):
+        raise ValueError(f"The cutting shape does not divide the {what}")
+    return [pieces[index] for index in sorted(kept)], len(pieces)
+
+
+def _trim_surface(doc, sources, keep, name, direction=None, keep_tool=None):
+    """Cut a surface and keep the part connected to the point keep; with keep_tool trim both and sew them (fixed copy)."""
     if not isinstance(sources, list) or len(sources) != 2 or any(set(source) != {"obj_name"} for source in sources):
         raise ValueError("trim needs exactly two sources: {obj_name} of the surface, then {obj_name} of the cutting shape")
-    if not isinstance(keep, list) or len(keep) != 3:
-        raise ValueError("keep must be [x, y, z]")
-    point = Part.Vertex(Vector(*(_finite("keep", value) for value in keep)))
+    for label, value in (("keep", keep), ("keep_tool", keep_tool)):
+        if (value is not None or label == "keep") and (not isinstance(value, list) or len(value) != 3):
+            raise ValueError(f"{label} must be [x, y, z]")
+    if direction is not None and keep_tool is not None:
+        raise ValueError("keep_tool trims two surfaces against each other; it cannot be combined with direction")
+    point = Vector(*(_finite("keep", value) for value in keep))
     surface, tool = (_get_object(source["obj_name"], doc.Name) for source in sources)
     shape, cutter = _require_shape(surface), _require_shape(tool)
     if shape.Solids or not shape.Faces:
         raise ValueError("trim works on a face or shell; use part_split or a boolean cut for solids")
-    pieces = SplitAPI.slice(shape, [cutter], "Split").Faces
-    if len(pieces) <= len(shape.Faces):
-        raise ValueError("The cutting shape does not divide the surface")
-    piece = min(pieces, key=lambda face: face.distToShape(point)[0])
+    faces, count = _trim_pieces(shape, _cutting_shape(cutter, shape, direction), point, "surface")
+    result_shape = Part.makeShell(faces) if len(faces) > 1 else faces[0]
+    if keep_tool is not None:
+        if cutter.Solids or not cutter.Faces:
+            raise ValueError("keep_tool needs a face or shell as the second source")
+        other, _count = _trim_pieces(cutter, _cutting_shape(shape, cutter, None),
+                                     Vector(*(_finite("keep_tool", value) for value in keep_tool)), "second surface")
+        joined = Part.makeCompound(faces + other)
+        joined.sewShape()
+        if len(joined.Shells) != 1 or len(joined.Shells[0].Faces) != len(faces) + len(other):
+            raise ValueError("The two kept parts do not meet along the cut; check the points keep and keep_tool")
+        result_shape = joined.Shells[0]
+        faces = result_shape.Faces
     feature = doc.addObject("Part::Feature", name)
-    feature.Shape = piece
+    feature.Shape = result_shape
     surface.Visibility = False
     tool.Visibility = False
     doc.recompute()
     from freecad_ai_bridge import recipes
 
-    recipes.record(feature, "trim", {"sources": sources, "keep": keep})
+    arguments = {"sources": sources, "keep": keep}
+    arguments.update({key: value for key, value in (("direction", direction), ("keep_tool", keep_tool)) if value is not None})
+    recipes.record(feature, "trim", arguments)
     result = _shape_result(feature)
-    result.update(area=piece.Area, kind="trim", pieces=len(pieces))
+    result.update(area=feature.Shape.Area, kind="trim", pieces=count, faces=len(faces))
     return result
 
 
@@ -1774,7 +1943,7 @@ def _surface_links(doc, sources, element, minimum, maximum, label):
 def create_surface(kind: str, sources: list, fill_type: str = "Stretched", extend_ratio: float = 0.0,
                    name: str = "Surface", doc_name: str = None, tangent: bool = False, keep: list = None,
                    continuity: str = None, points: list = None, thickness: float = None, guides: list = None,
-                   tolerance: float = None, direction: list = None) -> dict:
+                   tolerance: float = None, direction: list = None, keep_tool: list = None) -> dict:
     """Create a native Surface workbench face (filling, geom_fill, sections), extend a face, or trim a surface."""
     doc = _get_doc(doc_name)
     if kind not in SURFACE_KINDS:
@@ -1802,8 +1971,12 @@ def create_surface(kind: str, sources: list, fill_type: str = "Stretched", exten
         raise ValueError("points (a grid of [x, y, z]) is used exactly with kind 'points'")
     if thickness is not None and kind not in ("points", "fit"):
         raise ValueError("thickness is only used with kind 'points' or 'fit'")
-    if (tolerance is not None or direction is not None) and kind != "fit":
-        raise ValueError("tolerance and direction are only used with kind 'fit'")
+    if tolerance is not None and kind != "fit":
+        raise ValueError("tolerance is only used with kind 'fit'")
+    if direction is not None and kind not in ("fit", "trim"):
+        raise ValueError("direction is only used with kind 'fit' or 'trim'")
+    if keep_tool is not None and kind != "trim":
+        raise ValueError("keep_tool is only used with kind 'trim'")
     if kind == "fit":
         return _fit_surface(doc, sources, tolerance, direction, thickness, name)
     if kind == "points":
@@ -1827,7 +2000,7 @@ def create_surface(kind: str, sources: list, fill_type: str = "Stretched", exten
     if (keep is not None) != (kind == "trim"):
         raise ValueError("keep (a point on the piece that stays) is used exactly with kind 'trim'")
     if kind == "trim":
-        return _trim_surface(doc, sources, keep, name)
+        return _trim_surface(doc, sources, keep, name, direction, keep_tool)
     if tangent:
         return _tangent_patch(doc, sources, name, order)
     if kind == "extend":

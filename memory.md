@@ -11,7 +11,22 @@ untersuchen, warum eine als bereit gemeldete Instanz unter Linux keine Verbindun
 Veroeffentlichung: "wenn alles gruen ist". Tag v2.9.0 auf 678f607; PyPI, MCP-Registry und Release-Dateien
 nachgeprueft. Naechster Einstieg nur auf Auftrag: Plan fuer Flaechen und Blech (unten).
 
- Flaechen und Blech (Benutzerauftrag 2026-12-31, noch nicht begonnen)
+## Plan fuer 2.10.0: grosse Erweiterung (Benutzerauftrag 2027-01-01, in Arbeit)
+
+Alle Vorschlaege umsetzen; danach Wartbarkeit und Dokumentation, erst dann Release 2.10.0 (nur auf Auftrag).
+1. Zeichnungspruefung: fehlende Bohrungs-/Featurepositionen, doppelte/ueberbestimmte Masse, Langloecher, Fasen, Winkel,
+   ueberlappende Masstexte, Gewindeangaben; Heuristiken als solche kennzeichnen.
+2. GD&T: Toleranzrahmen folgt der Ansicht, Oberflaechenzeichen, Materialbedingungen, Bezugspruefung.
+3. Bewegung mit dem FreeCAD-Loeser (Kurbeltrieb, Viergelenk), kleinster Abstand und Bahnkurve; Machbarkeit zuerst.
+4. Flaechenfarben bleiben bei neuem Feature erhalten.
+5. Laufenden Aufruf abbrechen; Machbarkeit zuerst.
+6. Skills (10): Zeichnung pruefen, Tolerieren, Schweissbaugruppe, Montageanleitung, Bewegungsstudie, Laserteile/DXF,
+   fraesgerecht Konstruieren, Schraubverbindungen, Uebergabe an den Fertiger, Nachbau aus Scan/Foto.
+Zurueckgestellt (Benutzer 2027-01-01): Normteile gegen Normblaetter (keine Normtabellen vorhanden, Benutzer schaut,
+was moeglich ist); Test auf echtem Linux und macOS (keine Geraete).
+Danach: Wartbarkeit und Dokumentation.
+
+## Flaechen und Blech (Benutzerauftrag 2026-12-31, umgesetzt am 2027-01-01, noch nicht veroeffentlicht)
 
 Alle am 2026-12-31 genannten Luecken aufgenommen. Umsetzung nur auf Auftrag. Reihenfolge ist ein Vorschlag:
 1. Trim: bei mehrteiligen Flaechen alle zusammenhaengenden Stuecke behalten (laut Code bleibt nur eine Teilflaeche,
@@ -24,6 +39,12 @@ Alle am 2026-12-31 genannten Luecken aufgenommen. Umsetzung nur auf Auftrag. Rei
 7. Editierbarer Text auf Freiformflaechen (bisher zurueckgestellt); Machbarkeit zuerst pruefen.
 8. Blech: Pressenkollision zur Biegereihenfolge (Reihenfolge selbst gibt es seit 2.8.0 als Faustregel).
 Nicht aufnehmbar: G3 und hoeher lehnt der CAD-Kern ab.
+
+Ergebnis: Punkte 1-6 und 8 umgesetzt, 7 ueber `part_regenerate` statt nativ aenderbar; Grenzen im CHANGELOG.
+Geprueft (Windows): Host 204 (2 uebersprungen), nativ 155/155 und Smoke 9/9 auf 1.1.4 und 26.3.0, neue Gates
+`stagef_shaping`, `stagef_freeform_text`, `stagef_press` auf beiden (Agentenlaeufe bzw. Schlusslauf),
+`stagef_surfaces`/`stagef_options`/`stagef_text`/`stagef_sheetmetal` auf den betroffenen Versionen.
+Nicht gelaufen: Linux, Stage 12, Sichtkontrolle der Bilder.
 
 ## Text/Gravur, Freiform, Flaechenwerkzeuge und Skill-Luecken (2026-12-31, committet und auf main gepusht, noch nicht veroeffentlicht)
 

@@ -639,7 +639,7 @@ def _crosses(visits, first, second):
 
 
 def bend_table(doc_name: str, selection: dict, k_factor: float = None, material_sheet: str = None, csv_path: str = None,
-               overwrite: bool = False) -> dict:
+               overwrite: bool = False, press_brake: dict = None) -> dict:
     """Every bend seen from a planar reference face, its line in the flat pattern and a suggested bend order. Read-only."""
     from freecad_ai_bridge import geometry_ops
 
@@ -694,6 +694,7 @@ def bend_table(doc_name: str, selection: dict, k_factor: float = None, material_
     if not bends:
         raise BridgeError("unsupported_geometry", "No bend is connected to this face", [{"document": doc.Name}])
     by_group = list(bends)
+    k_by_group = [bend.get("k_factor_ansi") for bend in by_group]
     bends.sort(key=lambda item: (item["direction"], -item["length_mm"], item["angle_deg"]))
     for number, bend in enumerate(bends, 1):
         bend["number"] = number
@@ -718,6 +719,8 @@ def bend_table(doc_name: str, selection: dict, k_factor: float = None, material_
                 bends[step["bend"] - 1]["step"] = step["step"]
             result["warnings"].append("bend_order is a heuristic from the geometry only. No check of collisions with punch, die "
                                       "or press brake, of gauging or of minimum flange length: let the bending shop confirm it.")
+    if press_brake is not None:
+        result["press_brake"] = _press_brake(source, visits, groups, by_group, k_by_group, result, press_brake)
     if target is not None:
         columns = ["number", "direction", "angle_deg", "inner_radius_mm", "length_mm", "k_factor_ansi", "allowance_mm", "deduction_mm",
                    "flange_length_mm", "flat_x1_mm", "flat_y1_mm", "flat_x2_mm", "flat_y2_mm", "step"]
@@ -730,6 +733,24 @@ def bend_table(doc_name: str, selection: dict, k_factor: float = None, material_
                 writer.writerow(dict(bend, **ends))
         result["csv_path"] = target
     return result
+
+
+def _press_brake(source, visits, groups, by_group, k_by_group, result, options):
+    """Collision check of the suggested order; see press_brake.py for its scope."""
+    from freecad_ai_bridge import press_brake as press
+
+    if "bend_order" not in result:
+        return press.not_checked("there is no bend order for this part (formings or walls forming a closed loop)")
+    group_of = {bend["number"]: index for index, bend in enumerate(by_group)}
+    order = [group_of[step["bend"]] for step in result["bend_order"]]
+    allowances = [(group["inner"] + (press.DEFAULT_K if k is None else k) * group["thickness"]) * group["angle"]
+                  for group, k in zip(groups, k_by_group)]
+    checked = press.check(source.Shape, visits, groups, order, [bend["number"] for bend in by_group], allowances, options)
+    if None in k_by_group:
+        checked["assumed_k_factor"] = press.DEFAULT_K
+    result["warnings"] = [text.replace("No check of collisions with punch, die or press brake, of gauging or of minimum flange length",
+                                       "Collisions: see press_brake; no check of gauging") for text in result["warnings"]]
+    return checked
 
 
 def _formings(source):

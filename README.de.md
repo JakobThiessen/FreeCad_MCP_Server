@@ -775,10 +775,10 @@ Die Übersicht dient **nur zur Orientierung** und soll kein Projekt schlechter d
 | Variable Verrundung | ✅ | – | ✅ auch G2 | S | ✅ |
 | Rippe, Dom, Press-Pull | ✅ | ◐ Rippe | ✅ | S | ✅ |
 | Schraubdom, Schnapphaken | ✅ | ◐ freecad-ai | ✅ | S Schraubdom | – |
-| Text/Gravur auf Flächen | ✅ änderbar auf Ebene/Zylinder | ✅ | ✅ | S | ✅ |
-| Flächen: Füllen, Blend, Trim | ◐ bis G2 | ◐ Grundumfang | ✅ bis G4, Freiform | S | ◐ |
+| Text/Gravur auf Flächen | ✅ änderbar auf Ebene/Zylinder; Freiformflächen neu erzeugbar (ab nächstem Release) | ✅ | ✅ | S | ✅ |
+| Flächen: Füllen, Blend, Trim | ◐ bis G2; Blend an geschlossenen Kanten, Trim projiziert und beidseitig (ab nächstem Release) | ◐ Grundumfang | ✅ bis G4, Freiform | S | ◐ |
 | Freiform aus Punkten / Führungskurven | ✅ inkl. Kurvennetz | – | ✅ Forms | S | ✅ |
-| Blech | ◐ braucht Add-on | ✅ AnkusDrive | ✅ | S | ✅ |
+| Blech | ◐ braucht Add-on; Kollisionsprüfung Presse für parallele Biegungen (ab nächstem Release) | ✅ AnkusDrive | ✅ | S | ✅ |
 | Schweißnähte | ◐ Kehlnaht + Liste | – | ✅ | ? | ✅ |
 | Rahmen mit Zuschnittliste | ✅ | – | ◐ noch ohne Zuschnittliste | ◐ Vorschau | ✅ |
 | Normteile | ◐ 12 Arten, Größe und Länge aus der Bohrung; nicht gegen Normblätter geprüft | ✅ Teilebibliothek: neka-nat, spkane | ✅ | ◐ Befestiger-Bibliothek | ✅ soheil |

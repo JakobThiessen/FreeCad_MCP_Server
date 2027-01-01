@@ -32,6 +32,8 @@ LONG_CALLS = frozenset({("freecad_ai_bridge.fem_ops", "solve_status"), ("freecad
                         ("freecad_ai_bridge.assembly_ops", "check_collisions"),
                         ("freecad_ai_bridge.parameter_ops", "export_configurations"),
                         ("freecad_ai_bridge.parameter_ops", "check_parameter_ranges")})
+# Lettering on a freeform face needs several booleans on curved solids (up to about a minute)
+LONG_CALLS |= {("freecad_ai_bridge.part_ops", "make_shapestring"), ("freecad_ai_bridge.recipes", "regenerate")}
 # The SheetMetal add-on's booleans take about 30 s per hat or box shape on 26.3.0 (1.1.4: under 1 s).
 LONG_CALLS |= {("freecad_ai_bridge.sheetmetal_ops", name) for name in (
     "create_base add_flange add_hem fold create_shape from_solid "

@@ -785,7 +785,7 @@ The project can also be used directly with **GitHub Copilot** (VS Code). `.vscod
 
 ## Comparison with other CAD MCP servers
 
-This overview is **for orientation only** and is not meant to make any project look worse. The projects have different goals and strengths, and each of them is good work. As of 2026-12-31 (our state our version 2.9.0 with 233 tools). We compiled it ourselves; what it says about others mostly comes from their documentation, not from our own tests, and may be outdated or wrong. Corrections are welcome as an [issue](https://github.com/JakobThiessen/FreeCad_MCP_Server/issues).
+This overview is **for orientation only** and is not meant to make any project look worse. The projects have different goals and strengths, and each of them is good work. As of 2026-12-31 (our state: version 2.9.0 with 233 tools). We compiled it ourselves; what it says about others mostly comes from their documentation, not from our own tests, and may be outdated or wrong. Corrections are welcome as an [issue](https://github.com/JakobThiessen/FreeCad_MCP_Server/issues).
 
 "Other FreeCAD" is what at least one other FreeCAD server can do. SolidWorks means community servers. Product names belong to their owners; there is no affiliation with the vendors named.
 
@@ -827,10 +827,10 @@ This overview is **for orientation only** and is not meant to make any project l
 | Variable fillet | ✅ | – | ✅ also G2 | S | ✅ |
 | Rib, dome, press-pull | ✅ | ◐ rib | ✅ | S | ✅ |
 | Screw boss, snap hook | ✅ | ◐ freecad-ai | ✅ | S screw boss | – |
-| Text/engraving on faces | ✅ editable on flat/cylindrical faces | ✅ | ✅ | S | ✅ |
-| Surfaces: fill, blend, trim | ◐ up to G2 | ◐ basics | ✅ up to G4, freeform | S | ◐ |
+| Text/engraving on faces | ✅ editable on flat/cylindrical faces; freeform faces rebuilt on request (next release) | ✅ | ✅ | S | ✅ |
+| Surfaces: fill, blend, trim | ◐ up to G2; closed-edge blend, projected and two-sided trim (next release) | ◐ basics | ✅ up to G4, freeform | S | ◐ |
 | Freeform from points / guide curves | ✅ incl. curve networks | – | ✅ Forms | S | ✅ |
-| Sheet metal | ◐ needs add-on | ✅ AnkusDrive | ✅ | S | ✅ |
+| Sheet metal | ◐ needs add-on; press collision check for parallel bends (next release) | ✅ AnkusDrive | ✅ | S | ✅ |
 | Welds | ◐ fillet weld + list | – | ✅ | ? | ✅ |
 | Frames with cut list | ✅ | – | ◐ no cut list yet | ◐ preview | ✅ |
 | Standard parts | ◐ 12 kinds, size and length from the hole; not checked against the standards | ✅ parts library: neka-nat, spkane | ✅ | ◐ fastener library | ✅ soheil |

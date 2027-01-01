@@ -15,7 +15,8 @@ _PROPERTY = "MCPRecipe"
 CHANGEABLE = {"frame": ("path_name", "frame"),
               "lettering": ("text", "height", "depth", "offset", "tracking", "font_file", "line_spacing", "angle",
                             "align_x", "align_y"),
-              "trim": ("keep",),
+              "trim": ("keep", "keep_tool", "direction"),
+              "tangent_filling": ("continuity",),
               "standard": ("kind", "size", "length"),
               "blend": ("continuity",),
               "weld": ("a_mm",)}
@@ -67,50 +68,79 @@ def _find_face(doc, mark):
             distance)
 
 
+def _own_shape(owner):
+    """The shape in the object's own coordinates, so moving and turning the object changes nothing."""
+    shape = owner.Shape.copy()
+    shape.Placement = FreeCAD.Placement()
+    return shape
+
+
+def _edge_place(shape, edge):
+    """(centre relative to the bounding box in mm, the same as fractions of the box, chord direction)."""
+    box = shape.BoundBox
+    offset = edge.CenterOfMass - box.Center
+    fraction = [value / size if size > 1e-6 else 0.0 for value, size in zip(offset, (box.XLength, box.YLength, box.ZLength))]
+    chord = edge.valueAt(edge.LastParameter) - edge.valueAt(edge.FirstParameter)
+    if chord.Length > 1e-6:
+        chord.normalize()
+    return list(offset), fraction, list(chord)
+
+
 def blend_mark(owner, edge_name, face_name):
-    """What identifies the edge and face of a blend source again. Positions are relative to the source's bounding box,
-    so a moved part is matched exactly."""
-    shape = owner.Shape
-    origin = shape.BoundBox.Center
+    """What identifies the edge and face of a blend source again: position and direction in the object's own frame."""
+    shape = _own_shape(owner)
     edge, face = shape.Edges[int(edge_name[4:]) - 1], shape.Faces[int(face_name[4:]) - 1]
     found = face_mark(owner, face)
+    center, fraction, chord = _edge_place(shape, edge)
     return {"obj_name": owner.Name,
-            "edge": {"type": type(edge.Curve).__name__, "center": list(edge.CenterOfMass - origin), "length": edge.Length,
-                     "at": list(edge.CenterOfMass)},
-            "face": {"type": found["type"], "direction": found["direction"], "center": list(face.CenterOfMass - origin)}}
+            "edge": {"type": type(edge.Curve).__name__, "center": center, "fraction": fraction, "chord": chord,
+                     "length": edge.Length, "at": list(owner.Shape.Edges[int(edge_name[4:]) - 1].CenterOfMass)},
+            "face": {"type": found["type"], "direction": found["direction"],
+                     "center": list(face.CenterOfMass - shape.BoundBox.Center)}}
 
 
 def _blend_sources(doc, marks, warnings):
-    sources = []
+    sources, used = [], set()
     for mark in marks:
         owner = doc.getObject(mark["obj_name"])
         if owner is None:
             raise BridgeError("object_not_found", f"The source '{mark['obj_name']}' no longer exists", [{"document": doc.Name}])
-        shape = owner.Shape
-        origin = shape.BoundBox.Center
         wanted = mark["edge"]
+        # recipes of 2.9.0 and older stored global coordinates and no direction
+        own = "fraction" in wanted
+        shape = _own_shape(owner) if own else owner.Shape
         matches = []
         for index, edge in enumerate(shape.Edges, 1):
-            if type(edge.Curve).__name__ != wanted["type"]:
+            if type(edge.Curve).__name__ != wanted["type"] or (owner.Name, index) in used:
                 continue
-            offset = (edge.CenterOfMass - origin).distanceToPoint(FreeCAD.Vector(*wanted["center"]))
-            matches.append((offset + abs(edge.Length - wanted["length"]), index, edge))
+            center, fraction, chord = _edge_place(shape, edge)
+            offset = FreeCAD.Vector(*center).distanceToPoint(FreeCAD.Vector(*wanted["center"]))
+            length = abs(edge.Length - wanted["length"])
+            if own:
+                turned = 1 - abs(FreeCAD.Vector(*chord).dot(FreeCAD.Vector(*wanted["chord"]))) \
+                    if FreeCAD.Vector(*wanted["chord"]).Length > 0.5 else 0.0
+                key = (round(turned, 3), round(FreeCAD.Vector(*fraction).distanceToPoint(
+                    FreeCAD.Vector(*wanted["fraction"])), 3), offset + length)
+            else:
+                key = (offset + length,)
+            matches.append((key, index, edge))
         faces = []
         if matches:
-            _distance, number, chosen = min(matches, key=lambda item: item[:2])
+            _key, number, chosen = min(matches, key=lambda item: item[:2])
             direction = FreeCAD.Vector(*mark["face"]["direction"])
             for position, face in enumerate(shape.Faces, 1):
                 found = face_mark(owner, face)
                 if (found["type"] == mark["face"]["type"] and FreeCAD.Vector(*found["direction"]).dot(direction) > 0.9
                         and any(chosen.isSame(other) for other in face.Edges)):
-                    offset = (face.CenterOfMass - origin).distanceToPoint(FreeCAD.Vector(*mark["face"]["center"]))
+                    offset = (face.CenterOfMass - shape.BoundBox.Center).distanceToPoint(FreeCAD.Vector(*mark["face"]["center"]))
                     faces.append((offset, position))
         if not faces:
-            raise BridgeError("selection_empty", f"The blended edge of '{owner.Name}' is not there any more; create the blend "
-                              "again", [{"document": doc.Name, "object": owner.Name}])
-        moved = chosen.CenterOfMass.distanceToPoint(FreeCAD.Vector(*wanted["at"]))
+            raise BridgeError("selection_empty", f"An edge of '{owner.Name}' used here is not there any more; create the "
+                              "surface again", [{"document": doc.Name, "object": owner.Name}])
+        moved = owner.Shape.Edges[number - 1].CenterOfMass.distanceToPoint(FreeCAD.Vector(*wanted["at"]))
         if moved > 1e-6:
-            warnings.append(f"An edge of '{owner.Name}' moved {moved:.3g} mm; the transition follows it.")
+            warnings.append(f"An edge of '{owner.Name}' moved {moved:.3g} mm; the surface follows it.")
+        used.add((owner.Name, number))
         sources.append({"obj_name": owner.Name, "edges": [f"Edge{number}"], "faces": [f"Face{min(faces)[1]}"]})
     return sources
 
@@ -156,6 +186,8 @@ def _build(doc, kind, arguments):
         from freecad_ai_bridge.standard_ops import create_standard_part
 
         return create_standard_part(**arguments, name="Regenerated", doc_name=doc.Name)
+    if kind == "tangent_filling":
+        return create_surface("filling", tangent=True, **arguments, name="Regenerated", doc_name=doc.Name)
     if kind in ("trim", "blend"):
         return create_surface(kind, **arguments, name="Regenerated", doc_name=doc.Name)
     return make_shapestring(**arguments, name="Regenerated", doc_name=doc.Name)
@@ -171,8 +203,8 @@ def regenerate(doc_name: str, obj_name: str, changes: dict = None) -> dict:
         raise BridgeError("object_not_found", "Object does not exist", [{"document": doc.Name}])
     reference = [{"document": doc.Name, "object": obj.Name}]
     if _PROPERTY not in obj.PropertiesList or not obj.MCPRecipe:
-        raise BridgeError("precondition_failed", "Only frames, lettering on faces, trimmed, blend, point and fitted surfaces, "
-                          "splines, standard parts and weld bodies made by this server can be regenerated", reference)
+        raise BridgeError("precondition_failed", "Only frames, lettering on faces, trimmed, blend, tangent filling, point and fitted "
+                          "surfaces, splines, standard parts and weld bodies made by this server can be regenerated", reference)
     data = json.loads(obj.MCPRecipe)
     kind, arguments = data["kind"], dict(data["arguments"])
     from freecad_ai_bridge import surface_tools
@@ -194,6 +226,14 @@ def regenerate(doc_name: str, obj_name: str, changes: dict = None) -> dict:
     if kind == "blend":
         built["sources"] = _blend_sources(doc, data["edges"], warnings)
         extra = {"edges": data["edges"]}
+    if kind == "tangent_filling":
+        grouped = {}
+        for source in _blend_sources(doc, data["edges"], warnings):
+            entry = grouped.setdefault(source["obj_name"], {"obj_name": source["obj_name"], "edges": [], "faces": []})
+            entry["edges"] += source["edges"]
+            entry["faces"] += source["faces"]
+        built["sources"] = list(grouped.values())
+        extra = {"edges": data["edges"]}
     if kind == "lettering":
         built["face_selection"], distance = _find_face(doc, data["face"])
         if distance > 1e-6:
@@ -210,9 +250,9 @@ def regenerate(doc_name: str, obj_name: str, changes: dict = None) -> dict:
     shape = temporary.Shape.copy()
     designation = temporary.Designation if kind == "standard" else None
     old_designation = obj.Designation if kind == "standard" else None
-    if kind == "blend":   # what the new shape was built from, for the next time
-        extra = {"edges": [blend_mark(doc.getObject(source["obj_name"]), source["edges"][0], source["faces"][0])
-                           for source in built["sources"]]}
+    if kind in ("blend", "tangent_filling"):   # what the new shape was built from, for the next time
+        extra = {"edges": [blend_mark(doc.getObject(source["obj_name"]), edge, face)
+                           for source in built["sources"] for edge, face in zip(source["edges"], source["faces"])]}
     for name in [item.Name for item in doc.Objects if item.Name not in before]:
         doc.removeObject(name)
     obj.Shape = shape

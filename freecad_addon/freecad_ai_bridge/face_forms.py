@@ -158,7 +158,8 @@ def text_frame(face, along, around):
 
 
 def emboss(target, text_shape, depth, offset):
-    """Raise (depth > 0) or engrave (depth < 0) flat lettering on a planar or cylindrical face; returns (base, solid).
+    """Raise (depth > 0) or engrave (depth < 0) flat lettering on a face; returns (base, solid). Faces that are neither
+    planar nor cylindrical are handled by freeform_text.
 
     text_shape lies in the XY plane with its anchor (the offset point) at the origin. On a cylinder the letters are
     projected radially, so wide text stretches toward its ends.
@@ -197,7 +198,9 @@ def emboss(target, text_shape, depth, offset):
         ring = Part.makeCylinder(outer, length, start, axis).cut(Part.makeCylinder(inner, length, start, axis))
         tool = prism.common(ring)
     else:
-        _invalid("Lettering needs a planar or cylindrical face")
+        from freecad_ai_bridge import freeform_text
+
+        return freeform_text.emboss(target, letters, depth, along, around)
     base = owner.Shape
     result = (base.fuse(tool) if depth > 0 else base.cut(tool)).removeSplitter()
     if abs(result.Volume - base.Volume) <= 1e-6:

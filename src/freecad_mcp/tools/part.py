@@ -130,11 +130,13 @@ def part_shapestring(doc_name: InternalName, text: Annotated[str, Field(min_leng
                      x: float = 0, y: float = 0, z: float = 0,
                      name: str = "ShapeString",
                      face_selection: Annotated[SubelementSelection | None, Field(
-                         description="Put the text on this planar or cylindrical face instead (emboss/engrave).")] = None,
+                         description="Put the text on this face instead (emboss/engrave): planar, cylindrical or freeform.")] = None,
                      depth: Annotated[float | None, Field(allow_inf_nan=False,
                          description="With face_selection: height of raised text in mm; negative engraves.")] = None,
                      offset: Annotated[list[float] | None, Field(min_length=2, max_length=2,
-                         description="From the middle of the face: plane [x, y] mm; cylinder [along axis mm, around degrees].")] = None,
+                         description=(
+                             "From the middle of the face: plane [x, y] mm; cylinder [along axis mm, around degrees]; freeform "
+                             "[x, y] mm in the tangent plane at the middle."))] = None,
                      line_spacing: Annotated[float | None, Field(gt=0, le=100000,
                          description="Baseline distance of the lines in mm; null = 1.6 x height.")] = None,
                      angle: Annotated[float, Field(ge=-360, le=360, description=(
@@ -158,7 +160,8 @@ def part_shapestring(doc_name: InternalName, text: Annotated[str, Field(min_leng
     lettering.
 
     With face_selection and depth the result is a new solid: the part with raised or engraved text (on a cylinder projected
-    radially); x, y, z are then ignored and the part is hidden. It is a fixed copy (part_regenerate) unless editable=true:
+    radially; on other curved faces projected along the normal at the anchor, constant depth square to the surface, refused
+    where the face turns more than 60 degrees from that normal); x, y, z are then ignored and the part is hidden. It is a fixed copy (part_regenerate) unless editable=true:
     then set String of a text_objects entry with set_properties and the part updates. A later change that runs the text
     off the face, overlaps lines or gives no valid solid is refused and changes nothing.
     """
@@ -291,8 +294,9 @@ def part_surface(
     doc_name: InternalName, kind: Annotated[Literal["filling", "geom_fill", "sections", "extend", "trim", "blend", "untrim", "points", "fit"], Field(description=(
         "filling: N-sided patch bounded by edges (Surface::Filling); geom_fill: face from 3-4 boundary edges (Surface::GeomFillSurface); "
         "sections: surface through two or more section curves (Surface::Sections); extend: enlarge one face (Surface::Extend); "
-        "trim: cut a surface with a second shape and keep the piece next to `keep`; blend: transition surface between one edge "
-        "of each of two faces; untrim: the underlying surface of one face without holes or cut outlines; "
+        "trim: cut a surface with a second shape and keep the connected part next to `keep` (direction projects a sketch or "
+        "wire onto it; keep_tool also trims the second surface and sews both); blend: transition surface between one edge "
+        "of each of two faces (open edges, or two closed ones such as a round boss above a hole); untrim: the underlying surface of one face without holes or cut outlines; "
         "points: smooth surface through a grid of points (freeform), optionally thickened to a solid; "
         "fit: smooth surface close to the unordered points of scanned point clouds or meshes (a height field along direction: "
         "no undercuts, rectangular outline)."))],
@@ -319,7 +323,10 @@ def part_surface(
     tolerance: Annotated[float | None, Field(ge=0.0001, le=1000, allow_inf_nan=False, description=(
         "fit: largest allowed distance of any point from the surface in mm, default 0.1; refused if not reachable."))] = None,
     direction: Annotated[Vector3 | None, Field(description=(
-        "fit: viewing direction of the height field (towards the scanned side); default the normal of the best-fit plane."))] = None,
+        "fit: viewing direction of the height field (towards the scanned side); default the normal of the best-fit plane. "
+        "trim: the second source holds curves (sketch, wire, edges) that are projected along this direction, both ways."))] = None,
+    keep_tool: Annotated[list[float] | None, Field(min_length=3, max_length=3, description=(
+        "trim: point on the part of the second surface that stays; both are trimmed at their intersection and sewn."))] = None,
 ) -> ContractResponse:
     """Create a native Surface-workbench face (an open shell face, not a solid; close it with part_sew/part_solid when needed).
 
@@ -328,7 +335,7 @@ def part_surface(
     return _created(_call("freecad_ai_bridge.part_ops", "create_surface", kind=kind, sources=sources or [], fill_type=fill_type,
                          extend_ratio=extend_ratio, name=name, doc_name=doc_name, tangent=tangent, keep=keep,
                          continuity=continuity, points=points, thickness=thickness, guides=guides, tolerance=tolerance,
-                         direction=direction), doc_name)
+                         direction=direction, keep_tool=keep_tool), doc_name)
 
 
 @mcp.tool()

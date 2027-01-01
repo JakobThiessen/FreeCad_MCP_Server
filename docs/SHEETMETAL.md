@@ -87,9 +87,33 @@ unten am Zuschnitt. Die Lage im DXF von `sheetmetal_unfold` kann davon abweichen
 2. Bei gleichem Abstand: gleiche Richtung zusammen, kuerzerer Schenkel, dann kuerzere Biegelinie.
 3. Hinweise, wenn das Blech gewendet werden muss, neben der Linie schon Waende stehen oder der Winkel ueber 150 Grad liegt.
 
-**Das ist eine Faustregel aus der Geometrie, keine Kollisionspruefung.** Stempel, Matrize, Anschlag, Maschine und
-Mindestschenkel kennt der Server nicht; ob sich ein Teil so biegen laesst, muss der Biegebetrieb beurteilen. Kein Vorschlag bei
-ringfoermig geschlossenen Waenden und bei Teilen mit Praegungen (dort auch keine Zuschnittlinien).
+**Die Reihenfolge ist eine Faustregel aus der Geometrie.** Ohne `press_brake` wird nichts auf Kollision geprueft. Kein
+Vorschlag bei ringfoermig geschlossenen Waenden und bei Teilen mit Praegungen (dort auch keine Zuschnittlinien).
+
+### Kollisionspruefung (`press_brake`)
+
+`press_brake={}` prueft jeden Schritt beim Freibiegen als 2D-Profil quer zu den Biegelinien, in 9 Stellungen von flach bis
+zum Endwinkel, mit dem Blech von beiden Seiten eingelegt. Alle Angaben sind optional (mm, Grad):
+
+| Feld | Vorgabe |
+|---|---|
+| `die_opening_mm`, `die_angle_deg` | 8 x Blechdicke, 86 |
+| `die_width_mm`, `die_height_mm`, `table_width_mm` | max(60, V + 20), 80, 100 |
+| `punch`, `punch_angle_deg`, `punch_width_mm`, `punch_height_mm` | `straight`, 86, 20, 120 |
+| `gooseneck_depth_mm` (bei `punch="gooseneck"`) | 30 |
+| `punch_profile_mm` | eigener Stempelumriss `[[x, z], ...]`, Spitze bei `[0, 0]`, ersetzt `punch` |
+| `beam_width_mm` (Oberwange) | 100 |
+
+Ergebnis: `press_brake.status` = `ok`, `collision` oder `not_checked`, je Schritt `status`, `with` (`punch`, `beam`, `die`,
+`table`, `die_support` = Schenkel zu kurz fuer die Matrize) und `at_angle_deg`. Bei Kollision wird eine andere Reihenfolge
+gesucht (`order_search`: `found` mit `collision_free_order`, `none_exists` mit diesen Werkzeugen, `stopped` nach 20 s).
+Ohne `k_factor` wird die flache Biegezone mit k = 0,44 angesetzt (`assumed_k_factor`).
+
+`not_checked` heisst nicht kollisionsfrei: nicht parallele Biegelinien, ringfoermige Waende, Praegungen, ungleiche Dicke,
+Material ausserhalb des gelesenen Blechprofils; einzelne Schritte mit Winkel ueber 150 Grad (Umschlag). Nicht geprueft
+werden ausserdem Einlegen und Entnehmen, Hinteranschlag, Seitenstaender, Maschinenlaenge und Presskraft, segmentierte
+Werkzeuge (Stempel und Matrize gelten als so lang wie das Teil) und Rueckfederung. Die Freigabe bleibt beim Biegebetrieb.
+Gate: `tests/stagef_press.py`.
 
 ### Eigener Radius je Lasche
 

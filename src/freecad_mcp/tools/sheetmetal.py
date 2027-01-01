@@ -32,6 +32,30 @@ class ShapeRadii(BaseModel):
     flange_minus_x: SheetRadius | None = None
 
 
+PressSize = Annotated[float | None, Field(strict=True, allow_inf_nan=False, gt=0, le=5000)]
+PressAngle = Annotated[float | None, Field(strict=True, allow_inf_nan=False, ge=20, le=170)]
+
+
+class PressBrake(BaseModel):
+    """Air bending tools for the collision check, mm and degrees; every value left out takes the default."""
+    model_config = ConfigDict(extra="forbid")
+
+    die_opening_mm: PressSize = Field(None, description="V opening; default 8 x thickness.")
+    die_angle_deg: PressAngle = Field(None, description="Default 86.")
+    die_width_mm: PressSize = Field(None, description="Default max(60, opening + 20).")
+    die_height_mm: PressSize = Field(None, description="Die top to table, default 80.")
+    table_width_mm: PressSize = Field(None, description="Lower beam, default 100.")
+    punch: Literal["straight", "gooseneck"] | None = Field(None, description="Default straight.")
+    punch_angle_deg: PressAngle = Field(None, description="Default 86.")
+    punch_width_mm: PressSize = Field(None, description="Default 20.")
+    punch_height_mm: PressSize = Field(None, description="Punch tip to upper beam, default 120.")
+    gooseneck_depth_mm: PressSize = Field(None, description="Neck relief behind the tip line, default 30.")
+    punch_profile_mm: list[Annotated[list[Annotated[float, Field(allow_inf_nan=False, ge=-5000, le=5000)]],
+                                     Field(min_length=2, max_length=2)]] | None = Field(
+        None, min_length=3, max_length=64, description="Own punch outline [[x, z], ...], tip at [0, 0], z up to the beam; replaces punch.")
+    beam_width_mm: PressSize = Field(None, description="Upper beam, default 100.")
+
+
 def _sheet_call(function: str, **arguments) -> ContractResponse:
     try:
         result = app._conn.call_function("freecad_ai_bridge.sheetmetal_ops", function, **arguments)
@@ -217,16 +241,19 @@ def sheetmetal_bend_table(
         material_sheet: Annotated[DrawingName | None, Field(description="Material spreadsheet as for sheetmetal_unfold.")] = None,
         csv_path: Annotated[str | None, Field(max_length=1024, description="Also write the table to this absolute .csv path (semicolon separated) on the FreeCAD host.")] = None,
         overwrite: Annotated[bool, Field(strict=True, description="Replace an existing CSV file.")] = False,
+        press_brake: Annotated[PressBrake | None, Field(description="Check the bend order for collisions on this press brake; {} uses the default tools.")] = None,
 ) -> ContractResponse:
     """List every bend of a sheet part and suggest a bend order. Changes nothing.
 
     Per bend: direction, angle, inner radius, bend line length, flange length, allowance, deduction and, with a k-factor, the
     bend line in the flat pattern (flat_line_mm, origin at the lower left corner of flat_size_mm, seen from the selected face).
-    bend_order is a heuristic from the geometry (outermost bends first) with a reason per step; there is no check against
-    punch, die or press brake. Different radii per flange: one sheetmetal_add_flange call per radius.
+    bend_order is a heuristic from the geometry (outermost bends first) with a reason per step. With press_brake, each step
+    is checked against punch, die and beams and another order is searched on collision (only parts with parallel bends;
+    otherwise press_brake.status is not_checked, which does not mean free). Different radii per flange: one sheetmetal_add_flange call per radius.
     """
     return _sheet_call("bend_table", doc_name=doc_name, selection=selection.model_dump(), k_factor=k_factor,
-                       material_sheet=material_sheet, csv_path=csv_path, overwrite=overwrite)
+                       material_sheet=material_sheet, csv_path=csv_path, overwrite=overwrite,
+                       press_brake=press_brake.model_dump(exclude_none=True) if press_brake else None)
 
 
 @mcp.tool()
