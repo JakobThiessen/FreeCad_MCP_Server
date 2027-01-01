@@ -5,7 +5,6 @@ when the macro has finished *and* the bridge answers ``ping``. Stop the returned
 """
 
 import json
-import os
 import tempfile
 import time
 import xmlrpc.client

@@ -15,7 +15,6 @@ import os
 import re
 import sys
 import tempfile
-import time
 from pathlib import Path
 from unittest.mock import patch
 
