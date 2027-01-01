@@ -11,6 +11,12 @@ Detailed run data: [memory.md](memory.md); contracts: [docs/CONTRACTS.md](docs/C
 Categories: **New** (tools/options), **Changed** (contract/behaviour, migrations
 marked), **Fixed** (bugs with cause), **Tests**, **Docs**.
 
+## 2027-01-01 - Release check for 2.10.1
+
+- **Fixed:** `tests/freecad_integration.py` patched the FEM mesh time limit in the old module after the split.
+- **Tests:** Windows 86 passed / 1 failed (that test, fixed and rerun green) / Ruff skipped; Linux 85 / 2 / 1; stage 12 66/66 on all four runtimes.
+- **Open:** under Linux the FreeCAD 26.3.0 test instance with the add-on sometimes segfaults (also with the 2.10.0 add-on; without add-on 0 of 3 starts). This is the cause behind the earlier `stagea3_token` failures; why it crashes is unknown.
+
 ## 2027-01-01 - English documentation with a German version
 
 - **Changed:** the pages under `docs/` are now English (`X.md`); the previous German texts lie next to them as `X.de.md`. Every page has the switch line at the top like the README. German pages and `README.de.md` link to the German versions. `CHANGELOG.md`, `memory.md`, `AGENTS.md` and `Notice.md` are handled the same way; `docs/archive/` stays German.

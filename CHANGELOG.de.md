@@ -11,6 +11,12 @@ Ausfuehrliche Laufdaten: [memory.md](memory.de.md); Vertraege: [docs/CONTRACTS.m
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2027-01-01 - Release-Pruefung fuer 2.10.1
+
+- **Behoben:** `tests/freecad_integration.py` ueberschrieb das FEM-Netz-Zeitlimit seit der Aufteilung im alten Modul.
+- **Tests:** Windows 86 bestanden / 1 rot (dieser Test, behoben und gruen wiederholt) / Ruff uebersprungen; Linux 85 / 2 / 1; Stage 12 66/66 auf allen vier Runtimes.
+- **Offen:** Unter Linux stuerzt die FreeCAD-26.3.0-Testinstanz mit Addon manchmal ab (Segfault; auch mit dem Addon 2.10.0; ohne Addon 0 von 3 Starts). Das ist die Ursache der frueheren `stagea3_token`-Fehler; warum es abstuerzt, ist unbekannt.
+
 ## 2027-01-01 - Dokumentation englisch mit deutscher Fassung
 
 - **Geaendert:** Die Seiten unter `docs/` sind jetzt englisch (`X.md`); die bisherigen deutschen Texte liegen als `X.de.md` daneben. Jede Seite hat oben die Umschaltzeile wie das README. Deutsche Seiten und `README.de.md` verlinken auf die deutschen Fassungen. `CHANGELOG.md`, `memory.md`, `AGENTS.md` und `Notice.md` ebenso; `docs/archive/` bleibt deutsch.

@@ -5,6 +5,13 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.de.md). Bisheriger Audit: [docs/archive/AUDIT.md](docs/archive/AUDIT.md).
 
+## Release-Pruefung 2.10.1 (2027-01-01): noch nicht veroeffentlicht
+
+Windows 86/1 (FEM-Netztest ueberschrieb das alte Modul; behoben in 7fecf1c, FEM-Tests gruen wiederholt), Linux 85/2,
+Stage 12 ueberall 66/66. Linux 26.3.0: `live_agents_locks`/`_token` rot, weil die FreeCAD-Instanz etwa 25 s nach dem Start
+abstuerzt (Exit -11). Mit Addon: 1 von 3 Starts (2.10.1), 2 von 3 (2.10.0); ohne Addon 0 von 3. Keine Regression; Ursache
+unbekannt. Naechster Schritt: Benutzer zur Veroeffentlichung fragen; danach, nur auf Auftrag, Absturz suchen (gdb).
+
 ## Release 2.9.0 (2026-12-31): veroeffentlicht
 
 Windows und Linux/WSL2, 1.1.4 und 26.3.0, zwei Stage-12-Durchgaenge; Ergebnisse in `docs/releases/RELEASE_2.9.0.md`. Einzeln
