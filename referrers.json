@@ -855,5 +855,57 @@
       "referrer": "perplexity.ai",
       "uniques": 1
     }
+  ],
+  "2027-01-01": [
+    {
+      "count": 56,
+      "referrer": "github.com",
+      "uniques": 9
+    },
+    {
+      "count": 45,
+      "referrer": "chatgpt.com",
+      "uniques": 37
+    },
+    {
+      "count": 31,
+      "referrer": "Google",
+      "uniques": 22
+    },
+    {
+      "count": 8,
+      "referrer": "t.co",
+      "uniques": 7
+    },
+    {
+      "count": 3,
+      "referrer": "grok.com",
+      "uniques": 3
+    },
+    {
+      "count": 2,
+      "referrer": "teams.public.onecdn.static.microsoft",
+      "uniques": 2
+    },
+    {
+      "count": 1,
+      "referrer": "DuckDuckGo",
+      "uniques": 1
+    },
+    {
+      "count": 1,
+      "referrer": "Yahoo",
+      "uniques": 1
+    },
+    {
+      "count": 1,
+      "referrer": "l.meta.ai",
+      "uniques": 1
+    },
+    {
+      "count": 1,
+      "referrer": "perplexity.ai",
+      "uniques": 1
+    }
   ]
 }
