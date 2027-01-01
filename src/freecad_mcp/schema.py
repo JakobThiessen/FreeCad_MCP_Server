@@ -7,6 +7,7 @@ import os
 import math
 import re
 import threading
+from contextlib import nullcontext
 from typing import Annotated, get_args, get_origin
 
 from mcp.server.mcpserver import MCPServer
@@ -148,13 +149,15 @@ def parameter_metadata(tool, parameter):
 # The shared XML-RPC connection (and the connect tool that replaces it) is not thread-safe, so keep the 1.x
 # one-call-at-a-time behaviour explicitly.
 _TOOL_LOCK = threading.Lock()
+# cancel_job must be able to arrive while another tool call is still waiting; it only touches its own XML-RPC proxy.
+_UNSERIALIZED_TOOLS = frozenset({"cancel_job"})
 
 
 def _serialized(function):
     @functools.wraps(function)
     def wrapper(*args, **kwargs):
         try:
-            with _TOOL_LOCK:
+            with nullcontext() if function.__name__ in _UNSERIALIZED_TOOLS else _TOOL_LOCK:
                 result = function(*args, **kwargs)
             return tool_result(result)
         except MCPError:

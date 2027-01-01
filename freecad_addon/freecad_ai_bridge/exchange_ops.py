@@ -164,14 +164,19 @@ def _proxies(document, objects, format):
     proxy = FreeCAD.newDocument("MCP_Exchange", hidden=True, temp=True)
     try:
         def copy(source, parent=None):
-            if source.TypeId in {"App::Part", "App::DocumentObjectGroup"}:
+            if source.TypeId == "App::DocumentObjectGroup" or source.isDerivedFrom("App::Part"):   # also assemblies
                 target = proxy.addObject("App::Part", source.Name)
                 target.Label = source.Label
                 if parent:
                     parent.addObject(target)
                 for child in source.Group:
-                    if child.TypeId != "App::Origin":
-                        copy(child, target)
+                    if child.TypeId == "App::Origin":
+                        continue
+                    # an assembly also holds joint, BOM and view groups, which have nothing to export
+                    if source.TypeId == "Assembly::AssemblyObject" and (getattr(child, "Shape", None) is None
+                                                                       or child.Shape.isNull()):
+                        continue
+                    copy(child, target)
             else:
                 shape = _shape(document.Name, source.Name)[2]
                 if format in {"dxf", "svg"}:

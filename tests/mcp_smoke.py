@@ -8353,7 +8353,7 @@ async def check_stage12b_legacy(session, call, directory):
         repeated = await invoke("cancel_job", job_id=queued)
         assert repeated["status"] == "cancelled" and repeated["cancellation"] == "cancelled", repeated
         running = await invoke("cancel_job", job_id=first)
-        assert running["status"] == "running" and running["cancellation"] == "cancel_not_supported", running
+        assert running["status"] == "running" and running["cancellation"] == "cancel_requested", running
         unknown = await invoke("cancel_job", job_id="00000000-0000-4000-8000-000000000000")
         assert unknown["status"] == "unknown", unknown
         for _ in range(600):
@@ -8361,11 +8361,11 @@ async def check_stage12b_legacy(session, call, directory):
                 break
             await asyncio.sleep(0.1)
         finished = await job(first)
-        assert finished["status"] == "succeeded", finished
-        assert len(await objects(job_doc)) == SLOW_N and not any(item["name"] == "QueuedBox" for item in await objects(job_doc))
+        assert finished["status"] == "cancelled" and finished["result"]["status"] == "rolled_back", finished
+        assert not await objects(job_doc)
         assert (await job(queued))["status"] == "cancelled"
         done = await invoke("cancel_job", job_id=first)
-        assert done["status"] == "succeeded" and done["cancellation"] == "already_finished", done
+        assert done["status"] == "cancelled" and done["cancellation"] == "already_finished", done
         assert await job(first) == finished
         quick[0]["arguments"]["name"] = "LaterBox"
         later = (await invoke("start_batch_job", steps=quick))["job_id"]

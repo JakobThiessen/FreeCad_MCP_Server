@@ -22,6 +22,8 @@ except ImportError:
 import FreeCAD
 import FreeCADGui
 
+from freecad_ai_bridge import cancel
+
 GUI_TIMEOUT_ENVIRONMENT = "FREECAD_MCP_GUI_TIMEOUT_SECONDS"
 
 
@@ -65,6 +67,7 @@ class _Task:
         self.function = function
         self.args_json = args_json
         self.future = Future()
+        cancel.prepare(self.future, module, function)
 
 
 class GuiExecutor:
@@ -141,6 +144,7 @@ class GuiExecutor:
             processed += 1
             if not task.future.set_running_or_notify_cancel():
                 continue
+            cancel.begin(task.future)
             try:
                 if task.code is not None:
                     result = self._execute_code(task.code)
@@ -151,6 +155,8 @@ class GuiExecutor:
                 task.future.set_result(result)
             except Exception as e:
                 task.future.set_exception(e)
+            finally:
+                cancel.end()
 
     def _execute_code(self, code: str) -> Any:
         """Execute arbitrary Python code and return result."""
@@ -284,9 +290,16 @@ class GuiExecutor:
             from freecad_ai_bridge.draft_ops import _active
 
             activation = _active(doc)
+        face_looks = None
+        if doc is not None and function in {"undo", "redo"}:  # view colours are not part of FreeCAD's undo history
+            from freecad_ai_bridge import face_colors
+
+            face_looks = face_colors.snapshot(doc)
         with activation:
             with context:
                 result = func(*bound.args, **bound.kwargs)
+                if face_looks is not None:
+                    face_colors.restore(doc, face_looks)
                 if mutates and not defer_recompute:
                     doc.recompute()
                     if module == "freecad_ai_bridge.document_ops":

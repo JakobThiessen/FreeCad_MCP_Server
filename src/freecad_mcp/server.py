@@ -175,8 +175,15 @@ def get_job(job_id: JobId) -> ContractResponse:
 
 
 @mcp.tool()
-def cancel_job(job_id: JobId) -> ContractResponse:
-    """Cancel queued work; running FreeCAD kernel work reports cancel_not_supported."""
+def cancel_job(job_id: Annotated[JobId | None, Field(
+        description="ID from start_batch_job; leave it out to cancel the call FreeCAD is working on now.")] = None) -> ContractResponse:
+    """Cancel a job, or without job_id the call FreeCAD is working on (e.g. after execution_timeout).
+
+    Queued work never starts. Running work stops only between steps: execute_batch steps (atomic batches roll back),
+    collision checks and motion steps, parameter study runs, configuration exports and range checks; the answer is then
+    cancel_requested and the job ends as cancelled. A single FreeCAD kernel call (boolean, recompute, mesh, export)
+    cannot be interrupted: cancel_not_supported, or it finishes the step it is in.
+    """
     try:
         result = app._conn.cancel_job(job_id)
         return ContractResponse(status="success", data=result, warnings=result.get("warnings", []))
@@ -469,7 +476,9 @@ def highlight_subelements(doc_name: InternalName,
 def get_view_state(doc_name: InternalName,
                     obj_names: Annotated[list[InternalName], Field(max_length=256,
                         description="Objects whose visibility, RGB color and transparency to read; empty reads camera and selection only.")]) -> ContractResponse:
-    """Read explicit document camera quaternion, GUI selection and appearance for restoration with existing set_visibility/color/transparency tools."""
+    """Read explicit document camera quaternion, GUI selection and appearance for restoration with existing set_visibility/color/transparency tools.
+
+    An object with faces of different colours also lists them as face_colors."""
     return _geometry_call("get_view_state", doc_name=doc_name, obj_names=obj_names)
 
 
@@ -1344,7 +1353,9 @@ _ERROR_GUIDE = (
 
 
 SkillName = Literal["modeling", "changing", "checking", "design", "parametric", "drawing", "mechanisms", "sheetmetal", "printing",
-                    "standard-parts", "gears", "enclosure", "import-repair", "cam", "fem", "bim", "reporting", "freeform", "lettering"]
+                    "standard-parts", "gears", "enclosure", "import-repair", "cam", "fem", "bim", "reporting", "freeform", "lettering",
+                    "motion-study", "drawing-review", "tolerancing", "weldment", "assembly-instructions", "laser-cutting",
+                    "milling-design", "screw-joints", "manufacturing-handover", "scan-rebuild"]
 
 
 def _skill_parts(name: str) -> tuple[str, str]:

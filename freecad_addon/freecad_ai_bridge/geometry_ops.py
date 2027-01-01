@@ -10,7 +10,7 @@ from contextlib import contextmanager
 import FreeCAD
 import FreeCADGui
 
-from freecad_ai_bridge import render
+from freecad_ai_bridge import face_colors, render
 from freecad_ai_bridge.contracts import BridgeError, has_shape, exact_bounds
 
 
@@ -692,7 +692,8 @@ def get_view_state(doc_name: str, obj_names: list) -> dict:
         provider = obj.ViewObject
         objects.append({"name": name, "visible": bool(provider.Visibility),
                         "color": list(provider.ShapeColor) if hasattr(provider, "ShapeColor") else None,
-                        "transparency": provider.Transparency if hasattr(provider, "Transparency") else None})
+                        "transparency": provider.Transparency if hasattr(provider, "Transparency") else None,
+                        **face_colors.report(obj)})
     selection = [{"object": entry.ObjectName, "subelements": list(entry.SubElementNames)}
                  for entry in FreeCADGui.Selection.getSelectionEx(doc.Name)]
     return {"reference": {"document": doc.Name}, "objects": objects, "selection": selection,

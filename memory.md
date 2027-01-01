@@ -11,7 +11,7 @@ untersuchen, warum eine als bereit gemeldete Instanz unter Linux keine Verbindun
 Veroeffentlichung: "wenn alles gruen ist". Tag v2.9.0 auf 678f607; PyPI, MCP-Registry und Release-Dateien
 nachgeprueft. Naechster Einstieg nur auf Auftrag: Plan fuer Flaechen und Blech (unten).
 
-## Plan fuer 2.10.0: grosse Erweiterung (Benutzerauftrag 2027-01-01, in Arbeit)
+## Plan fuer 2.10.0: grosse Erweiterung (Benutzerauftrag 2027-01-01, umgesetzt; Release-Check laeuft)
 
 Alle Vorschlaege umsetzen; danach Wartbarkeit und Dokumentation, erst dann Release 2.10.0 (nur auf Auftrag).
 1. Zeichnungspruefung: fehlende Bohrungs-/Featurepositionen, doppelte/ueberbestimmte Masse, Langloecher, Fasen, Winkel,

@@ -22,7 +22,7 @@ Toolset `assembly` (part of the default set).
 5. `assembly_inspect`: joints, solver state, degrees of freedom (`independent_dof`; `dof_exact` false for loops).
 6. `assembly_check_collisions`, then again with `motion={"drives": [...], "steps": n}`: each drive has a `component` and
    `translate` and/or `rotate` (axis, center, angle). `gif_path` saves an animation. `between` limits the pairs,
-   `interference_only=true` is faster.
+   `interference_only=true` is faster. Linkages (crank-slider, four-bar) need `motion.solver`: see the skill `motion-study`.
 7. Move a state with `assembly_set_component_pose`; edit joints with `assembly_set_joint` (limits, offsets, suppress).
 8. Exploded view: `assembly_create_exploded_view` (radial, axis, manual), refresh with `assembly_update_exploded_view`.
 9. Parts list: `add_properties` on parts, `assembly_create_bom`, `assembly_get_bom`, `assembly_export_bom`.

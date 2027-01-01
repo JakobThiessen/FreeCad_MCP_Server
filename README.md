@@ -60,7 +60,7 @@ manufacturing drawings, parts list, milling programs and strength calculation. N
 - Collision and contact checks are static; there is no continuous collision or safety guarantee. Valid CAD geometry is no statement about strength or manufacturability.
 - Free Python execution is disabled in normal mode.
 
-**Status:** Version 2.9.0 (Bridge API 1.0.0), reference runtime FreeCAD 1.1.4; FreeCAD 26.3.0 is also verified (Windows and Linux/WSL2). New in 2.9.0: loadable skills, configurations and parameters, expressions at creation, editable lettering, curve networks and guide curves, surface editing, scan fitting and curvature analysis, per-bend radii, more standard parts, point clouds, Gerber outline and MJCF (233 default tools; see [release notes](docs/RELEASE_2.9.0.md)).
+**Status:** Version 2.10.0 (Bridge API 1.0.0), reference runtime FreeCAD 1.1.4; FreeCAD 26.3.0 is also verified (Windows and Linux/WSL2). New in 2.10.0: blend, trim and lettering on freeform faces, press brake collision check, motion through the Assembly solver, extended drawing check and GD&T, face colours are kept, cancelling between steps, 29 skills (233 default tools; see [release notes](docs/RELEASE_2.10.0.md)).
 Details: [CHANGELOG.md](CHANGELOG.md), [docs/CONTRACTS.md](docs/CONTRACTS.md), [docs/COVERAGE.md](docs/COVERAGE.md), [memory.md](memory.md); remaining limits: [Open items](#open-items-and-roadmap).
 
 ## Upgrading from 1.x
@@ -785,7 +785,7 @@ The project can also be used directly with **GitHub Copilot** (VS Code). `.vscod
 
 ## Comparison with other CAD MCP servers
 
-This overview is **for orientation only** and is not meant to make any project look worse. The projects have different goals and strengths, and each of them is good work. As of 2026-12-31 (our state: version 2.9.0 with 233 tools). We compiled it ourselves; what it says about others mostly comes from their documentation, not from our own tests, and may be outdated or wrong. Corrections are welcome as an [issue](https://github.com/JakobThiessen/FreeCad_MCP_Server/issues).
+This overview is **for orientation only** and is not meant to make any project look worse. The projects have different goals and strengths, and each of them is good work. As of 2027-01-01 (our state: version 2.10.0 with 233 tools). We compiled it ourselves; what it says about others mostly comes from their documentation, not from our own tests, and may be outdated or wrong. Corrections are welcome as an [issue](https://github.com/JakobThiessen/FreeCad_MCP_Server/issues).
 
 "Other FreeCAD" is what at least one other FreeCAD server can do. SolidWorks means community servers. Product names belong to their owners; there is no affiliation with the vendors named.
 
@@ -814,7 +814,7 @@ This overview is **for orientation only** and is not meant to make any project l
 | Several instances | ✅ | ✅ blwfish | ✅ | ✅ | ◐ |
 | Token, approvals, locks | ✅ | ✅ spkane | ✅ | ◐ Autodesk sign-in (cloud) | ✅ |
 | Docker | – | ✅ neka-nat, spkane | ◐ web app only | – | – |
-| Skills for the AI | ✅ 19 | ✅ freecad-ai | ✅ 6 | ◐ Assistant skills | ✅ |
+| Skills for the AI | ✅ 29 | ✅ freecad-ai | ✅ 6 | ◐ Assistant skills | ✅ |
 
 ### Modelling
 
@@ -827,10 +827,10 @@ This overview is **for orientation only** and is not meant to make any project l
 | Variable fillet | ✅ | – | ✅ also G2 | S | ✅ |
 | Rib, dome, press-pull | ✅ | ◐ rib | ✅ | S | ✅ |
 | Screw boss, snap hook | ✅ | ◐ freecad-ai | ✅ | S screw boss | – |
-| Text/engraving on faces | ✅ editable on flat/cylindrical faces; freeform faces rebuilt on request (next release) | ✅ | ✅ | S | ✅ |
-| Surfaces: fill, blend, trim | ◐ up to G2; closed-edge blend, projected and two-sided trim (next release) | ◐ basics | ✅ up to G4, freeform | S | ◐ |
+| Text/engraving on faces | ✅ editable on flat/cylindrical faces; freeform faces rebuilt on request | ✅ | ✅ | S | ✅ |
+| Surfaces: fill, blend, trim | ◐ up to G2; closed-edge blend, projected and two-sided trim | ◐ basics | ✅ up to G4, freeform | S | ◐ |
 | Freeform from points / guide curves | ✅ incl. curve networks | – | ✅ Forms | S | ✅ |
-| Sheet metal | ◐ needs add-on; press collision check for parallel bends (next release) | ✅ AnkusDrive | ✅ | S | ✅ |
+| Sheet metal | ◐ needs add-on; press collision check for parallel bends | ✅ AnkusDrive | ✅ | S | ✅ |
 | Welds | ◐ fillet weld + list | – | ✅ | ? | ✅ |
 | Frames with cut list | ✅ | – | ◐ no cut list yet | ◐ preview | ✅ |
 | Standard parts | ◐ 12 kinds, size and length from the hole; not checked against the standards | ✅ parts library: neka-nat, spkane | ✅ | ◐ fastener library | ✅ soheil |
@@ -840,12 +840,12 @@ This overview is **for orientation only** and is not meant to make any project l
 | Feature | This project | Other FreeCAD | SolidCraft | Fusion (Autodesk) | SolidWorks |
 |---|---|---|---|---|---|
 | Joints, gears, belts | ✅ | ✅ blwfish | ✅ also cams | ✅ cloud beta | ◐ no belts |
-| Motion, collision, animation | ◐ steps, GIF | ◐ | ✅ studies | S | ◐ studies, collision |
+| Motion, collision, animation | ◐ steps or Assembly solver for linkages, clearance, trace, GIF | ◐ | ✅ studies | S | ◐ studies, collision |
 | Exploded view, BOM | ✅ | ◐ BOM | ✅ | S | ✅ |
 | Views, section, detail, dimensions | ✅ | ◐ | ✅ | ◐ | ✅ |
 | Chain/ordinate dimensions | ✅ | – | ✅ | S | ◐ |
-| GD&T, weld symbols | ✅ fixed symbols | ◐ GD&T | ◐ weld data on the model | S | ✅ |
-| Drawing check "what is missing" | ✅ partly heuristic | ✅ AnkusDrive | ✅ | – | ◐ |
+| GD&T, weld symbols | ✅ symbols follow the view, material conditions, surface finish | ◐ GD&T | ◐ weld data on the model | S | ✅ |
+| Drawing check "what is missing" | ✅ also hole positions, duplicate sizes, text overlap; partly heuristic | ✅ AnkusDrive | ✅ | – | ◐ |
 
 ### Manufacturing, simulation, exchange
 

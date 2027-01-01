@@ -40,7 +40,7 @@ centre of a view or table.
   Export does not recompute.
 - `drawing_reference_lost` / `drawing_reference_stale`: nothing is reassigned; list the geometry again and create the dimension new.
 - Built-in title blocks are emptied of sample text unless `keep_sample_texts=true`; never invent names or dates.
-- A leader GD&T frame and weld symbol are placed drawings and may not follow a moved view.
+- GD&T symbols follow their view through `techdraw_set_layout` and `techdraw_update_page`; look at weld symbols after a move.
 
 ## Red flags
 

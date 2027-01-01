@@ -9,6 +9,7 @@ import FreeCAD
 
 from freecad_ai_bridge.contracts import BridgeError, error_response, exact_bounds
 from freecad_ai_bridge.security import resolve_function
+from freecad_ai_bridge import cancel
 from freecad_ai_bridge.transactions import document_transaction
 
 
@@ -382,6 +383,7 @@ def run_batch(steps, atomic=True, preview=False, dry_run=False, expect=None):
     def execute_steps():
         nonlocal current
         for current, (step, module, function, arguments) in enumerate(planned):
+            cancel.checkpoint()
             resolved = {name: _resolve_references(name, value, outputs) for name, value in arguments.items()}
             if isinstance(resolved.get("spec"), dict):  # BIM spec: resolve nested level/base references
                 resolved["spec"] = json.loads(json.dumps(resolved["spec"]))

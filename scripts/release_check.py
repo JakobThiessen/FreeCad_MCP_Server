@@ -35,7 +35,8 @@ GATES = ("headless_gate", "bom_m1_m2_gate", "bom_m4_techdraw_gate", "stage13a_ca
          "stage12c_operations", "stagef_fem_thermal", "stagef_fem_advanced", "stagef_sheetmetal", "stagef_batch_check", "stagef_assembly_motion", "stagef_bugfixes",
          "stagef_drawing_exchange", "stagef_options",
          "stagef_drawing_check", "stagef_cam_sim", "stagef_fem_contact",
-         "stagef_parameters", "stagef_expressions", "stagef_freeform", "stagef_surfaces", "stagef_shaping", "stagef_press", "stagef_freeform_text", "stagef_text", "stagef_gaps")
+         "stagef_parameters", "stagef_expressions", "stagef_freeform", "stagef_surfaces", "stagef_shaping", "stagef_press", "stagef_freeform_text", "stagef_text", "stagef_gaps",
+         "stagef_colour_cancel", "stagef_drawing_review", "stagef_linkage")
 USER_HOME = tempfile.mkdtemp(prefix="freecad-release-home-")
 NATIVE_TIMEOUT, STAGE12_TIMEOUT, GATE_TIMEOUT = 3000, 3 * 3600, 1200
 

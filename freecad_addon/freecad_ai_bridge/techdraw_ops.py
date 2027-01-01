@@ -948,7 +948,10 @@ def create_leader(doc_name: str, page_name: str, view_name: str, points: list, n
     if weld is not None:
         result["weld_symbol"] = _add_weld(page, leader, weld).Name
     if gdt is not None:
-        result["gdt_symbol"] = gdt_symbols.place(page, view, points, gdt, name + "Tolerance").Name
+        result["gdt_symbol"] = gdt_symbols.place(page, leader, gdt, name + "Tolerance").Name
+        missing = sorted(set(gdt_symbols.datum_letters(gdt.get("datums"))) - set(gdt_symbols.datum_labels(page)))
+        if missing:
+            result["warnings"] = [f"No datum label {', '.join(missing)} on this page yet; label the datum feature with gdt.datum."]
     return result
 
 
@@ -1595,7 +1598,7 @@ def update_page(doc_name: str, page_name: str) -> dict:
     fitted = [item for item in page.Views if "MCPTolerance" in item.PropertiesList]
     for dimension in fitted:  # the limits of a tolerance class depend on the size, which may have changed
         _apply_tolerance(dimension, **json.loads(dimension.MCPTolerance))
-    if fitted:
+    if gdt_symbols.follow(page) or fitted:
         page.Document.recompute()
         _finish_projection()
     return inspect_page(doc_name, page_name)
@@ -1657,6 +1660,11 @@ def set_layout(doc_name: str, page_name: str, view_name: str = None, x: float = 
         view.HardHidden = bool(hidden_lines)
     page.Document.recompute()
     _finish_projection()
+    if view is not None and "MCPGdtLeader" in view.PropertiesList and manual_position:
+        gdt_symbols.keep_shift(view)  # a frame moved by hand keeps that offset to its leader
+    elif gdt_symbols.follow(page):  # tolerance frames are plain symbols and have to be moved with their views
+        page.Document.recompute()
+        _finish_projection()
     if center_marks is not None or (scale is not None and view is not None and "MCPCenterMarks" in view.PropertiesList
                                     and view.MCPCenterMarks):
         _center_marks(view, center_marks is not False)

@@ -557,8 +557,12 @@ keinen belastbaren Wert liefert. Bis zu 256 Jobs werden gespeichert; bei voller
 Belegung werden nur abgeschlossene Eintraege verdraengt.
 
 `cancel_job` verhindert die Ausfuehrung eines noch wartenden GUI-Futures.
-Bereits laufende GUI-/Kernelarbeit meldet `cancel_not_supported` und wird nicht
-als abgebrochen ausgegeben. Nach Wiederverbindung mit demselben FreeCAD-Prozess
+**Geaendert (Migration):** Laufende Arbeit mit Pruefpunkten (`execute_batch` zwischen Schritten, Kollisions-/Bewegungspruefung,
+Parameterstudie, Konfigurationsexport, Bereichspruefung) antwortet `cancel_requested` und endet vor dem naechsten Schritt
+als `cancelled` (atomarer Batch: Rollback; nicht atomar und bereits geschriebene Exportdateien bleiben). Ohne `job_id` gilt
+`cancel_job` dem gerade laufenden GUI-Aufruf (`nothing_running`, wenn keiner laeuft). Ein einzelner Kernelaufruf (Boolean,
+Recompute, Vernetzung, Export) ist nicht unterbrechbar: `cancel_not_supported` bzw. er laeuft zu Ende. Der RPC-Server
+bearbeitet dafuer jede Anfrage in einem eigenen Thread; FreeCAD-Arbeit bleibt in der GUI-Warteschlange. Nach Wiederverbindung mit demselben FreeCAD-Prozess
 bleibt die UUID abfragbar. Eine unbekannte UUID, insbesondere nach Prozessverlust,
 liefert `unknown` mit der Aufforderung, den Dokumentzustand vor einem neuen
 Mutationsversuch zu inspizieren. Es gibt keine Jobpersistenz ueber Prozessneustart.

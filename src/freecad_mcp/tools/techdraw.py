@@ -65,7 +65,17 @@ class DrawingSelection(SubelementSelection):
 _Weld = Literal["fillet", "v", "square", "bead", "plug"]
 
 
+class SurfaceFinish(BaseModel):
+    """ISO 1302 surface symbol; ra or rz in micrometres, or neither."""
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    ra: float | None = Field(default=None, gt=0, le=1000)
+    rz: float | None = Field(default=None, gt=0, le=1000)
+    process: Literal["any", "removal_required", "removal_prohibited"] = "any"
+
+
 class GeometricTolerance(BaseModel):
+    """Exactly one of: characteristic with value; datum; finish."""
     model_config = ConfigDict(extra="forbid", strict=True)
 
     characteristic: Literal["straightness", "flatness", "circularity", "cylindricity", "profile_line", "profile_surface",
@@ -73,8 +83,10 @@ class GeometricTolerance(BaseModel):
                             "runout", "total_runout"] | None = None
     value: float | None = Field(default=None, gt=0, le=1000, description="Tolerance zone in mm.")
     diameter: bool = Field(default=False, description="Cylindrical zone (diameter sign).")
-    datums: list[str] | None = Field(default=None, max_length=3, description="Datum letters of the frame.")
+    material: Literal["M", "L"] | None = Field(default=None, description="Material condition of the value (features of size).")
+    datums: list[str] | None = Field(default=None, max_length=3, description="Datum letters of the frame, e.g. A or B(M).")
     datum: str | None = Field(default=None, description="Instead of a frame: label a datum feature with this letter.")
+    finish: SurfaceFinish | None = Field(default=None, description="Instead of a frame: surface finish symbol.")
 
 
 class DimensionTolerance(BaseModel):
@@ -232,10 +244,10 @@ def techdraw_create_leader(doc_name: DrawingName, page_name: DrawingName, view_n
                 Field(min_length=2, max_length=32, description="View-local paper-mm XY waypoints within +-1000 mm, Y up.")],
         name: DrawingName = "Leader",
         weld: Annotated[WeldSymbol | None, Field(description="Draw a weld symbol (AWS) on the leader.")] = None,
-        gdt: Annotated[GeometricTolerance | None, Field(description="Tolerance frame or datum label at the leader end.")] = None,
+        gdt: Annotated[GeometricTolerance | None, Field(description="Tolerance frame, datum label or surface finish symbol.")] = None,
         ) -> ContractResponse:
-    """Create a native leader attached to a same-page model view, optionally with a weld symbol or GD&T frame (the frame is
-    a placed drawing symbol and does not follow later moves of the view)."""
+    """Create a native leader attached to a same-page model view, optionally with a weld symbol or GD&T symbol (a placed
+    drawing symbol that techdraw_set_layout and techdraw_update_page move along with the view). Label datums first."""
     return _techdraw_call("create_leader", doc_name=doc_name, page_name=page_name,
                          view_name=view_name, points=points, name=name,
                          weld=None if weld is None else weld.model_dump(exclude_none=True),

@@ -11,11 +11,12 @@ import traceback
 import uuid
 from collections import OrderedDict
 from datetime import datetime, timezone
+from socketserver import ThreadingMixIn
 from xmlrpc.server import SimpleXMLRPCServer, SimpleXMLRPCRequestHandler
 
 import FreeCAD
 
-from freecad_ai_bridge import activity, auth, locks
+from freecad_ai_bridge import activity, auth, cancel, locks
 from freecad_ai_bridge.gui_executor import GuiExecutor, default_gui_timeout
 from freecad_ai_bridge.contracts import BridgeError, error_response
 from freecad_ai_bridge.security import check_command, check_module, raw_python_enabled
@@ -57,6 +58,12 @@ class RequestHandler(SimpleXMLRPCRequestHandler):
             super().do_POST()
         finally:
             locks.clear_current_agent()
+
+
+class _Server(ThreadingMixIn, SimpleXMLRPCServer):
+    """One thread per request, so that cancel_job is heard while another call waits; FreeCAD work stays in the GUI queue."""
+
+    daemon_threads = True
 
 
 class FreecadRPCService:
@@ -164,8 +171,13 @@ class FreecadRPCService:
         """Read job state or its cached result without executing it again."""
         return json.dumps({"result": _job_result(job_id)})
 
-    def cancel_job(self, job_id: str) -> str:
-        """Cancel a queued job; running GUI/kernel work cannot be interrupted safely."""
+    def cancel_job(self, job_id: str = None) -> str:
+        """Cancel a queued job, or ask a running one (without job_id: the running GUI call) to stop at its next checkpoint."""
+        if not job_id:
+            future = cancel.running()
+            if future is None or future.done():
+                return json.dumps({"result": {"cancellation": "nothing_running"}})
+            return json.dumps({"result": {"cancellation": cancel.request(future), "operation": future.operation[1]}})
         with _jobs_lock:
             record = _jobs.get(job_id)
             if record is None:
@@ -174,7 +186,7 @@ class FreecadRPCService:
             if future.cancel():
                 cancellation = "cancelled"
             elif future.running():
-                cancellation = "cancel_not_supported"
+                cancellation = cancel.request(future)
             else:
                 cancellation = "already_finished"
         result = _job_result(job_id)
@@ -231,7 +243,7 @@ def _job_result(job_id: str) -> dict:
             outcome = future.result()
             result["result"] = outcome
             if isinstance(outcome, dict) and outcome.get("status") not in {None, "succeeded", "preview"}:
-                result["status"] = "failed"
+                result["status"] = "cancelled" if (outcome.get("error") or {}).get("code") == "cancelled" else "failed"
                 result["error"] = outcome.get("error") or {
                     "code": "operation_failed",
                     "message": f"Batch finished with status {outcome.get('status')}",
@@ -263,7 +275,7 @@ def start_server(host: str = "127.0.0.1", port: int = 9875):
     _executor.start()
 
     try:
-        _server = SimpleXMLRPCServer(
+        _server = _Server(
             (host, port),
             requestHandler=RequestHandler,
             allow_none=True,

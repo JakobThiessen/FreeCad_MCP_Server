@@ -146,6 +146,12 @@ class CollisionDrive(BaseModel):
     rotate: CollisionRotation | None = None
 
 
+class CollisionTrace(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    component: str = Field(min_length=1, description="Component link Name.")
+    point: Vector3 = Field(description="Point in the coordinates of the part's source model.")
+
+
 class CollisionMotion(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     drives: list[CollisionDrive] = Field(min_length=1, max_length=8, description="Parts moving together; give coupled parts "
@@ -154,6 +160,13 @@ class CollisionMotion(BaseModel):
     gif_path: str | None = Field(default=None, description="Also save the steps as an animated GIF: new absolute .gif path.")
     max_seconds: float | None = Field(default=None, gt=0, le=540, description="Stop after this time and report the steps checked "
                                       "(complete=false); default 540.")
+    solver: bool | None = Field(default=None, description="Let the Assembly solver move the rest of a linkage (crank-slider, "
+                                "four-bar): the driven parts are held at each pose, every joint is measured; stops at the "
+                                "first step it cannot solve (solver_failure).")
+    clearance: bool | None = Field(default=None, description="Also report smallest_clearance along the path between moving and "
+                                   "other parts (pairs joined by a joint are left out).")
+    trace: list[CollisionTrace] | None = Field(default=None, min_length=1, max_length=8,
+                                               description="Points whose global path is returned step by step (traces).")
 
 
 @mcp.tool()
@@ -172,6 +185,7 @@ def assembly_check_collisions(
 ) -> ContractResponse:
     """Check every component pair for contact and intersection volume, at the current pose or step by step along a motion.
 
+    For linkages set motion.solver and drive one input: rotate about its joint axis, or translate along its slider.
     In a motion, parts joined by gears, belt, rack_pinion or screw joints move along by radius or pitch (listed in
     motion.coupled; a screw is taken as right-hand).
     With more than 20 components, clearly separate pairs report the gap of their bounding boxes (distance_is_lower_bound).

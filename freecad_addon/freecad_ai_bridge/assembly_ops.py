@@ -12,6 +12,7 @@ from pathlib import Path
 
 import FreeCAD
 
+from freecad_ai_bridge import cancel
 from freecad_ai_bridge.contracts import BridgeError, exact_bounds
 
 
@@ -325,7 +326,12 @@ def create_joint(doc_name: str, assembly_name: str, joint_type: str, component1:
         raise
     except Exception as error:
         raise BridgeError("invalid_joint_reference", f"Joint connector resolution failed: {error}") from error
-    return {"reference": {"document": document.Name, "object": joint.Name}, "name": joint.Name,
+    from freecad_ai_bridge.motion_study import left_open
+
+    still_open = left_open(assembly)
+    return {"warnings": ["The solver reports success but these joints are not closed: " + "; ".join(still_open[:4])]
+            if still_open else [],
+            "reference": {"document": document.Name, "object": joint.Name}, "name": joint.Name,
             "joint_type": joint.JointType, "relative_dof": _joint_dof(joint), **_joint_value(assembly, joint),
             "reference1": _reference_data(joint.Reference1), "reference2": _reference_data(joint.Reference2),
             "solver_code": solver_code}
@@ -831,7 +837,8 @@ def _follow(assembly, drives):
 
 def _sweep_collisions(document, assembly, motion, contact_tolerance, volume_tolerance):
     """Check every step of a motion, then put every component back."""
-    if not isinstance(motion, dict) or set(motion) - {"drives", "steps", "gif_path", "max_seconds"} or not isinstance(motion.get("drives"), list) \
+    if not isinstance(motion, dict) or set(motion) - {"drives", "steps", "gif_path", "max_seconds",
+                                                          "solver", "clearance", "trace"} or not isinstance(motion.get("drives"), list) \
             or not 1 <= len(motion["drives"]) <= 8:
         raise BridgeError("invalid_arguments", "motion takes drives (1..8) and steps")
     steps = motion.get("steps", 12)
@@ -841,7 +848,11 @@ def _sweep_collisions(document, assembly, motion, contact_tolerance, volume_tole
     if len({drive["component"].Name for drive in given}) != len(given):
         raise BridgeError("invalid_arguments", "every component may be driven only once")
     followers, coupled, coupling_warnings = _follow(assembly, given)
-    drives = [(drive["component"], _placements(drive, steps)) for drive in given + followers]
+    from freecad_ai_bridge import motion_study
+
+    study = motion_study.Study(assembly, motion, given + followers, steps)
+    fine = study.increments     # the solver walks in smaller increments than the checked steps
+    drives = [(drive["component"], _placements(drive, steps * fine)) for drive in given + followers]
     before = {item.Name: item.Placement.copy() for item in assembly.Group if _is_component(item)}
     colliding, unsolved, beyond = [], [], []
     budget = motion.get("max_seconds", MOTION_SECONDS)
@@ -854,17 +865,31 @@ def _sweep_collisions(document, assembly, motion, contact_tolerance, volume_tole
 
         animation = Animation(document.Name, motion["gif_path"])
     try:
+        study.__enter__()
         for index in range(steps + 1):
+            cancel.checkpoint(done=checked)
             if index and time.monotonic() > deadline:  # a running check cannot be cancelled, so it ends itself
                 break
-            checked += 1
-            for component, placements in drives:
-                component.Placement = placements[index]
-            document.recompute()
-            try:
-                _solve(assembly)
-            except BridgeError:
-                unsolved.append(index)
+            if study.solver:
+                for number in range((index - 1) * fine + 1 if index else 0, index * fine + 1):
+                    reason = study.solve({component.Name: placements[number] for component, placements in drives})
+                    if reason:
+                        study.failure = {"step": index, "fraction": number / (steps * fine), "reason": reason}
+                        break
+                if study.failure:   # going on from a broken pose would be guessing
+                    unsolved.append(index)
+                    break
+                checked += 1
+            else:
+                checked += 1
+                for component, placements in drives:
+                    component.Placement = placements[index]
+                document.recompute()
+                try:
+                    _solve(assembly)
+                except BridgeError:
+                    unsolved.append(index)
+            study.record(index)
             limits = _limit_states(assembly, limits)
             passed = [{"joint": name, "kind": kind, "value": data["value"]} for name, state in limits.items()
                       for kind, data in state["exceeded"].items()]
@@ -878,11 +903,21 @@ def _sweep_collisions(document, assembly, motion, contact_tolerance, volume_tole
                                   "interferences": [{"first": pair["first"], "second": pair["second"],
                                                      "intersection_volume": pair["intersection_volume"]} for pair in hits]})
     finally:
+        study.__exit__()
         for name, placement in before.items():
             document.getObject(name).Placement = placement
         document.recompute()
+        if study.solver:    # re-activated couplings make that recompute solve once more: put the parts back again
+            for name, placement in before.items():
+                document.getObject(name).Placement = placement
+                document.getObject(name).purgeTouched()
+            assembly.purgeTouched()
     complete = checked == steps + 1
-    if not complete:
+    coupling_warnings = [*coupling_warnings, *study.warnings]
+    if study.failure:
+        coupling_warnings = [*coupling_warnings, f"The solver failed in step {study.failure['step']} (solver_failure); "
+                             "later steps were not checked"]
+    elif not complete:
         coupling_warnings = [*coupling_warnings, f"Stopped after {budget:g} s with {checked} of {steps + 1} steps checked; use "
                              "fewer steps or a shorter part of the motion"]
     if beyond:
@@ -891,7 +926,8 @@ def _sweep_collisions(document, assembly, motion, contact_tolerance, volume_tole
               "complete": complete, "colliding_steps": colliding, "unsolved_steps": unsolved, "limit_violations": beyond,
               "within_limits": not beyond, "collision_free": complete and not colliding and not unsolved,
               "coupling_warnings": coupling_warnings}
-    if animation:
+    result.update(study.result())
+    if animation and checked:
         result["animation"] = animation.save()
     return result
 
@@ -955,6 +991,7 @@ def _collision_pairs(assembly, contact_tolerance, volume_tolerance, only_interfe
     bounded = only_interference or len(shapes) > LARGE_ASSEMBLY
     pairs = []
     for index, (first, shape, box) in enumerate(shapes):
+        cancel.checkpoint()
         for second, other, other_box in shapes[index + 1:]:
             if between and (first in first_group) == (second in first_group):
                 continue

@@ -7,6 +7,7 @@ from pathlib import Path
 import FreeCAD
 import FreeCADGui
 
+from freecad_ai_bridge import cancel
 from freecad_ai_bridge.contracts import BridgeError, exact_bounds
 
 
@@ -602,6 +603,7 @@ def run_parameter_study(doc_name: str, parameters: list, outputs: list, mode: st
     document.openTransaction("MCP: parameter_study")
     try:
         for index, combo in enumerate(combos):
+            cancel.checkpoint(done=index)  # the enclosing finally rolls the study back
             entry = {"index": index, "values": {item["label"]: value for item, value in zip(parameters, combo)}}
             try:
                 _study_assign(document, parameters, combo)

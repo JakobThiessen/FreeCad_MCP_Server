@@ -58,7 +58,7 @@ Fertigungszeichnungen, Stückliste, Fräsprogrammen und Festigkeitsrechnung. Noc
 <p align="center"><img src="demos/06_step_by_step/preview.gif" width="400" alt="Ein Flansch entsteht Schritt für Schritt über MCP-Tools">
 <img src="demos/05_vise/motion.gif" width="426" alt="Eine Schraubstock-Baugruppe schließt sich, auf Kollisionen geprüft"></p>
 
-**Stand:** Version 2.9.0 (Bridge-API 1.0.0), Referenzlaufzeit FreeCAD 1.1.4; FreeCAD 26.3.0 ist ebenfalls geprueft (Windows und Linux/WSL2). Neu in 2.9.0: abrufbare Skills, Konfigurationen und Parameter, Ausdrücke beim Erzeugen, änderbarer Text, Kurvennetze und Führungskurven, Flächen ändern, Scan-Anpassung und Krümmungsanalyse, Biegeradien je Biegung, weitere Normteile, Punktwolken, Gerber-Umriss und MJCF (233 Standard-Tools; siehe [Release-Text](docs/RELEASE_2.9.0.md)).
+**Stand:** Version 2.10.0 (Bridge-API 1.0.0), Referenzlaufzeit FreeCAD 1.1.4; FreeCAD 26.3.0 ist ebenfalls geprueft (Windows und Linux/WSL2). Neu in 2.10.0: Blend, Trim und Text auf Freiformflächen, Kollisionsprüfung der Abkantpresse, Bewegung mit dem Assembly-Löser, erweiterte Zeichnungsprüfung und GD&T, Flächenfarben bleiben erhalten, Abbrechen zwischen Arbeitsschritten, 29 Skills (233 Standard-Tools; siehe [Release-Notizen](docs/RELEASE_2.10.0.md)).
 Details: [CHANGELOG.md](CHANGELOG.md), [docs/CONTRACTS.md](docs/CONTRACTS.md), [docs/COVERAGE.md](docs/COVERAGE.md), [memory.md](memory.md); verbleibende Grenzen: [Offene Punkte](#offene-punkte-und-roadmap).
 
 ## Umstieg von 1.x
@@ -733,7 +733,7 @@ Das Projekt lässt sich auch direkt mit **GitHub Copilot** (VS Code) nutzen. Die
 
 ## Vergleich mit anderen CAD-MCP-Servern
 
-Die Übersicht dient **nur zur Orientierung** und soll kein Projekt schlechter darstellen. Die Projekte haben unterschiedliche Ziele und Stärken, und jedes davon ist gute Arbeit. Stand 2026-12-31 (unser Stand: Version 2.9.0 mit 233 Tools). Wir haben sie selbst zusammengestellt; die Angaben zu anderen stammen überwiegend aus deren Dokumentation, nicht aus eigenen Tests, und können veraltet oder falsch sein. Korrekturen nehmen wir gern als [Issue](https://github.com/JakobThiessen/FreeCad_MCP_Server/issues) entgegen.
+Die Übersicht dient **nur zur Orientierung** und soll kein Projekt schlechter darstellen. Die Projekte haben unterschiedliche Ziele und Stärken, und jedes davon ist gute Arbeit. Stand 2027-01-01 (unser Stand: Version 2.10.0 mit 233 Tools). Wir haben sie selbst zusammengestellt; die Angaben zu anderen stammen überwiegend aus deren Dokumentation, nicht aus eigenen Tests, und können veraltet oder falsch sein. Korrekturen nehmen wir gern als [Issue](https://github.com/JakobThiessen/FreeCad_MCP_Server/issues) entgegen.
 
 „Andere FreeCAD“ fasst zusammen, was mindestens ein anderer FreeCAD-Server kann. SolidWorks meint Community-Server. Produktnamen gehören ihren Inhabern; es besteht keine Verbindung zu den genannten Anbietern.
 
@@ -762,7 +762,7 @@ Die Übersicht dient **nur zur Orientierung** und soll kein Projekt schlechter d
 | Mehrere Instanzen | ✅ | ✅ blwfish | ✅ | ✅ | ◐ |
 | Token, Freigaben, Sperren | ✅ | ✅ spkane | ✅ | ◐ Autodesk-Anmeldung (Cloud) | ✅ |
 | Docker | – | ✅ neka-nat, spkane | ◐ nur Web-App | – | – |
-| Skills für die KI | ✅ 19 | ✅ freecad-ai | ✅ 6 | ◐ Assistant-Skills | ✅ |
+| Skills für die KI | ✅ 29 | ✅ freecad-ai | ✅ 6 | ◐ Assistant-Skills | ✅ |
 
 ### Modellieren
 
@@ -775,10 +775,10 @@ Die Übersicht dient **nur zur Orientierung** und soll kein Projekt schlechter d
 | Variable Verrundung | ✅ | – | ✅ auch G2 | S | ✅ |
 | Rippe, Dom, Press-Pull | ✅ | ◐ Rippe | ✅ | S | ✅ |
 | Schraubdom, Schnapphaken | ✅ | ◐ freecad-ai | ✅ | S Schraubdom | – |
-| Text/Gravur auf Flächen | ✅ änderbar auf Ebene/Zylinder; Freiformflächen neu erzeugbar (ab nächstem Release) | ✅ | ✅ | S | ✅ |
-| Flächen: Füllen, Blend, Trim | ◐ bis G2; Blend an geschlossenen Kanten, Trim projiziert und beidseitig (ab nächstem Release) | ◐ Grundumfang | ✅ bis G4, Freiform | S | ◐ |
+| Text/Gravur auf Flächen | ✅ änderbar auf Ebene/Zylinder; Freiformflächen neu erzeugbar | ✅ | ✅ | S | ✅ |
+| Flächen: Füllen, Blend, Trim | ◐ bis G2; Blend an geschlossenen Kanten, Trim projiziert und beidseitig | ◐ Grundumfang | ✅ bis G4, Freiform | S | ◐ |
 | Freiform aus Punkten / Führungskurven | ✅ inkl. Kurvennetz | – | ✅ Forms | S | ✅ |
-| Blech | ◐ braucht Add-on; Kollisionsprüfung Presse für parallele Biegungen (ab nächstem Release) | ✅ AnkusDrive | ✅ | S | ✅ |
+| Blech | ◐ braucht Add-on; Kollisionsprüfung Presse für parallele Biegungen | ✅ AnkusDrive | ✅ | S | ✅ |
 | Schweißnähte | ◐ Kehlnaht + Liste | – | ✅ | ? | ✅ |
 | Rahmen mit Zuschnittliste | ✅ | – | ◐ noch ohne Zuschnittliste | ◐ Vorschau | ✅ |
 | Normteile | ◐ 12 Arten, Größe und Länge aus der Bohrung; nicht gegen Normblätter geprüft | ✅ Teilebibliothek: neka-nat, spkane | ✅ | ◐ Befestiger-Bibliothek | ✅ soheil |
@@ -788,12 +788,12 @@ Die Übersicht dient **nur zur Orientierung** und soll kein Projekt schlechter d
 | Funktion | Dieses Projekt | Andere FreeCAD | SolidCraft | Fusion (Autodesk) | SolidWorks |
 |---|---|---|---|---|---|
 | Gelenke, Getriebe, Riemen | ✅ | ✅ blwfish | ✅ auch Kurvenscheibe | ✅ Cloud-Beta | ◐ ohne Riemen |
-| Bewegung, Kollision, Animation | ◐ Schrittfolge, GIF | ◐ | ✅ Studien | S | ◐ Studien, Kollision |
+| Bewegung, Kollision, Animation | ◐ Schrittfolge oder Assembly-Löser für Gelenkketten, Abstand, Bahnkurve, GIF | ◐ | ✅ Studien | S | ◐ Studien, Kollision |
 | Explosion, Stückliste | ✅ | ◐ Stückliste | ✅ | S | ✅ |
 | Ansichten, Schnitt, Detail, Maße | ✅ | ◐ | ✅ | ◐ | ✅ |
 | Ketten-/Koordinatenmaße | ✅ | – | ✅ | S | ◐ |
-| GD&T, Schweißzeichen | ✅ feste Symbole | ◐ GD&T | ◐ Schweißdaten am Modell | S | ✅ |
-| Zeichnungsprüfung „was fehlt“ | ✅ teils Heuristik | ✅ AnkusDrive | ✅ | – | ◐ |
+| GD&T, Schweißzeichen | ✅ Symbole folgen der Ansicht, Materialbedingungen, Oberflächenzeichen | ◐ GD&T | ◐ Schweißdaten am Modell | S | ✅ |
+| Zeichnungsprüfung „was fehlt“ | ✅ auch Bohrungspositionen, Doppelmaße, Textüberlappung; teils Heuristik | ✅ AnkusDrive | ✅ | – | ◐ |
 
 ### Fertigung, Simulation, Austausch
 

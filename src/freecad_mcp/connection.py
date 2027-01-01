@@ -250,8 +250,8 @@ class FreeCADConnection:
         self.ensure_connected()
         return self._parse_response(self._proxy.get_job(job_id))
 
-    def cancel_job(self, job_id: str) -> dict:
-        """Cancel queued work or report that running work cannot be interrupted."""
+    def cancel_job(self, job_id: str | None = None) -> dict:
+        """Cancel queued work or ask running work to stop at its next checkpoint."""
         self.ensure_connected()
         return self._parse_response(self._proxy.cancel_job(job_id))
 

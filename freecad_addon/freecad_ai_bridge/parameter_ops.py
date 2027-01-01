@@ -16,6 +16,7 @@ from pathlib import Path
 
 import FreeCAD
 
+from freecad_ai_bridge import cancel
 from freecad_ai_bridge.contracts import BridgeError, has_shape
 from freecad_ai_bridge.document_ops import (_PROPERTY_NAME, _QUANTITIES, _VARSET_DEFAULT_UNITS, _VARSET_SHORT, _VARSET_TYPES,
                                             _document, _object, _reference, _unit, _validate_document, _varset_value,
@@ -626,6 +627,7 @@ def export_configurations(doc_name: str, directory: str, format: str, name: str 
     before = _solids(document)
     files, warnings = [], []
     for item, target in targets.items():
+        cancel.checkpoint(done=[entry["file_name"] for entry in files if "file_name" in entry])  # written files stay
         def change(item=item):
             _apply(document, data, item)
             return _export_snapshot(document, obj_names), _solids(document)
@@ -889,6 +891,7 @@ def check_parameter_ranges(doc_name: str) -> dict:
             if bound not in limits:
                 continue
 
+            cancel.checkpoint(done=len(checks))
             def change(key=key, value=limits[bound]):
                 kind, obj, name = _resolve(document, key)
                 if _VARSET_SHORT[obj.getTypeIdOfProperty(name)] == "integer":

@@ -9,7 +9,28 @@ Ausfuehrliche Laufdaten: [memory.md](memory.md); Vertraege: [docs/CONTRACTS.md](
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
-## 2027-01-01 - Flaechen, Text auf Freiformflaechen, Pressenkollision (noch nicht veroeffentlicht)
+## 2027-01-01 - Release 2.10.0 (vorbereitet, noch nicht veroeffentlicht)
+
+- Version 2.10.0 in `pyproject.toml`, `package.xml`, `server.json`; READMEs und `docs/RELEASE_2.10.0.md`.
+
+## 2027-01-01 - Zeichnungspruefung, GD&T, Bewegung mit Loeser, Farben, Abbrechen, zehn Skills
+
+- **Neu:** `techdraw_inspect_page(check=true)` meldet fehlende Bohrungs-/Zapfenpositionen, doppelte Masse, geschlossene
+  Ketten, Langloecher, Fasen/Winkel, Textueberlappung, unbenannte Gewinde, fehlende Bezuege (Heuristik).
+- **Neu:** GD&T-Symbole folgen ihrer Ansicht, Materialbedingungen M/L, Oberflaechenzeichen.
+- **Neu:** Bewegungspruefung mit `motion.solver` (Gelenkketten ueber den Assembly-Loeser), `clearance`, `trace`;
+  `assembly_create_joint` warnt, wenn Drehgelenke trotz Erfolg offen bleiben.
+- **Neu:** Flaechenfarben bleiben bei den Modellierschritten des Servers erhalten.
+- **Geaendert:** `cancel_job` bricht laufende Stapel-, Kollisions-, Studien- und Exportlaeufe zwischen zwei Schritten ab;
+  ohne `job_id` den laufenden Aufruf. Der Bruecken-Server bearbeitet Anfragen in Threads. Ein einzelner CAD-Kernaufruf
+  laesst sich nicht abbrechen.
+- **Neu:** Skills drawing-review, tolerancing, motion-study, weldment, assembly-instructions, laser-cutting,
+  milling-design, screw-joints, manufacturing-handover, scan-rebuild (29 Skills).
+- **Behoben:** STEP-Export einer Baugruppe verlor die Bauteilnamen; zweites gleiches Normteil warnt jetzt (eigene
+  Stuecklistenzeile).
+- **Tests:** neue Gates `stagef_drawing_review`, `stagef_linkage`, `stagef_colour_cancel`.
+
+## 2027-01-01 - Flaechen, Text auf Freiformflaechen, Pressenkollision 
 
 - **Behoben:** `part_surface blend` meldete bei manchen Kantenlagen und bei geschlossenen Kanten Erfolg, obwohl die
   Flaeche weit ueber die Kanten hinausschoss (bis 117 mm bei 30-mm-Teilen, auch in 2.9.0). Der Blend wird jetzt aus

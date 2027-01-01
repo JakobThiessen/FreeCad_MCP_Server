@@ -12,6 +12,7 @@ from pathlib import Path
 import FreeCAD
 import Part
 
+from freecad_ai_bridge import gdt_symbols
 from freecad_ai_bridge import techdraw_ops as ops
 from freecad_ai_bridge.contracts import BridgeError
 from freecad_ai_bridge.document_ops import _reference
@@ -25,13 +26,23 @@ CHECKED = [
     "overall X/Y/Z extent of the view sources dimensioned (matched by value and direction)",
     "model views along a model axis without any dimension",
     "empty title block fields and unchanged sample texts of the template",
+    "positions of full round holes and bosses with an axis along a model axis that a view looks at (dimension chains to an "
+    "end or the middle of the part; symmetry about the middle is assumed)",
+    "width, length and position of straight slots along a model axis",
+    "angle or both legs of chamfers, inclined faces and cones (inclined in one plane)",
+    "the same size dimensioned twice and closed (over-determined) chains of linear dimensions in views along a model axis",
+    "a text naming the size of each threaded PartDesign hole",
+    "overlap of dimension texts, annotations and tolerance symbols among each other (estimated text sizes)",
+    "datum letters of tolerance frames have a datum label on the page",
 ]
 NOT_CHECKED = [
-    "positions of holes and features, chains that do not close, over-dimensioning and duplicates",
-    "tolerances, fits, surface finish, threads, material and edge-condition callouts (and whether their values are right)",
-    "features visible only as hidden lines, ellipses (tilted circles), slots, angles, chamfers",
+    "positions of pockets, steps, ribs, free shapes and of features along axes that are not model axes",
+    "dimensions of detail and pictorial views and oblique dimensions for positions and duplicates",
+    "tolerances, fits, surface finish, material and edge-condition callouts (and whether their values are right)",
+    "thread callouts of modelled or imported threads and of external threads; thread depth",
+    "fillet radii beyond the match by value, ellipses (tilted circles), hole depths, compound angles",
     "whether enough views or sections exist to define the shape",
-    "overlap of dimension texts, annotations, balloons, leaders and tables with anything",
+    "overlap of texts with view geometry, leaders, balloons and tables; overlap of balloons and tables",
     "title block values (scale field against view scales, part numbers) and custom SVG graphics",
 ]
 STATEMENT = ("Heuristic check of the listed points only. No findings does not mean the drawing is complete or fit for "
@@ -301,6 +312,414 @@ def _extents(page, views, dimensions, findings, skipped):
                     heuristic=True, axis=name, value_mm=round(lengths[axis], 4), sources=list(names)))
 
 
+def _frame(view, box):
+    """For a view along a model axis: {model axis: (page axis, sign, offset)} with model = offset + sign * view coordinate."""
+    if view.TypeId == "TechDraw::DrawViewDetail" or not _principal(view):
+        return None
+    centre, lengths = box.Center, (box.XLength, box.YLength, box.ZLength)
+    frame = {}
+    for axis, direction in enumerate(_axes_on_page(view)):
+        flat = next((number for number in (0, 1) if abs(abs(direction[number]) - 1) < 1e-4), None)
+        if flat is None:
+            continue
+        sign = 1.0 if direction[flat] > 0 else -1.0
+        offset = centre[axis]
+        if view.TypeId == "TechDraw::DrawViewSection":  # FreeCAD 26.3 does not centre a section on the model
+            used = [view.getVertexByIndex(index).Point[flat] for index in
+                    range(len(view.getVisibleVertexes()) + len(view.getHiddenVertexes()))]
+            if used and abs(max(used) - min(used) - lengths[axis]) <= _VALUE_MM:
+                offset -= sign * (max(used) + min(used)) / 2
+        frame[axis] = (flat, sign, offset)
+    return frame if len(frame) == 2 else None
+
+
+class _Part:
+    """What the dimensions of the views of one source group say, in model coordinates."""
+
+    def __init__(self, names, sources):
+        self.names = names
+        self.sources = sources
+        self.box = Part.makeCompound([source.Shape for source in sources]).optimalBoundingBox(False, False)
+        self.low = (self.box.XMin, self.box.YMin, self.box.ZMin)
+        self.high = (self.box.XMax, self.box.YMax, self.box.ZMax)
+        self.views = []  # (view, frame)
+        self.values = ([], [], [])  # distinct coordinates per axis
+        self.parent = ([], [], [])  # union-find over them: connected = dimensioned against each other
+        self.pairs = ([], [], [])  # dimensioned (node, node)
+        self.round = []  # (radius, dimension) of radius and diameter dimensions
+        self.angles = []
+
+    def node(self, axis, value):
+        for number, other in enumerate(self.values[axis]):
+            if abs(other - value) <= 0.02:
+                return number
+        self.values[axis].append(value)
+        self.parent[axis].append(len(self.parent[axis]))
+        return len(self.values[axis]) - 1
+
+    def root(self, axis, number):
+        while self.parent[axis][number] != number:
+            number = self.parent[axis][number]
+        return number
+
+    def same(self, axis, first, second):
+        return self.root(axis, self.node(axis, first)) == self.root(axis, self.node(axis, second))
+
+    def connect(self, axis, first, second):
+        self.parent[axis][self.root(axis, first)] = self.root(axis, second)
+        self.pairs[axis].append((first, second))
+
+    def located(self, axis, value):
+        """True when the coordinate is the middle or an end of the part, or a chain of dimensions leads to one."""
+        datums = [self.low[axis], (self.low[axis] + self.high[axis]) / 2, self.high[axis]]
+        root = self.root(axis, self.node(axis, value))
+        if any(abs(value - datum) <= 0.02 for datum in datums) or any(
+                self.root(axis, self.node(axis, datum)) == root for datum in datums):
+            return True
+        # a dimension between two places that lie symmetrically to the middle fixes both
+        middle = self.low[axis] + self.high[axis]
+        return any(abs(self.values[axis][first] + self.values[axis][second] - middle) <= 0.02 and self.root(axis, first) == root
+                   for first, second in self.pairs[axis])
+
+
+def _parts(views):
+    parts = {}
+    for view in views:
+        sources = [source for source in view.Source if hasattr(source, "Shape") and not source.Shape.isNull()]
+        if not sources:
+            continue
+        names = tuple(sorted(source.Name for source in sources))
+        part = parts.get(names)
+        if part is None:
+            part = parts[names] = _Part(names, sources)
+        frame = _frame(view, part.box)
+        if frame:
+            part.views.append((view, frame))
+    return [parts[names] for names in sorted(parts)]
+
+
+def _reference_point(view, name):
+    """(point in view coordinates, is an axis-parallel line: the page axis it fixes)."""
+    if name.startswith("Vertex"):
+        return view.getVertexBySelection(name).Point, None
+    edge = view.getEdgeBySelection(name)
+    if hasattr(edge.Curve, "Center"):
+        return edge.Curve.Center, None
+    first, second = edge.Vertexes[0].Point, edge.Vertexes[-1].Point
+    flat = next((axis for axis in (0, 1) if abs(first[axis] - second[axis]) < 1e-6), None)
+    return (first + second) * 0.5, flat
+
+
+def _linear_points(view, dimension, names):
+    """The two measured points of a linear dimension and the page axis it measures, or None (oblique, unreadable)."""
+    value = abs(float(dimension.getRawValue()))
+    if len(names) == 1:
+        if not names[0].startswith("Edge"):
+            return None
+        vertexes = view.getEdgeBySelection(names[0]).Vertexes
+        first, second, fixed = vertexes[0].Point, vertexes[-1].Point, None
+    else:
+        (first, one), (second, two) = (_reference_point(view, name) for name in names[:2])
+        fixed = one if one is not None else two
+    wanted = {"DistanceX": (0,), "DistanceY": (1,)}.get(dimension.Type, (0, 1) if fixed is None else (fixed,))
+    for axis in wanted:
+        if abs(abs(second[axis] - first[axis]) - value) <= _VALUE_MM:
+            return first, second, axis
+    return None
+
+
+def _read_dimensions(parts, dimensions, findings, skipped):
+    """Fill the coordinate graphs and report dimensions that say the same twice or close a chain."""
+    seen = {}
+    unread = []
+    for dimension in dimensions:
+        references = list(dimension.References2D)
+        if not references:
+            continue
+        view, names = references[0]
+        part, frame = next(((part, frame) for part in parts for item, frame in part.views if item == view), (None, None))
+        if part is None:
+            unread.append(dimension.Name)
+            continue
+        value = float(dimension.getRawValue())
+        # a framed (theoretically exact) or bracketed (reference) value may repeat others
+        informative = not dimension.TheoreticalExact and not dimension.FormatSpec.startswith("(")
+        if dimension.Type in ("Radius", "Diameter"):
+            radius = value / 2 if dimension.Type == "Diameter" else value
+            part.round.append((radius, dimension))
+            centre = view.getEdgeBySelection(names[0]).Curve.Center
+            key = (part.names, "round", tuple((axis, round(offset + sign * centre[flat], 2))
+                                              for axis, (flat, sign, offset) in sorted(frame.items())), round(radius, 2))
+        elif dimension.Type == "Angle":
+            part.angles.append(value)
+            continue
+        else:
+            measured = _linear_points(view, dimension, list(names))
+            if measured is None:
+                unread.append(dimension.Name)
+                continue
+            first, second, flat = measured
+            axis, (_, sign, offset) = next((axis, item) for axis, item in frame.items() if item[0] == flat)
+            ends = sorted(offset + sign * point[flat] for point in (first, second))
+            key = (part.names, axis, round(ends[0], 2), round(ends[1], 2))
+            nodes = [part.node(axis, end) for end in ends]
+            closes = part.root(axis, nodes[0]) == part.root(axis, nodes[1])
+            if informative:
+                part.connect(axis, *nodes)
+                if closes and key not in seen:
+                    findings.append(_finding(
+                        "dimension_chain_closed", "warning", dimension,
+                        f"The {'XYZ'[axis]} distance follows from other dimensions already (over-determined chain); "
+                        "remove one or put it in brackets", heuristic=True, axis="XYZ"[axis]))
+        if not informative:
+            continue
+        if key in seen:
+            findings.append(_finding("dimension_duplicate", "warning", dimension,
+                                     f"The same size is already dimensioned by {seen[key].Name}", heuristic=True,
+                                     other=_reference(seen[key])))
+        else:
+            seen[key] = dimension
+    if unread:
+        skipped.append("not used for positions and duplicates (oblique, pictorial or detail view): " + ", ".join(unread[:20]))
+
+
+def _model_features(part, skipped):
+    """Round holes and bosses, slots, inclined faces and cones of the sources, found on the model itself."""
+    shape = Part.makeCompound([source.Shape for source in part.sources])
+    faces = shape.Faces
+    if len(faces) > 3000:
+        skipped.append(f"hole positions, slots and inclined faces of {', '.join(part.names)}: more than 3000 faces")
+        return {}, [], [], []
+    rounds, planes, cones, tilted = {}, [], [], 0
+    for face in faces:
+        surface = face.Surface
+        kind = type(surface).__name__
+        if kind not in ("Cylinder", "Cone", "Plane"):
+            continue
+        u0, u1, v0, v1 = face.ParameterRange
+        if kind == "Plane":
+            normal = face.normalAt((u0 + u1) / 2, (v0 + v1) / 2)
+            zero = [axis for axis in range(3) if abs(normal[axis]) < 1e-6]
+            if len(zero) == 1 and min(abs(normal[axis]) for axis in range(3) if axis != zero[0]) > 1e-3:
+                planes.append((zero[0], normal, face.BoundBox))
+            elif not zero:
+                tilted += 1
+            continue
+        axis = next((number for number in range(3) if abs(abs(surface.Axis[number]) - 1) < 1e-6), None)
+        if axis is None:
+            tilted += 1
+            continue
+        if kind == "Cone":
+            cones.append((axis, surface, face))
+            continue
+        point = face.valueAt((u0 + u1) / 2, (v0 + v1) / 2)
+        radial = point - surface.Center - surface.Axis * (point - surface.Center).dot(surface.Axis)
+        inner = face.normalAt((u0 + u1) / 2, (v0 + v1) / 2).dot(radial) < 0
+        others = [number for number in range(3) if number != axis]
+        key = (axis, round(surface.Center[others[0]], 2), round(surface.Center[others[1]], 2), round(surface.Radius, 3), inner)
+        rounds[key] = rounds.get(key, 0.0) + (u1 - u0)
+    if tilted:
+        skipped.append(f"{tilted} faces of {', '.join(part.names)} are inclined in two directions or not along a model axis")
+    full, half = {}, []
+    lengths = [part.high[axis] - part.low[axis] for axis in range(3)]
+    for key, span in rounds.items():
+        axis, first, second, radius, inner = key
+        across = [lengths[number] for number in range(3) if number != axis]
+        if span >= 2 * math.pi - 0.01 and (inner or 2 * radius < min(across) - 0.02):  # not the part's own outline
+            full[key] = "hole" if inner else "boss"
+        elif inner and abs(span - math.pi) < 0.01:
+            half.append(key)
+    slots, used = [], set()
+    for index, first in enumerate(half):
+        for second in half[index + 1:]:
+            if first in used or second in used or (first[0], first[3]) != (second[0], second[3]):
+                continue
+            differ = [number for number in (1, 2) if abs(first[number] - second[number]) > 0.02]
+            if len(differ) == 1:
+                used.update((first, second))
+                axes = [number for number in range(3) if number != first[0]]
+                long = differ[0] - 1
+                ends = sorted((first[differ[0]], second[differ[0]]))
+                slots.append((first[0], axes[long], axes[1 - long], ends[0], ends[1], first[3 - differ[0]], first[3]))
+    return full, slots, planes, cones
+
+
+def _has_view(part, axis):
+    return any(axis not in frame for _, frame in part.views)
+
+
+def _feature_positions(page, part, full, notes, findings):
+    missing = {}
+    centre = part.box.Center
+    circle_note = re.search(r"(?i)\b(PCD|BCD?|LK|Lochkreis|Teilkreis|bolt circle|pitch circle)\b", notes)
+    pitch = {}
+    for (axis, first, second, radius, inner) in full:
+        others = [number for number in range(3) if number != axis]
+        distance = round(math.hypot(first - centre[others[0]], second - centre[others[1]]), 2)
+        pitch.setdefault((axis, radius, distance), []).append((first, second))
+    for (axis, first, second, radius, inner), what in sorted(full.items()):
+        if not _has_view(part, axis):
+            continue
+        others = [number for number in range(3) if number != axis]
+        distance = round(math.hypot(first - centre[others[0]], second - centre[others[1]]), 2)
+        if circle_note and distance > 0.02 and len(pitch[(axis, radius, distance)]) >= 3:
+            continue
+        for number, value in zip(others, (first, second)):
+            if not part.located(number, value):
+                missing.setdefault((what, number, round(value - part.low[number], 3)), []).append(round(2 * radius, 3))
+    for (what, axis, offset), diameters in sorted(missing.items()):
+        findings.append(_finding(
+            "position_missing", "warning", page,
+            f"No dimension chain fixes the {'XYZ'[axis]} position of the {what} at {offset:g} mm from the {'XYZ'[axis]} minimum "
+            f"of {', '.join(part.names)} (a bolt circle note PCD/LK is accepted for 3 or more holes)", heuristic=True,
+            feature=what, axis="XYZ"[axis], offset_mm=offset, diameters_mm=sorted(set(diameters)), count=len(diameters),
+            sources=list(part.names)))
+
+
+def _slots(page, part, slots, notes, findings):
+    for axis, long, across, start, end, middle, radius in slots:
+        if not _has_view(part, axis):
+            continue
+        length, width, missing = end - start, 2 * radius, []
+        if not (any(abs(value - radius) <= _VALUE_MM for value, _ in part.round) or part.same(across, middle - radius, middle + radius)):
+            missing.append("width")
+        if not (part.same(long, start, end) or part.same(long, start - radius, end + radius)):
+            missing.append("length")
+        places = (start, end, (start + end) / 2, start - radius, end + radius)
+        if not any(part.located(long, value) for value in places):
+            missing.append(f"{'XYZ'[long]} position")
+        if not any(part.located(across, value) for value in (middle, middle - radius, middle + radius)):
+            missing.append(f"{'XYZ'[across]} position")
+        if missing and not re.search(rf"(?<![\d.,]){width:g}\s*[x×]\s*(?:{length:g}|{length + width:g})(?![\d.,])", notes):
+            findings.append(_finding(
+                "slot_dimension_missing", "warning", page,
+                f"Slot {width:g} x {length + width:g} mm of {', '.join(part.names)}: {', '.join(missing)} not dimensioned",
+                heuristic=True, width_mm=round(width, 3), length_mm=round(length + width, 3), missing=missing,
+                sources=list(part.names)))
+
+
+def _inclined(page, part, planes, cones, notes, findings):
+    lengths = [part.high[axis] - part.low[axis] for axis in range(3)]
+
+    def angle_given(angles):
+        return any(abs(value - angle) <= 0.05 for value in part.angles for angle in angles) or any(
+            re.search(rf"(?<![\d.,]){angle:.4g}\s*°", notes) for angle in angles)
+
+    noted_chamfer = re.search(r"(?i)chamfer|fase|(?<![\d.,])\d+(?:[.,]\d+)?\s*[x×]\s*45(?![\d])|\bC\s?\d", notes)
+    found = {}
+    for axis, normal, box in planes:
+        if not _has_view(part, axis):
+            continue
+        first, second = [number for number in range(3) if number != axis]
+        spans = {first: (box.XMin, box.YMin, box.ZMin)[first], second: (box.XMin, box.YMin, box.ZMin)[second]}
+        tops = {first: (box.XMax, box.YMax, box.ZMax)[first], second: (box.XMax, box.YMax, box.ZMax)[second]}
+        legs = [tops[number] - spans[number] for number in (first, second)]
+        angle = math.degrees(math.atan2(abs(normal[first]), abs(normal[second])))
+        small = max(legs) <= 0.2 * max(lengths)  # a short face next to the size of the part
+        if angle_given((angle, 90 - angle, 90 + angle, 180 - angle)) or (noted_chamfer and abs(angle - 45) < 0.5) or all(
+                part.located(number, spans[number]) and part.located(number, tops[number]) for number in (first, second)):
+            continue
+        key = ("chamfer" if small else "angle", round(min(angle, 90 - angle), 1), tuple(sorted(round(leg, 2) for leg in legs)))
+        found[key] = found.get(key, 0) + 1
+    for axis, surface, face in cones:
+        if not _has_view(part, axis):
+            continue
+        _, _, v0, v1 = face.ParameterRange
+        half = abs(math.degrees(surface.SemiAngle))
+        radii = [surface.Radius + v * math.sin(surface.SemiAngle) for v in (v0, v1)]
+        if min(radii) < 1e-3:  # drill point
+            continue
+        height = (v1 - v0) * math.cos(surface.SemiAngle)
+        bottom = (face.BoundBox.XMin, face.BoundBox.YMin, face.BoundBox.ZMin)[axis]
+        top = (face.BoundBox.XMax, face.BoundBox.YMax, face.BoundBox.ZMax)[axis]
+        sized = any(abs(value - radius) <= _VALUE_MM for value, _ in part.round for radius in radii)
+        if angle_given((half, 2 * half, 90 - half)) or (noted_chamfer and abs(half - 45) < 0.5) or (
+                sized and part.same(axis, bottom, top)):
+            continue
+        key = ("chamfer" if height <= 0.2 * max(lengths) else "angle", round(half, 1),
+               (round(height, 2), round(abs(radii[1] - radii[0]), 2)))
+        found[key] = found.get(key, 0) + 1
+    for (what, angle, legs), count in sorted(found.items()):
+        findings.append(_finding(
+            f"{what}_without_dimension", "warning", page,
+            f"{count} inclined face(s) of {', '.join(part.names)} at {angle:g}° with legs {legs[0]:g} x {legs[1]:g} mm: "
+            "neither the angle nor both legs are dimensioned (a note such as 2x45° also counts)", heuristic=True,
+            angle_deg=angle, legs_mm=list(legs), count=count, sources=list(part.names)))
+
+
+def _threads(page, part, notes, findings):
+    holes, stack, seen = [], list(part.sources), set()
+    while stack:
+        item = stack.pop()
+        if item.Name in seen:
+            continue
+        seen.add(item.Name)
+        stack.extend(item.OutList)
+        if item.TypeId == "PartDesign::Hole" and item.Threaded:
+            holes.append(item)
+    for hole in sorted(holes, key=lambda item: item.Name):
+        size = str(hole.ThreadSize)
+        metric = re.match(r"M\d+(?:\.\d+)?", size)
+        size = metric.group(0) if metric else size
+        if not re.search(rf"(?<![A-Za-z0-9]){re.escape(size)}(?![\d.,/])", notes):
+            findings.append(_finding(
+                "thread_without_callout", "warning", hole,
+                f"Threaded hole {size}: no annotation or dimension text names the thread (techdraw_create_annotation)",
+                heuristic=True, thread=size))
+
+
+def _text_rectangles(page):
+    """(object, paper rectangle) of dimension texts, annotations and tolerance symbols; sizes are estimated."""
+    result = []
+    for item in page.Views:
+        if item.TypeId == "TechDraw::DrawViewDimension" and item.References2D:
+            height = float(item.ViewObject.Fontsize) if item.ViewObject else 3.0
+            spec = item.FormatSpec
+            value = f"{float(item.getRawValue()):.2f}"
+            text = re.sub(r"%[-+ 0#]*\d*(?:\.\d+)?[a-zA-Z]", value.rstrip("0").rstrip(".") if "w" in spec else value, spec)
+            width = 0.55 * height * len(text)
+            if item.Type == "DistanceY":  # the text may stand upright or lie along the line: take the common square
+                width = height
+        elif item.TypeId == "TechDraw::DrawViewAnnotation":
+            size, lines = float(item.TextSize), list(item.Text)
+            width, height = 0.5 * size * max(len(line) for line in lines), size * (1.2 * len(lines) - 0.2)
+        elif "MCPGdtSize" in item.PropertiesList:
+            width, height = item.MCPGdtSize
+        else:
+            continue
+        x, y = ops._paper_position(item)
+        result.append((item, [x - width / 2, y - height / 2, x + width / 2, y + height / 2]))
+    return result
+
+
+def _text_overlaps(page, findings):
+    rectangles = _text_rectangles(page)
+    for index, (item, rectangle) in enumerate(rectangles):
+        for other, second in rectangles[index + 1:]:
+            if _overlap(rectangle, second):
+                findings.append(_finding("text_overlap", "warning", item,
+                                         f"The texts of {item.Name} and {other.Name} overlap (estimated text sizes)",
+                                         heuristic=True, other=_reference(other)))
+
+
+def _features(page, views, dimensions, findings, skipped):
+    parts = _parts(views)
+    _read_dimensions(parts, dimensions, findings, skipped)
+    notes = "\n".join([line for item in page.Views if item.TypeId == "TechDraw::DrawViewAnnotation" for line in item.Text]
+                      + [item.FormatSpec for item in dimensions])
+    for part in parts:
+        full, slots, planes, cones = _model_features(part, skipped)
+        _feature_positions(page, part, full, notes, findings)
+        _slots(page, part, slots, notes, findings)
+        _inclined(page, part, planes, cones, notes, findings)
+        _threads(page, part, notes, findings)
+    for frame, letters in gdt_symbols.missing_datums(page):
+        findings.append(_finding("datum_reference_missing", "error", frame,
+                                 f"The frame refers to datum {', '.join(letters)}, but no datum label with that letter is on the page",
+                                 datums=letters))
+    _text_overlaps(page, findings)
+
+
 def check_page(page):
     findings, skipped = [], []
     views, unknown = _collect_views(page)
@@ -341,6 +760,7 @@ def check_page(page):
         if view.Name not in dimensioned and _principal(view):
             findings.append(_finding("view_without_dimension", "info", view,
                                      "No dimension refers to this view; that can be intended", heuristic=True))
+    _features(page, readable, [item for item in dimensions if not item.Arbitrary], findings, skipped)
     order = {"error": 0, "warning": 1, "info": 2}
     findings.sort(key=lambda item: order[item["severity"]])
     return {"findings": findings,

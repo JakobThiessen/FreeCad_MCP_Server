@@ -292,4 +292,10 @@ def create_standard_part(kind: str, size: str = None, length: float = None, posi
         result["warnings"] = ["Simplified bearing: rings and a solid middle, no balls."]
     if notes:
         result["warnings"] = notes + result.get("warnings", [])
+    same = next((item.Name for item in doc.Objects
+                 if item is not obj and getattr(item, "Designation", None) == designation), None)
+    if same:
+        result["warnings"] = result.get("warnings", []) + [
+            f"'{same}' is already {designation}. A second object gets its own label and parts list row; for repeats add "
+            f"'{same}' to the assembly again instead."]
     return result
