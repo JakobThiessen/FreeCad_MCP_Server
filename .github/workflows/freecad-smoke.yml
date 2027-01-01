@@ -1,7 +1,7 @@
 name: freecad-smoke
 
 # On demand only (workflow_dispatch). Run it before a release that contains important changes
-# (rule in AGENTS.md, plan stage C4 in docs/archive/CI_PLAN.md). It starts a real FreeCAD GUI on a Windows runner and runs
+# (rule in AGENTS.md, plan stage C4 in docs/archive/CI_PLAN.md). It starts a real FreeCAD GUI on Windows and Linux runners and runs
 # a small subset of the native suite (scripts/ci_freecad_smoke.py). It does not replace --stage12-only.
 
 on:
@@ -61,3 +61,76 @@ jobs:
           QT_OPENGL: software
           QT_QUICK_BACKEND: software
         run: python scripts/ci_freecad_smoke.py --freecad "$env:FREECAD_GUI" --timeout 900
+
+  smoke-linux:
+    name: FreeCAD ${{ matrix.version }} smoke (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: "1.1.4"
+            url: https://github.com/FreeCAD/FreeCAD/releases/download/1.1.4/FreeCAD_1.1.4-Linux-x86_64-py311.AppImage
+            sha256: f6dc6ba676e5ac96a565ebc8d657232f94c6158e85b4352141bd1a46f6b43434
+          - version: "26.3.0"
+            url: https://github.com/FreeCAD/FreeCAD/releases/download/26.3/FreeCAD_26.3-Linux-x86_64.AppImage
+            sha256: e2028091b1e4168ce75f62f49e9a6694932f7865911a712efed1368ee96c39b2
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install a virtual display
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb libgl1 libgl1-mesa-dri libegl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xinerama0
+      - name: Download FreeCAD ${{ matrix.version }}, verify checksum and unpack
+        env:
+          FREECAD_URL: ${{ matrix.url }}
+          FREECAD_SHA256: ${{ matrix.sha256 }}
+        run: |
+          cd "$RUNNER_TEMP"
+          curl --fail --location --silent --show-error --output FreeCAD.AppImage "$FREECAD_URL"
+          echo "$FREECAD_SHA256  FreeCAD.AppImage" | sha256sum -c -
+          chmod +x FreeCAD.AppImage
+          ./FreeCAD.AppImage --appimage-extract >/dev/null
+          echo "FREECAD_GUI=$RUNNER_TEMP/squashfs-root/AppRun" >> "$GITHUB_ENV"
+      - name: Run native smoke subset in the FreeCAD GUI
+        run: xvfb-run -a python scripts/ci_freecad_smoke.py --freecad "$FREECAD_GUI" --timeout 900
+
+  # macOS is an attempt without any promise: a failure here does not fail the run.
+  smoke-macos:
+    name: FreeCAD ${{ matrix.version }} smoke (macOS, experimental)
+    runs-on: macos-15
+    timeout-minutes: 30
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: "1.1.4"
+            url: https://github.com/FreeCAD/FreeCAD/releases/download/1.1.4/FreeCAD_1.1.4-macOS-arm64-py311.dmg
+            sha256: 071343b4abb70492b75c973f41eaf1d2528f9b9c7ea018d22a4f46ae14d27ac0
+          - version: "26.3.0"
+            url: https://github.com/FreeCAD/FreeCAD/releases/download/26.3/FreeCAD_26.3-macOS15-arm64.dmg
+            sha256: ae6e50eac61e826b7beb48502f612f7ab7b28c0306a79f4e6c9625f047dfbb42
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Download FreeCAD ${{ matrix.version }}, verify checksum and unpack
+        env:
+          FREECAD_URL: ${{ matrix.url }}
+          FREECAD_SHA256: ${{ matrix.sha256 }}
+        run: |
+          cd "$RUNNER_TEMP"
+          curl --fail --location --silent --show-error --output FreeCAD.dmg "$FREECAD_URL"
+          echo "$FREECAD_SHA256  FreeCAD.dmg" | shasum -a 256 -c -
+          hdiutil attach FreeCAD.dmg -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg"
+          cp -R "$RUNNER_TEMP"/dmg/*.app "$RUNNER_TEMP/FreeCAD.app"
+          echo "FREECAD_GUI=$RUNNER_TEMP/FreeCAD.app/Contents/MacOS/FreeCAD" >> "$GITHUB_ENV"
+      - name: Run native smoke subset in the FreeCAD GUI
+        run: python scripts/ci_freecad_smoke.py --freecad "$FREECAD_GUI" --timeout 900
+
