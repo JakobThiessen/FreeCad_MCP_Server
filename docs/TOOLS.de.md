@@ -4,7 +4,7 @@
 
 Erzeugt von `scripts/generate_tool_docs.py` aus dem Server; nicht von Hand aendern. Die Beschreibungen der Tools sind die des Servers und daher englisch.
 
-233 Tools als Standard, 364 mit allen Opt-in-Sets. Verhalten, Grenzen und Fehler: [CONTRACTS.de.md](CONTRACTS.de.md). Sets waehlen: [TOOLSETS.de.md](TOOLSETS.de.md).
+233 Tools als Standard, 370 mit allen Opt-in-Sets. Verhalten, Grenzen und Fehler: [CONTRACTS.de.md](CONTRACTS.de.md). Sets waehlen: [TOOLSETS.de.md](TOOLSETS.de.md).
 
 | Toolset | Tools | Standardmaessig geladen |
 |---|---|---|
@@ -18,11 +18,11 @@ Erzeugt von `scripts/generate_tool_docs.py` aus dem Server; nicht von Hand aende
 | [techdraw](#techdraw) | 18 | ja |
 | [bim](#bim) | 25 | opt-in |
 | [cam](#cam) | 13 | opt-in |
-| [carpentry](#carpentry) | 5 | opt-in |
+| [carpentry](#carpentry) | 9 | opt-in |
 | [coordination](#coordination) | 4 | opt-in |
 | [drivetrain](#drivetrain) | 6 | opt-in |
 | [emotor](#emotor) | 4 | opt-in |
-| [engine](#engine) | 6 | opt-in |
+| [engine](#engine) | 7 | opt-in |
 | [fem](#fem) | 13 | opt-in |
 | [gear](#gear) | 7 | opt-in |
 | [laser](#laser) | 7 | opt-in |
@@ -32,7 +32,7 @@ Erzeugt von `scripts/generate_tool_docs.py` aus dem Server; nicht von Hand aende
 | [springs](#springs) | 4 | opt-in |
 | [steelwork](#steelwork) | 6 | opt-in |
 | [valve](#valve) | 3 | opt-in |
-| [woodwork](#woodwork) | 6 | opt-in |
+| [woodwork](#woodwork) | 7 | opt-in |
 
 ## core
 
@@ -360,7 +360,11 @@ Erzeugt von `scripts/generate_tool_docs.py` aus dem Server; nicht von Hand aende
 | Tool | Was es tut |
 |---|---|
 | `floor_plan_create` | Create a floor plan in one call: native BIM walls, doors, windows and rooms from rectangles, with the floor areas. |
-| `roof_frame_create` | Create a timber gable roof: wall plates, ridge purlin and notched rafters as separate solids, optionally the gable walls. |
+| `roof_covering_create` | Add counter battens, tile battens and insulation, and a quantity list (area, battens, tiles, insulation). |
+| `roof_dormer_create` | Build a dormer: opening with trimmers, front posts and header, cheeks, dormer rafters and window. |
+| `roof_frame_create` | Create a timber roof (gable, shed, hip, half-hip, mansard or flat): wall plates, purlins and notched rafters as separate solids. |
+| `roof_window_create` | Put a roof window into a slope: trims the rafters, adds the trimmers (Wechsel), frame and glass. |
+| `stair_create` | Create a straight, 90 degree or 180 degree stair (landing or winders) and report the opening the upper floor needs for the headroom. |
 | `stair_design` | Riser, going and run of a stair from the floor height by the step rule, with the arguments for bim_create_stairs. |
 | `timber_check` | Estimate bending and deflection of rafters and ridge purlin (C24). |
 | `timber_list` | Write the cutting list of all timbers (quantity, section, length, cuts, volume) into a new spreadsheet. |
@@ -402,6 +406,7 @@ Erzeugt von `scripts/generate_tool_docs.py` aus dem Server; nicht von Hand aende
 | `camshaft_design` | Check a disc cam with a radial roller follower without creating it: pressure angle, curvature, undercut, acceleration. |
 | `crank_create` | Create crankshaft, connecting rod, piston with ring grooves, wrist pin and liner of one cylinder, placed at a crank angle. |
 | `crank_design` | Kinematics of a crank drive without creating it: displacement, piston motion, speed, acceleration, forces. |
+| `crank_inline_create` | Create a multi-cylinder inline crank drive: one crankshaft, rod, piston, wrist pin and liner per cylinder. crank_set_angle turns it. |
 | `crank_set_angle` | Turn a crank drive to a crank angle; crankshaft, rod and piston follow exactly. |
 | `piston_valve_check` | Smallest gap between piston and valves over a four stroke cycle from the valve timing. |
 
@@ -457,7 +462,7 @@ Erzeugt von `scripts/generate_tool_docs.py` aus dem Server; nicht von Hand aende
 | `print_fit` | Make a copy of the part with holes widened and pins slimmed by the printer's clearance. |
 | `print_orient` | Compare print positions by support, height, bed contact and layer direction. |
 | `print_profile` | Store printer and material values (build volume, nozzle, clearances) in the document for the other print tools. |
-| `print_split` | Split a part that is too large into two halves with matching dowel holes and pins. |
+| `print_split` | Split a part that is too large into two halves with dowel pins or a sliding dovetail. |
 
 ## procurement
 
@@ -516,9 +521,10 @@ Erzeugt von `scripts/generate_tool_docs.py` aus dem Server; nicht von Hand aende
 
 | Tool | Was es tut |
 |---|---|
-| `cabinet_check` | Collisions between the panels when closed, with the doors open and with the drawers pulled out. |
+| `cabinet_check` | Collisions between the panels (closed, doors open, drawers out) and dowel/fitting hole distances: to the edge, to each other and to the other face. |
 | `cabinet_create` | Create a cabinet as separate panels in a group: sides, bottom, top, back in a groove, shelves, doors or drawers. |
 | `cabinet_design` | Plan a cabinet without creating it: panel list with sizes and edge banding, weight and how far the shelves sag. |
 | `wood_cut_list` | Write the cut list (quantity, length along the grain, width, thickness, edges) into a new spreadsheet. |
-| `wood_joint` | Join two touching panels: drills both for dowels or cam fittings, or cuts tenons or dovetails into them. |
+| `wood_joint` | Join two touching panels: drills both for dowels or cam fittings, slots them for biscuits, or cuts tenons or dovetails into them. |
+| `wood_milling_create` | Lay flat panels on a raw board and create the CAM job for a 3-axis router: holes, grooves and outlines with holding tabs. |
 | `wood_nesting` | Distribute the panels on raw boards in saw strips, per material and thickness, with the waste. |

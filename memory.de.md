@@ -5,6 +5,17 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.de.md). Bisheriger Audit: [docs/archive/AUDIT.md](docs/archive/AUDIT.md).
 
+## Dachausbauten, gewendelte Treppen, Fraes-Bruecke (2027-01-02): umgesetzt, lokal committet, nicht gepusht oder veroeffentlicht
+
+Neu: `roof_ops.py` (Sattel, Pult, Walm, Krueppelwalm, Mansarde, Flachdach; Kehlbalken; Dachfenster; Gauben; Dachaufbau),
+`stair_create`, Lamello und Lochabstandspruefung, Teilen mit Schwalbenschwanz, `crank_inline_create`, `mill_ops.py`
+(`wood_milling_create`). 370 Tools mit allen Opt-in-Sets, Standard 233. Behoben: `bim_ops.create_wall` baut im
+angefragten Dokument. Geprueft: 228 Hosttests OK (2 uebersprungen); `tests/live_machine_parts.py` alle Schritte auf
+FreeCAD 26.3.0 und die Schritte engine, woodwork, carpentry, printing auf 1.1.4; `tests/live_bim.py` auf 1.1.4;
+Ueberschneidungsproben ohne Oberflaeche fuer alle Dachformen, Treppenvarianten und Reihenmotoren mit 2 bis 8 Zylindern.
+Der Fraesauftrag besteht `cam_check` und gibt GRBL-G-Code aus; keine Maschine, keine Simulation. Offen: Linux-Lauf,
+Release-Pruefung, Demos zu den neuen Werkzeugen.
+
 ## Toolsets fuer Maschinenelemente und Werkstatt (2027-01-02): umgesetzt, lokal committet, nicht gepusht oder veroeffentlicht
 
 Opt-in `drivetrain`, `springs`, `valve`, `emotor`, `engine`, `woodwork`, `carpentry`, `steelwork`, `printing`, `laser`

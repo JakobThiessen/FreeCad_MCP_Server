@@ -86,10 +86,14 @@ def print_split(
         dowels: Annotated[int, Field(strict=True, ge=0, le=12, description="Number of dowels.")] = 2,
         dowel_diameter: Annotated[float, Field(strict=True, allow_inf_nan=False, ge=2, le=30, description="mm.")] = 5.0,
         profile: Profile = None,
+        connector: Annotated[Literal["dowel", "dovetail"], Field(description="Dowel pins or a sliding dovetail.")] = "dowel",
+        key_width: Annotated[float | None, Field(strict=True, allow_inf_nan=False, ge=3, le=100, description="Dovetail neck width in mm; default a third of the cut.")] = None,
+        slide_axis: Annotated[Literal["x", "y", "z"] | None, Field(description="Direction the dovetail halves are pushed together.")] = None,
 ) -> ContractResponse:
-    """Split a part that is too large into two halves with matching dowel holes and pins."""
+    """Split a part that is too large into two halves with dowel pins or a sliding dovetail."""
     return _mech_call("print_ops", "split", doc_name, ("parts", "dowels"), obj_name=obj_name, axis=axis, at=at, dowels=dowels,
-                      dowel_diameter=dowel_diameter, profile=profile)
+                      dowel_diameter=dowel_diameter, profile=profile, connector=connector, key_width=key_width,
+                      slide_axis=slide_axis)
 
 
 @mcp.tool()

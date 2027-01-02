@@ -219,15 +219,22 @@ def create_wall(doc_name: str, spec: dict, name: str = "Wall") -> dict:
     level = _container(doc_name, spec["level"], ("level",), "level") if spec.get("level") is not None else None
     Arch = _arch()
     helper = None
-    if base_kind == "points":
-        import Draft
-        helper = Draft.make_line(*base) if len(base) == 2 else Draft.make_wire(base, closed=False, face=False)
-        helper.Label = f"{name}Base"
-        _mark(helper, "wall_base")
-        base_object = helper
-    else:
-        base_object = base
-    wall = Arch.makeWall(base_object) if solid_base else Arch.makeWall(base_object, width=width, height=height, align=align)
+    # Arch and Draft build in the active document, which need not be the requested one
+    previous = FreeCAD.ActiveDocument
+    FreeCAD.setActiveDocument(document.Name)
+    try:
+        if base_kind == "points":
+            import Draft
+            helper = Draft.make_line(*base) if len(base) == 2 else Draft.make_wire(base, closed=False, face=False)
+            helper.Label = f"{name}Base"
+            _mark(helper, "wall_base")
+            base_object = helper
+        else:
+            base_object = base
+        wall = Arch.makeWall(base_object) if solid_base else Arch.makeWall(base_object, width=width, height=height, align=align)
+    finally:
+        if previous is not None and previous.Name != document.Name:
+            FreeCAD.setActiveDocument(previous.Name)
     if wall is None or wall.Document is not document:
         raise BridgeError("operation_failed", "Native Arch did not create a wall in the requested document")
     wall.Label = name

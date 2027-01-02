@@ -32,6 +32,25 @@ def crank_dimensions(bore, stroke, rod_length):
     return sizes
 
 
+INLINE_PHASES = {1: [0], 2: [0, 0], 3: [0, 240, 120], 4: [0, 180, 180, 0], 5: [0, 144, 216, 288, 72],
+                 6: [0, 240, 120, 120, 240, 0], 8: [0, 180, 90, 270, 270, 90, 180, 0]}
+
+
+def inline_layout(sizes, cylinders, spacing=None, phases=None):
+    """Crank throws of an inline engine: phase of each pin and the position along the crankshaft."""
+    if isinstance(cylinders, bool) or not isinstance(cylinders, int) or not 2 <= cylinders <= 12:
+        raise ValueError("cylinders must be 2..12")
+    bore = sizes["bore"]
+    throw = sizes["rod_width"] + 1 + 2 * sizes["web_thickness"]
+    least = max(bore + 2 * max(3, 0.08 * bore) + 1, throw + 0.15 * bore)
+    spacing = _number(max(1.25 * bore, least) if spacing is None else spacing, "spacing", least, 2000)
+    if phases is None:
+        phases = INLINE_PHASES.get(cylinders) or [(720 * i / cylinders) % 360 for i in range(cylinders)]
+    if not isinstance(phases, (list, tuple)) or len(phases) != cylinders:
+        raise ValueError("phases needs one crank pin angle per cylinder")
+    return [{"phase": _number(phase, "phase", -360, 360), "y": i * spacing} for i, phase in enumerate(phases)]
+
+
 def piston_drop(angle_deg, radius, rod):
     """Distance of the piston below top dead centre."""
     angle = math.radians(angle_deg)

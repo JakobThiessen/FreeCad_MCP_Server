@@ -90,8 +90,8 @@ def joint(first_name: str, second_name: str, kind: str = "dowel", count: int = N
     doc = _get_doc(doc_name)
     first, one = lookup(doc, first_name, "panel")
     second, two = lookup(doc, second_name, "panel")
-    if kind not in ("dowel", "cam", "tenon", "dovetail"):
-        raise fail("kind must be dowel, cam, tenon or dovetail")
+    if kind not in ("dowel", "cam", "biscuit", "tenon", "dovetail"):
+        raise fail("kind must be dowel, cam, biscuit, tenon or dovetail")
     base = first.Placement
     if not base.isSame(second.Placement, 1e-7):
         raise fail("both boards need the same placement: move them together", "precondition_failed")
@@ -133,6 +133,24 @@ def joint(first_name: str, second_name: str, kind: str = "dowel", count: int = N
             shape1 = shape1.cut(Part.makeCylinder(diameter / 2, 30 - deep_face + 2, start, forward * -1))
             extras.append((f"Dowel {diameter:g}x30", Part.makeCylinder(diameter / 2, 29, start - forward * (29 - deep_face + 0.5),
                                                                         forward)))
+    elif kind == "biscuit":
+        # Lamello: a lens shaped wafer, half in each board; #20 is 56 x 23 x 4, #0 is 47 x 15 x 4
+        big = through >= 15 and length / count >= 62
+        label, half, radius = ("#20", 11.5, 39.9) if big else ("#0", 7.5, 40.6)
+        if through < half + 3.5 or thick < 10:
+            raise fail("biscuits need a board of at least 10 mm and 11 mm depth behind the joint")
+
+        def lens(s, reach, height):
+            discs = []
+            for side in (-1, 1):
+                centre = point(plane + side * (radius - half), s, middle - height / 2)
+                discs.append(Part.makeCylinder(radius + reach - half, height, centre, point(0, 0, 1)))
+            return discs[0].common(discs[1])
+
+        for s in stations:
+            slot = lens(s, half + 0.5, 4.0)
+            shape1, shape2 = shape1.cut(slot), shape2.cut(slot)
+            extras.append((f"Biscuit {label}", one_solid(lens(s, half, 3.9), "the biscuit")))
     elif kind == "cam":
         if thick < 15:
             raise fail("cam fittings need boards of at least 15 mm")
@@ -176,8 +194,98 @@ def joint(first_name: str, second_name: str, kind: str = "dowel", count: int = N
             "fittings": made, "warnings": warnings}
 
 
-def check(cabinet_name: str, doc_name: str = None) -> dict:
-    """Collisions of the panels, also with doors swung open and drawers pulled out."""
+def _holes(shape):
+    """Drilled holes of a board in its own coordinates: (axis index, centre, radius, start, end)."""
+    shape = shape.copy()
+    shape.Placement = FreeCAD.Placement()
+    found = {}
+    for face in shape.Faces:
+        surface = face.Surface
+        if surface.__class__.__name__ != "Cylinder":
+            continue
+        u0, u1 = face.ParameterRange[:2]
+        if u1 - u0 < 1.8:
+            continue  # a short arc: the curved ground of a biscuit slot, not a hole
+        direction = surface.Axis
+        axis = max(range(3), key=lambda k: abs(direction[k]))
+        if abs(direction[axis]) < 0.999:
+            continue
+        centre = surface.Center
+        middle = face.BoundBox.Center
+        probe = FreeCAD.Vector(centre.x, centre.y, centre.z)
+        probe[axis] = middle[axis]
+        if shape.isInside(probe, 1e-6, True):
+            continue  # a round edge or a pin, not a hole
+        box = face.BoundBox
+        low, high = (box.XMin, box.XMax) if axis == 0 else (box.YMin, box.YMax) if axis == 1 else (box.ZMin, box.ZMax)
+        across = tuple(round(centre[k], 2) for k in range(3) if k != axis)
+        key = (axis, across, round(surface.Radius, 2))
+        for span in found.setdefault(key, []):
+            if low <= span[1] + 0.01 and high >= span[0] - 0.01:
+                span[0], span[1] = min(span[0], low), max(span[1], high)
+                break
+        else:
+            found[key].append([low, high])
+    holes = []
+    for (axis, across, radius), spans in found.items():
+        for low, high in spans:
+            centre = [0.0, 0.0, 0.0]
+            for k, value in zip((k for k in range(3) if k != axis), across):
+                centre[k] = value
+            centre[axis] = low
+            holes.append((axis, FreeCAD.Vector(*centre), radius, low, high))
+    return shape, holes
+
+
+def _drilling(name, obj, min_edge, min_web, min_wall):
+    """Holes too close to an edge, to each other or to the other face."""
+    shape, holes = _holes(obj.Shape)
+    box = shape.BoundBox
+    lows, highs = (box.XMin, box.YMin, box.ZMin), (box.XMax, box.YMax, box.ZMax)
+    problems, solids = [], []
+    for axis, centre, radius, low, high in holes:
+        where = f"{name}: hole {2 * radius:g} mm at ({centre.x:.0f}, {centre.y:.0f}, {centre.z:.0f})"
+        direction = FreeCAD.Vector()
+        direction[axis] = 1
+        solids.append(Part.makeCylinder(radius, high - low, centre, direction))
+        for k in (k for k in range(3) if k != axis):
+            rest = min(centre[k] - lows[k], highs[k] - centre[k]) - radius
+            if rest < min_edge - 0.01:
+                problems.append(f"{where} leaves only {max(rest, 0):.1f} mm to the edge.")
+        open_low, open_high = low - lows[axis] < 0.01, highs[axis] - high < 0.01
+        if open_low != open_high:
+            wall = highs[axis] - high if open_low else low - lows[axis]
+            if wall < min_wall - 0.01:
+                problems.append(f"{where} leaves only {wall:.1f} mm to the other face.")
+    for i, (axis, centre, radius, low, high) in enumerate(holes):
+        for j in range(i + 1, len(holes)):
+            other_axis, other, other_radius, other_low, other_high = holes[j]
+            if axis != other_axis and sorted((round(radius, 1), round(other_radius, 1))) == [4.0, 7.5]:
+                continue  # the bolt of a cam fitting runs into its housing on purpose
+            # cheap test first: OpenCascade distances for every pair take minutes on a drilled side panel
+            first, second = solids[i].BoundBox, solids[j].BoundBox
+            if max(second.XMin - first.XMax, first.XMin - second.XMax, second.YMin - first.YMax,
+                   first.YMin - second.YMax, second.ZMin - first.ZMax, first.ZMin - second.ZMax) >= min_web:
+                continue
+            if axis == other_axis:
+                across = math.hypot(*(centre[k] - other[k] for k in range(3) if k != axis)) - radius - other_radius
+                along = max(other_low - high, low - other_high)
+                gap = math.hypot(max(across, 0.0), max(along, 0.0))
+                merged = across < -0.01 and along < -0.01
+            else:
+                gap = solids[i].distToShape(solids[j])[0]
+                merged = gap < 0.01 and solids[i].common(solids[j]).Volume > 0.1
+            at = f"near ({other.x:.0f}, {other.y:.0f}, {other.z:.0f})"
+            if merged:
+                problems.append(f"{name}: two holes run into each other {at}.")
+            elif 0.01 <= gap < min_web - 0.01:
+                problems.append(f"{name}: only {gap:.1f} mm between two holes {at}.")
+    return problems, len(holes)
+
+
+def check(cabinet_name: str, min_edge: float = 3.0, min_web: float = 4.0, min_wall: float = 3.0,
+          doc_name: str = None) -> dict:
+    """Collisions of the panels (also doors open and drawers out) and the distances of all drilled holes."""
     doc = _get_doc(doc_name)
     group, data = lookup(doc, cabinet_name, "cabinet")
     panels = {name: doc.getObject(obj) for name, obj in data["parts"].items()}
@@ -193,6 +301,13 @@ def check(cabinet_name: str, doc_name: str = None) -> dict:
                 if volume > 1.0:
                     problems.append(f"{name} and {other} overlap by {volume:.0f} mm^3 {when}.")
 
+    min_edge, min_web, min_wall = (number(v, n, 0, 30) for v, n in
+                                   ((min_edge, "min_edge"), (min_web, "min_web"), (min_wall, "min_wall")))
+    drilled = 0
+    for name, obj in panels.items():
+        found, count = _drilling(name, obj, min_edge, min_web, min_wall)
+        problems += found
+        drilled += count
     names = list(panels)
     for index, name in enumerate(names):
         clash({name: panels[name].Shape}, {other: panels[other] for other in names[index + 1:]}, "when closed")
@@ -213,7 +328,7 @@ def check(cabinet_name: str, doc_name: str = None) -> dict:
             shape.translate(FreeCAD.Vector(0, -0.7 * data["depth"], 0))
             moved[name] = shape
         clash(moved, {k: v for k, v in panels.items() if k not in own}, "with the drawer pulled out")
-    return {"name": group.Name, "ok": not problems, "problems": problems, "panels": len(panels), "warnings": []}
+    return {"name": group.Name, "ok": not problems, "problems": problems, "panels": len(panels), "holes": drilled, "warnings": []}
 
 
 def _panels(doc, cabinet_name):

@@ -11,6 +11,19 @@ Detailed run data: [memory.md](memory.md); contracts: [docs/CONTRACTS.md](docs/C
 Categories: **New** (tools/options), **Changed** (contract/behaviour, migrations
 marked), **Fixed** (bugs with cause), **Tests**, **Docs**.
 
+## 2027-01-02 - Roof fittings, stairs with turns, milling bridge (not released)
+
+- **New tools** (370 with every opt-in set, default 233 unchanged): `roof_window_create`, `roof_dormer_create`,
+  `roof_covering_create`, `stair_create`, `crank_inline_create`, `wood_milling_create`.
+- **New options:** `roof_frame_create` shapes `shed`, `hip`, `half_hip`, `mansard`, `flat` and collar beams;
+  `wood_joint` kind `biscuit`; `cabinet_check` hole distances (`min_edge`, `min_web`, `min_wall`); `print_split`
+  `connector="dovetail"`.
+- **Fixed:** gable walls (and BIM walls from code) failed when the target document was not the active one, because the
+  native Arch and Draft calls build in the active document.
+- **Tests:** results in [memory.md](memory.md).
+- Limits: milling speeds are starting values, no machine was run; dormer roofs are not covered; mansard break purlins
+  need posts or walls.
+
 ## 2027-01-02 - Machine element and workshop toolsets (not released)
 
 - **New:** opt-in toolsets `drivetrain` (6 tools), `springs` (4), `valve` (3), `emotor` (4), `engine` (6), `woodwork` (6),

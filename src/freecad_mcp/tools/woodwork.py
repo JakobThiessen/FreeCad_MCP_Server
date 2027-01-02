@@ -51,10 +51,10 @@ def wood_joint(
         doc_name: DrawingName,
         first_name: Annotated[DrawingName, Field(description="Panel whose end meets the other.")],
         second_name: Annotated[DrawingName, Field(description="Panel whose face is met.")],
-        kind: Annotated[Literal["dowel", "cam", "tenon", "dovetail"], Field(description="Dowels, cam fitting holes, tenons or dovetails.")] = "dowel",
+        kind: Annotated[Literal["dowel", "cam", "biscuit", "tenon", "dovetail"], Field(description="Dowels, cam fitting holes, biscuits (Lamello), tenons or dovetails.")] = "dowel",
         count: Annotated[int | None, Field(strict=True, ge=1, le=40, description="Number of fittings or tenons; default by length.")] = None,
 ) -> ContractResponse:
-    """Join two touching panels: drills both for dowels or cam fittings, or cuts tenons or dovetails into them."""
+    """Join two touching panels: drills both for dowels or cam fittings, slots them for biscuits, or cuts tenons or dovetails into them."""
     return _mech_call("wood_ops", "joint", doc_name, ("first", "second", "fittings"), first_name=first_name,
                       second_name=second_name, kind=kind, count=count)
 
@@ -62,9 +62,14 @@ def wood_joint(
 @mcp.tool()
 def cabinet_check(
         doc_name: DrawingName, cabinet_name: Annotated[DrawingName, Field(description="Internal Name of the cabinet group.")],
+        min_edge: Annotated[float, Field(strict=True, allow_inf_nan=False, ge=0, le=30, description="Smallest material between a hole and a board edge, mm.")] = 3.0,
+        min_web: Annotated[float, Field(strict=True, allow_inf_nan=False, ge=0, le=30, description="Smallest material between two holes, mm.")] = 4.0,
+        min_wall: Annotated[float, Field(strict=True, allow_inf_nan=False, ge=0, le=30, description="Smallest material below a blind hole, mm.")] = 3.0,
 ) -> ContractResponse:
-    """Collisions between the panels when closed, with the doors open and with the drawers pulled out. Read-only."""
-    return _mech_call("wood_ops", "check", doc_name, cabinet_name=cabinet_name)
+    """Collisions between the panels (closed, doors open, drawers out) and dowel/fitting hole distances: to the edge,
+    to each other and to the other face. Read-only."""
+    return _mech_call("wood_ops", "check", doc_name, cabinet_name=cabinet_name, min_edge=min_edge, min_web=min_web,
+                      min_wall=min_wall)
 
 
 @mcp.tool()
@@ -84,3 +89,35 @@ def wood_nesting(
     """Distribute the panels on raw boards in saw strips, per material and thickness, with the waste."""
     return _mech_call("wood_ops", "nesting", doc_name, cabinet_name=cabinet_name, sheet_length=sheet_length,
                       sheet_width=sheet_width, kerf=kerf, keep_grain=keep_grain)
+
+
+def _limit(low, high, text):
+    return Field(strict=True, allow_inf_nan=False, ge=low, le=high, description=text)
+
+
+@mcp.tool()
+def wood_milling_create(
+        doc_name: DrawingName,
+        cabinet_name: Annotated[DrawingName | None, Field(description="Internal Name of a cabinet group; or give object_names.")] = None,
+        object_names: Annotated[list[DrawingName] | None, Field(description="Flat plates (wood, plastic, metal) instead of a cabinet.", min_length=1, max_length=100)] = None,
+        thickness: Annotated[float | None, _limit(1, 100, "Which plate thickness to mill; needed if there are several.")] = None,
+        sheet_number: Annotated[int, Field(strict=True, ge=1, le=100, description="Which raw board of the layout.")] = 1,
+        sheet_length: Annotated[float, _limit(100, 10000, "Raw board length (grain), mm.")] = 2800.0,
+        sheet_width: Annotated[float, _limit(100, 5000, "Raw board width, mm.")] = 2070.0,
+        tool_diameter: Annotated[float, _limit(3, 8, "End mill diameter, mm.")] = 6.0,
+        step_down: Annotated[float | None, _limit(0.2, 20, "Depth per pass; default the tool diameter.")] = None,
+        tabs: Annotated[bool, Field(strict=True, description="Holding tabs on the outlines.")] = True,
+        keep_grain: Annotated[bool, Field(strict=True, description="Do not turn pieces against the grain.")] = True,
+        post: Annotated[str, Field(max_length=40, description="CAM post processor.")] = "grbl",
+        spindle_rpm: Annotated[float, _limit(1000, 60000, "Spindle speed; check it for your tool and material.")] = 18000.0,
+        feed_mm_min: Annotated[float, _limit(50, 30000, "Horizontal feed; check it for your tool and material.")] = 3000.0,
+        plunge_mm_min: Annotated[float, _limit(20, 10000, "Plunge feed.")] = 900.0,
+) -> ContractResponse:
+    """Lay flat panels on a raw board and create the CAM job for a 3-axis router: holes, grooves and outlines with holding tabs.
+    The top of the board is z = 0. What cannot be reached from above is listed in warnings. Check with cam_check and simulate
+    before cutting; the default speeds are starting values for wood."""
+    return _mech_call("mill_ops", "create_milling", doc_name, ("name", "job", "parts"), cabinet_name=cabinet_name,
+                      object_names=object_names, thickness=thickness, sheet_number=sheet_number, sheet_length=sheet_length,
+                      sheet_width=sheet_width, tool_diameter=tool_diameter, step_down=step_down, tabs=tabs,
+                      keep_grain=keep_grain, post=post, spindle_rpm=spindle_rpm, feed_mm_min=feed_mm_min,
+                      plunge_mm_min=plunge_mm_min)

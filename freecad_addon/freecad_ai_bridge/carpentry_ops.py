@@ -1,4 +1,4 @@
-"""Stair planning, timber roof and floor plan (toolset "carpentry")."""
+"""Stair planning, timber list and floor plan (toolset "carpentry")."""
 
 import json
 import math
@@ -21,83 +21,6 @@ def check_timber(span: float = None, length: float = None, pitch: float = None, 
                  wind_load: float = 0.5, ridge_width: float = 140.0, ridge_height: float = 200.0, posts: int = 1) -> dict:
     return calculate(carpentry_math.timber_estimate, span, length, pitch, spacing, rafter_width, rafter_height, dead_load,
                      snow_load, wind_load, ridge_width, ridge_height, posts)
-
-
-def create_roof_frame(span: float = None, length: float = None, pitch: float = None, spacing: float = 800.0,
-                      rafter_width: float = 80.0, rafter_height: float = 180.0, overhang: float = 500.0,
-                      plate: float = 140.0, ridge_width: float = 140.0, ridge_height: float = 200.0, position: list = None,
-                      name: str = "Roof frame", gable_thickness: float = None,
-                      doc_name: str = None) -> dict:
-    """Wall plates, ridge purlin and notched rafters as separate solids; the span is X, the ridge runs along Y."""
-    doc = _get_doc(doc_name)
-    data = calculate(carpentry_math.roof, span, length, pitch, spacing, rafter_width, rafter_height, overhang, plate,
-                     ridge_width, ridge_height)
-    base = FreeCAD.Placement(FreeCAD.Vector(*(position or [0, 0, 0])), FreeCAD.Rotation())
-    if gable_thickness is not None:
-        gable_thickness = number(gable_thickness, "gable_thickness", 30, min(800.0, length / 2))
-    group = doc.addObject("App::DocumentObjectGroup", "RoofFrame")
-    group.Label = name
-    b, h = data["rafter"]
-    slope, cosine = data["slope"], math.cos(math.radians(data["pitch"]))
-    members, names = [], []
-
-    def add(label, shape, section, long, note):
-        item = {"kind": "timber", "name": label, "section": section, "length": round(long, 0), "cuts": note, "group": group.Name}
-        obj = feature(doc, "Timber", label, one_solid(shape, label), item, base)
-        group.addObject(obj)
-        names.append(obj.Name)
-        members.append(item)
-        return obj
-
-    plates = [Part.makeBox(plate, length, plate, FreeCAD.Vector(x, 0, 0)) for x in (0, span - plate)]
-    rw, rh = data["ridge"]
-    ridge = Part.makeBox(rw, length, rh, FreeCAD.Vector(span / 2 - rw / 2, 0, data["ridge_top"] - rh))
-    for index, shape in enumerate(plates, 1):
-        add(f"Wall plate {index}", shape, f"{plate:g}x{plate:g}", length, "square")
-    add("Ridge purlin", ridge, f"{rw:g}x{rh:g}", length, "square")
-
-    def under(x):
-        return plate - data["notch_vertical"] + x * slope
-
-    rise = h / cosine
-    corners = [(-overhang, under(-overhang)), (span / 2, under(span / 2)), (span / 2, under(span / 2) + rise),
-               (-overhang, under(-overhang) + rise)]
-    for number_, y in enumerate(data["positions"], 1):
-        for side in ("left", "right"):
-            points = [FreeCAD.Vector(x if side == "left" else span - x, y, z) for x, z in corners]
-            rafter = Part.Face(Part.makePolygon(points + points[:1])).extrude(FreeCAD.Vector(0, b, 0))
-            for support in plates + [ridge]:
-                rafter = rafter.cut(support)
-            rafter = max(rafter.Solids, key=lambda s: s.Volume)
-            add(f"Rafter {number_} {side}", rafter, f"{b:g}x{h:g}", data["rafter_length"],
-                f"ridge {90 - data['pitch']:g} deg, notch {h / 3:.0f} mm on the wall plate")
-    gables = []
-    if gable_thickness:
-        from freecad_ai_bridge import bim_ops
-
-        # from the top of the walls (z = 0) up to the underside of the rafters; plates and ridge pass through
-        outline = [(0, 0), (span, 0), (span, under(0)), (span / 2, under(span / 2)), (0, under(0))]
-        for index, y in enumerate((0, length - gable_thickness), 1):
-            points = [FreeCAD.Vector(x, y, z) for x, z in outline]
-            wall = Part.Face(Part.makePolygon(points + points[:1])).extrude(FreeCAD.Vector(0, gable_thickness, 0))
-            for support in plates + [ridge]:
-                wall = wall.cut(support)
-            solid = doc.addObject("Part::Feature", "GableBase")
-            solid.Label = f"Gable {index} base"
-            solid.Shape = one_solid(max(wall.Solids, key=lambda s: s.Volume), "gable wall")
-            solid.Placement = base.multiply(solid.Placement)
-            doc.recompute()
-            made = bim_ops.create_wall(doc.Name, {"base": {"kind": "object", "name": solid.Name}}, f"Gable wall {index}")
-            if solid.ViewObject:
-                solid.ViewObject.Visibility = False
-            gables.append(made["name"])
-    group.addProperty("App::PropertyString", PROPERTY, "MCP")
-    setattr(group, PROPERTY, json.dumps({"kind": "roof_frame", "parts": names}))
-    group.setEditorMode(PROPERTY, 1)
-    doc.recompute()
-    volume = sum(doc.getObject(n).Shape.Volume for n in names) / 1e9
-    return {"name": group.Name, "members": len(names), "rafters": 2 * len(data["positions"]), "volume_m3": round(volume, 3),
-            "spacing": round(data["spacing_actual"], 1), "ridge_height": data["ridge_height_above_walls"], "gable_walls": gables, "warnings": []}
 
 
 def list_timber(sheet_name: str = None, doc_name: str = None) -> dict:
@@ -181,3 +104,121 @@ def create_floor_plan(rooms: list = None, openings: list = None, height: float =
     doc.recompute()
     return {"name": made_walls[0], "walls": made_walls, "openings": made_openings, "rooms": made_rooms,
             "floor_area_m2": round(sum(r["area_m2"] for r in made_rooms), 2), "warnings": []}
+
+
+def _prism(points, z, thickness):
+    vectors = [FreeCAD.Vector(x, y, z) for x, y in points]
+    return Part.Face(Part.makePolygon(vectors + vectors[:1])).extrude(FreeCAD.Vector(0, 0, thickness))
+
+
+def create_stair(floor_height: float = None, shape: str = "straight", turn: str = "landing", width: float = 900.0,
+                 steps: int = None, step_length: float = 630.0, first_flight: int = None, winders: int = None,
+                 gap: float = 100.0, construction: str = "timber", tread_thickness: float = 50.0, slab: float = 250.0,
+                 headroom: float = 2000.0, position: list = None, rotation: float = 0.0, name: str = "Stair",
+                 doc_name: str = None) -> dict:
+    """Straight, quarter or half turn stair with a landing or winders, and the stairwell opening it needs."""
+    doc = _get_doc(doc_name)
+    width = number(width, "width", 500, 3000)
+    if construction not in ("timber", "massive"):
+        raise fail("construction must be timber or massive")
+    thickness = number(tread_thickness, "tread_thickness", 20, 200)
+    rotation = number(rotation, "rotation", -360, 360)
+    plan = calculate(carpentry_math.stair_layout, floor_height, shape, turn, width, steps, step_length, first_flight,
+                     winders, gap, slab, headroom)
+    riser, going = floor_height / plan["steps"], step_length - 2 * floor_height / plan["steps"]
+    mirrored = shape.endswith("right")
+    mirror = FreeCAD.Vector(0, width / 2, 0)
+    place = FreeCAD.Placement(FreeCAD.Vector(*(position or [0, 0, 0])), FreeCAD.Rotation(FreeCAD.Vector(0, 0, 1), rotation))
+    group = doc.addObject("App::DocumentObjectGroup", "Stair")
+    group.Label = name
+    names, footprint = [], []
+
+    def add(label, solid, data):
+        if mirrored:
+            solid = solid.mirror(mirror, FreeCAD.Vector(0, 1, 0))
+        obj = feature(doc, "Step", label, one_solid(solid, label), data, place)
+        group.addObject(obj)
+        names.append(obj.Name)
+        return obj
+
+    turn_clip = None
+    if plan["turn_box"]:
+        x0, y0, x1, y1 = plan["turn_box"]
+        turn_clip = _prism([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], -100, floor_height + 200)
+    newel = None
+    if plan["turn_box"] and turn == "winder":
+        x0 = plan["turn_box"][0]
+        cy = width + gap / 2 if shape.startswith("half") else width
+        radius = 60.0
+        newel = Part.makeCylinder(radius, floor_height, FreeCAD.Vector(x0, cy, 0))
+    for tread in plan["treads"]:
+        top = tread["top"]
+        low = 0.0 if construction == "massive" else top - thickness
+        solid = _prism(tread["outline"], low, top - low)
+        if tread["kind"] != "tread":
+            solid = solid.common(turn_clip)
+        if newel is not None and solid.BoundBox.intersect(newel.BoundBox):
+            solid = solid.cut(newel)
+        solid = max(solid.Solids, key=lambda s: s.Volume)
+        shown = solid.mirror(mirror, FreeCAD.Vector(0, 1, 0)) if mirrored else solid
+        footprint.append((tread["number"], shown.BoundBox))
+        label = f"{name} {tread['kind']} {tread['number']}"
+        add(label, solid, {"kind": "stair_step", "group": group.Name, "top": round(top, 1), "turn": tread["kind"]})
+    if newel is not None:
+        add(f"{name} newel", newel, {"kind": "stair_part", "group": group.Name})
+    if construction == "timber":
+        # closed stringers beside the straight flights
+        board, depth = 50.0, 280.0
+        flights = [(1, 0.0, [(0, 0), (width - board, 0)])]
+        first = plan["flights"][0]
+
+        def stringer(label, along, start, count, base_z, offset):
+            if count < 1:
+                return
+            end = count * going
+            slope = riser / going
+            nose = [(0, base_z + riser), (end, base_z + riser + end * slope)]
+            points = [(nose[0][0], nose[0][1]), (nose[1][0], nose[1][1]), (nose[1][0], nose[1][1] - depth),
+                      (nose[0][0], nose[0][1] - depth)]
+            vectors = [along(start, u, offset, z) for u, z in points]
+            direction = along(start, 0, offset + board, 0) - along(start, 0, offset, 0)
+            solid = Part.Face(Part.makePolygon(vectors + vectors[:1])).extrude(direction)
+            solid = solid.common(Part.makeBox(1e5, 1e5, floor_height + 500, FreeCAD.Vector(-5e4, -5e4, 0)))
+            for tread in plan["treads"]:  # the treads are housed into the stringer
+                cutter = _prism(tread["outline"], tread["top"] - thickness, thickness)
+                if tread["kind"] == "tread" and solid.BoundBox.intersect(cutter.BoundBox):
+                    solid = solid.cut(cutter)
+            if newel is not None:
+                solid = solid.cut(newel)  # and into the newel
+            if solid.Solids:
+                add(label, max(solid.Solids, key=lambda s: s.Volume), {"kind": "stair_part", "group": group.Name})
+
+        def run_x(_start, u, y, z):
+            return FreeCAD.Vector(u, y, z)
+
+        for offset, label in ((0.0, "a"), (width - board, "b")):
+            stringer(f"{name} stringer 1{label}", run_x, 0, first, 0.0, offset)
+        if len(plan["flights"]) > 1:
+            second = plan["flights"][1]
+            base_z = riser * (first + plan["turn_treads"])
+            corner = first * going
+            if shape.startswith("half"):
+                def back(_start, u, y, z):
+                    return FreeCAD.Vector(corner - u, y, z)
+                for offset, label in ((width + gap, "a"), (2 * width + gap - board, "b")):
+                    stringer(f"{name} stringer 2{label}", back, 0, second, base_z, offset)
+            else:
+                def side(_start, u, x, z):
+                    return FreeCAD.Vector(x, width + u, z)
+                for offset, label in ((corner, "a"), (corner + width - board, "b")):
+                    stringer(f"{name} stringer 2{label}", side, 0, second, base_z, offset)
+    opening = None
+    if plan["open_treads"]:
+        boxes = [b for n, b in footprint if n in plan["open_treads"]]
+        opening = [round(min(b.XMin for b in boxes), 1), round(min(b.YMin for b in boxes), 1),
+                   round(max(b.XMax for b in boxes), 1), round(max(b.YMax for b in boxes), 1)]
+    doc.recompute()
+    return {"name": group.Name, "shape": shape, "turn": turn if shape != "straight" else None, "steps": plan["steps"],
+            "riser": plan["riser"], "going": plan["going"], "flights": plan["flights"], "turn_treads": plan["turn_treads"],
+            "parts": len(names), "stairwell_opening": opening, "open_from_tread": plan["open_from_tread"],
+            "headroom_mm": headroom, "warnings": plan["warnings"]}

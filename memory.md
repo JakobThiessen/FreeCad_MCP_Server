@@ -5,6 +5,16 @@
 Last updated: 2026-11-22 (release 1.1.2 prepared, Linux tested; W4 open).
 Plan and working rules: [AGENTS.md](AGENTS.md). Earlier audit: [docs/archive/AUDIT.md](docs/archive/AUDIT.md).
 
+## Roof fittings, turned stairs, milling bridge (2027-01-02): implemented, committed locally, not pushed or released
+
+New: `roof_ops.py` (gable, shed, hip, half_hip, mansard, flat; collar beams; windows; dormers; covering), `stair_create`,
+biscuit joints and hole distance check, dovetail split, `crank_inline_create`, `mill_ops.py` (`wood_milling_create`).
+370 tools with all opt-in sets, default 233. Fixed: `bim_ops.create_wall` now builds in the requested document.
+Checked: 228 host tests OK (2 skipped); `tests/live_machine_parts.py` all steps on FreeCAD 26.3.0 and the steps
+engine, woodwork, carpentry, printing on 1.1.4; `tests/live_bim.py` on 1.1.4; headless overlap probes for all roof forms,
+stair variants and inline engines with 2 to 8 cylinders. The milling job passes `cam_check` and exports GRBL G-code; no
+machine, no simulation run. Open: Linux run, release check, demos for the new tools.
+
 ## Machine element and workshop toolsets (2027-01-02): implemented, committed locally, not pushed or released
 
 Opt-in `drivetrain`, `springs`, `valve`, `emotor`, `engine`, `woodwork`, `carpentry`, `steelwork`, `printing`, `laser`

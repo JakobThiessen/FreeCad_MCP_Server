@@ -17,7 +17,7 @@ Loads (torque, speed, forces), installation space, required life, material, and 
    `camshaft_design`. Tell the user the results and warnings.
 2. Bearings: `bearing_select` with the loads from `shaft_design`.
 3. Create: `shaft_create` then `shaft_mount`; `spring_create`; `seal_groove_create`; `valve_create`; `motor_create`,
-   `motor_mount_create`, `coupling_create`; `crank_create`, `camshaft_create`.
+   `motor_mount_create`, `coupling_create`; `crank_create`, `crank_inline_create` (several cylinders), `camshaft_create`.
 4. Check: `shaft_check`, `crank_set_angle(sweep=true)`, `piston_valve_check`, `check_interference`.
 5. Hand over: `shaft_data_table`, TechDraw drawing.
 

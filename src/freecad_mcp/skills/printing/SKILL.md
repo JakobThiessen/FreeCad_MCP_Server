@@ -12,7 +12,7 @@ guarantees: recommend a small test print for fits.
 
 Opt-in `FREECAD_MCP_TOOLSETS=all,printing`: `print_profile` once, then `print_check` (overhang, thin walls, size),
 `print_orient`, `print_fit` for holes and pins, `print_feature` (inserts, nut pockets, snap hooks, film hinge, bed chamfer),
-`print_split` for oversize parts, `print_calibration` to measure the real clearances. The steps below remain for servers
+`print_split` (dowels or `connector="dovetail"`) for oversize parts, `print_calibration` to measure the real clearances. The steps below remain for servers
 without it.
 
 ## Design values

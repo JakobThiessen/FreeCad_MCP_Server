@@ -11,6 +11,19 @@ Ausfuehrliche Laufdaten: [memory.md](memory.de.md); Vertraege: [docs/CONTRACTS.m
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2027-01-02 - Dachausbauten, gewendelte Treppen, Fraes-Bruecke (nicht veroeffentlicht)
+
+- **Neue Tools** (370 mit allen Opt-in-Sets, Standard 233 unveraendert): `roof_window_create`, `roof_dormer_create`,
+  `roof_covering_create`, `stair_create`, `crank_inline_create`, `wood_milling_create`.
+- **Neue Optionen:** `roof_frame_create` mit Pult-, Walm-, Krueppelwalm-, Mansard- und Flachdach und Kehlbalken;
+  `wood_joint` Art `biscuit` (Lamello); `cabinet_check` prueft Lochabstaende (`min_edge`, `min_web`, `min_wall`);
+  `print_split` mit `connector="dovetail"`.
+- **Behoben:** Giebelwaende (und BIM-Waende aus dem Code) scheiterten, wenn das Zieldokument nicht das aktive war, weil
+  die Arch- und Draft-Aufrufe von FreeCAD im aktiven Dokument bauen.
+- **Tests:** Ergebnisse in [memory.de.md](memory.de.md).
+- Grenzen: Fraes-Schnittwerte sind Startwerte, keine Maschine gelaufen; Gaubendaecher werden nicht eingedeckt;
+  Brechpfetten beim Mansarddach brauchen Stuetzen oder Waende.
+
 ## 2027-01-02 - Toolsets fuer Maschinenelemente und Werkstatt (nicht veroeffentlicht)
 
 - **Neu:** Opt-in-Toolsets `drivetrain` (6 Tools), `springs` (4), `valve` (3), `emotor` (4), `engine` (6), `woodwork` (6),

@@ -359,9 +359,53 @@ def add_feature(obj_name: str, kind: str = None, position: list = None, directio
     return dict(info, name=new.Name, kind=kind, warnings=warnings)
 
 
+def _dovetail(halves, k, cut_at, low, high, width, slide_axis, values):
+    """Tongue on the second half, socket through the first: pushed together along the slide axis."""
+    others = [i for i in range(3) if i != k]
+    if slide_axis is not None:
+        if slide_axis not in ("x", "y", "z") or "xyz".index(slide_axis) == k:
+            raise fail("slide_axis is one of the two axes in the cut plane")
+        along = "xyz".index(slide_axis)
+    else:  # a vertical tongue prints without support; in a flat cut take the shorter way
+        along = 2 if 2 in others else min(others, key=lambda i: high[i] - low[i])
+    wide = next(i for i in others if i != along)
+    extent = high[wide] - low[wide]
+    width = number(width if width is not None else min(max(extent / 3, 5.0), 30.0), "key_width", 3, 100)
+    angle = math.tan(math.radians(15))
+    depth = min(0.6 * width, cut_at - low[k] - 2 * values["min_wall"], high[k] - cut_at - 1)
+    if depth < 2:
+        raise fail("the part is too thin at this cut for a dovetail: use dowels", "precondition_failed")
+    tip = width + 2 * depth * angle
+    if tip + values["slide"] + 2 * values["min_wall"] > extent:
+        raise fail(f"the dovetail needs {tip + 2 * values['min_wall']:.1f} mm, the cut is only {extent:.1f} mm wide",
+                   "precondition_failed")
+    middle = (low[wide] + high[wide]) / 2
+
+    def prism(gap):
+        def point(w, n):
+            p = [0.0, 0.0, 0.0]
+            p[wide], p[k], p[along] = middle + w, n, low[along] - 1
+            return V(*p)
+        neck, end = width / 2 + gap, width / 2 + depth * angle + gap
+        corners = [point(-neck, cut_at), point(neck, cut_at), point(end, cut_at - depth - gap),
+                   point(-end, cut_at - depth - gap)]
+        face = Part.Face(Part.makePolygon(corners + corners[:1]))
+        step = [0.0, 0.0, 0.0]
+        step[along] = high[along] - low[along] + 2
+        return face.extrude(V(*step))
+
+    tongue = halves[0].common(prism(0.0))
+    first = halves[0].cut(prism(values["slide"] / 2))
+    second = halves[1].fuse(tongue).removeSplitter()
+    if len(first.Solids) != 1 or len(second.Solids) != 1:
+        raise fail("the dovetail would split a half into pieces: choose another plane or use dowels", "precondition_failed")
+    return [first.Solids[0], second.Solids[0]], {"width": round(width, 2), "depth": round(depth, 2), "slide_axis": "xyz"[along]}
+
+
 def split(obj_name: str, axis: str = "z", at: float = None, dowels: int = 2, dowel_diameter: float = 5.0,
-          profile: str = None, doc_name: str = None) -> dict:
-    """Cut a part into two at a plane and drill matching dowel holes into both halves."""
+          profile: str = None, doc_name: str = None, connector: str = "dowel", key_width: float = None,
+          slide_axis: str = None) -> dict:
+    """Cut a part into two at a plane and join the halves with dowel pins or a sliding dovetail."""
     doc = _get_doc(doc_name)
     obj, shape = _shape(doc, obj_name)
     values = _profile(doc, profile)
@@ -387,7 +431,13 @@ def split(obj_name: str, axis: str = "z", at: float = None, dowels: int = 2, dow
         halves.append(shape.common(Part.makeBox(*extent, V(*origin))))
         if len(halves[-1].Solids) != 1:
             raise fail("the cut would leave more than two pieces: choose another plane", "precondition_failed")
+    if connector not in ("dowel", "dovetail"):
+        raise fail("connector is dowel or dovetail")
     normal = V(*[1 if i == k else 0 for i in range(3)])
+    key = None
+    if connector == "dovetail":
+        dowels = 0
+        halves, key = _dovetail(halves, k, cut_at, low, high, key_width, slide_axis, values)
     section = [f for f in halves[0].Faces if isinstance(f.Surface, Part.Plane)
                and abs([f.CenterOfMass.x, f.CenterOfMass.y, f.CenterOfMass.z][k] - cut_at) < 1e-6
                and f.normalAt(0, 0).dot(normal) > 0.999]
@@ -434,8 +484,8 @@ def split(obj_name: str, axis: str = "z", at: float = None, dowels: int = 2, dow
     if obj.ViewObject:
         obj.ViewObject.Visibility = False
     doc.recompute()
-    return {"name": names[0], "parts": names, "dowels": pins, "depth": round(depth, 2), "at": round(cut_at, 3),
-            "warnings": warnings}
+    return {"name": names[0], "parts": names, "dowels": pins, "depth": key["depth"] if key else round(depth, 2),
+            "at": round(cut_at, 3), "dovetail": key, "warnings": warnings}
 
 
 def calibration(kind: str = "clearance", position: list = None, doc_name: str = None) -> dict:

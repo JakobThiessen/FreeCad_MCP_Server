@@ -166,3 +166,84 @@ def opening_place(rooms, segments, entry):
         if o == orientation and abs(c - at) < 1e-6 and a - 1e-6 <= start and end <= b + 1e-6:
             return index, start - a
     raise ValueError(f"opening in {entry['room']} {side}: does not fit into one wall piece (offset {entry.get('offset'):g})")
+
+
+STAIR_SHAPES = ("straight", "quarter_left", "quarter_right", "half_left", "half_right")
+
+
+def stair_layout(floor_height, shape="straight", turn="landing", width=900.0, steps=None, step_length=630.0,
+                 first_flight=None, winders=None, gap=100.0, slab=250.0, headroom=2000.0):
+    """Treads of a straight or turning stair as outlines in plan; left turns, mirrored for right ones.
+
+    Flight 1 runs along +X from the origin, the stair occupies y 0..width; tread i has its top at i * riser.
+    """
+    if shape not in STAIR_SHAPES:
+        raise ValueError(f"shape must be one of {', '.join(STAIR_SHAPES)}")
+    if turn not in ("landing", "winder"):
+        raise ValueError("turn must be landing or winder")
+    base = stair(floor_height, None, steps, step_length, width)
+    riser, going, width = base["riser"], base["going"], float(width)
+    riser = floor_height / base["steps"]
+    going = step_length - 2 * riser
+    total = base["steps"] - 1  # the last riser reaches the upper floor
+    gap = _number(gap, "gap", 0, 1000)
+    slab = _number(slab, "slab", 50, 800)
+    headroom = _number(headroom, "headroom", 1800, 2600)
+    half = shape.startswith("half")
+    turning = 0
+    if shape != "straight":
+        if turn == "landing":
+            turning = 1
+        else:
+            walk = math.pi * (width + gap) / 2 if half else math.pi * width / 4
+            turning = winders if winders is not None else max(2, round(walk / going))
+            if isinstance(turning, bool) or not isinstance(turning, int) or not 2 <= turning <= 12:
+                raise ValueError("winders must be 2..12")
+    rest = total - turning
+    if shape == "straight":
+        first = total
+    else:
+        first = rest // 2 if first_flight is None else first_flight
+        if isinstance(first, bool) or not isinstance(first, int) or not 0 <= first <= rest:
+            raise ValueError(f"first_flight must be 0..{rest} treads")
+    second = rest - first if shape != "straight" else 0
+    treads = []
+
+    def add(kind, outline, flight):
+        treads.append({"number": len(treads) + 1, "kind": kind, "flight": flight, "top": riser * (len(treads) + 1),
+                       "outline": outline})
+
+    for i in range(first):
+        add("tread", [(i * going, 0), ((i + 1) * going, 0), ((i + 1) * going, width), (i * going, width)], 1)
+    corner = first * going
+    if shape != "straight":
+        depth = 2 * width + gap if half else width
+        if turn == "landing":
+            add("landing", [(corner, 0), (corner + width, 0), (corner + width, depth), (corner, depth)], 0)
+        else:
+            centre = (corner, width + gap / 2 if half else width)
+            sweep = 180.0 if half else 90.0
+            borders = [-90 + sweep * k / turning for k in range(turning + 1)]
+            far = 4 * (width + gap)
+            for a, b in zip(borders, borders[1:]):
+                wedge = [centre] + [(centre[0] + far * math.cos(math.radians(a + (b - a) * k / 4)),
+                                     centre[1] + far * math.sin(math.radians(a + (b - a) * k / 4))) for k in range(5)]
+                add("winder", wedge, 0)
+        for i in range(second):
+            if half:
+                x = corner - i * going
+                add("tread", [(x - going, width + gap), (x, width + gap), (x, 2 * width + gap), (x - going, 2 * width + gap)], 2)
+            else:
+                y = width + i * going
+                add("tread", [(corner, y), (corner + width, y), (corner + width, y + going), (corner, y + going)], 2)
+    warnings = list(base["warnings"])
+    if turning and turn == "winder":
+        warnings.append("Winders meet at the inner corner: check the inner going against your building rules and set a newel.")
+    # where the upper floor must be open: every tread with less than the headroom below the slab
+    limit = floor_height - slab - headroom
+    low = [t for t in treads if t["top"] > limit + 1e-6]
+    return {"steps": base["steps"], "riser": round(riser, 2), "going": round(going, 2), "treads": treads,
+            "flights": [first, second] if shape != "straight" else [first], "turn_treads": turning,
+            "turn_box": [corner, 0, corner + width, 2 * width + gap if half else width] if shape != "straight" else None,
+            "open_from_tread": low[0]["number"] if low else None, "open_treads": [t["number"] for t in low],
+            "angle_degrees": base["angle_degrees"], "warnings": warnings}

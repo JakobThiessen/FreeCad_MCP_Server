@@ -34,25 +34,35 @@ def _along_y(diameter, y0, y1, x=0.0, z=0.0):
     return Part.makeCylinder(diameter / 2, y1 - y0, FreeCAD.Vector(x, y0, z), _Y)
 
 
-def _crankshaft(s):
-    """At top dead centre: crank pin at +Z, crank axis along Y."""
+def _crankshaft(s, throws=({"phase": 0.0, "y": 0.0},)):
+    """All pins at their phase, with main journals between and at both ends; crank axis along Y."""
     r, pin, main, web, width = (s[k] for k in ("crank_radius", "pin_diameter", "main_diameter", "web_thickness", "rod_width"))
     inner = width / 2 + 0.5
-    solid = _along_y(pin, -inner - 0.01, inner + 0.01, 0, r)
     # the counterweight swings up under the piston at bottom dead centre
     room = s["rod_length"] - r - (s["piston_height"] - s["compression_height"]) - 2
     weight = min(r + pin / 2, room, s["bore"] / 2 - 2)
-    for sign in (-1, 1):
-        y0, y1 = sorted((sign * inner, sign * (inner + web)))
-        arm = Part.makeBox(pin * 1.3, web, r, FreeCAD.Vector(-pin * 0.65, y0, 0))
-        cheek = arm.fuse([_along_y(pin * 1.3, y0, y1, 0, r), _along_y(main * 1.25, y0, y1)])
-        if weight > main * 0.7:
-            half = _along_y(2 * weight, y0, y1).common(
-                Part.makeBox(2 * weight, web, weight, FreeCAD.Vector(-weight, y0, -weight)))
-            cheek = cheek.fuse(half)
-        journal = _along_y(main, *sorted((sign * (inner + web - 0.01), sign * (inner + web + 0.3 * s["bore"]))))
-        solid = solid.fuse([cheek, journal])
-    return solid.removeSplitter()
+    parts = []
+    for throw in throws:
+        solid = _along_y(pin, -inner - 0.01, inner + 0.01, 0, r)
+        for sign in (-1, 1):
+            y0, y1 = sorted((sign * inner, sign * (inner + web)))
+            arm = Part.makeBox(pin * 1.3, web, r, FreeCAD.Vector(-pin * 0.65, y0, 0))
+            cheek = arm.fuse([_along_y(pin * 1.3, y0, y1, 0, r), _along_y(main * 1.25, y0, y1)])
+            if weight > main * 0.7:
+                half = _along_y(2 * weight, y0, y1).common(
+                    Part.makeBox(2 * weight, web, weight, FreeCAD.Vector(-weight, y0, -weight)))
+                cheek = cheek.fuse(half)
+            solid = solid.fuse(cheek)
+        solid.rotate(ORIGIN, _Y, throw["phase"])
+        solid.translate(_Y * throw["y"])
+        parts.append(solid)
+    end = inner + web - 0.01
+    stub = 0.31 * s["bore"]
+    parts.append(_along_y(main, throws[0]["y"] - end - stub, throws[0]["y"] - end))
+    parts.append(_along_y(main, throws[-1]["y"] + end, throws[-1]["y"] + end + stub))
+    for one, two in zip(throws, throws[1:]):
+        parts.append(_along_y(main, one["y"] + end, two["y"] - end))
+    return parts[0].fuse(parts[1:]).removeSplitter()
 
 
 def _rod(s):
@@ -98,41 +108,77 @@ def _pose(angle, s):
             "rod": FreeCAD.Placement(pin, FreeCAD.Rotation(_Y, lean)), "piston": top, "wrist_pin": top}
 
 
+def _wrist_pin(s):
+    return _along_y(s["wrist_diameter"], -0.42 * s["bore"], 0.42 * s["bore"]).cut(
+        _along_y(s["wrist_diameter"] * 0.55, -s["bore"], s["bore"]))
+
+
+def _throw_pose(angle, s, throw, key):
+    """Placement of a rod, piston or wrist pin of the cylinder with this crank throw."""
+    local = _pose(angle + throw["phase"], s)[key]
+    return FreeCAD.Placement(_Y * throw["y"] + local.Base, local.Rotation)
+
+
+def _crank_drive(doc, s, angle, liner, position, throws):
+    angle = number(angle, "angle", -720, 720)
+    base = placement(position)
+    size = f"{s['bore']:g}x{s['stroke']:g}"
+    parts = {}
+
+    def add(key, name, label, shape, local):
+        parts[key] = feature(doc, name, label, one_solid(shape, key), {"kind": "engine_part"}, base.multiply(local))
+
+    add("crankshaft", "Crankshaft", f"Crankshaft {size}", _crankshaft(s, throws), _pose(angle, s)["crankshaft"])
+    shapes = {"rod": _rod(s), "piston": _piston(s), "wrist_pin": _wrist_pin(s)}
+    if liner:
+        low = s["rod_length"] - s["crank_radius"] - 0.1 * s["bore"]
+        high = s["rod_length"] + s["crank_radius"] + s["compression_height"]
+        tube = Part.makeCylinder(s["bore"] / 2 + max(3, 0.08 * s["bore"]), high - low, FreeCAD.Vector(0, 0, low))
+        shapes["liner"] = tube.cut(Part.makeCylinder(s["bore"] / 2, high - low, FreeCAD.Vector(0, 0, low)))
+    for index, throw in enumerate(throws, 1):
+        tag = str(index) if len(throws) > 1 else ""
+        for key, shape in shapes.items():
+            if key == "liner":
+                local = FreeCAD.Placement(_Y * throw["y"], FreeCAD.Rotation())
+                add(key + tag, "Liner", f"Cylinder liner {s['bore']:g} {tag}".strip(), shape, local)
+                if parts[key + tag].ViewObject:
+                    parts[key + tag].ViewObject.Transparency = 70
+            else:
+                add(key + tag, key.title().replace("_", ""), f"{key.replace('_', ' ').capitalize()} {size} {tag}".strip(),
+                    shape, _throw_pose(angle, s, throw, key))
+    names = {key: item.Name for key, item in parts.items()}
+    crank = parts["crankshaft"]
+    update(crank, {"kind": "crank", "sizes": s, "angle": angle, "parts": names, "throws": throws})
+    crank.addProperty("App::PropertyString", "MCPBase", "MCP")
+    crank.MCPBase = ",".join(str(v) for v in (*base.Base, *base.Rotation.Q))
+    crank.setEditorMode("MCPBase", 2)
+    doc.recompute()
+    result = _shape_result(crank)
+    result.update(parts=names, sizes={k: round(v, 3) for k, v in s.items()}, angle=angle,
+                  overlaps=_overlaps(doc, names), warnings=[])
+    return result
+
+
 def create_crank(bore: float = None, stroke: float = None, rod_length: float = None, angle: float = 0.0,
                  liner: bool = True, position: list = None, doc_name: str = None) -> dict:
     """Crankshaft, connecting rod, piston, wrist pin and cylinder liner; the cylinder axis is +Z, the crank axis Y."""
     doc = _get_doc(doc_name)
     s = calculate(engine_math.crank_dimensions, bore, stroke, rod_length)
-    angle = number(angle, "angle", -720, 720)
-    base = placement(position)
-    poses = _pose(angle, s)
-    shapes = {"crankshaft": _crankshaft(s), "rod": _rod(s), "piston": _piston(s),
-              "wrist_pin": _along_y(s["wrist_diameter"], -0.42 * s["bore"], 0.42 * s["bore"]).cut(
-                  _along_y(s["wrist_diameter"] * 0.55, -s["bore"], s["bore"]))}
-    parts = {}
-    for key, shape in shapes.items():
-        parts[key] = feature(doc, key.title().replace("_", ""), f"{key.replace('_', ' ').capitalize()} {bore:g}x{stroke:g}",
-                             one_solid(shape, key), {"kind": "engine_part"}, base.multiply(poses[key]))
-    if liner:
-        low = s["rod_length"] - s["crank_radius"] - 0.1 * s["bore"]
-        high = s["rod_length"] + s["crank_radius"] + s["compression_height"]
-        tube = Part.makeCylinder(bore / 2 + max(3, 0.08 * bore), high - low, FreeCAD.Vector(0, 0, low))
-        tube = tube.cut(Part.makeCylinder(bore / 2, high - low, FreeCAD.Vector(0, 0, low)))
-        parts["liner"] = feature(doc, "Liner", f"Cylinder liner {bore:g}", one_solid(tube, "the liner"),
-                                 {"kind": "engine_part"}, base)
-        if parts["liner"].ViewObject:
-            parts["liner"].ViewObject.Transparency = 70
-    names = {key: item.Name for key, item in parts.items()}
-    data = {"kind": "crank", "sizes": s, "angle": angle, "parts": names}
-    update(parts["crankshaft"], data)
-    parts["crankshaft"].addProperty("App::PropertyString", "MCPBase", "MCP")
-    parts["crankshaft"].MCPBase = ",".join(str(v) for v in (*base.Base, *base.Rotation.Q))
-    parts["crankshaft"].setEditorMode("MCPBase", 2)
-    doc.recompute()
-    result = _shape_result(parts["crankshaft"])
-    result.update(parts=names, sizes={k: round(v, 3) for k, v in s.items()}, angle=angle,
-                  piston_drop=round(engine_math.piston_drop(angle, s["crank_radius"], s["rod_length"]), 4),
-                  overlaps=_overlaps(doc, names), warnings=[])
+    result = _crank_drive(doc, s, angle, liner, position, [{"phase": 0.0, "y": 0.0}])
+    result["piston_drop"] = round(engine_math.piston_drop(result["angle"], s["crank_radius"], s["rod_length"]), 4)
+    return result
+
+
+def create_inline_crank(bore: float = None, stroke: float = None, rod_length: float = None, cylinders: int = 4,
+                        spacing: float = None, phases: list = None, angle: float = 0.0, liner: bool = True,
+                        position: list = None, doc_name: str = None) -> dict:
+    """Inline engine: one crankshaft with a pin per cylinder and rod, piston, wrist pin and liner for each."""
+    doc = _get_doc(doc_name)
+    s = calculate(engine_math.crank_dimensions, bore, stroke, rod_length)
+    throws = calculate(engine_math.inline_layout, s, cylinders, spacing, phases)
+    result = _crank_drive(doc, s, angle, liner, position, throws)
+    result.update(cylinders=cylinders, spacing=round(throws[1]["y"], 3), phases=[t["phase"] for t in throws],
+                  displacement_cm3=round(math.pi * s["bore"] ** 2 / 4 * s["stroke"] / 1000 * cylinders, 1))
     return result
 
 
@@ -158,12 +204,20 @@ def set_angle(crank_name: str, angle: float, sweep: bool = False, doc_name: str 
     values = [float(v) for v in crank.MCPBase.split(",")]
     base = FreeCAD.Placement(FreeCAD.Vector(*values[:3]), FreeCAD.Rotation(*values[3:]))
 
+    throws = data.get("throws") or [{"phase": 0.0, "y": 0.0}]
+
+    def place(key, local):
+        item = doc.getObject(names[key])
+        if item is None:
+            raise fail(f"the {key} of this crank drive was deleted", "precondition_failed", doc, crank)
+        item.Placement = base.multiply(local)
+
     def pose(at):
-        for key, local in _pose(at, s).items():
-            item = doc.getObject(names[key])
-            if item is None:
-                raise fail(f"the {key} of this crank drive was deleted", "precondition_failed", doc, crank)
-            item.Placement = base.multiply(local)
+        place("crankshaft", _pose(at, s)["crankshaft"])
+        for index, throw in enumerate(throws, 1):
+            tag = str(index) if len(throws) > 1 else ""
+            for key in ("rod", "piston", "wrist_pin"):
+                place(key + tag, _throw_pose(at, s, throw, key))
 
     collisions = []
     if sweep:

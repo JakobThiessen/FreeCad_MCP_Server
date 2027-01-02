@@ -20,7 +20,7 @@ import gate_client  # noqa: E402
 import live_addon_operations as ops  # noqa: E402
 
 PORT = int(sys.argv[sys.argv.index("--port") + 1]) if "--port" in sys.argv else 9991
-TOOLSETS = "all,springs,valve,emotor,engine,woodwork,carpentry,steelwork,printing,laser"
+TOOLSETS = "all,cam,springs,valve,emotor,engine,woodwork,carpentry,steelwork,printing,laser"
 
 
 async def failed(mcp, tool, **arguments):
@@ -106,7 +106,13 @@ async def engine(mcp, doc):
     crash, _ = await mcp.data("piston_valve_check", bore=80, stroke=70, rod_length=120, clearance_mm=1,
                               valves=[{"name": "intake", "opens": 250, "closes": 480, "lift": 9}])
     assert safe["free"] and not crash["free"], (safe, crash)
-    return {"pressure_angle": cam["maximum_pressure_angle"], "gap_mm": safe["valves"][0]["smallest_gap_mm"]}
+    four = await made(mcp, "crank_inline_create", doc_name=doc, bore=80, stroke=70, rod_length=120, cylinders=4,
+                      position=[400, 900, 0])
+    assert len(four["parts"]) == 17 and not four["overlaps"] and four["phases"] == [0, 180, 180, 0], four
+    turned, _ = await mcp.data("crank_set_angle", doc_name=doc, crank_name=four["name"], angle=90, sweep=True)
+    assert not turned["overlaps"] and not turned["collisions_over_a_turn"], turned
+    return {"pressure_angle": cam["maximum_pressure_angle"], "gap_mm": safe["valves"][0]["smallest_gap_mm"],
+            "four_cm3": four["displacement_cm3"]}
 
 
 async def woodwork(mcp, doc):
@@ -130,7 +136,32 @@ async def woodwork(mcp, doc):
     assert sum(r["quantity"] for r in cuts["rows"]) == 8, cuts
     layout, _ = await mcp.data("wood_nesting", doc_name=doc, cabinet_name=unit["name"])
     assert layout["sheets"] >= 2, layout
-    return {"sag_mm": plan["shelf_sag"]["long_term_mm"], "area_m2": cuts["area_m2"], "sheets": layout["sheets"]}
+    joined = (await mcp.read("create_document", name="Lamello"))["name"]
+    box, _ = await mcp.data("cabinet_create", doc_name=joined, width=800, height=1200, depth=400, shelves=1, doors=1)
+    for side in ("side left", "side right"):
+        for board in ("top", "bottom"):
+            slot, _ = await mcp.data("wood_joint", doc_name=joined, first_name=box["panels"][board],
+                                     second_name=box["panels"][side], kind="biscuit")
+            assert slot["count"] >= 1, slot
+    report, _ = await mcp.data("cabinet_check", doc_name=joined, cabinet_name=box["name"])
+    assert report["ok"] and report["holes"] > 50, report
+    milling, _ = await mcp.data("wood_milling_create", doc_name=joined, cabinet_name=box["name"], thickness=18)
+    assert len(milling["parts"]) == 6 and milling["holes"] > 50 and milling["operations"] >= 3, milling
+    checked, _ = await mcp.data("cam_check", doc_name=joined, job_name=milling["job"])
+    assert checked["ok"] and not checked["errors"], checked
+    with tempfile.TemporaryDirectory() as folder:
+        code, _ = await mcp.data("cam_export_gcode", doc_name=joined, job_name=milling["job"],
+                                 path=str(Path(folder) / "sheet.nc"))
+        assert code["files"], code
+    plates = (await mcp.read("create_document", name="Plates"))["name"]
+    await mcp.data("part_box", doc_name=plates, name="Plate", length=200, width=120, height=10)
+    plate = (await mcp.read("list_objects", doc_name=plates))
+    plate = (plate["objects"] if isinstance(plate, dict) else plate)[-1]["name"]
+    metal, _ = await mcp.data("wood_milling_create", doc_name=plates, object_names=[plate], sheet_length=600, sheet_width=400,
+                              feed_mm_min=400, plunge_mm_min=100, step_down=1)
+    assert metal["operations"] == 1 and metal["thickness"] == 10, metal
+    return {"sag_mm": plan["shelf_sag"]["long_term_mm"], "area_m2": cuts["area_m2"], "sheets": layout["sheets"],
+            "milling_operations": milling["operations"], "milling_warnings": len(milling["warnings"])}
 
 
 async def carpentry(mcp, doc):
@@ -143,6 +174,28 @@ async def carpentry(mcp, doc):
     assert frame["rafters"] == 28 and frame["volume_m3"] > 2 and len(frame["gable_walls"]) == 2, frame
     cuts, _ = await mcp.data("timber_list", doc_name=doc)
     assert abs(cuts["volume_m3"]) > 2, cuts
+    built = (await mcp.read("create_document", name="Roofs"))["name"]
+    roofs = {}
+    for number_, (shape, extra) in enumerate((("gable", {"pitch": 45, "collar_height": 2400}), ("shed", {"pitch": 15}),
+                                              ("hip", {"pitch": 40}), ("half_hip", {"pitch": 45, "gable_thickness": 300}),
+                                              ("mansard", {"pitch": 65}), ("flat", {"pitch": 1.5}))):
+        made_roof, _ = await mcp.data("roof_frame_create", doc_name=built, span=9000, length=11000, shape=shape,
+                                      position=[0, 15000 * number_, 0], **extra)
+        if shape == "gable":
+            await mcp.data("roof_window_create", doc_name=built, frame_name=made_roof["name"], position=2000, side="left")
+            for kind, position, side in (("shed", 5000, "left"), ("gable", 3000, "right")):
+                await mcp.data("roof_dormer_create", doc_name=built, frame_name=made_roof["name"], position=position,
+                               side=side, kind=kind)
+        cover, _ = await mcp.data("roof_covering_create", doc_name=built, frame_name=made_roof["name"], insulation=160)
+        assert cover["area_m2"] > 50, cover
+        roofs[shape] = cover["area_m2"]
+    stairs = (await mcp.read("create_document", name="Stairs"))["name"]
+    flights = {}
+    for number_, (shape, turn) in enumerate((("straight", "landing"), ("quarter_left", "winder"), ("half_right", "landing"))):
+        built_stair, _ = await mcp.data("stair_create", doc_name=stairs, floor_height=2800, shape=shape, turn=turn,
+                                        position=[8000 * number_, 0, 0])
+        assert built_stair["stairwell_opening"] and built_stair["headroom_mm"] >= 2000, built_stair
+        flights[shape] = built_stair["stairwell_opening"]
     rooms = [{"name": "living", "x": 0, "y": 0, "width": 5000, "depth": 4000},
              {"name": "kitchen", "x": 5000, "y": 0, "width": 3000, "depth": 4000},
              {"name": "bed", "x": 0, "y": 4000, "width": 4000, "depth": 3500},
@@ -153,7 +206,8 @@ async def carpentry(mcp, doc):
     flat = (await mcp.read("create_document", name="Flat"))["name"]
     plan, _ = await mcp.data("floor_plan_create", doc_name=flat, rooms=rooms, openings=openings)
     assert len(plan["rooms"]) == 4 and len(plan["openings"]) == 3 and 50 < plan["floor_area_m2"] < 60, plan
-    return {"stair": [stair["steps"], stair["going"]], "timber_m3": cuts["volume_m3"], "floor_area_m2": plan["floor_area_m2"]}
+    return {"stair": [stair["steps"], stair["going"]], "timber_m3": cuts["volume_m3"], "floor_area_m2": plan["floor_area_m2"],
+            "roof_m2": roofs, "openings": flights}
 
 
 async def steelwork(mcp, doc):
@@ -214,6 +268,9 @@ async def printing(mcp, doc):
     assert abs(turned["choices"][0]["load_across_layers"]) < 0.01, turned
     halves, _ = await mcp.data("print_split", doc_name=shop, obj_name=await box("Long", 300, 30, 20, 500), axis="x")
     assert len(halves["parts"]) == 2 and len(halves["dowels"]) == 2, halves
+    keyed, _ = await mcp.data("print_split", doc_name=shop, obj_name=await box("Keyed", 200, 60, 20, 900), axis="x",
+                              connector="dovetail")
+    assert len(keyed["parts"]) == 2 and not keyed["dowels"] and keyed["dovetail"]["slide_axis"] == "z", keyed
     for kind in ("clearance", "holes", "overhang"):
         await mcp.data("print_calibration", doc_name=shop, kind=kind, position=[0, 100 + 60 * len(kind), 0])
     return {"wall": 0.5, "hook_strain": hook["strain"], "dowel_depth": halves["depth"]}

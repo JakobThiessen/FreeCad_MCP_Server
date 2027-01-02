@@ -60,6 +60,22 @@ def crank_create(
 
 
 @mcp.tool()
+def crank_inline_create(
+        doc_name: DrawingName, bore: BoreD, stroke: Stroke, rod_length: Rod,
+        cylinders: Annotated[int, Field(strict=True, ge=2, le=12, description="Cylinders in a row.")] = 4,
+        spacing: Annotated[float | None, Field(strict=True, allow_inf_nan=False, ge=20, le=2000, description="Bore pitch in mm; default 1.25 x bore.")] = None,
+        phases: Annotated[list[float] | None, Field(description="Crank pin angle per cylinder in degrees; default the usual crankshaft for the count.", min_length=2, max_length=12)] = None,
+        angle: Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-720, le=720, description="Crank angle, degrees.")] = 0.0,
+        liner: Annotated[bool, Field(strict=True, description="Also create the cylinder liners.")] = True,
+        position: Position = None,
+) -> ContractResponse:
+    """Create a multi-cylinder inline crank drive: one crankshaft, rod, piston, wrist pin and liner per cylinder.
+    crank_set_angle turns it. A model for layout and motion, without balancing or strength design."""
+    return _mech_call("engine_ops", "create_inline_crank", doc_name, ("name",), bore=bore, stroke=stroke, rod_length=rod_length,
+                      cylinders=cylinders, spacing=spacing, phases=phases, angle=angle, liner=liner, position=position)
+
+
+@mcp.tool()
 def crank_set_angle(
         doc_name: DrawingName, crank_name: Annotated[DrawingName, Field(description="Internal Name of the crankshaft from crank_create.")],
         angle: Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-720, le=720, description="Crank angle, degrees.")],
