@@ -2602,5 +2602,67 @@
       "title": "/blob/main/README.de.md",
       "uniques": 5
     }
+  ],
+  "2027-01-02": [
+    {
+      "count": 395,
+      "path": "/JakobThiessen/FreeCad_MCP_Server",
+      "title": "Overview",
+      "uniques": 196
+    },
+    {
+      "count": 33,
+      "path": "/JakobThiessen/FreeCad_MCP_Server/pulse",
+      "title": "/pulse",
+      "uniques": 1
+    },
+    {
+      "count": 32,
+      "path": "/JakobThiessen/FreeCad_MCP_Server/graphs/traffic",
+      "title": "/graphs/traffic",
+      "uniques": 1
+    },
+    {
+      "count": 17,
+      "path": "/JakobThiessen/FreeCad_MCP_Server/blob/main/README.md",
+      "title": "/blob/main/README.md",
+      "uniques": 5
+    },
+    {
+      "count": 16,
+      "path": "/JakobThiessen/FreeCad_MCP_Server/tree/main",
+      "title": "/tree/main",
+      "uniques": 6
+    },
+    {
+      "count": 15,
+      "path": "/JakobThiessen/FreeCad_MCP_Server/pulls",
+      "title": "/pulls",
+      "uniques": 1
+    },
+    {
+      "count": 12,
+      "path": "/JakobThiessen/FreeCad_MCP_Server/actions",
+      "title": "/actions",
+      "uniques": 2
+    },
+    {
+      "count": 11,
+      "path": "/JakobThiessen/FreeCad_MCP_Server/releases",
+      "title": "/releases",
+      "uniques": 7
+    },
+    {
+      "count": 10,
+      "path": "/JakobThiessen/FreeCad_MCP_Server/blob/main/demos/README.md",
+      "title": "/blob/main/demos/README.md",
+      "uniques": 5
+    },
+    {
+      "count": 9,
+      "path": "/JakobThiessen/FreeCad_MCP_Server/tree/main/freecad_addon",
+      "title": "/tree/main/freecad_addon",
+      "uniques": 2
+    }
   ]
 }
