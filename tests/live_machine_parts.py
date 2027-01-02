@@ -20,7 +20,7 @@ import gate_client  # noqa: E402
 import live_addon_operations as ops  # noqa: E402
 
 PORT = int(sys.argv[sys.argv.index("--port") + 1]) if "--port" in sys.argv else 9991
-TOOLSETS = "all,springs,valve,emotor,engine,woodwork"
+TOOLSETS = "all,springs,valve,emotor,engine,woodwork,carpentry"
 
 
 async def failed(mcp, tool, **arguments):
@@ -133,7 +133,29 @@ async def woodwork(mcp, doc):
     return {"sag_mm": plan["shelf_sag"]["long_term_mm"], "area_m2": cuts["area_m2"], "sheets": layout["sheets"]}
 
 
-STEPS = [springs_and_seals, valves, motors, engine, woodwork]
+async def carpentry(mcp, doc):
+    stair, _ = await mcp.data("stair_design", floor_height=2800, available_run=4500)
+    assert stair["step_rule"] == 630 and stair["run"] <= 4500, stair
+    weak, _ = await mcp.data("timber_check", span=8000, length=10000, pitch=35, rafter_height=100)
+    assert weak["warnings"], weak
+    frame, _ = await mcp.data("roof_frame_create", doc_name=doc, span=8000, length=10000, pitch=35, position=[0, -20000, 0])
+    assert frame["rafters"] == 28 and frame["volume_m3"] > 2, frame
+    cuts, _ = await mcp.data("timber_list", doc_name=doc)
+    assert abs(cuts["volume_m3"]) > 2, cuts
+    rooms = [{"name": "living", "x": 0, "y": 0, "width": 5000, "depth": 4000},
+             {"name": "kitchen", "x": 5000, "y": 0, "width": 3000, "depth": 4000},
+             {"name": "bed", "x": 0, "y": 4000, "width": 4000, "depth": 3500},
+             {"name": "bath", "x": 4000, "y": 4000, "width": 4000, "depth": 3500}]
+    openings = [{"room": "living", "side": "south", "type": "window", "offset": 1200, "width": 2000},
+                {"room": "living", "side": "east", "type": "door", "offset": 1500, "width": 900},
+                {"room": "bed", "side": "south", "type": "door", "offset": 1000, "width": 900}]
+    flat = (await mcp.read("create_document", name="Flat"))["name"]
+    plan, _ = await mcp.data("floor_plan_create", doc_name=flat, rooms=rooms, openings=openings)
+    assert len(plan["rooms"]) == 4 and len(plan["openings"]) == 3 and 50 < plan["floor_area_m2"] < 60, plan
+    return {"stair": [stair["steps"], stair["going"]], "timber_m3": cuts["volume_m3"], "floor_area_m2": plan["floor_area_m2"]}
+
+
+STEPS = [springs_and_seals, valves, motors, engine, woodwork, carpentry]
 
 
 async def run(base):
