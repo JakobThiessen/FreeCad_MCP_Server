@@ -19,7 +19,12 @@ CHANGEABLE = {"frame": ("path_name", "frame"),
               "tangent_filling": ("continuity",),
               "standard": ("kind", "size", "length"),
               "blend": ("continuity",),
-              "weld": ("a_mm",)}
+              "weld": ("a_mm",),
+              "gear": ("module", "teeth", "width", "pressure_angle", "helix_angle", "profile_shift", "backlash", "double_helical",
+                       "clearance", "root_radius", "bore_diameter", "keyway", "hub_diameter", "hub_length", "rim_thickness",
+                       "base_height"),
+              "gear_wheel": ("teeth", "chain", "profile", "module", "width", "flanges", "outer_diameter", "clearance",
+                             "bore_diameter", "keyway")}
 
 
 def _placement_list(placement):
@@ -180,6 +185,11 @@ def _build(doc, kind, arguments):
         from freecad_ai_bridge.frame_ops import create_frame
 
         return create_frame(**arguments, name="Regenerated", doc_name=doc.Name)
+    if kind in ("gear", "gear_wheel"):
+        from freecad_ai_bridge import gear_ops
+
+        build = gear_ops.create_gear if kind == "gear" else gear_ops.create_wheel
+        return build(**arguments, name="Regenerated", doc_name=doc.Name)
     from freecad_ai_bridge.part_ops import create_surface, make_shapestring
 
     if kind == "standard":
@@ -204,7 +214,7 @@ def regenerate(doc_name: str, obj_name: str, changes: dict = None) -> dict:
     reference = [{"document": doc.Name, "object": obj.Name}]
     if _PROPERTY not in obj.PropertiesList or not obj.MCPRecipe:
         raise BridgeError("precondition_failed", "Only frames, lettering on faces, trimmed, blend, tangent filling, point and fitted "
-                          "surfaces, splines, standard parts and weld bodies made by this server can be regenerated", reference)
+                          "surfaces, splines, standard parts, gears and weld bodies made by this server can be regenerated", reference)
     data = json.loads(obj.MCPRecipe)
     kind, arguments = data["kind"], dict(data["arguments"])
     from freecad_ai_bridge import surface_tools
@@ -250,6 +260,7 @@ def regenerate(doc_name: str, obj_name: str, changes: dict = None) -> dict:
     shape = temporary.Shape.copy()
     designation = temporary.Designation if kind == "standard" else None
     old_designation = obj.Designation if kind == "standard" else None
+    gear_data = temporary.MCPGear if kind in ("gear", "gear_wheel") else None
     if kind in ("blend", "tangent_filling"):   # what the new shape was built from, for the next time
         extra = {"edges": [blend_mark(doc.getObject(source["obj_name"]), edge, face)
                            for source in built["sources"] for edge, face in zip(source["edges"], source["faces"])]}
@@ -260,6 +271,10 @@ def regenerate(doc_name: str, obj_name: str, changes: dict = None) -> dict:
         obj.Designation = designation
         if obj.Label == old_designation:
             obj.Label = designation
+    if gear_data is not None:
+        if obj.Label == json.loads(obj.MCPGear).get("auto_label"):
+            obj.Label = json.loads(gear_data)["auto_label"]
+        obj.MCPGear = gear_data
     record(obj, kind, arguments, face, extra)
     obj.Placement = moved.multiply(obj.Placement)   # what was moved after creation stays moved
     for name, shown in visible.items():

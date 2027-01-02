@@ -287,6 +287,19 @@ def pair(module, teeth1, teeth2, pressure_angle=20.0, helix_angle=0.0, x1=None, 
     # external gears of a helical pair have opposite hands; a ring has the same hand as its pinion
     second = Gear(teeth=teeth2, helix_angle=helix_angle if internal else -helix_angle, x=x2, tip_shortening=shortening,
                   internal=internal, **common)
+    ring_shortening = shortening
+    if internal:
+        # the ring's tip must not reach into the pinion's root curve (involute interference): shorten the ring teeth
+        first.flank()
+        reach = a * math.sin(alpha_w) + math.sqrt(max(0.0, first.form_radius ** 2 - first.rb ** 2))
+        smallest = math.hypot(second.rb, reach) + 0.02 * module
+        if second.ra < smallest:
+            ring_shortening = smallest - second.ra
+            if smallest > second.r - 0.4 * module:
+                raise GearError("this internal pair interferes: use a pinion with more teeth")
+            second = Gear(teeth=teeth2, helix_angle=helix_angle, internal=True, tip_shortening=ring_shortening, **common)
+            warnings.append(f"The ring's teeth are {ring_shortening:.2f} mm shorter than standard to avoid interference with "
+                            "the pinion.")
     base_pitch = math.pi * mt * math.cos(alpha_t)
     path1 = math.sqrt(first.ra ** 2 - first.rb ** 2)
     if internal:
@@ -296,7 +309,8 @@ def pair(module, teeth1, teeth2, pressure_angle=20.0, helix_angle=0.0, x1=None, 
     contact = path / base_pitch
     return first, second, {"centre_distance": a, "reference_centre_distance": a0,
                            "working_pressure_angle": math.degrees(alpha_w), "x1": x1, "x2": x2,
-                           "tip_shortening": shortening, "transverse_contact_ratio": contact, "ratio": teeth2 / teeth1,
+                           "tip_shortening": shortening,
+                           "tip_shortening_ring": ring_shortening if internal else None, "transverse_contact_ratio": contact, "ratio": teeth2 / teeth1,
                            "backlash_circumferential": backlash, "warnings": warnings}
 
 

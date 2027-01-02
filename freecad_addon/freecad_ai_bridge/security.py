@@ -47,6 +47,7 @@ ALLOWED_MODULES = [
     "freecad_ai_bridge.frame_ops",
     "freecad_ai_bridge.recipes",
     "freecad_ai_bridge.standard_ops",
+    "freecad_ai_bridge.gear_ops",
     "freecad_ai_bridge.weld_ops",
     "freecad_ai_bridge.mesh_ops",
     "freecad_ai_bridge.exchange_ops",
