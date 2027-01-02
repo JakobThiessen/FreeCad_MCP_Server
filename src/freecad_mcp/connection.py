@@ -50,6 +50,7 @@ LONG_CALLS |= {("freecad_ai_bridge.sheetmetal_ops", name) for name in (
 # Helical and large gears are lofted solids; gear sets and the rolling check take up to a few minutes.
 LONG_CALLS |= {("freecad_ai_bridge.gear_ops", name) for name in (
     "create_gear create_pair create_planetary check_pair create_wheel").split()}
+LONG_CALLS |= {("freecad_ai_bridge.drivetrain_ops", name) for name in "create_shaft mount check".split()}
 
 
 class FreeCADRemoteError(RuntimeError):

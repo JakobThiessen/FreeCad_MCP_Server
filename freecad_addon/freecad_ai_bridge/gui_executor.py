@@ -219,8 +219,10 @@ class GuiExecutor:
                        "freecad_ai_bridge.sketcher_ops", "freecad_ai_bridge.assembly_ops",
                        "freecad_ai_bridge.assist_ops", "freecad_ai_bridge.sheetmetal_ops", "freecad_ai_bridge.frame_ops",
                        "freecad_ai_bridge.recipes",
-                       "freecad_ai_bridge.standard_ops", "freecad_ai_bridge.weld_ops", "freecad_ai_bridge.gear_ops"}
-            and function not in {"get_sketch_info", "validate_shape", "bend_table", "design", "check_pair"}
+                       "freecad_ai_bridge.standard_ops", "freecad_ai_bridge.weld_ops", "freecad_ai_bridge.gear_ops",
+                       "freecad_ai_bridge.drivetrain_ops"}
+            and function not in {"get_sketch_info", "validate_shape", "bend_table", "design", "check_pair",
+                                 "select_bearing", "check"}
         ) or function in {"delete_object", "set_visibility", "set_color", "set_transparency", "import_step", "import_stl"}
         if module == "freecad_ai_bridge.assembly_ops":
             mutates = function not in {"inspect_assembly", "check_collisions", "get_bom", "export_bom", "check_bom", "summarize_bom",

@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 TARGET = ROOT / "docs" / "TOOLS.md"
-TOOLSETS = "all,bim,fem,procurement,cam,coordination,sheetmetal,gear"
+TOOLSETS = "all,bim,fem,procurement,cam,coordination,sheetmetal,gear,drivetrain"
 
 
 def _collect():

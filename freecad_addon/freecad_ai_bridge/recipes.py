@@ -181,6 +181,10 @@ def _weld(doc, obj, data, arguments, warnings):
 
 
 def _build(doc, kind, arguments):
+    if kind.startswith("mech:"):
+        from freecad_ai_bridge.mech_support import builder
+
+        return builder(kind)(**arguments, name="Regenerated", doc_name=doc.Name)
     if kind == "frame":
         from freecad_ai_bridge.frame_ops import create_frame
 
@@ -214,7 +218,7 @@ def regenerate(doc_name: str, obj_name: str, changes: dict = None) -> dict:
     reference = [{"document": doc.Name, "object": obj.Name}]
     if _PROPERTY not in obj.PropertiesList or not obj.MCPRecipe:
         raise BridgeError("precondition_failed", "Only frames, lettering on faces, trimmed, blend, tangent filling, point and fitted "
-                          "surfaces, splines, standard parts, gears and weld bodies made by this server can be regenerated", reference)
+                          "surfaces, splines, standard parts, gears, machine elements and weld bodies made by this server can be regenerated", reference)
     data = json.loads(obj.MCPRecipe)
     kind, arguments = data["kind"], dict(data["arguments"])
     from freecad_ai_bridge import surface_tools
@@ -223,9 +227,10 @@ def regenerate(doc_name: str, obj_name: str, changes: dict = None) -> dict:
         doc.recompute()
         return {**surface_tools.edit(doc, obj, data, changes), "reference": {"document": doc.Name, "object": obj.Name}}
     if changes is not None:
-        unknown = sorted(set(changes) - set(CHANGEABLE[kind])) if isinstance(changes, dict) else ["?"]
+        allowed = data["changeable"] if kind.startswith("mech:") else CHANGEABLE[kind]
+        unknown = sorted(set(changes) - set(allowed)) if isinstance(changes, dict) else ["?"]
         if unknown:
-            raise BridgeError("invalid_arguments", f"changes of a {kind} may set {', '.join(CHANGEABLE[kind])}; "
+            raise BridgeError("invalid_arguments", f"changes of a {kind.split('.')[-1]} may set {', '.join(allowed)}; "
                               f"not {', '.join(unknown)}", reference)
         arguments.update(changes)
     warnings, face, extra = [], None, None
@@ -264,6 +269,9 @@ def regenerate(doc_name: str, obj_name: str, changes: dict = None) -> dict:
     if kind in ("blend", "tangent_filling"):   # what the new shape was built from, for the next time
         extra = {"edges": [blend_mark(doc.getObject(source["obj_name"]), edge, face)
                            for source in built["sources"] for edge, face in zip(source["edges"], source["faces"])]}
+    mech_data = json.loads(temporary.MCPData) if kind.startswith("mech:") else None
+    if kind.startswith("mech:"):
+        extra = {"changeable": data["changeable"]}
     for name in [item.Name for item in doc.Objects if item.Name not in before]:
         doc.removeObject(name)
     obj.Shape = shape
@@ -275,6 +283,13 @@ def regenerate(doc_name: str, obj_name: str, changes: dict = None) -> dict:
         if obj.Label == json.loads(obj.MCPGear).get("auto_label"):
             obj.Label = json.loads(gear_data)["auto_label"]
         obj.MCPGear = gear_data
+    if mech_data is not None:
+        stored = json.loads(obj.MCPData)
+        if obj.Label == stored.get("auto_label"):
+            obj.Label = mech_data.get("auto_label", obj.Label)
+        if "mounted" in stored:   # what sits on a shaft stays listed
+            mech_data["mounted"] = stored["mounted"]
+        obj.MCPData = json.dumps(mech_data)
     record(obj, kind, arguments, face, extra)
     obj.Placement = moved.multiply(obj.Placement)   # what was moved after creation stays moved
     for name, shown in visible.items():

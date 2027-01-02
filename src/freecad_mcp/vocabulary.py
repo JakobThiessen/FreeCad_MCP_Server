@@ -17,7 +17,7 @@ FOREIGN = {
     "components": "component assembly", "shell": "thickness shell", "gusset": "rib face feature", "rib": "rib face feature",
     "emboss": "text shapestring emboss", "boolean": "boolean", "union": "fuse union", "difference": "cut", "intersect": "common",
     "toolpath": "cam operation", "gcode": "gcode cam export", "render": "screenshot capture view", "coil": "helix",
-    "spring": "helix", "gear": "gear", "pinion": "gear", "sprocket": "gear wheel", "pulley": "gear wheel",
+    "spring": "helix", "shaft": "shaft", "bearing": "bearing", "welle": "shaft", "wellen": "shaft", "kugellager": "bearing", "sicherungsring": "shaft", "passfeder": "shaft key", "gear": "gear", "pinion": "gear", "sprocket": "gear wheel", "pulley": "gear wheel",
     "spline": "spline gear wheel", "planetary": "gear planetary", "dimensions": "dimension properties", "hide": "visibility", "show": "visibility",
     "colour": "color", "welded": "weld frame sweep", "weld": "weld", "frame": "frame sweep", "fixed": "constraint",
     "load": "constraint", "support": "constraint", "tab": "flange", "bend": "flange bend", "workplane": "datum",

@@ -10,7 +10,7 @@ import os
 import sys
 from pathlib import Path
 
-os.environ["FREECAD_MCP_TOOLSETS"] = "all,bim,fem,procurement,cam,sheetmetal,coordination,gear"
+os.environ["FREECAD_MCP_TOOLSETS"] = "all,bim,fem,procurement,cam,sheetmetal,coordination,gear,drivetrain"
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from freecad_mcp import server  # noqa: E402 - the toolsets must be set first

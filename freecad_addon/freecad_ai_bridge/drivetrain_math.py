@@ -343,7 +343,7 @@ def sections(shaft):
             add(feature["position"], core, "relief groove", ("shoulder", core, feature["diameter"], 0.6))
     for segment in shaft.segments:
         if segment["spline"]:
-            core = segment["diameter"]
+            core = segment["diameter"] - 2.2 * segment["spline"]["module"]
             for z in (segment["start"], segment["end"]):
                 add(z, core, "spline end", ("spline",))
     return found
