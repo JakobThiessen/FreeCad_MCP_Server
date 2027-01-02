@@ -99,18 +99,22 @@ def _outline(teeth, curve, involute):
 
 
 def _twisted(wire, width, pitch_radius, beta):
-    """Extrude a transverse outline, turning with the helix angle beta (rad, positive = right hand)."""
-    face = Part.Face(wire)
+    """Extrude a transverse outline, turning with the helix angle beta (rad, positive = right hand).
+
+    A smooth loft through turned copies of the outline, at most 4 degrees and at least three steps apart: the sections then
+    match the turned outline (wider steps deviate by up to 0.3 % in volume). Far faster than a sweep along a helix, which takes
+    minutes on FreeCAD 26.3."""
     if abs(beta) < 1e-9:
-        return face.extrude(FreeCAD.Vector(0, 0, width))
-    lead = 2 * math.pi * pitch_radius / math.tan(abs(beta))
-    helix = Part.Wire(Part.makeLongHelix(lead, width, pitch_radius, 0, beta < 0).Edges)
-    sweep = Part.BRepOffsetAPI.MakePipeShell(Part.Wire([Part.makeLine((0, 0, 0), (0, 0, width))]))
-    sweep.setAuxiliarySpine(helix, True, 0)
-    sweep.add(wire)
-    sweep.build()
-    sweep.makeSolid()
-    return sweep.shape()
+        return Part.Face(wire).extrude(FreeCAD.Vector(0, 0, width))
+    twist = math.degrees(width * math.tan(beta) / pitch_radius)
+    count = max(4, math.ceil(abs(twist) / 4) + 1)
+    sections = []
+    for i in range(count):
+        section = wire.copy()
+        section.rotate(FreeCAD.Vector(), _Z, twist * i / (count - 1))
+        section.translate(FreeCAD.Vector(0, 0, width * i / (count - 1)))
+        sections.append(section)
+    return Part.makeLoft(sections, True, False)
 
 
 def _toothed(gear, width, double_helical):
@@ -120,9 +124,21 @@ def _toothed(gear, width, double_helical):
     outline = _outline(gear.z, [] if gear.internal else curve, involute)
     if not double_helical:
         return _twisted(outline, width, gear.r, gear.beta)
-    half = _twisted(outline, width / 2, gear.r, gear.beta)
-    other = half.mirror(FreeCAD.Vector(0, 0, width / 2), _Z)
-    return half.fuse(other).removeSplitter()
+    return _herringbone(_twisted(outline, width / 2, gear.r, gear.beta), width / 2)
+
+
+def _herringbone(half, middle):
+    """Join a helical half with its mirror image: the shared end face is dropped and the shells sewn (no slow boolean)."""
+    def outer(shape):
+        return [face for face in shape.Faces
+                if not (abs(face.BoundBox.ZMin - middle) < 1e-6 and abs(face.BoundBox.ZMax - middle) < 1e-6)]
+
+    joined = Part.makeCompound(outer(half) + outer(half.mirror(FreeCAD.Vector(0, 0, middle), _Z)))
+    joined.sewShape()
+    solid = Part.Solid(Part.Shell(joined.Faces))
+    if solid.Volume < 0:
+        solid.reverse()
+    return solid
 
 
 def _one_solid(shape, what):

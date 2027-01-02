@@ -11,6 +11,22 @@ Ausfuehrliche Laufdaten: [memory.md](memory.de.md); Vertraege: [docs/CONTRACTS.m
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2027-01-02 - Zahnrad-Toolset (noch nicht veröffentlicht)
+
+- **Neu:** Opt-in-Toolset `gear` mit sieben Werkzeugen: `gear_design`, `gear_create`, `gear_create_pair`,
+  `gear_create_planetary`, `gear_check`, `gear_data_table`, `gear_create_wheel`; `part_regenerate` baut Räder und
+  Antriebsräder neu. Anleitung [docs/GEARS.de.md](docs/GEARS.de.md), Skill `gears` neu gefasst. Die Standard-Toolzahl
+  (233) bleibt.
+- **Geändert:** Die Werkzeugsuche führt "gear"/"Zahnrad" zu den Zahnradwerkzeugen statt zu "helix".
+- **Behoben:** `call_function` nimmt Modul- und Funktionsnamen nur noch als Positionsargumente, damit ein
+  Werkzeugargument namens `module` nicht mehr kollidiert. Während der Entwicklung: Hohlradzähne waren ein halbes Modul zu
+  lang (Werkzeugbögen auf falschem Radius), Innenpaare klemmten, bis die Hohlradzähne gekürzt wurden.
+- **Während der Entwicklung behoben:** Schrägzähne aus einem Sweep brauchten auf FreeCAD 26.3 über 10 Minuten; sie entstehen
+  jetzt als Loft durch gedrehte Querschnitte (Pfeilradhälften vernäht), auf beiden Versionen gleich schnell.
+- **Tests:** 221 Hosttests (2 übersprungen); `tests/live_gears.py` über MCP unter Windows, FreeCAD 1.1.4 (188 s) und
+  26.3.0 (216 s), neues Gate in `release_check.py`.
+- **Offen:** Kegel- und Schneckenräder, Toleranzen, vollständiger Festigkeitsnachweis; nicht unter Linux gelaufen.
+
 ## 2027-01-01 - Demo 8: Zweigang-Getriebe
 
 - **Neu:** `demos/08_two_speed_gearbox` (schraegverzahnte Evolventenraeder, Wellen, Lager, Gehaeuse, Zahnfuss-FEM,

@@ -133,7 +133,6 @@
     "makeCylinder",
     "makeLine",
     "makeLoft",
-    "makeLongHelix",
     "makePlane",
     "makePolygon",
     "makeShell",

@@ -11,6 +11,21 @@ Detailed run data: [memory.md](memory.md); contracts: [docs/CONTRACTS.md](docs/C
 Categories: **New** (tools/options), **Changed** (contract/behaviour, migrations
 marked), **Fixed** (bugs with cause), **Tests**, **Docs**.
 
+## 2027-01-02 - Gear toolset (not released)
+
+- **New:** opt-in toolset `gear` with seven tools: `gear_design`, `gear_create`, `gear_create_pair`,
+  `gear_create_planetary`, `gear_check`, `gear_data_table`, `gear_create_wheel`; `part_regenerate` rebuilds gears and
+  wheels. Guide [docs/GEARS.md](docs/GEARS.md), skill `gears` rewritten. The default tool count (233) is unchanged.
+- **Changed:** the tool search maps "gear" to the gear tools instead of "helix".
+- **Fixed:** `call_function` takes its module and function names positionally only, so a tool argument called `module`
+  no longer collides with them. During development: ring teeth were half a module too long (cutter arcs on the wrong
+  radius), and internal pairs interfered until the ring teeth are shortened.
+- **Fixed during development:** helical teeth built by a sweep took over 10 minutes on FreeCAD 26.3; they are now lofted
+  through turned sections (herringbone halves sewn), same times on both versions.
+- **Tests:** 221 host tests (2 skipped); `tests/live_gears.py` over MCP on Windows, FreeCAD 1.1.4 (188 s) and 26.3.0
+  (216 s), new gate in `release_check.py`.
+- **Open:** bevel and worm gears, tolerances, full strength verification; not run on Linux.
+
 ## 2027-01-01 - Demo 8: two-speed gearbox
 
 - **New:** `demos/08_two_speed_gearbox` (helical involute gears, shafts, bearings, housing, tooth root FEM, hand check, motion GIF, FEM picture). Gear

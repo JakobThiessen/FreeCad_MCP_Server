@@ -5,6 +5,13 @@
 Last updated: 2026-11-22 (release 1.1.2 prepared, Linux tested; W4 open).
 Plan and working rules: [AGENTS.md](AGENTS.md). Earlier audit: [docs/archive/AUDIT.md](docs/archive/AUDIT.md).
 
+## Gear toolset (2027-01-02): implemented, committed locally, not pushed or released
+
+Opt-in `gear` (7 tools): `gear_math.py` (pure calculation, `tests/test_gear_math.py`), `gear_ops.py`,
+`tools/gears.py`, gate `tests/live_gears.py` (Windows, 1.1.4 and 26.3.0 green; host tests 221 OK; render checked). The user ordered "implement all
+and commit in between"; push and release not ordered. Open: Linux run, full release check, bevel/worm gears,
+assembly joints are set up by hand (skill `gears`), helical `gear_check` takes tens of seconds.
+
 ## Demo 8 gearbox (2027-01-01): implemented and committed
 
 `demos/08_two_speed_gearbox` plus a table row in `demos/README*.md`; tested with tag v2.10.0 on Windows, FreeCAD 1.1.4 (see

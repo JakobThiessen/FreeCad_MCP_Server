@@ -5,6 +5,14 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.de.md). Bisheriger Audit: [docs/archive/AUDIT.md](docs/archive/AUDIT.md).
 
+## Zahnrad-Toolset (2027-01-02): umgesetzt, lokal committet, nicht gepusht oder veröffentlicht
+
+Opt-in `gear` (7 Werkzeuge): `gear_math.py` (reine Berechnung, `tests/test_gear_math.py`), `gear_ops.py`,
+`tools/gears.py`, Gate `tests/live_gears.py` (Windows, 1.1.4 und 26.3.0 grün; Hosttests 221 OK; Bild geprüft). Auftrag des Nutzers: "Setze alles um
+und committe zwischendurch"; Push und Release nicht beauftragt. Offen: Linux-Lauf, voller Release-Check, Kegel- und
+Schneckenräder, Baugruppengelenke werden von Hand angelegt (Skill `gears`), `gear_check` bei Schrägrädern dauert
+Dutzende Sekunden.
+
 ## Demo 8 Getriebe (2027-01-01): umgesetzt und committet
 
 `demos/08_two_speed_gearbox` und eine Tabellenzeile in `demos/README*.md`; mit Tag v2.10.0 unter Windows, FreeCAD 1.1.4
