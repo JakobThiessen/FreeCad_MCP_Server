@@ -6,7 +6,7 @@ import FreeCAD
 import Part
 
 from freecad_ai_bridge import spring_math
-from freecad_ai_bridge.mech_support import ORIGIN, Z, calculate, fail, feature, lookup, number, one_solid, placement
+from freecad_ai_bridge.mech_support import Z, calculate, fail, feature, number, one_solid, placement
 from freecad_ai_bridge.part_support import _get_doc, _shape_result
 
 _SPRING = ("kind", "wire_diameter", "mean_diameter", "active_coils", "material", "free_length", "initial_tension",

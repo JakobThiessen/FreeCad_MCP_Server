@@ -5,7 +5,7 @@
 Last updated: 2026-11-22 (release 1.1.2 prepared, Linux tested; W4 open).
 Plan and working rules: [AGENTS.md](AGENTS.md). Earlier audit: [docs/archive/AUDIT.md](docs/archive/AUDIT.md).
 
-## Roof fittings, turned stairs, milling bridge (2027-01-02): implemented, committed locally, not pushed or released
+## Roof fittings, turned stairs, milling bridge (2027-01-02): implemented and pushed, not released
 
 New: `roof_ops.py` (gable, shed, hip, half_hip, mansard, flat; collar beams; windows; dormers; covering), `stair_create`,
 biscuit joints and hole distance check, dovetail split, `crank_inline_create`, `mill_ops.py` (`wood_milling_create`).
@@ -13,9 +13,9 @@ biscuit joints and hole distance check, dovetail split, `crank_inline_create`, `
 Checked: 228 host tests OK (2 skipped); `tests/live_machine_parts.py` all steps on FreeCAD 26.3.0 and the steps
 engine, woodwork, carpentry, printing on 1.1.4; `tests/live_bim.py` on 1.1.4; headless overlap probes for all roof forms,
 stair variants and inline engines with 2 to 8 cylinders. The milling job passes `cam_check` and exports GRBL G-code; no
-machine, no simulation run. Open: Linux run, release check, demos for the new tools.
+machine, no simulation run. Ruff 0.17.8 clean before the push. Open: Linux run, release check, demos for the new tools.
 
-## Machine element and workshop toolsets (2027-01-02): implemented, committed locally, not pushed or released
+## Machine element and workshop toolsets (2027-01-02): implemented and pushed, not released
 
 Opt-in `drivetrain`, `springs`, `valve`, `emotor`, `engine`, `woodwork`, `carpentry`, `steelwork`, `printing`, `laser`
 (docs/WORKSHOP.md; default 233, 364 with all opt-in sets). Pattern: `<x>_math.py`, `<x>_ops.py`, `tools/<x>.py`; tool
@@ -26,7 +26,7 @@ formula). API snapshots refreshed. User order: implement all, commit in between;
 are written by a separate session (uncommitted under `demos/`). Open: Linux run, full release check; asked for by the user:
 more roof forms and roof fittings (dormers, roof windows, collar beams) - not started.
 
-## Gear toolset (2027-01-02): implemented, committed locally, not pushed or released
+## Gear toolset (2027-01-02): implemented and pushed, not released
 
 Opt-in `gear` (7 tools): `gear_math.py` (pure calculation, `tests/test_gear_math.py`), `gear_ops.py`,
 `tools/gears.py`, gate `tests/live_gears.py` (Windows, 1.1.4 and 26.3.0 green; host tests 221 OK; render checked). The user ordered "implement all

@@ -9,7 +9,7 @@ import math
 import FreeCAD
 import Part
 
-from freecad_ai_bridge.mech_support import ORIGIN, Z, fail, feature, number, one_solid, placement
+from freecad_ai_bridge.mech_support import Z, fail, feature, number, one_solid, placement
 from freecad_ai_bridge.part_support import _get_doc, _shape_result
 
 # NEMA: frame, hole square, hole diameter, thread, pilot diameter, pilot height, shaft diameter, shaft length, body length

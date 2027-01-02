@@ -1,7 +1,6 @@
 """Stair planning, timber list and floor plan (toolset "carpentry")."""
 
 import json
-import math
 
 import FreeCAD
 import Part
@@ -169,7 +168,6 @@ def create_stair(floor_height: float = None, shape: str = "straight", turn: str 
     if construction == "timber":
         # closed stringers beside the straight flights
         board, depth = 50.0, 280.0
-        flights = [(1, 0.0, [(0, 0), (width - board, 0)])]
         first = plan["flights"][0]
 
         def stringer(label, along, start, count, base_z, offset):

@@ -7,7 +7,7 @@ import FreeCAD
 import Part
 
 from freecad_ai_bridge import steel_math
-from freecad_ai_bridge.mech_support import PROPERTY, calculate, fail, feature, lookup, number, one_solid, sheet, update
+from freecad_ai_bridge.mech_support import PROPERTY, calculate, fail, feature, lookup, number, one_solid, sheet
 from freecad_ai_bridge.part_support import _get_doc
 
 V = FreeCAD.Vector

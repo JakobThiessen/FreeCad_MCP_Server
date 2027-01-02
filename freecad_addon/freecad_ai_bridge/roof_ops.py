@@ -185,7 +185,7 @@ def _cover_flat(doc, group, data, frame, insulation, sheet_name):
     area = math.hypot(high - low, rise) * length / 1e6
     insulation_m2 = 0.0
     if insulation:
-        ys, plate_top, plates = [], None, []
+        ys, plate_top = [], None
         for obj in group.Group:
             item = json.loads(getattr(obj, PROPERTY)) if PROPERTY in obj.PropertiesList else {}
             if item.get("plane") == "flat":

@@ -1,6 +1,5 @@
 """Seat and ball valves as separate solids that can be opened and closed (toolset "valve")."""
 
-import math
 
 import FreeCAD
 import Part
@@ -140,7 +139,6 @@ def set_opening(body_name: str, opening: float, doc_name: str = None) -> dict:
         moving.Placement = base.multiply(FreeCAD.Placement(Z * lift, FreeCAD.Rotation()))
         spring = doc.getObject(names.get("spring", ""))
         if spring is not None:
-            place = spring.Placement
             spring.Shape = one_solid(_spring_shape(data, lift), "the spring")
             foot = sizes["seat_height"] + sizes["disc_height"]
             spring.Placement = base.multiply(FreeCAD.Placement(Z * (foot + lift), FreeCAD.Rotation()))

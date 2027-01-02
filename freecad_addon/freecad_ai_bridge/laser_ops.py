@@ -1,7 +1,6 @@
 """Laser cutting: profile, plate check, finger boxes, tabs and slots, engraving and export (toolset "laser")."""
 
 import json
-import math
 
 import FreeCAD
 import Part
