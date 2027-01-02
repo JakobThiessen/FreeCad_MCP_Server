@@ -20,7 +20,7 @@ import gate_client  # noqa: E402
 import live_addon_operations as ops  # noqa: E402
 
 PORT = int(sys.argv[sys.argv.index("--port") + 1]) if "--port" in sys.argv else 9991
-TOOLSETS = "all,springs,valve,emotor,engine"
+TOOLSETS = "all,springs,valve,emotor,engine,woodwork"
 
 
 async def failed(mcp, tool, **arguments):
@@ -109,7 +109,31 @@ async def engine(mcp, doc):
     return {"pressure_angle": cam["maximum_pressure_angle"], "gap_mm": safe["valves"][0]["smallest_gap_mm"]}
 
 
-STEPS = [springs_and_seals, valves, motors, engine]
+async def woodwork(mcp, doc):
+    plan, _ = await mcp.data("cabinet_design", width=600, height=720, depth=560, shelves=2, doors=1, plinth=100)
+    assert plan["shelf_sag"]["long_term_mm"] > 0 and len(plan["panels"]) == 9, plan
+    unit, _ = await mcp.data("cabinet_create", doc_name=doc, width=600, height=720, depth=560, shelves=1, doors=1,
+                             plinth=100, position=[1000, 0, 0])
+    report, _ = await mcp.data("cabinet_check", doc_name=doc, cabinet_name=unit["name"])
+    assert report["ok"], report
+    drawers, _ = await mcp.data("cabinet_create", doc_name=doc, width=600, height=720, depth=560, shelves=0, drawers=3,
+                                position=[1800, 0, 0], name="Drawers")
+    report, _ = await mcp.data("cabinet_check", doc_name=doc, cabinet_name=drawers["name"])
+    assert report["ok"], report
+    for kind, second in (("dowel", "side left"), ("cam", "side right")):
+        await mcp.data("wood_joint", doc_name=doc, first_name=unit["panels"]["bottom"], second_name=unit["panels"][second],
+                       kind=kind)
+    for kind, second in (("tenon", "side left"), ("dovetail", "side right")):
+        await mcp.data("wood_joint", doc_name=doc, first_name=unit["panels"]["top"], second_name=unit["panels"][second],
+                       kind=kind)
+    cuts, _ = await mcp.data("wood_cut_list", doc_name=doc, cabinet_name=unit["name"])
+    assert sum(r["quantity"] for r in cuts["rows"]) == 8, cuts
+    layout, _ = await mcp.data("wood_nesting", doc_name=doc, cabinet_name=unit["name"])
+    assert layout["sheets"] >= 2, layout
+    return {"sag_mm": plan["shelf_sag"]["long_term_mm"], "area_m2": cuts["area_m2"], "sheets": layout["sheets"]}
+
+
+STEPS = [springs_and_seals, valves, motors, engine, woodwork]
 
 
 async def run(base):

@@ -49,6 +49,7 @@ ALLOWED_MODULES = [
     "freecad_ai_bridge.standard_ops",
     "freecad_ai_bridge.gear_ops",
     "freecad_ai_bridge.drivetrain_ops",
+    "freecad_ai_bridge.wood_ops",
     "freecad_ai_bridge.engine_ops",
     "freecad_ai_bridge.emotor_ops",
     "freecad_ai_bridge.valve_ops",
