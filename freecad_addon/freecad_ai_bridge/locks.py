@@ -24,6 +24,7 @@ _AGENT_PATTERN = re.compile(r"[A-Za-z0-9_.-]{1,64}")
 
 # Operations that do not change a document: always allowed. Key: (module without package prefix, function).
 READ_OPERATIONS = frozenset({
+    ("gear_ops", "design"), ("gear_ops", "check_pair"),
     ("operations", "get_capabilities"), ("operations", "resolve_reference"), ("operations", "get_document_state"),
     ("operations", "list_objects"), ("operations", "list_objects_page"), ("operations", "inspect_object"),
     ("document_ops", "inspect_document"), ("document_ops", "get_properties"), ("document_ops", "get_expressions"), ("document_ops", "inspect_varset"),

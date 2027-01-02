@@ -4,7 +4,7 @@
 
 Erzeugt von `scripts/generate_tool_docs.py` aus dem Server; nicht von Hand aendern. Die Beschreibungen der Tools sind die des Servers und daher englisch.
 
-233 Tools als Standard, 303 mit allen Opt-in-Sets. Verhalten, Grenzen und Fehler: [CONTRACTS.de.md](CONTRACTS.de.md). Sets waehlen: [TOOLSETS.de.md](TOOLSETS.de.md).
+233 Tools als Standard, 310 mit allen Opt-in-Sets. Verhalten, Grenzen und Fehler: [CONTRACTS.de.md](CONTRACTS.de.md). Sets waehlen: [TOOLSETS.de.md](TOOLSETS.de.md).
 
 | Toolset | Tools | Standardmaessig geladen |
 |---|---|---|
@@ -20,6 +20,7 @@ Erzeugt von `scripts/generate_tool_docs.py` aus dem Server; nicht von Hand aende
 | [cam](#cam) | 13 | opt-in |
 | [coordination](#coordination) | 4 | opt-in |
 | [fem](#fem) | 13 | opt-in |
+| [gear](#gear) | 7 | opt-in |
 | [procurement](#procurement) | 3 | opt-in |
 | [sheetmetal](#sheetmetal) | 12 | opt-in |
 
@@ -370,6 +371,18 @@ Erzeugt von `scripts/generate_tool_docs.py` aus dem Server; nicht von Hand aende
 | `fem_show_results` | Return a PNG of the latest solve result, mesh coloured by stress or displacement and drawn deformed, plus its legend. |
 | `fem_solve` | Start the CalculiX solve of the analysis as a background job and return its job_id (does not wait). |
 | `fem_solve_status` | Poll a fem_solve job: running, succeeded (result reference), failed (error code) or cancelled; unknown after a FreeCAD restart. |
+
+## gear
+
+| Tool | Was es tut |
+|---|---|
+| `gear_check` | Do two gears work together as they are placed? |
+| `gear_create` | Create one gear with exact involute flanks and the root curve of a rack tool (undercut shows in the model): external, internal or rack, straight, helical or herringbone, with bore, keyway and hub. |
+| `gear_create_pair` | Create two gears that mesh: placed at the right centre distance along +X, teeth phased, helix hands matched, ring teeth shortened where they would interfere. |
+| `gear_create_planetary` | Create a planetary set (sun, planets, ring with sun + 2 x planet teeth), phased to mesh; refuses tooth numbers that cannot be assembled or planets that would touch. |
+| `gear_create_wheel` | Create a chain sprocket, a timing belt pulley (GT2, HTD) or an involute spline shaft or hub. |
+| `gear_data_table` | Write the gear data (teeth, module, diameters, span and ball measure) into a new spreadsheet; put it on a drawing with techdraw_create_bom_table (cell_range from the result). |
+| `gear_design` | Calculate a gear or gear pair without creating anything: diameters, centre distance, profile shifts, contact ratio, undercut, span and ball measures for inspection, forces and an estimated tooth root/flank safety... |
 
 ## procurement
 

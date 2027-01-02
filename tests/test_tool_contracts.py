@@ -969,7 +969,7 @@ class ToolContractTests(unittest.TestCase):
         tree = _host_tree()
         checked = 0
         for call in ast.walk(tree):
-            if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Name) or call.func.id not in {"_call", "_document_call", "_geometry_call", "_assembly_call", "_techdraw_call", "_draft_call", "_mesh_call", "_exchange_call", "_bim_call", "_fem_call"}:
+            if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Name) or call.func.id not in {"_call", "_document_call", "_geometry_call", "_assembly_call", "_techdraw_call", "_draft_call", "_mesh_call", "_exchange_call", "_bim_call", "_fem_call", "_gear_call"}:
                 continue
             if call.func.id == "_call":
                 module_name, function_name = [argument.value for argument in call.args[:2]]
@@ -984,7 +984,8 @@ class ToolContractTests(unittest.TestCase):
                            "_bim_call": "freecad_ai_bridge.bim_ops",
                            "_fem_call": "freecad_ai_bridge.fem_ops",
                            "_cam_call": "freecad_ai_bridge.cam_ops",
-                           "_sheet_call": "freecad_ai_bridge.sheetmetal_ops"}
+                           "_sheet_call": "freecad_ai_bridge.sheetmetal_ops",
+                           "_gear_call": "freecad_ai_bridge.gear_ops"}
                 module_name, function_name = modules[call.func.id], call.args[0].value
             path = ROOT / "freecad_addon" / (module_name.replace(".", "/") + ".py")
             module = ast.parse(path.read_text(encoding="utf-8"))
@@ -1016,6 +1017,8 @@ class ToolContractTests(unittest.TestCase):
                if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == "_geometry_call")
         targets.update(("freecad_ai_bridge.sheetmetal_ops", call.args[0].value) for call in ast.walk(tree)
                if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == "_sheet_call")
+        targets.update(("freecad_ai_bridge.gear_ops", call.args[0].value) for call in ast.walk(tree)
+               if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == "_gear_call")
         targets.update(("freecad_ai_bridge.assembly_ops", call.args[0].value) for call in ast.walk(tree)
                if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == "_assembly_call")
         targets.update(("freecad_ai_bridge.techdraw_ops", call.args[0].value) for call in ast.walk(tree)
@@ -1056,13 +1059,13 @@ class ToolContractTests(unittest.TestCase):
     def test_every_tool_has_annotations(self):
         from freecad_mcp import annotations
         import os
-        env = dict(os.environ, FREECAD_MCP_TOOLSETS="all,bim,fem,procurement,cam,coordination", FREECAD_MCP_ALLOW_RAW_PYTHON="1")
+        env = dict(os.environ, FREECAD_MCP_TOOLSETS="all,bim,fem,procurement,cam,coordination,gear", FREECAD_MCP_ALLOW_RAW_PYTHON="1")
         code = ("import asyncio,json;from freecad_mcp.server import mcp;"
                 "print(json.dumps([[t.name,t.title,t.annotations.model_dump(by_alias=True)] for t in asyncio.run(mcp.list_tools())]))")
         out = subprocess.run([sys.executable, "-c", code], env=dict(env, PYTHONPATH=str(ROOT / "src")),
                              capture_output=True, text=True, check=True).stdout
         tools = {name: (title, hints) for name, title, hints in json.loads(out.strip().splitlines()[-1])}
-        self.assertEqual(len(tools), 292)
+        self.assertEqual(len(tools), 299)
         for name, (title, hints) in tools.items():
             self.assertTrue(title, name)
             for key in ("readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"):

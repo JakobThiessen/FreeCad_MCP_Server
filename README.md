@@ -125,7 +125,7 @@ own GUI processes). No automatic installation. Update: close FreeCAD, replace th
 ### Smaller tool list
 
 All default tools are loaded. With `FREECAD_MCP_TOOLSETS=basic` the assistant gets 45 tools for ordinary parts, with `search` it
-finds the rest on demand; `bim`, `fem`, `cam`, `sheetmetal`, `procurement` and `coordination` are opt-in. See [docs/TOOLSETS.md](docs/TOOLSETS.md).
+finds the rest on demand; `bim`, `fem`, `cam`, `sheetmetal`, `gear`, `procurement` and `coordination` are opt-in. See [docs/TOOLSETS.md](docs/TOOLSETS.md).
 
 ## Architecture
 

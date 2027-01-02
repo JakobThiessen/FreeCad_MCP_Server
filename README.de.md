@@ -123,7 +123,7 @@ eigene GUI-Prozesse). Keine automatische Installation. Update: FreeCAD schliesse
 ### Kleinere Toolliste
 
 Standard sind alle Standard-Tools. Mit `FREECAD_MCP_TOOLSETS=basic` bekommt die KI 45 Tools für normale Teile, mit `search` findet sie den
-Rest bei Bedarf; `bim`, `fem`, `cam`, `sheetmetal`, `procurement` und `coordination` sind opt-in. Siehe [docs/TOOLSETS.de.md](docs/TOOLSETS.de.md).
+Rest bei Bedarf; `bim`, `fem`, `cam`, `sheetmetal`, `gear`, `procurement` und `coordination` sind opt-in. Siehe [docs/TOOLSETS.de.md](docs/TOOLSETS.de.md).
 
 ## Architektur
 

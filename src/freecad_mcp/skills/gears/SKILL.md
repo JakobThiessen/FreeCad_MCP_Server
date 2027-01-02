@@ -1,17 +1,32 @@
 ---
 name: freecad-gears
-description: Model spur gears and gear stages and check their motion with the FreeCAD MCP tools. Use when asked for gears, a gearbox, a transmission ratio, module, centre distance, backlash, rack and pinion or belt drive.
+description: Design, create and check gears and gear stages and their motion with the FreeCAD MCP tools. Use when asked for gears (spur, helical, internal, planetary), a gearbox, a transmission ratio, module, centre distance, backlash, rack and pinion, chain or belt drive, spline.
 ---
 
 # Gears and gearboxes
 
-## Say first what is not there
+## With the gear toolset (preferred)
 
-No gear generator, no gear workbench, no tooth or strength calculation, no helical, bevel, worm or planetary support. You build the
-spur gear outline from computed points (chords approximate the involute). `partdesign_helix` and `part_helix` do not make gear teeth.
-Treat the result as a model for layout, motion and prototypes, not as a manufacturing drawing.
+The tools `gear_*` need `FREECAD_MCP_TOOLSETS=all,gear`. If they are missing, ask the user to add `gear` to that variable and restart
+the MCP client; build by hand (below) only if that is not possible.
 
-## Numbers (module m, teeth z, pressure angle a = 20 deg)
+1. Design first: `gear_design(module, teeth1, teeth2, ...)` gives centre distance, profile shifts, contact ratio, undercut, forces and
+   an estimated safety. Fix the numbers before creating anything. A wanted centre distance goes into `centre_distance`.
+2. Create: `gear_create_pair` (also `internal=true`), `gear_create_planetary`, `gear_create` (single, rack) or `gear_create_wheel`
+   (sprocket, pulley, spline). Give bore, keyway, backlash here; do not add the bore with a pocket afterwards.
+3. Check: `gear_check(gear1_name, gear2_name)` after creating, moving or regenerating. `fits` false lists why.
+4. Change: `part_regenerate(obj_name, changes={...})`; the mate is not changed with it.
+5. Document: `gear_data_table`, then `techdraw_create_bom_table` with the returned `cell_range` on the drawing.
+
+Say what is not there: bevel and worm gears, tolerances, flank modifications. The safety factors are estimates, not a proof of load
+capacity. Sprocket, pulley and spline tooth forms are simplified (the result's warnings say how).
+
+## By hand, without the gear toolset
+
+Spur gears only: a tooth profile from computed points (chords approximate the involute), no calculation and no helical teeth.
+`partdesign_helix` and `part_helix` do not make gear teeth. Treat the result as a model for layout, motion and prototypes.
+
+### Numbers (module m, teeth z, pressure angle a = 20 deg)
 
 - pitch d = m z; tip da = m (z + 2); root df = m (z - 2.5); base db = d cos a
 - centre distance a_c = m (z1 + z2) / 2; ratio i = z2 / z1 (driven turns the other way, at 1/i)
@@ -25,7 +40,7 @@ Points are (r cos(+-psi), r sin(+-psi)). Start the involute at r_s = max(rb, df/
 at radius df/2 - 0.5 with the angle psi(r_s), so the tooth overlaps the root cylinder. Order: that point (-psi), the flank from
 r_s to da/2 (-psi), the tip point (da/2, 0), the other flank back to r_s (+psi), the last point (+psi).
 
-## Build one gear
+### Build one gear
 
 1. Store m, z, width, bore in `create_varset` (the tooth points do not follow later changes: say so).
 2. `partdesign_body`; `partdesign_primitive(kind="cylinder", radius=df/2, height=width)`.
@@ -81,4 +96,4 @@ first.
 |---|---|
 | "Discs of pitch diameter are good enough" | Say it is a placeholder, or model the teeth |
 | "Collision free, so the gearbox works" | It only shows no overlap at the checked steps |
-| "I will give a torque or lifetime" | Not available; refer to a gear calculation |
+| "I will give a torque or lifetime" | `gear_design` gives an estimate only; for a proof refer to a gear calculation |

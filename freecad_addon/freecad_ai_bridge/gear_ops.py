@@ -487,7 +487,8 @@ def _section(shape, axis, level):
     wires = shape.slice(axis, level)
     if not wires:
         return Part.Shape()
-    face = Part.makeFace(wires, "Part::FaceMakerBullseye")
+    # a gear section is one outline plus holes (bore, ring opening); the outline is the largest wire
+    face = Part.Face(sorted(wires, key=lambda wire: wire.BoundBox.DiagonalLength, reverse=True))
     # bring all sections to the same plane so that they can be compared
     face.translate(axis * -level)
     return face

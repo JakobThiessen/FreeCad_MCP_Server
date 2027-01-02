@@ -47,6 +47,9 @@ LONG_CALLS |= {("freecad_ai_bridge.part_ops", "make_shapestring"), ("freecad_ai_
 LONG_CALLS |= {("freecad_ai_bridge.sheetmetal_ops", name) for name in (
     "create_base add_flange add_hem fold create_shape from_solid "
     "rip corner_relief cutout add_forming bend_table unfold").split()}
+# Helical and large gears are swept solids; gear sets and the rolling check take up to a few minutes.
+LONG_CALLS |= {("freecad_ai_bridge.gear_ops", name) for name in (
+    "create_gear create_pair create_planetary check_pair create_wheel").split()}
 
 
 class FreeCADRemoteError(RuntimeError):
@@ -220,7 +223,7 @@ class FreeCADConnection:
         response = self._proxy.execute(code)
         return self._parse_response(response)
 
-    def call_function(self, module: str, function: str, **kwargs) -> Any:
+    def call_function(self, module: str, function: str, /, **kwargs) -> Any:
         """Call a specific function in FreeCAD via the RPC bridge.
 
         This is the primary method for MCP tools - type-safe and validated.

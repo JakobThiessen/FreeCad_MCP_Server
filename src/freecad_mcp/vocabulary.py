@@ -17,7 +17,8 @@ FOREIGN = {
     "components": "component assembly", "shell": "thickness shell", "gusset": "rib face feature", "rib": "rib face feature",
     "emboss": "text shapestring emboss", "boolean": "boolean", "union": "fuse union", "difference": "cut", "intersect": "common",
     "toolpath": "cam operation", "gcode": "gcode cam export", "render": "screenshot capture view", "coil": "helix",
-    "spring": "helix", "gear": "helix", "dimensions": "dimension properties", "hide": "visibility", "show": "visibility",
+    "spring": "helix", "gear": "gear", "pinion": "gear", "sprocket": "gear wheel", "pulley": "gear wheel",
+    "spline": "spline gear wheel", "planetary": "gear planetary", "dimensions": "dimension properties", "hide": "visibility", "show": "visibility",
     "colour": "color", "welded": "weld frame sweep", "weld": "weld", "frame": "frame sweep", "fixed": "constraint",
     "load": "constraint", "support": "constraint", "tab": "flange", "bend": "flange bend", "workplane": "datum",
     "tabs": "dressup tabs", "hemmed": "hem", "intersection": "boolean common", "overlapping": "common", "entities": "external", "reference": "construction",
@@ -25,7 +26,9 @@ FOREIGN = {
 }
 # German word stems; they are also found inside compounds ("Schnittansicht" holds "schnitt" and "ansicht").
 GERMAN = {
-    "skizze": "sketch", "extrud": "pad extrude", "bohrung": "hole", "bohren": "hole", "senkung": "hole counterbore",
+    "zahnrad": "gear", "zahnraed": "gear", "ritzel": "gear", "zahnstange": "gear rack", "planeten": "gear planetary",
+    "getriebe": "gear", "verzahnung": "gear", "kettenrad": "gear wheel sprocket", "riemenscheibe": "gear wheel pulley",
+    "keilwelle": "gear wheel spline", "skizze": "sketch", "extrud": "pad extrude", "bohrung": "hole", "bohren": "hole", "senkung": "hole counterbore",
     "lochkreis": "hole pattern polar", "loch": "hole", "abrund": "fillet", "rundung": "fillet", "verrund": "fillet", "fase": "chamfer",
     "wandstaerke": "thickness", "aushoehl": "thickness shell", "hohl": "thickness shell", "baugruppe": "assembly",
     "gelenk": "joint", "bemass": "dimension", "bemassung": "dimension", "masse": "dimension", "zeichnung": "techdraw drawing",
