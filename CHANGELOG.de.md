@@ -11,6 +11,18 @@ Ausfuehrliche Laufdaten: [memory.md](memory.de.md); Vertraege: [docs/CONTRACTS.m
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2027-01-02 - Toolsets fuer Maschinenelemente und Werkstatt (nicht veroeffentlicht)
+
+- **Neu:** Opt-in-Toolsets `drivetrain` (6 Tools), `springs` (4), `valve` (3), `emotor` (4), `engine` (6), `woodwork` (6),
+  `carpentry` (5), `steelwork` (6), `printing` (7) und `laser` (7); Anleitung [docs/WORKSHOP.de.md](docs/WORKSHOP.de.md),
+  Skills `machine-elements`, `woodworking`, `steelwork`; `laser-cutting` und `printing` erweitert. Die Standard-Toolzahl
+  (233) bleibt, 364 mit allen Opt-in-Sets.
+- **Behoben waehrend der Entwicklung:** Tools, deren Name nicht mit dem Toolset-Namen beginnt (`shaft_`, `motor_`,
+  `steel_`, `print_` und andere), wurden standardmaessig angeboten; die Hosttests haben es vor einem Release gefunden.
+- **Tests:** Ergebnisse in [memory.de.md](memory.de.md).
+- Grenzen: Festigkeits-, Last- und Lebensdauerwerte sind Schaetzungen, kein Nachweis; Tabellenwerte sind nicht gegen
+  Normen geprueft.
+
 ## 2027-01-02 - Zahnrad-Toolset (noch nicht veröffentlicht)
 
 - **Neu:** Opt-in-Toolset `gear` mit sieben Werkzeugen: `gear_design`, `gear_create`, `gear_create_pair`,

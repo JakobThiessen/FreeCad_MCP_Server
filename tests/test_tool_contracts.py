@@ -1069,7 +1069,7 @@ class ToolContractTests(unittest.TestCase):
         out = subprocess.run([sys.executable, "-c", code], env=dict(env, PYTHONPATH=str(ROOT / "src")),
                              capture_output=True, text=True, check=True).stdout
         tools = {name: (title, hints) for name, title, hints in json.loads(out.strip().splitlines()[-1])}
-        self.assertEqual(len(tools), 305)
+        self.assertEqual(len(tools), 353)
         for name, (title, hints) in tools.items():
             self.assertTrue(title, name)
             for key in ("readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"):

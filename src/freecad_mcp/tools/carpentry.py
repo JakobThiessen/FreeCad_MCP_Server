@@ -56,11 +56,13 @@ def roof_frame_create(
         overhang: Annotated[float, Field(strict=True, allow_inf_nan=False, ge=0, le=2000, description="Horizontal eave overhang, mm.")] = 500.0,
         plate: Annotated[float, Field(strict=True, allow_inf_nan=False, ge=60, le=300, description="Wall plate section (square), mm.")] = 140.0,
         ridge_width: RidgeW = 140.0, ridge_height: RidgeH = 200.0, position: Position = None, name: Label = None,
+        gable_thickness: Annotated[float | None, Field(strict=True, allow_inf_nan=False, ge=30, le=800, description="Also build both gable walls of this thickness up to the rafters (position z = top of the walls).")] = None,
 ) -> ContractResponse:
-    """Create a timber gable roof: wall plates, ridge purlin and rafters with their notches, each a separate solid."""
+    """Create a timber gable roof: wall plates, ridge purlin and notched rafters as separate solids, optionally the gable walls.
+    On a floor plan give position z = wall height and gable_thickness = outer wall thickness, else the gable ends stay open."""
     return _mech_call("carpentry_ops", "create_roof_frame", doc_name, ("name",), span=span, length=length, pitch=pitch,
                       spacing=spacing, rafter_width=rafter_width, rafter_height=rafter_height, overhang=overhang, plate=plate,
-                      ridge_width=ridge_width, ridge_height=ridge_height, position=position, name=name or "Roof frame")
+                      ridge_width=ridge_width, ridge_height=ridge_height, position=position, name=name or "Roof frame", gable_thickness=gable_thickness)
 
 
 @mcp.tool()

@@ -190,7 +190,7 @@ Your own parts and standard parts as a library: [PART_LIBRARY.md](PART_LIBRARY.m
 
 ## Skills: ready work instructions
 
-The server ships 29 instructions that the AI loads when needed (`get_skill`). You do not need to know them; it helps
+The server ships 32 instructions that the AI loads when needed (`get_skill`). You do not need to know them; it helps
 to name the task, for example "check the drawing" or "make a motion study".
 
 | Task | Skill |

@@ -138,8 +138,9 @@ async def carpentry(mcp, doc):
     assert stair["step_rule"] == 630 and stair["run"] <= 4500, stair
     weak, _ = await mcp.data("timber_check", span=8000, length=10000, pitch=35, rafter_height=100)
     assert weak["warnings"], weak
-    frame, _ = await mcp.data("roof_frame_create", doc_name=doc, span=8000, length=10000, pitch=35, position=[0, -20000, 0])
-    assert frame["rafters"] == 28 and frame["volume_m3"] > 2, frame
+    frame, _ = await mcp.data("roof_frame_create", doc_name=doc, span=8000, length=10000, pitch=35, position=[0, -20000, 2600],
+                           gable_thickness=300)
+    assert frame["rafters"] == 28 and frame["volume_m3"] > 2 and len(frame["gable_walls"]) == 2, frame
     cuts, _ = await mcp.data("timber_list", doc_name=doc)
     assert abs(cuts["volume_m3"]) > 2, cuts
     rooms = [{"name": "living", "x": 0, "y": 0, "width": 5000, "depth": 4000},

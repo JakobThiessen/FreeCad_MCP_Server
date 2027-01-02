@@ -1356,7 +1356,8 @@ _ERROR_GUIDE = (
 SkillName = Literal["modeling", "changing", "checking", "design", "parametric", "drawing", "mechanisms", "sheetmetal", "printing",
                     "standard-parts", "gears", "enclosure", "import-repair", "cam", "fem", "bim", "reporting", "freeform", "lettering",
                     "motion-study", "drawing-review", "tolerancing", "weldment", "assembly-instructions", "laser-cutting",
-                    "milling-design", "screw-joints", "manufacturing-handover", "scan-rebuild"]
+                    "milling-design", "screw-joints", "manufacturing-handover", "scan-rebuild", "machine-elements", "woodworking",
+                    "steelwork"]
 
 
 def _skill_parts(name: str) -> tuple[str, str]:

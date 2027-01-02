@@ -7,6 +7,13 @@ description: Prepare flat parts for laser or waterjet cutting - kerf compensatio
 
 Default toolsets. Bent parts: skill `sheetmetal` (`sheetmetal_unfold` with `dxf_path` writes the flat).
 
+## With the `laser` toolset
+
+Opt-in `FREECAD_MCP_TOOLSETS=all,laser`; prefer it over the manual steps below: `laser_profile` (material, measured
+thickness, kerf), `laser_box_create` or `laser_tabs`, `laser_check` per plate, `laser_engrave` for text,
+`laser_export` (kerf corrected DXF or SVG, nested, engraving on its own layer). `laser_test_coupon` finds kerf and fit.
+If the service compensates the kerf itself, set `kerf=0`.
+
 ## Ask
 
 Material and real measured thickness, machine or service, kerf width, whether the service compensates the kerf itself (many do:

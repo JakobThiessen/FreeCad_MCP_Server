@@ -122,6 +122,7 @@
     "Shape",
     "Shell",
     "Solid",
+    "SurfaceOfExtrusion",
     "Vertex",
     "Wire",
     "__sortEdges__",
@@ -131,6 +132,7 @@
     "makeCompound",
     "makeCone",
     "makeCylinder",
+    "makeHelix",
     "makeLine",
     "makeLoft",
     "makePlane",
@@ -138,6 +140,7 @@
     "makeShell",
     "makeSolid",
     "makeSphere",
+    "makeTorus",
     "makeWireString",
     "read",
     "sortEdges"
@@ -187,6 +190,7 @@
    "missing": [
     "Axis",
     "Center",
+    "Direction",
     "Position",
     "Radius",
     "TypeId",
@@ -200,6 +204,7 @@
    "used": [
     "Axis",
     "Center",
+    "Direction",
     "Position",
     "Radius",
     "TypeId",

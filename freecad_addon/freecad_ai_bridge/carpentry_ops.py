@@ -26,12 +26,15 @@ def check_timber(span: float = None, length: float = None, pitch: float = None, 
 def create_roof_frame(span: float = None, length: float = None, pitch: float = None, spacing: float = 800.0,
                       rafter_width: float = 80.0, rafter_height: float = 180.0, overhang: float = 500.0,
                       plate: float = 140.0, ridge_width: float = 140.0, ridge_height: float = 200.0, position: list = None,
-                      name: str = "Roof frame", doc_name: str = None) -> dict:
+                      name: str = "Roof frame", gable_thickness: float = None,
+                      doc_name: str = None) -> dict:
     """Wall plates, ridge purlin and notched rafters as separate solids; the span is X, the ridge runs along Y."""
     doc = _get_doc(doc_name)
     data = calculate(carpentry_math.roof, span, length, pitch, spacing, rafter_width, rafter_height, overhang, plate,
                      ridge_width, ridge_height)
     base = FreeCAD.Placement(FreeCAD.Vector(*(position or [0, 0, 0])), FreeCAD.Rotation())
+    if gable_thickness is not None:
+        gable_thickness = number(gable_thickness, "gable_thickness", 30, min(800.0, length / 2))
     group = doc.addObject("App::DocumentObjectGroup", "RoofFrame")
     group.Label = name
     b, h = data["rafter"]
@@ -68,13 +71,33 @@ def create_roof_frame(span: float = None, length: float = None, pitch: float = N
             rafter = max(rafter.Solids, key=lambda s: s.Volume)
             add(f"Rafter {number_} {side}", rafter, f"{b:g}x{h:g}", data["rafter_length"],
                 f"ridge {90 - data['pitch']:g} deg, notch {h / 3:.0f} mm on the wall plate")
+    gables = []
+    if gable_thickness:
+        from freecad_ai_bridge import bim_ops
+
+        # from the top of the walls (z = 0) up to the underside of the rafters; plates and ridge pass through
+        outline = [(0, 0), (span, 0), (span, under(0)), (span / 2, under(span / 2)), (0, under(0))]
+        for index, y in enumerate((0, length - gable_thickness), 1):
+            points = [FreeCAD.Vector(x, y, z) for x, z in outline]
+            wall = Part.Face(Part.makePolygon(points + points[:1])).extrude(FreeCAD.Vector(0, gable_thickness, 0))
+            for support in plates + [ridge]:
+                wall = wall.cut(support)
+            solid = doc.addObject("Part::Feature", "GableBase")
+            solid.Label = f"Gable {index} base"
+            solid.Shape = one_solid(max(wall.Solids, key=lambda s: s.Volume), "gable wall")
+            solid.Placement = base.multiply(solid.Placement)
+            doc.recompute()
+            made = bim_ops.create_wall(doc.Name, {"base": {"kind": "object", "name": solid.Name}}, f"Gable wall {index}")
+            if solid.ViewObject:
+                solid.ViewObject.Visibility = False
+            gables.append(made["name"])
     group.addProperty("App::PropertyString", PROPERTY, "MCP")
     setattr(group, PROPERTY, json.dumps({"kind": "roof_frame", "parts": names}))
     group.setEditorMode(PROPERTY, 1)
     doc.recompute()
     volume = sum(doc.getObject(n).Shape.Volume for n in names) / 1e9
     return {"name": group.Name, "members": len(names), "rafters": 2 * len(data["positions"]), "volume_m3": round(volume, 3),
-            "spacing": round(data["spacing_actual"], 1), "ridge_height": data["ridge_height_above_walls"], "warnings": []}
+            "spacing": round(data["spacing_actual"], 1), "ridge_height": data["ridge_height_above_walls"], "gable_walls": gables, "warnings": []}
 
 
 def list_timber(sheet_name: str = None, doc_name: str = None) -> dict:

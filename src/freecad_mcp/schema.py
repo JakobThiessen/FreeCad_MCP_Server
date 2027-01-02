@@ -206,9 +206,19 @@ TOOLSET_PURPOSES = {
 COORDINATION_TOOLS = ("claim_document", "release_document", "get_document_locks", "get_activity_log")  # A2, opt-in toolset "coordination"
 
 
+# Tool name prefixes that differ from the name of their opt-in toolset.
+PREFIX_TOOLSETS = {
+    "shaft": "drivetrain", "bearing": "drivetrain", "spring": "springs", "seal": "springs", "motor": "emotor",
+    "coupling": "emotor", "crank": "engine", "camshaft": "engine", "piston": "engine", "cabinet": "woodwork",
+    "wood": "woodwork", "stair": "carpentry", "roof": "carpentry", "timber": "carpentry", "floor": "carpentry",
+    "steel": "steelwork", "print": "printing",
+}
+
+
 def toolset_of(tool_name):
     """Toolset of a tool: workbench prefix for optional workbench sets, otherwise core."""
     prefix = tool_name.split("_", 1)[0]
+    prefix = PREFIX_TOOLSETS.get(prefix, prefix)
     if tool_name in SEARCH_TOOLS:
         return SEARCH_TOOLSET
     if tool_name in COORDINATION_TOOLS:

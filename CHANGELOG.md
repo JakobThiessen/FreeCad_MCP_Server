@@ -11,6 +11,17 @@ Detailed run data: [memory.md](memory.md); contracts: [docs/CONTRACTS.md](docs/C
 Categories: **New** (tools/options), **Changed** (contract/behaviour, migrations
 marked), **Fixed** (bugs with cause), **Tests**, **Docs**.
 
+## 2027-01-02 - Machine element and workshop toolsets (not released)
+
+- **New:** opt-in toolsets `drivetrain` (6 tools), `springs` (4), `valve` (3), `emotor` (4), `engine` (6), `woodwork` (6),
+  `carpentry` (5), `steelwork` (6), `printing` (7) and `laser` (7); guide [docs/WORKSHOP.md](docs/WORKSHOP.md), skills
+  `machine-elements`, `woodworking`, `steelwork`; `laser-cutting` and `printing` extended. The default tool count (233) is
+  unchanged, 364 with every opt-in set.
+- **Fixed during development:** tools whose name does not start with the toolset name (`shaft_`, `motor_`, `steel_`,
+  `print_` and others) were offered by default; the host tests found it before any release.
+- **Tests:** results below in [memory.md](memory.md).
+- Limits: strength, load and life values are estimates, not a verification; table values are not checked against standards.
+
 ## 2027-01-02 - Gear toolset (not released)
 
 - **New:** opt-in toolset `gear` with seven tools: `gear_design`, `gear_create`, `gear_create_pair`,

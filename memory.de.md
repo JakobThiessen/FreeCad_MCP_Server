@@ -5,6 +5,18 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.de.md). Bisheriger Audit: [docs/archive/AUDIT.md](docs/archive/AUDIT.md).
 
+## Toolsets fuer Maschinenelemente und Werkstatt (2027-01-02): umgesetzt, lokal committet, nicht gepusht oder veroeffentlicht
+
+Opt-in `drivetrain`, `springs`, `valve`, `emotor`, `engine`, `woodwork`, `carpentry`, `steelwork`, `printing`, `laser`
+(docs/WORKSHOP.de.md; Standard 233, 364 mit allen Opt-in-Sets). Muster: `<x>_math.py`, `<x>_ops.py`, `tools/<x>.py`;
+Werkzeug-Namensanfaenge, die vom Toolset-Namen abweichen, muessen in `schema.PREFIX_TOOLSETS` stehen, sonst sind sie
+standardmaessig sichtbar. Geprueft: 228 Hosttests OK (2 uebersprungen); `tests/live_drivetrain.py` und
+`tests/live_machine_parts.py` gruen unter Windows, FreeCAD 1.1.4 und 26.3.0; Wellendurchbiegung Formel 0,0231 mm gegen
+CalculiX 0,0260 mm (Schub fehlt in der Formel). API-Snapshots erneuert. Auftrag: alles umsetzen, zwischendurch committen;
+Push und Release nicht beauftragt. Demos ab 09 schreibt eine eigene Session (noch nicht committet unter `demos/`). Offen:
+Linux-Lauf, voller Release-Check; vom Nutzer angefragt: weitere Dachformen und Dachausbauten (Gauben, Dachfenster,
+Kehlbalken) - nicht begonnen.
+
 ## Zahnrad-Toolset (2027-01-02): umgesetzt, lokal committet, nicht gepusht oder veröffentlicht
 
 Opt-in `gear` (7 Werkzeuge): `gear_math.py` (reine Berechnung, `tests/test_gear_math.py`), `gear_ops.py`,

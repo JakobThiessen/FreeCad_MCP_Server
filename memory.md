@@ -5,6 +5,17 @@
 Last updated: 2026-11-22 (release 1.1.2 prepared, Linux tested; W4 open).
 Plan and working rules: [AGENTS.md](AGENTS.md). Earlier audit: [docs/archive/AUDIT.md](docs/archive/AUDIT.md).
 
+## Machine element and workshop toolsets (2027-01-02): implemented, committed locally, not pushed or released
+
+Opt-in `drivetrain`, `springs`, `valve`, `emotor`, `engine`, `woodwork`, `carpentry`, `steelwork`, `printing`, `laser`
+(docs/WORKSHOP.md; default 233, 364 with all opt-in sets). Pattern: `<x>_math.py`, `<x>_ops.py`, `tools/<x>.py`; tool
+name prefixes that differ from the toolset name must be listed in `schema.PREFIX_TOOLSETS`, else they are exposed by
+default. Checked: 228 host tests OK (2 skipped); `tests/live_drivetrain.py` and `tests/live_machine_parts.py` green on
+Windows, FreeCAD 1.1.4 and 26.3.0; shaft deflection formula 0.0231 mm against CalculiX 0.0260 mm (shear not in the
+formula). API snapshots refreshed. User order: implement all, commit in between; push and release not ordered. Demos 09+
+are written by a separate session (uncommitted under `demos/`). Open: Linux run, full release check; asked for by the user:
+more roof forms and roof fittings (dormers, roof windows, collar beams) - not started.
+
 ## Gear toolset (2027-01-02): implemented, committed locally, not pushed or released
 
 Opt-in `gear` (7 tools): `gear_math.py` (pure calculation, `tests/test_gear_math.py`), `gear_ops.py`,

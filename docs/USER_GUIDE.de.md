@@ -190,7 +190,7 @@ Eigene Teile und Normteile als Bibliothek: [PART_LIBRARY.de.md](PART_LIBRARY.de.
 
 ## Skills: fertige Arbeitsanleitungen
 
-Der Server bringt 29 Anleitungen mit, die die KI bei Bedarf abruft (`get_skill`). Man muss sie nicht kennen; es hilft aber,
+Der Server bringt 32 Anleitungen mit, die die KI bei Bedarf abruft (`get_skill`). Man muss sie nicht kennen; es hilft aber,
 die Aufgabe beim Namen zu nennen, z. B. "prüfe die Zeichnung" oder "mach eine Bewegungsstudie".
 
 | Aufgabe | Skill |
