@@ -20,7 +20,7 @@ import gate_client  # noqa: E402
 import live_addon_operations as ops  # noqa: E402
 
 PORT = int(sys.argv[sys.argv.index("--port") + 1]) if "--port" in sys.argv else 9991
-TOOLSETS = "all,springs,valve,emotor,engine,woodwork,carpentry"
+TOOLSETS = "all,springs,valve,emotor,engine,woodwork,carpentry,steelwork"
 
 
 async def failed(mcp, tool, **arguments):
@@ -155,7 +155,34 @@ async def carpentry(mcp, doc):
     return {"stair": [stair["steps"], stair["going"]], "timber_m3": cuts["volume_m3"], "floor_area_m2": plan["floor_area_m2"]}
 
 
-STEPS = [springs_and_seals, valves, motors, engine, woodwork, carpentry]
+async def steelwork(mcp, doc):
+    hall = (await mcp.read("create_document", name="Steel"))["name"]
+
+    async def member(profile, start, end, **extra):
+        made_, _ = await mcp.data("steel_profile_create", doc_name=hall, profile=profile, start=start, end=end, **extra)
+        return made_
+
+    column = await member("HEA 160", [0, 0, 0], [0, 0, 3000])
+    plate, _ = await mcp.data("steel_end_plate", doc_name=hall, member_name=column["name"])
+    assert plate["bolts"] == 4 and not plate["warnings"], plate
+    left = await member("IPE 200", [2000, 0, 0], [4000, 0, 0])
+    right = await member("IPE 200", [4000, 0, 0], [6000, 0, 0])
+    joint, _ = await mcp.data("steel_splice", doc_name=hall, first_name=left["name"], second_name=right["name"], bolt="M16")
+    assert joint["bolts"] == 4 and len(joint["plates"]) == 2, joint
+    post = await member("IPE 160", [0, 2000, 0], [0, 2000, 1500])
+    beam = await member("IPE 160", [80, 2000, 0], [1580, 2000, 0])
+    knee, _ = await mcp.data("steel_gusset", doc_name=hall, first_name=post["name"], second_name=beam["name"])
+    assert knee["bolts"] == 4, knee
+    for index, profile in enumerate(("HEB 100", "UPN 120", "SHS 80x4", "RHS 120x60x5", "CHS 88.9x4", "L 60x6", "FL 80x8")):
+        await member(profile, [index * 500, 4000, 0], [index * 500, 5000, 0], miter_end=45)
+    report, _ = await mcp.data("steel_check", doc_name=hall)
+    assert report["ok"], report
+    cuts, _ = await mcp.data("steel_cut_list", doc_name=hall)
+    assert cuts["mass_kg"] > 100 and cuts["bolts"] == {"M12": 4, "M16": 8}, cuts
+    return {"mass_kg": cuts["mass_kg"], "steel_problems": report["problems"]}
+
+
+STEPS = [springs_and_seals, valves, motors, engine, woodwork, carpentry, steelwork]
 
 
 async def run(base):
