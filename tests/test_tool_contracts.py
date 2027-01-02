@@ -1063,7 +1063,7 @@ class ToolContractTests(unittest.TestCase):
     def test_every_tool_has_annotations(self):
         from freecad_mcp import annotations
         import os
-        env = dict(os.environ, FREECAD_MCP_TOOLSETS="all,bim,fem,procurement,cam,coordination,gear,drivetrain,printing,steelwork,carpentry,woodwork,engine,emotor,valve,springs", FREECAD_MCP_ALLOW_RAW_PYTHON="1")
+        env = dict(os.environ, FREECAD_MCP_TOOLSETS="all,bim,fem,procurement,cam,coordination,gear,drivetrain,laser,printing,steelwork,carpentry,woodwork,engine,emotor,valve,springs", FREECAD_MCP_ALLOW_RAW_PYTHON="1")
         code = ("import asyncio,json;from freecad_mcp.server import mcp;"
                 "print(json.dumps([[t.name,t.title,t.annotations.model_dump(by_alias=True)] for t in asyncio.run(mcp.list_tools())]))")
         out = subprocess.run([sys.executable, "-c", code], env=dict(env, PYTHONPATH=str(ROOT / "src")),

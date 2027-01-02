@@ -33,7 +33,7 @@ from freecad_mcp.app import (
     _package_version,
     mcp,
 )
-from freecad_mcp.tools import assembly, bim, cam, draft, drivetrain, printing, printing, steelwork, steelwork, carpentry, carpentry, woodwork, woodwork, engine, engine, emotor, emotor, valve, valve, springs, springs, exchange, fem, gears, mesh, parameters, part, partdesign, sheetmetal, sketcher, techdraw  # noqa: F401  (importing registers the tools)
+from freecad_mcp.tools import assembly, bim, cam, draft, drivetrain, laser, laser, printing, printing, steelwork, steelwork, carpentry, carpentry, woodwork, woodwork, engine, engine, emotor, emotor, valve, valve, springs, springs, exchange, fem, gears, mesh, parameters, part, partdesign, sheetmetal, sketcher, techdraw  # noqa: F401  (importing registers the tools)
 
 # Tools and argument types live in app.py and tools/*.py; this module stays the one place to reach all of them by name.
 for _module in (app, assembly, bim, cam, draft, drivetrain, exchange, fem, gears, mesh, parameters, part, partdesign, sketcher, techdraw):

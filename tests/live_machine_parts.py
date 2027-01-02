@@ -20,7 +20,7 @@ import gate_client  # noqa: E402
 import live_addon_operations as ops  # noqa: E402
 
 PORT = int(sys.argv[sys.argv.index("--port") + 1]) if "--port" in sys.argv else 9991
-TOOLSETS = "all,springs,valve,emotor,engine,woodwork,carpentry,steelwork,printing"
+TOOLSETS = "all,springs,valve,emotor,engine,woodwork,carpentry,steelwork,printing,laser"
 
 
 async def failed(mcp, tool, **arguments):
@@ -218,7 +218,40 @@ async def printing(mcp, doc):
     return {"wall": 0.5, "hook_strain": hook["strain"], "dowel_depth": halves["depth"]}
 
 
-STEPS = [springs_and_seals, valves, motors, engine, woodwork, carpentry, steelwork, printing]
+async def laser(mcp, doc):
+    import tempfile
+    shop = (await mcp.read("create_document", name="Laser"))["name"]
+    await mcp.data("laser_profile", doc_name=shop, material="plywood_3")
+    made_, _ = await mcp.data("laser_box_create", doc_name=shop, length=100, width=80, height=50)
+    assert len(made_["plates"]) == 6, made_
+    for plate in made_["plates"].values():
+        report, _ = await mcp.data("laser_check", doc_name=shop, obj_name=plate)
+        assert report["ok"], report
+    engraved, _ = await mcp.data("laser_engrave", doc_name=shop, obj_name=made_["plates"]["front"], text="Kiste 1", height=10)
+    assert not engraved["warnings"], engraved
+
+    async def plate_(length, width, height, x, y, z):
+        await mcp.data("part_box", doc_name=shop, name="P", length=length, width=width, height=height, x=x, y=y, z=z)
+        return (await mcp.read("list_objects", doc_name=shop))[-1]["name"]
+
+    floor = await plate_(100, 60, 3, 200, 0, 0)
+    wall = await plate_(100, 3, 40, 200, 20, 3)
+    joined, _ = await mcp.data("laser_tabs", doc_name=shop, first_name=wall, second_name=floor)
+    assert joined["tabs"] >= 1, joined
+    await mcp.data("laser_test_coupon", doc_name=shop, position=[400, 0, 0])
+    folder = Path(tempfile.mkdtemp(prefix="laser-"))
+    sizes = {}
+    for suffix in ("dxf", "svg"):
+        out, _ = await mcp.data("laser_export", doc_name=shop, path=str(folder / f"box.{suffix}"),
+                                obj_names=list(made_["plates"].values()) + [floor, wall])
+        text = Path(out["files"][0]).read_text()
+        assert out["parts"] == 8 and out["engraved"] == 1 and ("ENGRAVE" if suffix == "dxf" else "#000000") in text and len(text) > 1000, out
+        sizes[suffix] = len(text)
+    assert "ENGRAVE" in Path(folder / "box.dxf").read_text()
+    return {"finger": made_["finger"], "slot": joined["slot"], "files": sizes}
+
+
+STEPS = [springs_and_seals, valves, motors, engine, woodwork, carpentry, steelwork, printing, laser]
 
 
 async def run(base):

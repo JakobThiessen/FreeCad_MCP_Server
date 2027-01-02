@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 ALL_OPT_INS = "all,bim,fem,procurement,cam"  # the sets the READMEs total up; "coordination" (A2) is documented separately
-REGISTRY_TOOLSETS = ALL_OPT_INS + ",coordination,sheetmetal,gear,drivetrain,printing,steelwork,carpentry,woodwork,engine,emotor,valve,springs"
+REGISTRY_TOOLSETS = ALL_OPT_INS + ",coordination,sheetmetal,gear,drivetrain,laser,printing,steelwork,carpentry,woodwork,engine,emotor,valve,springs"
 
 
 def _read(relative: str) -> str:
