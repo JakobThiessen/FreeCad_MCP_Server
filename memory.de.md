@@ -5,6 +5,17 @@
 Zuletzt aktualisiert: 2026-11-22 (Release 1.1.2 vorbereitet, Linux getestet; W4 offen).
 Plan und Arbeitsregeln: [AGENTS.md](AGENTS.de.md). Bisheriger Audit: [docs/archive/AUDIT.md](docs/archive/AUDIT.md).
 
+## Demos 09-20 und dabei gefundene Werkzeugfehler (2027-01-02)
+
+Demos 09-20 von einer zweiten Session geschrieben, jede auf FreeCAD 1.1.4 (Windows) gelaufen. Offene Werkzeugfehler
+laut dieser Session (noch nicht nachgestellt oder behoben):
+1. `steel_gusset` wendet die Transformation doppelt an (kein Knotenblech in Demo 13).
+2. `timber_list` kuerzt "Wall plate" zu "Wall" und uebernimmt bei zusammengefassten Zeilen Namen wie "Rafter 4 left".
+3. `laser_engrave` setzt die Gravur an den Ursprung (fehlt in Demo 19).
+4. `laser_tabs` geht bei parametrischen Objekten verloren (Trennwand mit Laschen fehlt in Demo 19).
+5. `roof_covering_create` bricht mit "Null shape" ab, wenn Gaube und Dachfenster auf derselben Dachseite liegen.
+Naechster Schritt: nachstellen und beheben, dann Demo 13 und 19 ergaenzen; Linux-Lauf, Release-Pruefung.
+
 ## Dachausbauten, gewendelte Treppen, Fraes-Bruecke (2027-01-02): umgesetzt und gepusht, nicht veroeffentlicht
 
 Neu: `roof_ops.py` (Sattel, Pult, Walm, Krueppelwalm, Mansarde, Flachdach; Kehlbalken; Dachfenster; Gauben; Dachaufbau),

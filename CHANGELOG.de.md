@@ -11,6 +11,15 @@ Ausfuehrliche Laufdaten: [memory.md](memory.de.md); Vertraege: [docs/CONTRACTS.m
 Kategorien: **Neu** (Tools/Optionen), **Geaendert** (Vertrag/Verhalten, Migrationen
 markiert), **Behoben** (Fehler mit Ursache), **Tests**, **Doku**.
 
+## 2027-01-02 - Demos 09-20 zu den neuen Werkzeugpaketen
+
+- **Doku:** Demos 09-20 mit Skripten, Bildern und GIFs (Zahnraeder, Moebel, Haus, Stahl-Vordach, Motor, Ventile,
+  Motorantrieb, Federn und Dichtungen, 3D-Druck, Laser-Kasten, Daecher und Treppen), gelistet in
+  [demos/README.de.md](demos/README.de.md).
+- **Tests:** jede Demo lief auf FreeCAD 1.1.4 (Windows); nicht auf 26.3.0 oder Linux, Prompts nicht ausprobiert.
+- **Offen:** von den Demos gefundene Werkzeugfehler, siehe [memory.md](memory.de.md); Demo 13 und 19 sind deshalb
+  reduziert.
+
 ## 2027-01-02 - Dachausbauten, gewendelte Treppen, Fraes-Bruecke (nicht veroeffentlicht)
 
 - **Neue Tools** (370 mit allen Opt-in-Sets, Standard 233 unveraendert): `roof_window_create`, `roof_dormer_create`,

@@ -1,6 +1,6 @@
 # Demos
 
-Sechs kleine Beispiele und zwei große. Jedes Skript spricht mit FreeCAD nur über die MCP-Tools, so wie ein KI-Assistent. English: [README.md](README.de.md).
+Zwanzig Demos: kleine Beispiele, zwei große und mindestens eine je Fach-Toolgruppe. Jedes Skript spricht mit FreeCAD nur über die MCP-Tools, so wie ein KI-Assistent. English: [README.md](README.md).
 
 | # | Demo | Zeigt | Zusätzliche Tool-Gruppe |
 |---|---|---|---|
@@ -12,6 +12,18 @@ Sechs kleine Beispiele und zwei große. Jedes Skript spricht mit FreeCAD nur üb
 | 6 | [Flansch Schritt für Schritt](06_step_by_step/) | ein Bild je Modellierschritt, Animation | keine |
 | 7 | [Zykloidgetriebe 19:1](07_cycloidal_drive/) | 71 Bauteile, Passungen, Zeichnungen, Stückliste, Explosionsbild, Fräsen, FEM | `cam`, `fem` (nur für `cam.py`, `fem.py`) |
 | 8 | [Zweigang-Getriebe](08_two_speed_gearbox/) | schrägverzahnte Evolventenräder, Wellen, Lager, Zahnfuß-FEM | `fem` (nur für `fem.py`) |
+| 9 | [Zahnradwellen](09_gear_shaft/) | Wellen und Zahnräder auslegen, Lager, Prüfung, Zeichnung | `gear`, `drivetrain` |
+| 10 | [Planetensatz und Antriebsräder](10_planetary_and_wheels/) | Planetenräder, Kettenrad, Riemenscheiben, Keilwelle, Zahnstange | `gear` |
+| 11 | [Möbel](11_furniture/) | Schränke, Verbindungen, Zuschnittliste, Plattenaufteilung | `woodwork`, `cam` |
+| 12 | [Haus](12_house/) | Grundriss, Treppe, Dachstuhl, IFC | `carpentry`, `bim` |
+| 13 | [Stahlvordach](13_steel_canopy/) | Profile, Platten, Laschenstöße, Sägeliste | `steelwork` |
+| 14 | [Vierzylindermotor](14_inline_four/) | Kurbeltriebe, Nockenwelle, Freigangprüfung | `engine` |
+| 15 | [Teller- und Kugelventil](15_valves/) | Auslegung, Schnitte bei drei Öffnungen | `valve` |
+| 16 | [Motorantrieb](16_motor_drive/) | NEMA- und IEC-Motoren, Kupplung, Lager | `emotor`, `drivetrain`, `gear` |
+| 17 | [Federn und Dichtungen](17_springs_and_seals/) | drei Federarten, O-Ring-Nuten | `springs` |
+| 18 | [3D-Druck](18_3d_printing/) | Druckprüfung, Lage, Passungen, Teilen, Prüfkörper | `printing` |
+| 19 | [Lasergeschnittene Kiste](19_laser_cut_box/) | Fingerzinken, DXF/SVG, Schnittfugentest | `laser` |
+| 20 | [Dachformen und Treppen](20_roofs_and_stairs/) | sechs Dachformen, drei Treppen | `carpentry` |
 
 ## Starten
 
@@ -25,6 +37,9 @@ python demos/01_enclosure/run.py
 Optionen: `--port` (Standard 9875) und `--out <Ordner>` (Standard: neuer temporärer Ordner, der Pfad steht am Ende der Ausgabe).
 
 Jede Demo legt neue Dokumente an und lässt sie offen. Andere Dokumente werden nicht verändert.
+
+Die Demos 9 bis 20 brauchen Server und Addon aus diesem Repository-Stand (ihre Toolgruppen sind noch nicht veröffentlicht) und sind nur
+mit FreeCAD 1.1.4 unter Windows 11 getestet. Die Seiten der einzelnen Demos sind englisch.
 
 ## Zum Vorführen mit einem KI-Assistenten
 

@@ -5,6 +5,17 @@
 Last updated: 2026-11-22 (release 1.1.2 prepared, Linux tested; W4 open).
 Plan and working rules: [AGENTS.md](AGENTS.md). Earlier audit: [docs/archive/AUDIT.md](docs/archive/AUDIT.md).
 
+## Demos 09-20 and tool bugs found by them (2027-01-02)
+
+Demos 09-20 written by a second session, each run on FreeCAD 1.1.4 (Windows). Open tool bugs it reported (not yet
+reproduced or fixed):
+1. `steel_gusset` applies the transformation twice (no gusset plate in demo 13).
+2. `timber_list` cuts "Wall plate" to "Wall" and takes names such as "Rafter 4 left" for merged rows.
+3. `laser_engrave` puts the engraving at the origin (missing in demo 19).
+4. `laser_tabs` is lost on parametric objects (divider with tabs missing in demo 19).
+5. `roof_covering_create` fails with "Null shape" if a dormer and a roof window are on the same roof side.
+Next: reproduce and fix these, then restore demos 13 and 19; Linux run, release check.
+
 ## Roof fittings, turned stairs, milling bridge (2027-01-02): implemented and pushed, not released
 
 New: `roof_ops.py` (gable, shed, hip, half_hip, mansard, flat; collar beams; windows; dormers; covering), `stair_create`,

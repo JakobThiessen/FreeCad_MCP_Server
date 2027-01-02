@@ -7,7 +7,9 @@ touched. Files (pictures, STEP, STL, drawings) go to ``--out``, by default a new
 import argparse
 import asyncio
 import base64
+import math
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -38,6 +40,91 @@ class Cad:
 
     def path(self, name):
         return str(self.out / name)
+
+    async def gif(self, name, document, frames, pose, ms=60, **options):
+        """``await pose(i)``, take a picture for each of ``frames`` steps and join them to a GIF (needs Pillow).
+
+        The parts are left in the pose of step 0."""
+        try:
+            from PIL import Image, ImageChops, ImageFilter
+        except ImportError:
+            print(f"  Pillow is not installed: {name} is skipped")
+            return
+        anchors = [] if "section" in options or "objects" in options else await self._anchors(document)
+        images = []
+        for number in range(frames):
+            await pose(number)
+            await self.picture(document, "frame.png", **{"width": 2048, "height": 1536, **options})
+            images.append(Image.open(self.out / "frame.png").convert("RGB"))
+        await pose(0)
+        for anchor in anchors:
+            await self("delete_object", doc_name=document, obj_name=anchor)
+        (self.out / "frame.png").unlink()
+        background = images[0].getpixel((0, 0))
+
+        def drawn(image):
+            return ImageChops.difference(image, Image.new("RGB", image.size, background))
+
+        if anchors:  # the camera fits each pose anew: bring the two anchor specks of every picture onto those of the first
+            reference = drawn(images[0]).getbbox()
+            for number, image in enumerate(images):
+                box = drawn(image).getbbox()
+                if box != reference:
+                    canvas = Image.new("RGB", image.size, background)
+                    size = (reference[2] - reference[0], reference[3] - reference[1])
+                    canvas.paste(image.crop(box).resize(size, Image.LANCZOS), reference[:2])
+                    images[number] = canvas
+        # crop all pictures alike to what any of them shows (without the specks of the anchors), keeping 4:3
+        boxes = [drawn(image).filter(ImageFilter.MinFilter(9)).getbbox() for image in images]
+        left, top = min(b[0] for b in boxes), min(b[1] for b in boxes)
+        right, bottom = max(b[2] for b in boxes), max(b[3] for b in boxes)
+        width = max(right - left, (bottom - top) * 4 / 3) * 1.08
+        x, y = (left + right - width) / 2, (top + bottom - width * 3 / 4) / 2
+        area = (round(x), round(y), round(x + width), round(y + width * 3 / 4))
+        cropped = []
+        for image in images:
+            canvas = Image.new("RGB", (area[2] - area[0], area[3] - area[1]), background)
+            canvas.paste(image, (-area[0], -area[1]))
+            cropped.append(canvas.resize((480, 360), Image.LANCZOS))
+        palette = cropped[0].quantize(64, dither=Image.Dither.NONE)  # few colours keep the file small
+        small = [image.quantize(palette=palette, dither=Image.Dither.NONE) for image in cropped]
+        small[0].save(self.out / name, save_all=True, append_images=small[1:], duration=ms, loop=0, optimize=True)
+
+    async def _anchors(self, document):
+        """Two invisibly small boxes far outside the model, so that the camera does not zoom while parts move."""
+        data = await self("list_objects", doc_name=document)
+        items = data["objects"] if isinstance(data, dict) else data
+        boxes = [item["bounding_box"] for item in items if item.get("bounding_box")]
+        low = [min(b[f"{axis}_min"] for b in boxes) for axis in "xyz"]
+        high = [max(b[f"{axis}_max"] for b in boxes) for axis in "xyz"]
+        half = 1.4 * max(h - l for l, h in zip(low, high))
+        anchors = []
+        for sign in (-1, 1):
+            corner = {axis: (l + h) / 2 + sign * half for axis, l, h in zip("xyz", low, high)}
+            made = await self("part_box", doc_name=document, length=0.05, width=0.05, height=0.05, name="FrameAnchor", **corner)
+            anchors.append(made["name"])
+        return anchors
+
+    async def spinner(self, document, name, axis, centre):
+        """A function ``turn(angle, orbit=None)``: set the object to ``angle`` degrees about its own axis, and move its
+        origin by ``orbit`` degrees (default: ``angle``) around ``centre``; ``axis`` is "x", "y" or "z"."""
+        text = (await self("set_placement", doc_name=document, obj_name=name))["placement"]
+        start = [float(value) for value in re.search(r"Pos=\(([^)]*)\)", text).group(1).split(",")]
+        first, second = {"x": (1, 2), "y": (2, 0), "z": (0, 1)}[axis]
+        vector = {f"axis_{key}": int(key == axis) for key in "xyz"}
+        turned = [0.0]
+
+        async def turn(angle, orbit=None):
+            a = math.radians(angle if orbit is None else orbit)
+            u, v = start[first] - centre[first], start[second] - centre[second]
+            position = list(start)
+            position[first] = centre[first] + u * math.cos(a) - v * math.sin(a)
+            position[second] = centre[second] + u * math.sin(a) + v * math.cos(a)
+            await self("rotate_object", doc_name=document, obj_name=name, angle=angle - turned[0], **vector)
+            await self("set_placement", doc_name=document, obj_name=name, x=position[0], y=position[1], z=position[2])
+            turned[0] = angle
+
+        return turn
 
     async def picture(self, document, name, view="isometric", **options):
         """Save what FreeCAD shows as a PNG file."""

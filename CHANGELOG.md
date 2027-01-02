@@ -11,6 +11,13 @@ Detailed run data: [memory.md](memory.md); contracts: [docs/CONTRACTS.md](docs/C
 Categories: **New** (tools/options), **Changed** (contract/behaviour, migrations
 marked), **Fixed** (bugs with cause), **Tests**, **Docs**.
 
+## 2027-01-02 - Demos 09-20 for the new toolsets
+
+- **Docs:** demos 09-20 with scripts, images and GIFs (gears, furniture, house, steel canopy, engine, valves, motor
+  drive, springs and seals, printing, laser box, roofs and stairs), listed in [demos/README.md](demos/README.md).
+- **Tests:** each demo ran on FreeCAD 1.1.4 (Windows); not run on 26.3.0 or Linux, prompts not tried.
+- **Open:** tool bugs found by the demos, see [memory.md](memory.md); demos 13 and 19 are reduced because of them.
+
 ## 2027-01-02 - Roof fittings, stairs with turns, milling bridge (not released)
 
 - **New tools** (370 with every opt-in set, default 233 unchanged): `roof_window_create`, `roof_dormer_create`,
