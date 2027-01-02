@@ -20,7 +20,7 @@ import gate_client  # noqa: E402
 import live_addon_operations as ops  # noqa: E402
 
 PORT = int(sys.argv[sys.argv.index("--port") + 1]) if "--port" in sys.argv else 9991
-TOOLSETS = "all,springs,valve,emotor,engine,woodwork,carpentry,steelwork"
+TOOLSETS = "all,springs,valve,emotor,engine,woodwork,carpentry,steelwork,printing"
 
 
 async def failed(mcp, tool, **arguments):
@@ -182,7 +182,43 @@ async def steelwork(mcp, doc):
     return {"mass_kg": cuts["mass_kg"], "steel_problems": report["problems"]}
 
 
-STEPS = [springs_and_seals, valves, motors, engine, woodwork, carpentry, steelwork]
+async def printing(mcp, doc):
+    shop = (await mcp.read("create_document", name="Print"))["name"]
+    await mcp.data("print_profile", doc_name=shop, profile="fdm_petg", build=[200, 200, 200])
+
+    async def box(name, length, width, height, x=0):
+        await mcp.data("part_box", doc_name=shop, name=name, length=length, width=width, height=height, x=x)
+        return (await mcp.read("list_objects", doc_name=shop))[-1]["name"]
+
+    thin = await box("Thin", 20, 0.5, 20)
+    report, _ = await mcp.data("print_check", doc_name=shop, obj_name=thin)
+    assert not report["ok"] and abs(report["smallest_wall"] - 0.5) < 0.01, report
+    plate = await box("Plate", 40, 30, 10, 100)
+    for kind, extra in (("heat_insert", {"size": "M3", "position": [110, 10, 10]}),
+                        ("nut_pocket", {"size": "M4", "position": [130, 10, 10], "length": 12}),
+                        ("bed_chamfer", {})):
+        done, _ = await mcp.data("print_feature", doc_name=shop, obj_name=plate, kind=kind, **extra)
+        plate = done["name"]
+    hook, _ = await mcp.data("print_feature", doc_name=shop, obj_name=plate, kind="snap_hook", position=[105, 25, 10],
+                             direction=[0, 0, 1])
+    hinge, _ = await mcp.data("print_feature", doc_name=shop, obj_name=await box("Flap", 40, 20, 3, 200), kind="film_hinge",
+                              position=[220, 10, 3], direction=[0, 0, -1], along=[0, 1, 0])
+    assert abs(hinge["plate"] - 3) < 0.01, hinge
+    fitted, _ = await mcp.data("print_fit", doc_name=shop, obj_name=plate, fit="slide")
+    assert fitted["changed"] and all(c["type"] == "hole" for c in fitted["changed"]), fitted
+    tall = await box("Tall", 30, 40, 300, 300)
+    report, _ = await mcp.data("print_check", doc_name=shop, obj_name=tall)
+    assert any("build volume" in p for p in report["problems"]), report
+    turned, _ = await mcp.data("print_orient", doc_name=shop, obj_name=tall, load_direction=[0, 0, 1], apply=True)
+    assert abs(turned["choices"][0]["load_across_layers"]) < 0.01, turned
+    halves, _ = await mcp.data("print_split", doc_name=shop, obj_name=await box("Long", 300, 30, 20, 500), axis="x")
+    assert len(halves["parts"]) == 2 and len(halves["dowels"]) == 2, halves
+    for kind in ("clearance", "holes", "overhang"):
+        await mcp.data("print_calibration", doc_name=shop, kind=kind, position=[0, 100 + 60 * len(kind), 0])
+    return {"wall": 0.5, "hook_strain": hook["strain"], "dowel_depth": halves["depth"]}
+
+
+STEPS = [springs_and_seals, valves, motors, engine, woodwork, carpentry, steelwork, printing]
 
 
 async def run(base):

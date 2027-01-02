@@ -43,6 +43,7 @@ LONG_CALLS |= {("freecad_ai_bridge.sheetmetal_ops", name) for name in (
 LONG_CALLS |= {("freecad_ai_bridge.gear_ops", name) for name in (
     "create_gear create_pair create_planetary check_pair create_wheel").split()}
 LONG_CALLS |= {("freecad_ai_bridge.drivetrain_ops", name) for name in "create_shaft mount check".split()}
+LONG_CALLS |= {("freecad_ai_bridge.print_ops", name) for name in "set_profile orient fit add_feature split calibration".split()}
 LONG_CALLS |= {("freecad_ai_bridge.steel_ops", name) for name in "create_profile connect_end splice gusset".split()}
 LONG_CALLS |= {("freecad_ai_bridge.carpentry_ops", name) for name in "create_roof_frame create_floor_plan".split()}
 LONG_CALLS |= {("freecad_ai_bridge.wood_ops", name) for name in "create_cabinet joint check".split()}

@@ -38,6 +38,7 @@ READ_OPERATIONS = frozenset({
     ("carpentry_ops", "design_stair"),
     ("carpentry_ops", "check_timber"),
     ("steel_ops", "check"),
+    ("print_ops", "check"),
     ("drivetrain_ops", "design"), ("drivetrain_ops", "select_bearing"), ("drivetrain_ops", "check"),
     ("operations", "get_capabilities"), ("operations", "resolve_reference"), ("operations", "get_document_state"),
     ("operations", "list_objects"), ("operations", "list_objects_page"), ("operations", "inspect_object"),
