@@ -172,7 +172,7 @@ def _serialized(function):
 
 TOOLSETS_ENVIRONMENT = "FREECAD_MCP_TOOLSETS"
 OPTIONAL_TOOLSETS = ("sketch", "part", "partdesign", "assembly", "techdraw", "draft", "mesh")
-OPT_IN_TOOLSETS = ("bim", "fem", "procurement", "cam", "coordination", "sheetmetal", "gear", "drivetrain")  # not part of "all"/default; enabled only by naming them (e.g. FREECAD_MCP_TOOLSETS=all,bim,fem)
+OPT_IN_TOOLSETS = ("bim", "fem", "procurement", "cam", "coordination", "sheetmetal", "gear", "drivetrain", "engine", "emotor", "valve", "springs")  # not part of "all"/default; enabled only by naming them (e.g. FREECAD_MCP_TOOLSETS=all,bim,fem)
 DEFAULT_TOOLSETS = ("core",) + OPTIONAL_TOOLSETS
 # "basic" is a hand-picked selection across the default sets for normal parts; it replaces "core" instead of adding to it.
 BASIC_TOOLSET = "basic"

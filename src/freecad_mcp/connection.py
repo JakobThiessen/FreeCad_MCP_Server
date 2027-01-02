@@ -51,6 +51,10 @@ LONG_CALLS |= {("freecad_ai_bridge.sheetmetal_ops", name) for name in (
 LONG_CALLS |= {("freecad_ai_bridge.gear_ops", name) for name in (
     "create_gear create_pair create_planetary check_pair create_wheel").split()}
 LONG_CALLS |= {("freecad_ai_bridge.drivetrain_ops", name) for name in "create_shaft mount check".split()}
+LONG_CALLS |= {("freecad_ai_bridge.engine_ops", name) for name in "create_crank set_angle create_camshaft".split()}
+LONG_CALLS |= {("freecad_ai_bridge.emotor_ops", name) for name in "create_motor create_mount".split()}
+LONG_CALLS |= {("freecad_ai_bridge.valve_ops", name) for name in "create_valve set_opening".split()}
+LONG_CALLS |= {("freecad_ai_bridge.spring_ops", name) for name in "create_spring create_seal_groove".split()}
 
 
 class FreeCADRemoteError(RuntimeError):

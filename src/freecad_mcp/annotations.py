@@ -20,7 +20,7 @@ READ_ONLY_TOOLS = frozenset({
     "cam_analyze_gcode", "cam_check", "cam_inspect",
     "capture_view", "compare_document_state", "check_interference", "draft_inspect",
     "fem_check", "fem_get_results", "fem_inspect", "fem_mesh_info", "fem_show_results", "fem_solve_status",
-    "gear_check", "gear_design", "shaft_design", "bearing_select", "shaft_check",
+    "gear_check", "gear_design", "spring_design", "seal_design", "valve_design", "motor_data", "crank_design", "camshaft_design", "piston_valve_check", "shaft_design", "bearing_select", "shaft_check",
     "get_activity_log", "get_console_log", "get_capabilities", "get_dependencies", "get_document_locks", "get_expressions",
     "get_job", "get_mass_properties", "get_properties", "get_skill", "get_status", "get_view_state",
     "inspect_document", "inspect_object", "inspect_varset", "lint_document", "list_objects", "list_objects_page",

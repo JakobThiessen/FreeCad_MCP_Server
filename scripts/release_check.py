@@ -36,7 +36,7 @@ GATES = ("live_headless", "live_bom", "live_bom_drawing", "live_cam_runtime", "l
          "live_drawing_exchange", "live_modeling_options",
          "live_drawing_check", "live_cam_simulation", "live_fem_contact",
          "live_parameters_configurations", "live_parameters_expressions", "live_surface_freeform", "live_surface_tools", "live_surface_shaping", "live_sheetmetal_press", "live_text_freeform", "live_text", "live_modeling_gaps",
-         "live_colour_cancel", "live_drawing_review", "live_assembly_linkage", "live_gears")
+         "live_colour_cancel", "live_drawing_review", "live_assembly_linkage", "live_gears", "live_drivetrain", "live_machine_parts")
 USER_HOME = tempfile.mkdtemp(prefix="freecad-release-home-")
 NATIVE_TIMEOUT, STAGE12_TIMEOUT, GATE_TIMEOUT = 3000, 3 * 3600, 1200
 

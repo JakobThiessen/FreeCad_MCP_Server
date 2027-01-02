@@ -1,0 +1,146 @@
+"""Machine element gate over the real MCP transport: springs and O-ring grooves, valves, and the further opt-in sets.
+
+Usage (host venv):  .venv\\Scripts\\python.exe -B tests\\live_machine_parts.py [--port 9991]
+Other runtime: set FREECAD_TEST_EXE. Starts its own isolated FreeCAD GUI, raw Python disabled.
+"""
+import asyncio
+import json
+import math
+import os
+import sys
+import tempfile
+from pathlib import Path
+from types import SimpleNamespace
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
+
+import gate_client  # noqa: E402
+import live_addon_operations as ops  # noqa: E402
+
+PORT = int(sys.argv[sys.argv.index("--port") + 1]) if "--port" in sys.argv else 9991
+TOOLSETS = "all,springs,valve,emotor,engine"
+
+
+async def failed(mcp, tool, **arguments):
+    response = await mcp.call(tool, **arguments)
+    assert gate_client.failed(response), (tool, arguments)
+    return gate_client.envelope(response)["error"]
+
+
+async def made(mcp, tool, **arguments):
+    data, _ = await mcp.data(tool, **arguments)
+    assert data.get("shape_valid", True), data
+    return data
+
+
+async def springs_and_seals(mcp, doc):
+    calc, _ = await mcp.data("spring_design", wire_diameter=2, mean_diameter=16, active_coils=6, free_length=40, force1=50)
+    assert abs(calc["rate_N_mm"] - 81500 * 16 / (8 * 16 ** 3 * 6)) < 1e-4, calc
+    for kind in ("compression", "extension", "torsion"):
+        spring = await made(mcp, "spring_create", doc_name=doc, wire_diameter=2, mean_diameter=16, active_coils=6, kind=kind)
+    pressed = await made(mcp, "spring_create", doc_name=doc, wire_diameter=2, mean_diameter=16, active_coils=6, free_length=40)
+    changed, _ = await mcp.data("part_regenerate", doc_name=doc, obj_name=pressed["name"], changes={"length": 30})
+    listed = await mcp.read("list_objects", doc_name=doc)
+    box = next(item for item in (listed["objects"] if isinstance(listed, dict) else listed) if item["name"] == pressed["name"])["bounding_box"]
+    assert changed["name"] == pressed["name"] and abs(box["z_max"] - box["z_min"] - 30) < 0.2, box
+    error = await failed(mcp, "spring_create", doc_name=doc, wire_diameter=2, mean_diameter=5, active_coils=6)
+    assert error["code"] == "invalid_arguments", error
+
+    groove, _ = await mcp.data("seal_design", cord_diameter=2, arrangement="shaft", diameter=20)
+    assert abs(groove["groove_diameter"] - (20 - 2 * groove["groove_depth"])) < 1e-6, groove
+    pin = await made(mcp, "part_cylinder", doc_name=doc, radius=10, height=30, x=100)
+    cut = await made(mcp, "seal_groove_create", doc_name=doc, base_name=pin["name"], cord_diameter=2, arrangement="shaft",
+                     diameter=20, position=[100, 0, 15])
+    volume = (await mcp.read("inspect_object", doc_name=doc, obj_name=cut["name"]))["shape"]["volume"]
+    removed = math.pi * (100 - (groove["groove_diameter"] / 2) ** 2) * groove["groove_width"]
+    assert abs(math.pi * 100 * 30 - volume - removed) < 0.5, (volume, removed)
+    return {"spring_volume_mm3": round(spring["volume"], 1), "groove": groove["ring"]}
+
+
+async def valves(mcp, doc):
+    calc, _ = await mcp.data("valve_design", dn=15, pressure_drop=1.0, closing_pressure=4)
+    assert abs(calc["flow_m3_h"] - calc["kv_m3_h"]) < 1e-3 and calc["spring"]["free_length"] > 0, calc
+    results = {}
+    for index, kind in enumerate(("poppet", "ball")):
+        valve = await made(mcp, "valve_create", doc_name=doc, dn=15, kind=kind, position=[0, 100 + 100 * index, 0])
+        assert not valve["overlaps"] and valve["valve"]["free_area_mm2"] == 0, valve
+        for opening in (0.5, 1.0, 0.0, 1.0):
+            state, _ = await mcp.data("valve_set_opening", doc_name=doc, body_name=valve["name"], opening=opening)
+            assert not state["overlaps"], state
+        results[kind] = state["kv_m3_h"]
+    return {"kv": results}
+
+
+async def motors(mcp, doc):
+    data, _ = await mcp.data("motor_data", size="NEMA23")
+    assert len(data["holes"]) == 4 and data["pilot_diameter"] == 38.1, data
+    volumes = {}
+    for index, size in enumerate(("NEMA17", "NEMA23", "IEC71")):
+        place = [index * 250, 400, 0]
+        motor = await made(mcp, "motor_create", doc_name=doc, size=size, position=place)
+        for style, travel in (("plate", 0), ("bracket", 8)):
+            mount = await made(mcp, "motor_mount_create", doc_name=doc, size=size, style=style, slot_travel=travel,
+                               position=place)
+            clash, _ = await mcp.data("check_interference", first={"document": doc, "object": motor["name"]},
+                                      second={"document": doc, "object": mount["name"]}, volume_tolerance=0.5)
+            assert not clash["interference"], (size, style, clash)
+        volumes[size] = round(motor["volume"])
+    await made(mcp, "coupling_create", doc_name=doc, bore1=5, bore2=8, position=[0, 600, 0])
+    return volumes
+
+
+async def engine(mcp, doc):
+    calc, _ = await mcp.data("crank_design", bore=80, stroke=70, rod_length=120, speed_rpm=3000, reciprocating_mass_kg=0.5)
+    assert abs(calc["displacement_cm3"] - 351.86) < 0.01 and abs(calc["curve"][12]["piston_drop"] - 70) < 1e-6, calc
+    made_crank = await made(mcp, "crank_create", doc_name=doc, bore=80, stroke=70, rod_length=120, position=[0, 900, 0])
+    assert not made_crank["overlaps"], made_crank["overlaps"]
+    turned, _ = await mcp.data("crank_set_angle", doc_name=doc, crank_name=made_crank["name"], angle=180, sweep=True)
+    assert abs(turned["piston_drop"] - 70) < 1e-6 and not turned["collisions_over_a_turn"], turned
+    cam, _ = await mcp.data("camshaft_design", base_radius=18, lift=9, rise_angle=70, fall_angle=70, roller_radius=8)
+    await made(mcp, "camshaft_create", doc_name=doc, base_radius=18, lift=9, rise_angle=70, fall_angle=70, roller_radius=8,
+               lobes=[{"position": 0, "phase": 0}, {"position": 30, "phase": 110}], position=[0, 1100, 0])
+    safe, _ = await mcp.data("piston_valve_check", bore=80, stroke=70, rod_length=120, clearance_mm=9,
+                             valves=[{"name": "intake", "opens": 350, "closes": 580, "lift": 9}])
+    crash, _ = await mcp.data("piston_valve_check", bore=80, stroke=70, rod_length=120, clearance_mm=1,
+                              valves=[{"name": "intake", "opens": 250, "closes": 480, "lift": 9}])
+    assert safe["free"] and not crash["free"], (safe, crash)
+    return {"pressure_angle": cam["maximum_pressure_angle"], "gap_mm": safe["valves"][0]["smallest_gap_mm"]}
+
+
+STEPS = [springs_and_seals, valves, motors, engine]
+
+
+async def run(base):
+    gui = ops.Gui("machine", SimpleNamespace(addon=ROOT / "freecad_addon"), PORT, base)
+    gui.start()
+    gui.wait_ready()
+    outcome = {}
+    try:
+        async with ops.mcp_session(ROOT / "src", FREECAD_MCP_TOOLSETS=TOOLSETS) as mcp:
+            await mcp.ok("connect", port=PORT)
+            doc = (await mcp.read("create_document", name="Parts"))["name"]
+            only = os.environ.get("MACHINE_STEPS")
+            for step in STEPS:
+                if not only or step.__name__ in only.split(","):
+                    outcome[step.__name__] = await step(mcp, doc)
+            saved = str(base / "parts.FCStd")
+            await mcp.data("save_document_safe", doc_name=doc, path=saved)
+            await mcp.data("close_document_safe", doc_name=doc)
+            await mcp.read("open_document", path=saved)
+            outcome["ok"] = True
+    finally:
+        gui.kill()
+    return outcome
+
+
+def main():
+    with tempfile.TemporaryDirectory(prefix="freecad-machine-", ignore_cleanup_errors=True) as directory:
+        outcome = asyncio.run(run(Path(directory)))
+    print(json.dumps(outcome, indent=2))
+    sys.exit(0 if outcome.get("ok") else 1)
+
+
+if __name__ == "__main__":
+    main()
